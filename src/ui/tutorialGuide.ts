@@ -83,9 +83,9 @@ const TUTORIAL_STEPS: Partial<Record<ScreenId | OverlayId, TutorialStep[]>> = {
   ],
   ROSTER_DRAWER: [
     {
-      title: 'Paper Character Sheet & Hover Rules',
-      body: 'Everything on this sheet is written in pencil on paper. Hover over ANY word — Stats, Subclass, Spells (including Racial Cantrips like High Elf Fire Bolt), Skills, Feats, or Gear — to read full rules. Click or drag items from your Pack to equip!',
-      highlightSelector: '.roster-book',
+      title: 'Stacked Paper Sheets — Items & Character Sheets',
+      body: 'Page 1 is your Party Items sheet, with each Hero’s handwritten pencil Character Sheet stacked behind it! Click any top sheet tab, click a peeking page edge, or press ← / → to flip pages. Hover over ANY written word to read full 5e rules.',
+      highlightSelector: '.paper-stack-tabs',
     },
   ],
 };
@@ -154,6 +154,7 @@ export class TutorialGuideUI {
     if (this.minimized) {
       this.clearHighlights();
       this.el.classList.add('is-minimized');
+      this.el.style.backgroundImage = 'none';
       this.el.innerHTML = `
         <button type="button" class="tut-mini-btn" id="tut-expand">
           Tutorial Guide (${safeIdx + 1}/${steps.length}) · Show Tip
@@ -167,6 +168,7 @@ export class TutorialGuideUI {
     }
 
     this.el.classList.remove('is-minimized');
+    this.el.style.backgroundImage = `url('./assets/sprites/interface/character_sheet/character_sheet.jpg')`;
     this.el.innerHTML = `
       <div class="tut-head">
         <span class="tut-tag">TUTORIAL GUIDE · ${safeIdx + 1}/${steps.length}</span>

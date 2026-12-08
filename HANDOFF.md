@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 6 — Guided Tutorial, Handwritten Pencil Paper Character Sheet & Map Scroll, Outfitter Equip Dropdown, 3G ×1.75 Rerolls, 1-Free Boon Limit, Legendary Primary Stat, Clean Cantrips & Multiclassing** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: Milestone 6 Tutorial 5-node map, 3G ×1.75 rerolls & 1-free Asmodeus limit, Legendary primary stat guarantee, non-caster cantrip cleanliness + High Elf Fire Bolt, Multiclassing Fighter 3 / Cleric 1, 13/13 Act 1 E2E Boss clear); `npm run build` (`83 modules`); decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 6.1 — Stacked Paper Folder Binder (Items Page 1 + Hero Character Sheets Behind It) & `character_sheet.jpg` Asset Load Fix** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (`83 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -35,8 +35,8 @@ Every contributor or session working on this repository in the cloud environment
 
 Full design and UI specifications live in the repository:
 - [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, clean subclass badges & comprehensive hover tooltips, scrollable Roster & Items drawer, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
-- [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–5 progress checklist and future polish backlog.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Stacked real-life paper & pencil binder (`character_sheet.jpg`), antique rolled scroll map (`map.png`), Guided Tutorial coach, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–6 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
 1. **100% Client-Side, 100% Hands-Off Active Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player has **zero mid-fight clicking** on sprites, overhead bubbles, or action buttons (DM Inspiration operates exclusively as an automatic safety net inside `CombatEngine` vetoing catastrophic blunders). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
@@ -44,13 +44,21 @@ Full design and UI specifications live in the repository:
 3. **Unified Town Waystation & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Feats, Spell Drafts, AI Bias, and Long Rests occur at unified Camp/Town Waystations, and every branch of every Act is guaranteed to visit **exact 3 lockstep Camp/Town stops** (Ranks 4, 8 & 12 across 13 Ranks, enforced by `verifyAct1CampfireInvariant`).
 4. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.callout-bubble.hero-windup`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs) keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons work cleanly.
 5. **Viewport Safe-Zone Budget:** Top Bar max `48px * var(--ui-scale)`, Bottom HUD max `155px * var(--ui-scale)`, `.roll-init-cta` cleared cleanly above `.hud-dock`, Combat Log collapsed by default (`Log [L]`), and `.tavern-bottom-dock` wrapping cleanly at `1280x800`.
-6. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and all public art/audio paths use relative URLs (`./assets/art/...`, `./assets/audio/...`) so deployed assets resolve cleanly under `https://hembree8991-design.github.io/nat-1-chronicles/`.
+6. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and all public art/audio paths use relative URLs (`./assets/art/...`, `./assets/audio/...`, `./assets/sprites/...`) applied inline on DOM elements (never inside bundled `dist/assets/*.css` where `./assets/` would double-prefix!).
 7. **Cloud-Only Environment & Strict `main`-Only Git Policy:** All development, automated checks, builds, and GitHub operations run strictly in the cloud environment (no local anything). Every GitHub push MUST go directly to `main` — **never create other branches and never open Pull Requests**.
 8. **Testing Split (Automated CLI vs. User Live Pages QA):** All functional and browser testing is performed **exclusively by the user on the live GitHub Pages site** (`https://hembree8991-design.github.io/nat-1-chronicles/`). Do **not** start dev servers or launch browser subagents for functional QA unless the user explicitly asks; instead, verify via CLI (`npm run typecheck`, `npm test`, `npm run build`, decoupling check), push to `main`, and confirm the GitHub Actions deploy succeeds.
 
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 6.1: Stacked Paper Sheet Binder (`Items` Page 1 + Hero Character Sheets) & `character_sheet.jpg` Asset Load Fix (`main`)
+- **Fixed `character_sheet.jpg` Loading on GitHub Pages (`src/screens/rosterDrawerOverlay.ts`, `src/ui/tutorialGuide.ts`, `src/style.css`):**
+  - Root cause: `url('./assets/sprites/interface/character_sheet/character_sheet.jpg')` inside `src/style.css` resolved relative to Vite's bundled `dist/assets/index-*.css` (`assets/assets/...` 404). Moved `backgroundImage` inline onto each page, tab, back-sheet, and tutorial card DOM element (resolving cleanly relative to `index.html`, identical to `map.png`).
+- **Stacked Paper Binder Layout (`src/screens/rosterDrawerOverlay.ts`, `src/style.css`, `src/ui/tutorialGuide.ts`):**
+  - Replaced the old two-tab header with a physical stack of overlapping paper sheets (`character_sheet.jpg` on every top sheet tab, every peeking back-page edge, and the active front sheet).
+  - Ordered pages as **`Items` (Page 1)** followed by **each party/bench hero's handwritten pencil Character Sheet (Pages 2..N)** stacked visibly behind the last.
+  - Players can flip through pages by clicking any top sheet tab, clicking any peeking page edge behind the front sheet, clicking `← Prev Page` / `Next Page →`, or pressing `←` / `→` arrow keys.
 
 ### 2026-12-08 — Milestone 6: Guided Tutorial, Handwritten Pencil Paper Character Sheet & Map Scroll, Equip Dropdown, Reroll Scaling, Legendary Primary Stat, Clean Cantrips & Multiclassing (`main`)
 - **Guided Tutorial Mode (`src/sim/mapGen.ts`, `src/sim/economy.ts`, `src/ui/tutorialGuide.ts`, `src/screens/mainMenuScreen.ts`, `src/main.ts`):**
