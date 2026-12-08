@@ -3517,3 +3517,477 @@ body.bench-dragging * {
   padding: 2px 6px !important;
 }
 
+/* ======================================================================
+   MILESTONE 6: REAL-LIFE HANDWRITTEN PENCIL PAPER CHARACTER SHEET,
+   ANTIQUE MAP SCROLL (map.png), AND GUIDED TUTORIAL COACH
+   ====================================================================== */
+
+.roster-book.paper-character-sheet {
+  background-color: #f9efe7;
+  background-image: url('./assets/sprites/interface/character_sheet/character_sheet.jpg');
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(90, 62, 44, 0.45);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85), inset 0 0 28px rgba(120, 74, 52, 0.14);
+  color: #2f2b27;
+  padding: 22px 28px;
+  border-radius: 3px;
+}
+
+.pencil-text,
+.pencil-word {
+  font-family: 'Caveat', 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive;
+  color: #2d2a26;
+  letter-spacing: 0.015em;
+  text-shadow: 0 0 0.6px rgba(45, 42, 38, 0.35);
+}
+
+.pencil-word {
+  font-size: 18px;
+  line-height: 1.25;
+  display: inline;
+  transition: color 0.12s ease;
+}
+
+.pencil-word:hover,
+.paper-stat-line:hover .pencil-text,
+.paper-vital-line:hover .pencil-text,
+.paper-meta-val:hover {
+  color: #11100e;
+}
+
+.pencil-legendary .pencil-text,
+.pencil-legendary {
+  color: #6b4200 !important;
+}
+
+.paper-field-lbl {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(74, 55, 42, 0.78);
+}
+
+.paper-sep {
+  color: rgba(74, 55, 42, 0.45);
+  margin: 0 3px;
+}
+
+.paper-top-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1.5px solid rgba(58, 44, 30, 0.5);
+}
+
+.paper-nav-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.paper-tab-link,
+.paper-hero-tab,
+.paper-action-link {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: 'Caveat', 'Patrick Hand', cursive;
+  font-size: 18px;
+  font-weight: 700;
+  color: #4a3f35;
+  text-decoration: none;
+  transition: color 0.12s ease;
+}
+
+.paper-tab-link:hover,
+.paper-hero-tab:hover,
+.paper-action-link:hover {
+  color: #171411;
+  text-decoration: underline;
+  text-decoration-style: solid;
+  text-underline-offset: 3px;
+}
+
+.paper-tab-link.active,
+.paper-hero-tab.active {
+  color: #181410;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.paper-action-link {
+  font-size: 16px;
+  color: #5c2a1b;
+}
+
+.paper-action-link:disabled {
+  opacity: 0.4;
+  cursor: default;
+  text-decoration: none;
+}
+
+.paper-blessings-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid rgba(58, 44, 30, 0.25);
+}
+
+.paper-hero-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid rgba(58, 44, 30, 0.35);
+  margin-bottom: 6px;
+}
+
+.paper-sheet-body {
+  padding-top: 6px;
+}
+
+.paper-sheet-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.paper-header-grid {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) 2fr;
+  gap: 18px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid rgba(58, 44, 30, 0.55);
+  align-items: end;
+}
+
+.paper-name-block {
+  border-bottom: 1px solid rgba(58, 44, 30, 0.45);
+  padding-bottom: 4px;
+}
+
+.paper-hero-name {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #211e1b;
+}
+
+.paper-hero-epithet {
+  font-size: 16px;
+  color: #5a3c16;
+  margin-top: 1px;
+}
+
+.paper-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.paper-meta-cell {
+  border-bottom: 1px solid rgba(58, 44, 30, 0.4);
+  padding-bottom: 2px;
+}
+
+.paper-meta-val {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.paper-swap-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(139, 30, 30, 0.45);
+}
+
+.paper-inline-select {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(58, 44, 30, 0.55);
+  font-family: 'Caveat', 'Patrick Hand', cursive;
+  font-size: 17px;
+  color: #26221e;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+
+.paper-columns {
+  display: grid;
+  grid-template-columns: 185px minmax(250px, 1.25fr) minmax(240px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.paper-columns.paper-columns-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.paper-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.paper-section-hdr {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #3d2b1c;
+  border-bottom: 1.5px solid rgba(58, 44, 30, 0.55);
+  padding-bottom: 3px;
+  margin-bottom: 4px;
+}
+
+.paper-hdr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.paper-stat-line,
+.paper-vital-line,
+.paper-equip-line,
+.paper-tactic-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px;
+  border-bottom: 1px solid rgba(58, 44, 30, 0.24);
+}
+
+.paper-stat-val {
+  font-size: 22px;
+  font-weight: 700;
+  margin-left: auto;
+}
+
+.paper-stat-mod {
+  font-size: 17px;
+  color: #4f463e;
+  min-width: 34px;
+  text-align: right;
+}
+
+.paper-vital-line .pencil-text,
+.paper-equip-line .pencil-text,
+.paper-tactic-line .pencil-text {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.paper-ruled-block {
+  padding: 4px 0 6px;
+  border-bottom: 1px solid rgba(58, 44, 30, 0.24);
+}
+
+.paper-inline-list {
+  font-size: 18px;
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.paper-dots {
+  flex: 1;
+  border-bottom: 1px dotted rgba(58, 44, 30, 0.35);
+  margin: 0 4px;
+}
+
+.paper-empty-note {
+  color: rgba(74, 55, 42, 0.55) !important;
+  font-weight: 500 !important;
+}
+
+.paper-warning-note {
+  font-size: 16px;
+  color: #8b1e1e;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(139, 30, 30, 0.45);
+  margin-bottom: 4px;
+}
+
+.paper-equip-line.clickable {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.paper-equip-line.clickable:hover {
+  background: rgba(58, 44, 30, 0.06);
+}
+
+.paper-equip-line.drop-valid {
+  border-bottom: 2px dashed #15803d;
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.paper-equip-line.drag-over {
+  border-bottom: 2px solid #15803d;
+  background: rgba(22, 163, 74, 0.16);
+}
+
+.paper-pack-item {
+  cursor: grab;
+  user-select: none;
+}
+
+.paper-pack-item > * {
+  pointer-events: none;
+}
+
+.paper-pack-item.no-prof .pencil-text {
+  color: #7c2d12;
+}
+
+.paper-inline-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Antique Rolled Scroll Map Surface (map.png) */
+.map-board.map-scroll-board {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Guided Tutorial Coach Card & Pulse Highlights */
+.tutorial-guide-card {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 420;
+  width: min(370px, 92vw);
+  padding: 12px 15px;
+  background-color: #faf0e4;
+  background-image: url('./assets/sprites/interface/character_sheet/character_sheet.jpg');
+  background-size: cover;
+  border: 2px solid #5a3c24;
+  border-radius: 5px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  color: #2c241d;
+  pointer-events: auto;
+}
+
+.tutorial-guide-card.is-minimized {
+  width: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tut-mini-btn {
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 2px solid #d8b46a;
+  background: rgba(22, 18, 28, 0.92);
+  color: #f7dc88;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+
+.tut-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(58, 44, 30, 0.35);
+  padding-bottom: 4px;
+}
+
+.tut-tag {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #8b1e1e;
+}
+
+.tut-close-btn {
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5a3c24;
+  cursor: pointer;
+}
+
+.tut-title {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 14px;
+  font-weight: 800;
+  color: #24180f;
+  margin-bottom: 4px;
+}
+
+.tut-body {
+  font-family: 'Patrick Hand', 'Caveat', Georgia, serif;
+  font-size: 14.5px;
+  line-height: 1.38;
+  color: #2d2620;
+  margin-bottom: 10px;
+}
+
+.tut-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tut-nav-btn {
+  padding: 4px 10px;
+  border: 1.5px solid #5a3c24;
+  background: rgba(255, 250, 240, 0.85);
+  color: #2c1c0f;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tut-nav-btn.primary {
+  background: #8b1e1e;
+  border-color: #5a1212;
+  color: #fffbeb;
+}
+
+@keyframes tut-glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(245, 196, 67, 0.95), 0 0 14px rgba(245, 196, 67, 0.8);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(245, 196, 67, 0.45), 0 0 22px rgba(245, 196, 67, 0.95);
+  }
+}
+
+.tut-pulse {
+  animation: tut-glow-pulse 1.35s ease-in-out infinite !important;
+}
+
+

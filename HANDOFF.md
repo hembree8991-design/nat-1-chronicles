@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 5.6 — Diegetic Overhead Red HP & Blue Spell Slot Bars Above Units** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: basic mundane starting gear & zero starting potions, StS rarity pity, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`82 modules`); decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 6 — Guided Tutorial, Handwritten Pencil Paper Character Sheet & Map Scroll, Outfitter Equip Dropdown, 3G ×1.75 Rerolls, 1-Free Boon Limit, Legendary Primary Stat, Clean Cantrips & Multiclassing** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: Milestone 6 Tutorial 5-node map, 3G ×1.75 rerolls & 1-free Asmodeus limit, Legendary primary stat guarantee, non-caster cantrip cleanliness + High Elf Fire Bolt, Multiclassing Fighter 3 / Cleric 1, 13/13 Act 1 E2E Boss clear); `npm run build` (`83 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -51,6 +51,26 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 6: Guided Tutorial, Handwritten Pencil Paper Character Sheet & Map Scroll, Equip Dropdown, Reroll Scaling, Legendary Primary Stat, Clean Cantrips & Multiclassing (`main`)
+- **Guided Tutorial Mode (`src/sim/mapGen.ts`, `src/sim/economy.ts`, `src/ui/tutorialGuide.ts`, `src/screens/mainMenuScreen.ts`, `src/main.ts`):**
+  - Added `Tutorial (Guided Run · 1 of Every Node)` button on the Title Screen launching a 5-node linear map containing exact 1 of every node type (`Skirmish → "?" Event → Town Hub → Elite → Act Boss`) plus a bench Bard to practice drag-and-drop swaps.
+  - Added `TutorialGuideUI` displaying step-by-step handwritten guidance and pulsing `.tut-pulse` control highlights on every screen (`BLESSING_SELECT`, `ACT_MAP`, `STAGING`, `COMBAT`, `POST_COMBAT`, `EVENT`, `CAMPFIRE`, `ROSTER_DRAWER`).
+- **Real-Life Handwritten Pencil Paper Character Sheet & Antique Scroll Map (`index.html`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/actMapScreen.ts`, `src/style.css`, `public/assets/sprites/interface/`):**
+  - Staged uploaded `character_sheet.jpg` and `map.png` into `public/assets/sprites/interface/character_sheet/` and `public/assets/sprites/interface/map/`.
+  - Redesigned `RosterDrawerOverlay` (`[I]`) to look like a real pen-and-paper D&D character sheet written in handwritten graphite pencil (`Caveat` / `Patrick Hand`) with zero icons and zero boxed badges/pills, while preserving every hover tooltip (`data-tip-title` / `data-tip`), click-to-equip/unequip, and drag-and-drop interaction.
+  - Applied `map.png` antique rolled scroll as the Act & Tutorial map surface with `#111111` ink paths cleanly inside the scroll handles.
+- **Town Outfitter Equip-to-Hero Dropdown (`src/sim/economy.ts`, `src/screens/campfireScreen.ts`, `src/screens/recruitmentScreen.ts`):**
+  - Added a hero dropdown (`Send to Party Pack` or `Equip → [Hero Name] (✓ / ⚠)`) on every gear purchase card so items can be bought and equipped directly onto any party member in one click.
+- **Reroll Escalation (`3G × 1.75`) & 1-Free-Reroll Boon Nerf (`src/sim/economy.ts`, `src/data/blessings.ts`, `src/screens/rosterDrawerOverlay.ts`):**
+  - Waystation/Tavern rerolls now start at `3G` (or `2G` with Noble) and scale by `×1.75` per subsequent roll (`3G → 5G → 9G → 16G → 28G`).
+  - Nerfed *Asmodeus's Infernal Ledger* to grant **1 free Town reroll** per visit (instead of unlimited), and *Tymora's Wild Re-Roll* to grant **1 free Pre-Fight-1 Class/Subclass swap** total (tracked via `run.tymoraFreeSwapUsed`).
+- **Legendary Recruits Primary Stat Guarantee (`src/sim/characterGen.ts`):**
+  - `generateLegendaryHero` now always assigns the highest rolled ability score to the hero's class primary stat (e.g., Bard → CHA, Fighter/Barbarian/Paladin → STR, Wizard → INT, Rogue/Ranger/Monk → DEX, Cleric/Druid → WIS, Sorcerer/Warlock → CHA), guaranteed even after racial bonuses.
+- **Multiclassing Starting at First Town Visit (`src/sim/characterGen.ts`, `src/screens/campfireScreen.ts`):**
+  - Added `secondaryClassId`, `primaryClassLevel`, `secondaryClassLevel`, combined 5e multiclass spell slots, multiclass class charges/proficiencies/combat features, and a Primary Class vs. Multiclass selector inside the Town Level-Up Folio.
+- **Cantrip & Racial Spell Cleanliness (`src/data/races.ts`, `src/sim/characterGen.ts`):**
+  - Fixed `getTierUnlockedSpells` and `draftSpellOptionsForHero` so non-casters never pull random cantrips from class lists when `maxSlot === 0`; added explicit High Elf Racial Cantrip (`fire_bolt`) and `getHeroSpellSource()` so every spell hover tooltip shows its exact origin (e.g., `Source: High Elf Racial Cantrip`).
 
 ### 2026-12-08 — Milestone 5.6: Diegetic Overhead Red HP & Blue Spell Slot Bars Above Units (`main`)
 - **Overhead Unit Bars (`src/ui/overheadBars.ts`, `src/screens/combatScreen.ts`, `src/ui/callouts.ts`, `src/style.css`, `docs/UI_SPEC.md`):**

@@ -29,12 +29,14 @@ import type { DifficultyId } from './sim/difficulty.ts';
 import {
   createEndlessRun,
   createRunFromDraft,
+  createTutorialRun,
   getEndlessWaveMeta,
   type RunState,
 } from './sim/economy.ts';
 import type { EncounterId } from './sim/types.ts';
 import { ToastUI } from './ui/toast.ts';
 import { TooltipUI } from './ui/tooltips.ts';
+import { TutorialGuideUI } from './ui/tutorialGuide.ts';
 
 document.title = GAME_TITLE;
 
@@ -49,6 +51,7 @@ const audio = new WebAudioManager();
 const sceneManager = new SceneManager(appEl);
 const toast = new ToastUI(uiRoot);
 new TooltipUI(uiRoot);
+const tutorialGuide = new TutorialGuideUI(uiRoot);
 
 const machine = new AppStateMachine('MAIN_MENU');
 const router = new Router(machine);
@@ -124,6 +127,15 @@ function startNewAdventure(): void {
   router.goTo('BLESSING_SELECT', { phase: 'start' });
 }
 
+function startTutorial(): void {
+  const seed = 77701;
+  const rng = new SeededRng(seed);
+  const starterParty = createStarterLevel3Party(rng);
+  setRunState(createTutorialRun(seed, starterParty, rng));
+  toast.show('Guided Tutorial started! Follow the highlighted tips on each screen.');
+  router.goTo('BLESSING_SELECT', { phase: 'start' });
+}
+
 function startFreshEndless(): void {
   const seed = Math.floor(10000 + Math.random() * 89999);
   const rng = new SeededRng(seed);
@@ -155,6 +167,7 @@ const mainMenuScreen = new MainMenuScreen(
   selectDifficulty,
   startNewAdventure,
   startFreshEndless,
+  startTutorial,
 );
 mainMenuScreenRef = mainMenuScreen;
 
@@ -291,11 +304,18 @@ installGlobalHotkeys(router, toast);
 router.start();
 
 let lastTs = performance.now();
+let lastTutSig = '';
 function frame(ts: number): void {
   const realDt = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
 
   router.update(realDt);
+  const tutActive = Boolean(runState.isTutorial) && machine.current !== 'MAIN_MENU';
+  const tutSig = `${tutActive ? 1 : 0}|${machine.current}|${machine.topOverlay ?? ''}`;
+  if (tutSig !== lastTutSig) {
+    lastTutSig = tutSig;
+    tutorialGuide.sync(tutActive, machine.current, machine.topOverlay);
+  }
   sceneManager.update(realDt);
   sceneManager.render();
 

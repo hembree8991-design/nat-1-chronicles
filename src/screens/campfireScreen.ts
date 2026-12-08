@@ -9,12 +9,14 @@ import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
 import {
+  ALL_CLASS_IDS,
   applyInteractiveLevelUp,
   CAMP_FEAT_POOL,
   computeBehaviorBar,
   computeEffectiveSheet,
   draftFeatOptionsForHero,
   draftSpellOptionsForHero,
+  getHeroClassSummary,
   getHeroSubclassLabel,
   getPendingLevelUps,
   getSubclassTooltip,
@@ -25,6 +27,7 @@ import {
   spendLevelUpFeat,
   spendLevelUpStat,
   unprepareHeroSpell,
+  type AnyClassId,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
@@ -352,7 +355,7 @@ export class CampfireScreen implements Screen {
         <div class="cand-head">
           <div class="cand-portrait" data-p></div>
           <div style="flex:1; min-width:0;">
-            <div class="title-font" style="font-size:13.5px;">${h.isLegendary ? '👑 ' : ''}${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
+            <div class="title-font" style="font-size:13.5px;">${h.isLegendary ? '👑 ' : ''}${h.name} · ${getHeroClassSummary(h)}</div>
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">
               <span style="font-size:10px; color:var(--ink-muted);">${h.raceName}</span>
               ${this.renderSubclassPill(h)}
@@ -407,16 +410,10 @@ export class CampfireScreen implements Screen {
       card.querySelector('[data-p]')?.appendChild(pc);
 
       card.querySelector('[data-lvlup]')?.addEventListener('click', () => {
-        const res = applyInteractiveLevelUp(h, run.blessings, this.rng);
-        this.lastLevelSummary = {
-          hpGained: res.hpGained,
-          newLevel: res.newLevel,
-          autoUnlocks: res.autoUnlocks,
-        };
+        this.lastLevelSummary = null;
         this.levelFolioHeroId = h.id;
         this.splitStatA = null;
-        this.audio.play('nat20');
-        this.toast.show(`${h.name} reached Level ${res.newLevel}! (+${res.hpGained} Max HP)`);
+        this.audio.play('blip');
         this.render();
       });
       card.querySelector('[data-folio]')?.addEventListener('click', () => {
@@ -521,15 +518,49 @@ export class CampfireScreen implements Screen {
       .map((sid) => SPELLS[sid])
       .filter(Boolean);
 
+    const pendLvls = getPendingLevelUps(h);
+    const mcOptions: AnyClassId[] = h.secondaryClassId
+      ? [h.secondaryClassId]
+      : ALL_CLASS_IDS.filter((cid) => cid !== h.classId);
+
+    const pendingLevelHtml =
+      pendLvls > 0
+        ? `
+      <div class="folio-panel-box" style="border-color:#b45309; background:rgba(245,196,67,0.12);">
+        <div class="folio-section-label">Pending Level-Up (${pendLvls} Available) — Advance Primary Class or Multiclass</div>
+        <div style="font-size:10.5px; color:var(--ink-muted); margin-bottom:8px;">
+          Starting at your first Town visit, you may advance in your primary class OR <strong>Multiclass</strong> into a second D&amp;D 5e class to gain its Hit Die, proficiencies, class features, and spellcasting!
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <button type="button" id="lf-adv-primary" class="retro-btn primary">
+            Advance ${h.classId.toUpperCase()} (+1 Lvl)
+          </button>
+          <span style="font-size:10.5px; font-weight:700; color:var(--ink-muted);">— OR —</span>
+          <select id="lf-mc-select" class="retro-select" style="font-size:11px;">
+            ${mcOptions
+              .map(
+                (cid) =>
+                  `<option value="${cid}">${cid.charAt(0).toUpperCase() + cid.slice(1)}${h.secondaryClassId === cid ? ` (Lvl ${(h.secondaryClassLevel ?? 0) + 1})` : ' (Lvl 1 Dip)'}</option>`,
+              )
+              .join('')}
+          </select>
+          <button type="button" id="lf-adv-mc" class="retro-btn parchment-btn" style="font-weight:700;">
+            ${h.secondaryClassId ? 'Advance Multiclass' : 'Multiclass (+1 Lvl)'}
+          </button>
+        </div>
+      </div>`
+        : '';
+
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <span class="ribbon-banner">TABLETOP LEVEL-UP FOLIO</span>
-          <h2 class="title-font" style="margin:3px 0 0; font-size:20px;">${h.isLegendary ? '👑 ' : ''}${h.name} — Level ${h.level} ${h.classId.toUpperCase()} (${getHeroSubclassLabel(h)})</h2>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:20px;">${h.isLegendary ? '👑 ' : ''}${h.name} — ${getHeroClassSummary(h)} (${getHeroSubclassLabel(h)})</h2>
         </div>
         <button type="button" id="lf-close" class="retro-btn primary">Done &amp; Seal Folio</button>
       </div>
       ${unlockHtml}
+      ${pendingLevelHtml}
 
       <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px; font-size:11px;">
         <span><strong>Max HP:</strong> ${sheet.maxHp}</span>
@@ -588,6 +619,38 @@ export class CampfireScreen implements Screen {
       this.levelFolioHeroId = null;
       this.splitStatA = null;
       this.render();
+    });
+
+    card.querySelector('#lf-adv-primary')?.addEventListener('click', () => {
+      const res = applyInteractiveLevelUp(h, run.blessings, this.rng);
+      if (res.leveled) {
+        this.lastLevelSummary = {
+          hpGained: res.hpGained,
+          newLevel: res.newLevel,
+          autoUnlocks: res.autoUnlocks,
+        };
+        this.splitStatA = null;
+        this.audio.play('nat20');
+        this.toast.show(`${h.name} reached ${getHeroClassSummary(h)}! (+${res.hpGained} Max HP)`);
+        this.render();
+      }
+    });
+
+    card.querySelector('#lf-adv-mc')?.addEventListener('click', () => {
+      const targetClass = card.querySelector<HTMLSelectElement>('#lf-mc-select')?.value as AnyClassId | undefined;
+      if (!targetClass) return;
+      const res = applyInteractiveLevelUp(h, run.blessings, this.rng, targetClass);
+      if (res.leveled) {
+        this.lastLevelSummary = {
+          hpGained: res.hpGained,
+          newLevel: res.newLevel,
+          autoUnlocks: res.autoUnlocks,
+        };
+        this.splitStatA = null;
+        this.audio.play('nat20');
+        this.toast.show(`${h.name} multiclassed: ${getHeroClassSummary(h)}! (+${res.hpGained} Max HP)`);
+        this.render();
+      }
     });
 
     if (h.levelUpPoints > 0) {
@@ -723,7 +786,7 @@ export class CampfireScreen implements Screen {
           <div style="font-size:10.5px; color:var(--ink-muted);">Recruits roll across all 12 classes with Unbound, Matching, or Cross-Class Anomaly subclasses—plus rare named <strong>Legendary Recruits</strong> carrying a Bonus Feat!</div>
         </div>
         <button type="button" id="ct-reroll" class="retro-btn parchment-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
-          Reroll Tavern (${rerollCost === 0 ? 'FREE · Asmodeus' : `${rerollCost}G`})
+          Reroll Tavern (${rerollCost === 0 ? '1 FREE · Asmodeus' : `${rerollCost}G`})
         </button>
       </div>
       <div class="camp-tavern-grid" id="ct-contracts"></div>
@@ -886,6 +949,23 @@ export class CampfireScreen implements Screen {
             : `<span class="prof-badge-warn">⚠ Non-Proficient for Current Party (${itemDef.proficiencyReq.replace('_', ' ')})</span>`;
       }
 
+      const allHeroes = [...run.activeParty, ...run.bench];
+      const equipDropdownHtml =
+        svc.kind === 'gear_crate' && itemDef && !svc.purchased
+          ? `<select class="retro-select outfitter-equip-select" style="font-size:10px; max-width:175px;">
+               <option value="">Send to Party Pack</option>
+               ${allHeroes
+                 .map((hero) => {
+                   const isProf =
+                     !itemDef.proficiencyReq ||
+                     itemDef.universalMastery ||
+                     hero.proficiencies.includes(itemDef.proficiencyReq);
+                   return `<option value="${hero.id}">Equip → ${hero.name} (${isProf ? '✓' : '⚠'})</option>`;
+                 })
+                 .join('')}
+             </select>`
+          : '';
+
       const row = document.createElement('div');
       row.className = `event-choice-btn ${isLeg ? 'legendary-card-glow' : ''}`;
       row.style.cursor = 'default';
@@ -897,12 +977,16 @@ export class CampfireScreen implements Screen {
         ${isLeg ? `<div style="font-size:9.5px; font-weight:800; color:#8a5200; margin-top:2px;">LEGENDARY RELIC · BUILD-DEFINING ABILITY</div>` : ''}
         <div style="font-size:10.5px; color:var(--ink-muted); margin:4px 0 4px;">${svc.description}</div>
         ${profTagHtml ? `<div style="margin-bottom:6px;">${profTagHtml}</div>` : ''}
-        <button type="button" class="retro-btn ${svc.purchased ? 'parchment-btn' : 'primary'}" ${svc.purchased || run.gold < svc.costGold ? 'disabled' : ''}>
-          ${svc.purchased ? 'Purchased ✓' : `Buy (${svc.costGold}G)`}
-        </button>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          ${equipDropdownHtml}
+          <button type="button" class="retro-btn ${svc.purchased ? 'parchment-btn' : 'primary'}" ${svc.purchased || run.gold < svc.costGold ? 'disabled' : ''}>
+            ${svc.purchased ? 'Purchased ✓' : `Buy (${svc.costGold}G)`}
+          </button>
+        </div>
       `;
       row.querySelector('button')?.addEventListener('click', () => {
-        const res = buyGuildService(run, svc.id);
+        const selHeroId = row.querySelector<HTMLSelectElement>('.outfitter-equip-select')?.value || null;
+        const res = buyGuildService(run, svc.id, selHeroId);
         this.audio.play(res.ok ? 'loot' : 'blip');
         this.toast.show(res.msg);
         this.render();

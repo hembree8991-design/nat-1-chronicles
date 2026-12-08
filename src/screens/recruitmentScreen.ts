@@ -247,7 +247,15 @@ export class RecruitmentScreen implements Screen {
     servicesCol.className = 'recruit-services-col parchment';
     servicesCol.innerHTML = `<div class="title-font" style="font-size:14px; border-bottom:1px solid #6b4e33; padding-bottom:4px;">Outpost Supplies &amp; Medic</div>`;
 
+    const allHeroes = [...run.activeParty, ...run.bench];
     for (const srv of ws.services) {
+      const equipDropdownHtml =
+        srv.kind === 'gear_crate' && !srv.purchased
+          ? `<select class="retro-select rec-equip-select" style="font-size:10px; max-width:165px;">
+               <option value="">Send to Party Pack</option>
+               ${allHeroes.map((hero) => `<option value="${hero.id}">Equip → ${hero.name}</option>`).join('')}
+             </select>`
+          : '';
       const box = document.createElement('div');
       box.className = 'service-card';
       box.innerHTML = `
@@ -256,12 +264,16 @@ export class RecruitmentScreen implements Screen {
           <span class="wax-seal">${srv.costGold}G</span>
         </div>
         <div style="font-size:10px; color:var(--ink-muted);">${srv.description}</div>
-        <button type="button" class="retro-btn parchment-btn" ${srv.purchased || run.gold < srv.costGold ? 'disabled' : ''}>
-          ${srv.purchased ? 'Purchased' : `Buy (${srv.costGold}G)`}
-        </button>
+        <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+          ${equipDropdownHtml}
+          <button type="button" class="retro-btn parchment-btn" ${srv.purchased || run.gold < srv.costGold ? 'disabled' : ''}>
+            ${srv.purchased ? 'Purchased' : `Buy (${srv.costGold}G)`}
+          </button>
+        </div>
       `;
       box.querySelector('button')?.addEventListener('click', () => {
-        const r = buyGuildService(run, srv.id);
+        const selHeroId = box.querySelector<HTMLSelectElement>('.rec-equip-select')?.value || null;
+        const r = buyGuildService(run, srv.id, selHeroId);
         this.audio.play(r.ok ? 'confirm' : 'blip');
         this.toast.show(r.msg);
         this.render();

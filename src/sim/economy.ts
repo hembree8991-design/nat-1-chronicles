@@ -37,7 +37,7 @@ import {
   getDifficultyConfig,
   type DifficultyId,
 } from './difficulty.ts';
-import { generateActMap, type ActMapState } from './mapGen.ts';
+import { generateActMap, generateTutorialMap, type ActMapState } from './mapGen.ts';
 import type { EncounterId, ResourceStance, Unit } from './types.ts';
 
 export interface MercenaryContract {
@@ -96,6 +96,8 @@ export interface RunState {
   act2Cleared: boolean;
   act3Cleared: boolean;
   firstCombatStarted: boolean;
+  isTutorial?: boolean;
+  tymoraFreeSwapUsed?: boolean;
   endless?: EndlessState;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
@@ -209,6 +211,26 @@ export function createRunFromDraft(
     waystation: null,
     pinnedContracts: [],
   };
+}
+
+/**
+ * Creates a guided Tutorial Expedition featuring 1 of every node type
+ * (Skirmish -> '?' Event -> Town Hub -> Elite -> Act Boss) on Story difficulty
+ * with a balanced 4-hero starter party + 1 bench recruit so players can practice bench swaps!
+ */
+export function createTutorialRun(
+  seed: number,
+  activeParty: HeroCharacter[],
+  rng: SeededRng,
+): RunState {
+  const run = createRunFromDraft(seed, activeParty, rng, 'run', 'story');
+  run.isTutorial = true;
+  run.actMap = generateTutorialMap(seed);
+  run.gold = 35; // Enough gold to test Town shopping, rerolls, and equipping
+  // Give 1 reserve hero on the bench so the player can practice dragging bench <-> battlefield!
+  const benchHero = generateHero(rng, { level: 3, classId: 'bard', idPrefix: 'tut_bench', starterBelt: false });
+  run.bench = [benchHero];
+  return run;
 }
 
 export function createEndlessRun(
@@ -855,9 +877,15 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
 }
 
 export function getRerollCost(run: RunState): number {
-  if (run.blessings.includes('asmodeus_infernal_ledger')) return 0;
+  const count = run.waystation?.rerollCount ?? 0;
+  const hasAsmodeusFree = run.blessings.includes('asmodeus_infernal_ledger');
+  if (hasAsmodeusFree && count === 0) {
+    return 0; // Asmodeus grants 1 free Town Tavern reroll per visit
+  }
+  const paidCount = hasAsmodeusFree ? Math.max(0, count - 1) : count;
   const flags = getPartyBackgroundFlags(run.activeParty);
-  return flags.hasNoble ? 2 : 3;
+  const base = flags.hasNoble ? 2 : 3;
+  return Math.max(1, Math.round(base * Math.pow(1.75, paidCount)));
 }
 
 export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
@@ -985,7 +1013,11 @@ export function hireContract(
   return { ok: true, hiredHero: contract.hero };
 }
 
-export function buyGuildService(run: RunState, serviceId: string): { ok: boolean; msg: string } {
+export function buyGuildService(
+  run: RunState,
+  serviceId: string,
+  equipHeroId?: string | null,
+): { ok: boolean; msg: string } {
   if (!run.waystation) return { ok: false, msg: 'No waystation.' };
   const srv = run.waystation.services.find((s) => s.id === serviceId);
   if (!srv || srv.purchased) return { ok: false, msg: 'Unavailable.' };
@@ -1021,6 +1053,20 @@ export function buyGuildService(run: RunState, serviceId: string): { ok: boolean
     run.gold -= srv.costGold;
     srv.purchased = true;
     run.partyPack.push({ ...def });
+    const packIdx = run.partyPack.length - 1;
+    if (equipHeroId) {
+      const target = findHeroInRun(run, equipHeroId);
+      if (target) {
+        const res = equipFromPack(run, target.hero.id, packIdx);
+        if (res.ok) {
+          return { ok: true, msg: `Bought & equipped ${def.name} onto ${target.hero.name}!` };
+        }
+        return {
+          ok: true,
+          msg: `Bought ${def.name} into Party Pack (${res.warning ?? 'could not auto-equip'}).`,
+        };
+      }
+    }
     return { ok: true, msg: `Added ${def.name} to Party Pack.` };
   }
 

@@ -375,9 +375,9 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     accent: '#fbbf24',
     sacrificial: false,
     boonText:
-      'Immediately rerolls party spells, fighting styles, and traits across an expanded cross-class pool, grants +1 Max DM Inspiration, AND unlocks a one-time free Pre-Fight-1 Class & Subclass Swap on every hero sheet [I].',
+      'Immediately rerolls party spells, fighting styles, and traits across an expanded cross-class pool, grants +1 Max DM Inspiration, AND unlocks 1 free Pre-Fight-1 Class & Subclass Swap on your Character Sheet [I].',
     summary:
-      'Rerolls party spells/styles/traits, +1 Max DM Inspiration, & unlocks a one-time free Pre-Fight-1 Class/Subclass Swap [I].',
+      'Rerolls party spells/styles/traits, +1 Max DM Inspiration, & unlocks 1 free Pre-Fight-1 Class/Subclass Swap [I].',
     lore: 'Toss the silver coin high enough and even destiny forgets its script.',
   },
   beshaba_loaded_dice: {
@@ -593,11 +593,11 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     accent: '#b91c1c',
     sacrificial: true,
     boonText:
-      '+120 starting Gold immediately, +1 Attunement slot per hero (4 max), and free Town Tavern board rerolls.',
+      '+120 starting Gold immediately, +1 Attunement slot per hero (4 max), and 1 free Town Tavern board reroll per visit.',
     priceText:
       'Lose 15% of current Gold after every fight; entering combat with 0 Gold inflicts Frightened for 1 cycle.',
     summary:
-      'BOON: +120 Gold, +1 Attunement slot, free Town rerolls | PRICE: -15% Gold after every fight (0 Gold = Frightened).',
+      'BOON: +120 Gold, +1 Attunement slot, 1 free Town reroll | PRICE: -15% Gold after every fight (0 Gold = Frightened).',
     lore: 'Sign on the brimstone line—interest compounds after every clash.',
   },
   ilmater_martyrdom: {

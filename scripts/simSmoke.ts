@@ -18,11 +18,14 @@ import {
   applyInteractiveLevelUp,
   buildHeroAbilities,
   CAMP_FEAT_POOL,
+  CLASS_SPECS,
   computeBehaviorBar,
   computeEffectiveSheet,
   createStarterLevel3Party,
   generateHero,
   generateLegendaryHero,
+  getHeroClassSummary,
+  getHeroSpellSource,
   getPendingLevelUps,
   heroToCombatUnit,
   pruneHeroAbility,
@@ -37,24 +40,28 @@ import {
   calculateHireCost,
   completeMapNode,
   createRunFromDraft,
+  createTutorialRun,
   dismissHero,
   equipFromPack,
   generateWaystation,
+  getRerollCost,
   grantBlessing,
   hireContract,
   performCampAction,
   performCampfireLongRest,
+  rerollWaystation,
   swapActiveBench,
   useConsumable,
 } from '../src/sim/economy.ts';
 import { resolveDungeonEventChoice } from '../src/sim/eventResolver.ts';
 import {
   generateAct1Map,
+  generateTutorialMap,
   getMapNode,
   getReachableNodeIds,
   verifyAct1CampfireInvariant,
 } from '../src/sim/mapGen.ts';
-import type { EncounterId } from '../src/sim/types.ts';
+import type { AbilityScore, EncounterId } from '../src/sim/types.ts';
 
 interface Metrics {
   runs: number;
@@ -706,6 +713,94 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
     `Full Act 1 Story Mode E2E Playthrough PASSED! (13/13 nodes, ${visitedCampfires} Town Stops, Final Levels: ${e2eRun.activeParty.map((h) => h.level).join('/')}, Gold: ${e2eRun.gold}g, Blessings: ${e2eRun.blessings.join(', ')})`,
   );
   console.log('Slay the Spire progressive rarity pity invariant PASSED (0% early Legendary, reset on drop).');
+
+  // 7. Milestone 6 Invariants: Tutorial Map, Escalating 3G x1.75 Rerolls, Legendary Primary Stat, Clean Cantrips & Multiclassing
+  {
+    const m6Rng = new SeededRng(6060);
+    const tutMap = generateTutorialMap(77701);
+    const types = tutMap.nodes.map((n) => n.type);
+    if (
+      tutMap.nodes.length !== 5 ||
+      types.join(',') !== 'combat,event,campfire,elite,boss'
+    ) {
+      throw new Error(`Tutorial map must contain 1 of every node type: got ${types.join(',')}`);
+    }
+    const tutRun = createTutorialRun(77701, createStarterLevel3Party(m6Rng), m6Rng);
+    if (!tutRun.isTutorial || tutRun.bench.length < 1) {
+      throw new Error('Tutorial run must set isTutorial=true and include a bench hero for drag practice');
+    }
+
+    // Reroll escalation: 3G -> 5G -> 9G -> 16G (and Asmodeus grants strictly 1 free roll: 0G -> 3G -> 5G)
+    const rParty = [generateHero(m6Rng, { level: 3, classId: 'fighter', forcedBackground: 'soldier' })];
+    const rRun = createRunFromDraft(6061, rParty, m6Rng, 'run', 'normal');
+    rRun.gold = 200;
+    generateWaystation(rRun, m6Rng);
+    const c0 = getRerollCost(rRun);
+    rerollWaystation(rRun, m6Rng);
+    const c1 = getRerollCost(rRun);
+    rerollWaystation(rRun, m6Rng);
+    const c2 = getRerollCost(rRun);
+    if (c0 !== 3 || c1 !== 5 || c2 !== 9) {
+      throw new Error(`Expected reroll escalation 3 -> 5 -> 9, got ${c0} -> ${c1} -> ${c2}`);
+    }
+    const aRun = createRunFromDraft(6062, rParty, m6Rng, 'run', 'normal');
+    aRun.gold = 200;
+    grantBlessing(aRun, 'asmodeus_infernal_ledger', m6Rng);
+    generateWaystation(aRun, m6Rng);
+    const a0 = getRerollCost(aRun);
+    rerollWaystation(aRun, m6Rng);
+    const a1 = getRerollCost(aRun);
+    if (a0 !== 0 || a1 !== 3) {
+      throw new Error(`Asmodeus must grant strictly 1 free reroll (0 -> 3), got ${a0} -> ${a1}`);
+    }
+
+    // Legendary Recruit primary stat guarantee across 24 rolls
+    const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+    for (let i = 0; i < 24; i++) {
+      const leg = generateLegendaryHero(m6Rng, 5);
+      const primary = CLASS_SPECS[leg.classId].primaryStat;
+      const maxVal = Math.max(...statKeys.map((k) => leg.stats[k]));
+      if (leg.stats[primary] < maxVal) {
+        throw new Error(`Legendary ${leg.name} (${leg.classId}) primary ${primary}=${leg.stats[primary]} < max ${maxVal}`);
+      }
+    }
+
+    // Cantrip cleanliness: Human Fighter (Battle Master) has 0 cantrips; High Elf Fighter has Fire Bolt (High Elf Racial Cantrip)
+    const humFighter = generateHero(m6Rng, {
+      level: 5,
+      classId: 'fighter',
+      forcedRaceId: 'human',
+      forcedSubclass: 'Battle Master',
+    });
+    if (humFighter.preparedSpellIds.length !== 0) {
+      throw new Error(`Non-caster Human Battle Master Fighter should have 0 spells, got ${humFighter.preparedSpellIds.join(',')}`);
+    }
+    const elfFighter = generateHero(m6Rng, {
+      level: 5,
+      classId: 'fighter',
+      forcedRaceId: 'high_elf',
+      forcedSubclass: 'Battle Master',
+    });
+    if (
+      elfFighter.preparedSpellIds.length !== 1 ||
+      elfFighter.preparedSpellIds[0] !== 'fire_bolt' ||
+      getHeroSpellSource(elfFighter, 'fire_bolt') !== 'High Elf Racial Cantrip'
+    ) {
+      throw new Error(`High Elf Fighter should only have High Elf Racial Cantrip Fire Bolt, got ${elfFighter.preparedSpellIds.join(',')}`);
+    }
+
+    // Multiclassing: Fighter 3 -> Multiclass Cleric 1
+    const mcHero = generateHero(m6Rng, { level: 3, classId: 'fighter', forcedRaceId: 'human', forcedSubclass: 'Battle Master' });
+    mcHero.pendingRestLevels = 1;
+    applyInteractiveLevelUp(mcHero, [], m6Rng, 'cleric');
+    if (
+      getHeroClassSummary(mcHero) !== 'Fighter 3 / Cleric 1' ||
+      (mcHero.currentSlots?.[1]?.max ?? 0) < 2
+    ) {
+      throw new Error(`Multiclass Fighter 3 / Cleric 1 failed: ${getHeroClassSummary(mcHero)}, L1 slots=${mcHero.currentSlots?.[1]?.max}`);
+    }
+    console.log('Milestone 6 (Tutorial Map, 3G x1.75 Rerolls, 1-Free Boon Limit, Legendary Primary Stat, Clean Cantrips & Multiclassing) PASSED!');
+  }
 }
 
 

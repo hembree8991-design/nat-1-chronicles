@@ -32,6 +32,80 @@ export interface ActMapState {
   visitedNodeIds: string[];
   bossDefeated: boolean;
   bloodInkActive?: boolean;
+  isTutorial?: boolean;
+}
+
+/**
+ * Generates the Guided Tutorial Map containing EXACTLY 1 of every node type:
+ * 1) Standard Skirmish -> 2) '?' Event -> 3) Town Hub (Rest/Level/Multiclass/Shop)
+ * -> 4) Elite Encounter -> 5) Act Boss.
+ */
+export function generateTutorialMap(seed: number): ActMapState {
+  const nodes: MapNode[] = [
+    {
+      id: 'tut_r1_combat',
+      act: 1,
+      rank: 1,
+      lane: 1,
+      type: 'combat',
+      label: 'Borderland Scouts',
+      subtitle: 'Tutorial 1/5 · Standard Skirmish — Staging, Positioning & Overhead Bars',
+      nextIds: ['tut_r2_event'],
+      encounterId: 'wave1',
+    },
+    {
+      id: 'tut_r2_event',
+      act: 1,
+      rank: 2,
+      lane: 1,
+      type: 'event',
+      label: 'Unknown Encounter (?)',
+      subtitle: 'Tutorial 2/5 · Narrative Event — d20 Skill Checks & Background Auto-Passes',
+      nextIds: ['tut_r3_town'],
+      eventId: 'ev_courier_chest',
+    },
+    {
+      id: 'tut_r3_town',
+      act: 1,
+      rank: 3,
+      lane: 1,
+      type: 'campfire',
+      label: 'Sanctuary Town Hub',
+      subtitle: 'Tutorial 3/5 · Town — Long Rest, Level-Up, Multiclass, Tavern & Outfitter',
+      nextIds: ['tut_r4_elite'],
+    },
+    {
+      id: 'tut_r4_elite',
+      act: 1,
+      rank: 4,
+      lane: 1,
+      type: 'elite',
+      label: 'Goblin Raider Pack',
+      subtitle: 'Tutorial 4/5 · Elite Battle — High-Threat Enemies & Rare Loot Pity',
+      nextIds: ['tut_r5_boss'],
+      encounterId: 'elite_pack',
+    },
+    {
+      id: 'tut_r5_boss',
+      act: 1,
+      rank: 5,
+      lane: 1,
+      type: 'boss',
+      label: 'Bugbear War-Chief',
+      subtitle: 'Tutorial 5/5 · Act Boss — Telegraphed Attacks, Enrage & Patron Ascension',
+      nextIds: [],
+      encounterId: 'miniboss',
+    },
+  ];
+  return {
+    act: 1,
+    seed,
+    nodes,
+    currentNodeId: null,
+    visitedNodeIds: [],
+    bossDefeated: false,
+    isTutorial: true,
+  };
 }
 
 export const ACT_NAMES: Record<1 | 2 | 3, string> = {

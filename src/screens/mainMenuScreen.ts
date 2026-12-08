@@ -40,6 +40,7 @@ export class MainMenuScreen implements Screen {
     private readonly onSelectDifficulty?: (d: DifficultyId) => void,
     private readonly onStartAdventure?: () => void,
     private readonly onStartEndless?: () => void,
+    private readonly onStartTutorial?: () => void,
   ) {}
 
   public enter(_id: ScreenId): void {
@@ -128,6 +129,18 @@ export class MainMenuScreen implements Screen {
         onSelect: () => {
           if (this.onStartAdventure) {
             this.onStartAdventure();
+          } else {
+            this.router.goTo('BLESSING_SELECT', { phase: 'start' });
+          }
+        },
+      },
+      {
+        id: 'tutorial',
+        label: 'Tutorial (Guided Run · 1 of Every Node)',
+        tooltip: 'Play a short 5-node guided expedition (Skirmish, ? Event, Town Hub, Elite & Act Boss) with highlighted mechanics tips on every screen!',
+        onSelect: () => {
+          if (this.onStartTutorial) {
+            this.onStartTutorial();
           } else {
             this.router.goTo('BLESSING_SELECT', { phase: 'start' });
           }

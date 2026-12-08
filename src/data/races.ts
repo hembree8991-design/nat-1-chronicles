@@ -18,6 +18,7 @@ export interface RaceDef {
   statBonuses: Partial<Record<AbilityScore, number>>;
   bonusHpPerLevel: number;
   bonusProfs: ProficiencyId[];
+  racialCantripId?: string;
   summary: string;
 }
 
@@ -65,7 +66,8 @@ export const RACES: Record<RaceId, RaceDef> = {
     statBonuses: { dex: 2, int: 1 },
     bonusHpPerLevel: 0,
     bonusProfs: [],
-    summary: '+2 DEX, +1 INT.',
+    racialCantripId: 'fire_bolt',
+    summary: '+2 DEX, +1 INT, Racial Cantrip: Fire Bolt.',
   },
   halfling: {
     id: 'halfling',

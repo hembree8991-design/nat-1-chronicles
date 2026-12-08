@@ -1,13 +1,9 @@
 # Nat 1 Chronicles — Tabletop Parchment UI Specification
 
 ## 1. Visual Theme
-- **Tabletop Parchment & Wax-Seal Aesthetic:** Illuminated parchment folios (`#efe2c4` / warm vellum), dark ironwood framing, serif headings (`Cinzel` / `Georgia`), and stamped wax seals (Gold = Boon / Level-Up / Treasury, Emerald = Proficient / Fortune / Ready, Crimson = Danger / Peril / Non-Proficient Warning, Arcane Violet = Skill Check, Cracked Crimson = Sacrificial Dark-God Pact).
-- **Golden Hue for Legendary Relics & Champions:** Named Legendary Equipment (`rarity: 'legendary'`) and Named Legendary Recruits render with a distinct warm gold border glow (`#f5c443` / `#ffd76b`) across the Outfitter, Party Pack, Equipment Slots, Loot Banners, Tavern Cards, and Roster Drawer.
-- **Clean Subclass Badges & Comprehensive Hover Tooltips (`TooltipUI`):** Heroes display their Subclass name cleanly (`Battle Master`, `No Subclass`, etc. — without "Standard" or "Anomaly" meta-labels) with a rich parchment hover tooltip (`data-tip-title` / `data-tip`) explaining its features. Every skill/class charge (*Second Wind*, *Action Surge*, *Rage*, *Ki*, *Superiority Dice*, etc.), spell slot, prepared spell, fighting style, feat, stat, proficiency, active blessing, quick-belt consumable, and gear item provides an informative parchment hover tooltip.
-- **Zero-Clutter Map Surface (`ACT_MAP`):**
-  - Pure, solid unmarked parchment canvas (`#efe2c4`) with **zero compass overlays, zero light-blue grid lines, and zero background artwork clutter**; Act 1/2/3 backdrop artwork frames the outer screen behind the wood-framed atlas.
-  - Node-to-node trails are rendered exclusively as **solid black ink lines** (`#111111`), supporting Blood-Ink cross-lane diagonal paths and hidden reward previews when unlocked.
-  - 13-Rank Act layout highlighting **Ranks 4, 8, and 12** as unified **TOWN** hubs (3 encounter/event floors before each Town) and **Rank 13** as **ACT BOSS**, plus an active Patron badge in the party strip.
+- **Real-Life Tabletop Paper & Pencil Aesthetic:** The Character Sheet (`ROSTER_DRAWER` [I]) uses the uploaded paper sheet (`public/assets/sprites/interface/character_sheet/character_sheet.jpg`) with handwritten graphite pencil typography (`Caveat` / `Patrick Hand`, `#2d2a26`), thin printed form divider rules, and **zero icons or boxed badges/pills** — while preserving rich hover tooltips (`data-tip-title` / `data-tip`) on every written word.
+- **Antique Rolled Scroll Map (`ACT_MAP`):** Uses the uploaded unrolled scroll (`public/assets/sprites/interface/map/map.png`) with solid black ink trails (`#111111`), supporting both 13-Rank Act campaigns and the 5-node **Guided Tutorial** (1 of every node type: Skirmish → `?` Event → Town → Elite → Boss).
+- **Guided Tutorial Coach (`TutorialGuideUI`):** Accessible from the Title Screen (`Tutorial (Guided Run · 1 of Every Node)`), rendering a contextual handwritten note card with pulsing control highlights (`.tut-pulse`) explaining mechanics on every screen.
 
 ## 2. God & Dark-God Visitation & Post-Boss Patron Ascensions (`BLESSING_SELECT`)
 - **Run Start:** Displays 3 tarot-styled parchment boon cards (at least 1 Standard Godly Boon + 1 Sacrificial Dark-God Pact) and locks `selectedPatronId` for the campaign.

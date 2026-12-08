@@ -390,6 +390,9 @@ export interface HeroCharacter {
   raceId: RaceId;
   raceName: string;
   classId: AnyClassId;
+  secondaryClassId?: AnyClassId;
+  primaryClassLevel?: number;
+  secondaryClassLevel?: number;
   subclassName: string | null;
   subclassOrigin: SubclassOrigin;
   subclassSourceClass?: AnyClassId;
@@ -686,9 +689,46 @@ export function isAsiLevel(classId: AnyClassId, level: number): boolean {
   return false;
 }
 
+export function getHeroClassSummary(hero: HeroCharacter): string {
+  const cap = (c: string) => c.charAt(0).toUpperCase() + c.slice(1);
+  if (hero.secondaryClassId && (hero.secondaryClassLevel ?? 0) > 0) {
+    const pLvl = hero.primaryClassLevel ?? Math.max(1, hero.level - (hero.secondaryClassLevel ?? 0));
+    return `${cap(hero.classId)} ${pLvl} / ${cap(hero.secondaryClassId)} ${hero.secondaryClassLevel}`;
+  }
+  return `Lvl ${hero.level} ${cap(hero.classId)}`;
+}
+
+export function getHeroSpellSource(hero: HeroCharacter, spellId: string): string {
+  if (hero.graftedSpellId === spellId) return 'Spell-Stitcher Arcane Graft';
+  const race = RACES[hero.raceId];
+  const primaryList = CLASS_SPELL_LISTS[hero.classId] ?? [];
+  const primarySpec = CLASS_SPECS[hero.classId];
+  if (primarySpec.casterType !== 'none' && primaryList.includes(spellId)) {
+    return `${hero.classId.charAt(0).toUpperCase() + hero.classId.slice(1)} Class Spell`;
+  }
+  if (
+    hero.secondaryClassId &&
+    CLASS_SPECS[hero.secondaryClassId].casterType !== 'none' &&
+    (CLASS_SPELL_LISTS[hero.secondaryClassId] ?? []).includes(spellId)
+  ) {
+    return `${hero.secondaryClassId.charAt(0).toUpperCase() + hero.secondaryClassId.slice(1)} Multiclass Spell`;
+  }
+  if (
+    (hero.subclassName === 'Eldritch Knight' && ['fire_bolt', 'shield', 'magic_missile', 'misty_step', 'haste'].includes(spellId)) ||
+    (hero.subclassName === 'Arcane Trickster' && ['minor_illusion', 'shield', 'misty_step', 'greater_invisibility'].includes(spellId))
+  ) {
+    return `${hero.subclassName} Subclass Spell`;
+  }
+  if (race?.racialCantripId === spellId) {
+    return `${race.name} Racial Cantrip`;
+  }
+  return 'Innate / Boon Spell';
+}
+
 export function isHeroCaster(hero: HeroCharacter): boolean {
   const spec = CLASS_SPECS[hero.classId];
   if (spec.casterType !== 'none') return true;
+  if (hero.secondaryClassId && CLASS_SPECS[hero.secondaryClassId].casterType !== 'none') return true;
   if (hero.subclassName === 'Eldritch Knight' || hero.subclassName === 'Arcane Trickster') return true;
   return false;
 }
@@ -697,33 +737,43 @@ export function getMaxCastableSlotLevel(
   classId: AnyClassId,
   level: number,
   subclassName?: string | null,
+  secondaryClassId?: AnyClassId,
+  secondaryClassLevel = 0,
 ): number {
-  const spec = CLASS_SPECS[classId];
-  if (spec.casterType === 'full') {
-    if (level >= 11) return 6;
-    if (level >= 9) return 5;
-    if (level >= 7) return 4;
-    if (level >= 5) return 3;
-    if (level >= 3) return 2;
-    return 1;
+  const primaryLvl = secondaryClassId && secondaryClassLevel > 0 ? Math.max(1, level - secondaryClassLevel) : level;
+  const maxFor = (cid: AnyClassId, lvl: number, sub?: string | null): number => {
+    const spec = CLASS_SPECS[cid];
+    if (spec.casterType === 'full') {
+      if (lvl >= 11) return 6;
+      if (lvl >= 9) return 5;
+      if (lvl >= 7) return 4;
+      if (lvl >= 5) return 3;
+      if (lvl >= 3) return 2;
+      return 1;
+    }
+    if (spec.casterType === 'pact') {
+      if (lvl >= 9) return 5;
+      if (lvl >= 7) return 4;
+      if (lvl >= 5) return 3;
+      if (lvl >= 3) return 2;
+      return 1;
+    }
+    if (spec.casterType === 'half') {
+      if (lvl >= 9) return 3;
+      if (lvl >= 5) return 2;
+      return lvl >= 2 ? 1 : 0;
+    }
+    if (sub === 'Eldritch Knight' || sub === 'Arcane Trickster') {
+      if (lvl >= 7) return 2;
+      if (lvl >= 3) return 1;
+    }
+    return 0;
+  };
+  let best = maxFor(classId, primaryLvl, subclassName);
+  if (secondaryClassId && secondaryClassLevel > 0) {
+    best = Math.max(best, maxFor(secondaryClassId, secondaryClassLevel, null));
   }
-  if (spec.casterType === 'pact') {
-    if (level >= 9) return 5;
-    if (level >= 7) return 4;
-    if (level >= 5) return 3;
-    if (level >= 3) return 2;
-    return 1;
-  }
-  if (spec.casterType === 'half') {
-    if (level >= 9) return 3;
-    if (level >= 5) return 2;
-    return 1;
-  }
-  if (subclassName === 'Eldritch Knight' || subclassName === 'Arcane Trickster') {
-    if (level >= 7) return 2;
-    if (level >= 3) return 1;
-  }
-  return 0;
+  return best;
 }
 
 export function cloneSlots(s: UnitSlots): UnitSlots {
@@ -742,10 +792,55 @@ export function getSlotsForClassLevel(
   level: number,
   subclassName?: string | null,
   blessings: BlessingId[] = [],
+  secondaryClassId?: AnyClassId,
+  secondaryClassLevel = 0,
 ): UnitSlots {
   const mk = (n: number): SlotPool => ({ max: n, cur: n });
-  const spec = CLASS_SPECS[classId];
   const bonusSlot = blessings.includes('asc_pact_dominion') ? 1 : 0;
+
+  // Multiclass combined 5e spellcaster table!
+  if (secondaryClassId && secondaryClassLevel > 0) {
+    const pLvl = Math.max(1, level - secondaryClassLevel);
+    const pSpec = CLASS_SPECS[classId];
+    const sSpec = CLASS_SPECS[secondaryClassId];
+
+    const contrib = (spec: ClassSpec, lvl: number, sub?: string | null): number => {
+      if (spec.casterType === 'full') return lvl;
+      if (spec.casterType === 'half') return Math.floor(lvl / 2);
+      if (spec.casterType === 'none' && (sub === 'Eldritch Knight' || sub === 'Arcane Trickster')) {
+        return Math.floor(lvl / 3);
+      }
+      return 0;
+    };
+
+    const effCasterLvl = contrib(pSpec, pLvl, subclassName) + contrib(sSpec, secondaryClassLevel, null);
+    const base: UnitSlots =
+      effCasterLvl > 0
+        ? {
+            1: mk((effCasterLvl >= 3 ? 4 : effCasterLvl === 2 ? 3 : 2) + bonusSlot),
+            2: mk(effCasterLvl >= 4 ? 3 + bonusSlot : effCasterLvl >= 3 ? 2 + bonusSlot : 0),
+            3: mk(effCasterLvl >= 6 ? 3 + bonusSlot : effCasterLvl >= 5 ? 2 + bonusSlot : 0),
+            4: mk(effCasterLvl >= 9 ? 3 + bonusSlot : effCasterLvl >= 8 ? 2 + bonusSlot : effCasterLvl >= 7 ? 1 + bonusSlot : 0),
+            5: mk(effCasterLvl >= 10 ? 2 : effCasterLvl >= 9 ? 1 : 0),
+            6: mk(effCasterLvl >= 11 ? 1 : 0),
+          }
+        : { 1: mk(0), 2: mk(0), 3: mk(0), 4: mk(0), 5: mk(0), 6: mk(0) };
+
+    // Warlock Pact Magic stacks cleanly on top in 5e multiclassing
+    const warlockLvl =
+      pSpec.casterType === 'pact' ? pLvl : sSpec.casterType === 'pact' ? secondaryClassLevel : 0;
+    if (warlockLvl > 0) {
+      const pactTier = getMaxCastableSlotLevel('warlock', warlockLvl) as 1 | 2 | 3 | 4 | 5;
+      const pactCount = (warlockLvl >= 11 ? 3 : warlockLvl >= 2 ? 2 : 1) + bonusSlot;
+      const pool = base[pactTier] ?? mk(0);
+      pool.max += pactCount;
+      pool.cur += pactCount;
+      base[pactTier] = pool;
+    }
+    return base;
+  }
+
+  const spec = CLASS_SPECS[classId];
 
   if (spec.casterType === 'none') {
     if (subclassName === 'Eldritch Knight' || subclassName === 'Arcane Trickster') {
@@ -804,38 +899,51 @@ export function getDefaultClassCharges(
   subclassName: string | null,
   chaScore = 14,
   blessings: BlessingId[] = [],
+  secondaryClassId?: AnyClassId,
+  secondaryClassLevel = 0,
 ): Record<string, ClassChargePool> {
   const extra = blessings.includes('asc_pact_dominion') ? 1 : 0;
   const charges: Record<string, ClassChargePool> = {};
 
-  if (classId === 'fighter') {
-    charges.second_wind = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Second Wind' };
-    charges.action_surge = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Action Surge' };
+  const applyForClass = (cid: AnyClassId, cLvl: number) => {
+    if (cid === 'fighter') {
+      charges.second_wind = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Second Wind' };
+      if (cLvl >= 2) {
+        charges.action_surge = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Action Surge' };
+      }
+    }
+    if (cid === 'barbarian') {
+      const r = (cLvl >= 6 ? 4 : cLvl >= 3 ? 3 : 2) + extra;
+      charges.barbarian_rage = { cur: r, max: r, restType: 'long', label: 'Rage' };
+    }
+    if (cid === 'cleric' && cLvl >= 2) {
+      const cd = (cLvl >= 6 ? 2 : 1) + extra;
+      charges.channel_divinity = { cur: cd, max: cd, restType: 'short', label: 'Channel Divinity' };
+    }
+    if (cid === 'druid' && cLvl >= 2) {
+      const ws = 2 + extra;
+      charges.wild_shape = { cur: ws, max: ws, restType: 'short', label: 'Wild Shape' };
+    }
+    if (cid === 'paladin') {
+      const loh = 1 + extra;
+      charges.lay_on_hands = { cur: loh, max: loh, restType: 'long', label: 'Lay on Hands' };
+    }
+    if (cid === 'monk' && cLvl >= 2) {
+      const ki = Math.max(2, cLvl) + extra;
+      charges.ki = { cur: ki, max: ki, restType: 'short', label: 'Ki Points' };
+    }
+    if (cid === 'bard') {
+      const bi = Math.max(2, mod(chaScore)) + extra;
+      charges.bardic_inspiration = { cur: bi, max: bi, restType: cLvl >= 5 ? 'short' : 'long', label: 'Bardic Insp.' };
+    }
+  };
+
+  const pLvl = secondaryClassId && secondaryClassLevel > 0 ? Math.max(1, level - secondaryClassLevel) : level;
+  applyForClass(classId, pLvl);
+  if (secondaryClassId && secondaryClassLevel > 0) {
+    applyForClass(secondaryClassId, secondaryClassLevel);
   }
-  if (classId === 'barbarian') {
-    const r = (level >= 6 ? 4 : 3) + extra;
-    charges.barbarian_rage = { cur: r, max: r, restType: 'long', label: 'Rage' };
-  }
-  if (classId === 'cleric') {
-    const cd = (level >= 6 ? 2 : 1) + extra;
-    charges.channel_divinity = { cur: cd, max: cd, restType: 'short', label: 'Channel Divinity' };
-  }
-  if (classId === 'druid') {
-    const ws = 2 + extra;
-    charges.wild_shape = { cur: ws, max: ws, restType: 'short', label: 'Wild Shape' };
-  }
-  if (classId === 'paladin') {
-    const loh = 1 + extra;
-    charges.lay_on_hands = { cur: loh, max: loh, restType: 'long', label: 'Lay on Hands' };
-  }
-  if (classId === 'monk') {
-    const ki = Math.max(3, level) + extra;
-    charges.ki = { cur: ki, max: ki, restType: 'short', label: 'Ki Points' };
-  }
-  if (classId === 'bard') {
-    const bi = Math.max(2, mod(chaScore)) + extra;
-    charges.bardic_inspiration = { cur: bi, max: bi, restType: level >= 5 ? 'short' : 'long', label: 'Bardic Insp.' };
-  }
+
   // Cross-class or matching subclass charges resolved safely!
   if (subclassName === 'Battle Master') {
     const sd = 3 + extra;
@@ -852,13 +960,22 @@ export function restoreHeroResources(
   restKind: 'short' | 'long',
   blessings: BlessingId[] = [],
 ): void {
-  const maxSlots = getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName, blessings);
-  const spec = CLASS_SPECS[hero.classId];
+  const maxSlots = getSlotsForClassLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    blessings,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
+  const hasPact =
+    CLASS_SPECS[hero.classId].casterType === 'pact' ||
+    (hero.secondaryClassId !== undefined && CLASS_SPECS[hero.secondaryClassId].casterType === 'pact');
 
   if (restKind === 'long') {
     hero.currentSlots = cloneSlots(maxSlots);
     hero.woundedStacks = 0;
-  } else if (spec.casterType === 'pact') {
+  } else if (hasPact) {
     // Warlock Pact Magic recovers on Short Rest!
     hero.currentSlots = cloneSlots(maxSlots);
   } else if (!hero.currentSlots) {
@@ -871,6 +988,8 @@ export function restoreHeroResources(
     hero.subclassName,
     hero.stats.cha,
     blessings,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
   );
   for (const [k, def] of Object.entries(freshCharges)) {
     const existing = hero.classCharges[k];
@@ -887,6 +1006,7 @@ function getTierUnlockedSpells(
   level: number,
   subclassName: string | null,
   rng: SeededRng,
+  raceId?: RaceId,
 ): string[] {
   const base = [...CLASS_SPECS[classId].defaultSpellsL3];
   if (subclassName === 'Eldritch Knight') {
@@ -894,17 +1014,27 @@ function getTierUnlockedSpells(
   } else if (subclassName === 'Arcane Trickster') {
     base.push('minor_illusion', 'shield', 'misty_step');
   }
-  const pool = CLASS_SPELL_LISTS[classId] ?? [];
+
+  // Racial Cantrips (e.g. High Elf -> Fire Bolt) granted cleanly regardless of class
+  if (raceId) {
+    const racialCantrip = RACES[raceId]?.racialCantripId;
+    if (racialCantrip) base.push(racialCantrip);
+  }
+
   const maxSlot = getMaxCastableSlotLevel(classId, level, subclassName);
-  const eligible = pool.filter((sid) => {
-    const sp = SPELLS[sid];
-    return sp && sp.slotLevel <= maxSlot && !base.includes(sid);
-  });
-  const extraCount = Math.max(0, Math.floor((level - 3) / 2));
-  for (let i = 0; i < extraCount && eligible.length > 0; i++) {
-    eligible.sort((a, b) => (SPELLS[b]?.slotLevel ?? 0) - (SPELLS[a]?.slotLevel ?? 0));
-    const pickIdx = Math.min(eligible.length - 1, Math.floor(rng.chance() * Math.min(3, eligible.length)));
-    base.push(eligible.splice(pickIdx, 1)[0]);
+  // Only actual spellcasters (or Eldritch Knight / Arcane Trickster) unlock class spells on higher levels!
+  if (maxSlot > 0) {
+    const pool = CLASS_SPELL_LISTS[classId] ?? [];
+    const eligible = pool.filter((sid) => {
+      const sp = SPELLS[sid];
+      return sp && sp.slotLevel <= maxSlot && !base.includes(sid);
+    });
+    const extraCount = Math.max(0, Math.floor((level - 3) / 2));
+    for (let i = 0; i < extraCount && eligible.length > 0; i++) {
+      eligible.sort((a, b) => (SPELLS[b]?.slotLevel ?? 0) - (SPELLS[a]?.slotLevel ?? 0));
+      const pickIdx = Math.min(eligible.length - 1, Math.floor(rng.chance() * Math.min(3, eligible.length)));
+      base.push(eligible.splice(pickIdx, 1)[0]);
+    }
   }
   return Array.from(new Set(base));
 }
@@ -964,6 +1094,7 @@ export function generateHero(
     forcedTrait?: TraitId;
     forcedSubclass?: string | null;
     starterBelt?: boolean;
+    forceOptimalPrimary?: boolean;
   },
 ): HeroCharacter {
   const classId =
@@ -993,7 +1124,7 @@ export function generateHero(
   const keys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const stats = {} as Record<AbilityScore, number>;
 
-  if (rng.chance() < 0.85) {
+  if (opts.forceOptimalPrimary || rng.chance() < 0.85) {
     const sorted = [...rolled].sort((a, b) => b - a);
     stats[spec.primaryStat] = sorted[0];
     stats[spec.secondaryStat] = sorted[1];
@@ -1063,7 +1194,7 @@ export function generateHero(
   }
   const namePool = NAMES_BY_CLASS[classId];
   const name = opts.forcedName ?? namePool[Math.floor(rng.chance() * namePool.length)];
-  const preparedSpellIds = getTierUnlockedSpells(classId, level, subclassName, rng);
+  const preparedSpellIds = getTierUnlockedSpells(classId, level, subclassName, rng, race.id);
   const currentSlots = getSlotsForClassLevel(classId, level, subclassName);
   const classCharges = getDefaultClassCharges(classId, level, subclassName, stats.cha);
 
@@ -1073,6 +1204,7 @@ export function generateHero(
     raceId: race.id,
     raceName: race.name,
     classId,
+    primaryClassLevel: level,
     subclassName,
     subclassOrigin,
     subclassSourceClass,
@@ -1117,7 +1249,8 @@ export function generateHero(
 
 /**
  * Generates a named MTG-style Legendary Recruit with a distinct epithet, signature quirk,
- * and 1 Bonus Feat above standard level progression! Excluded from run-start starter parties.
+ * 1 Bonus Feat above standard level progression, and their highest rolled ability score
+ * guaranteed in their class's primary stat! Excluded from run-start starter parties.
  */
 export function generateLegendaryHero(
   rng: SeededRng,
@@ -1142,6 +1275,7 @@ export function generateLegendaryHero(
     forcedTrait: tpl.trait,
     forcedSubclass: tpl.subclassName,
     starterBelt: false,
+    forceOptimalPrimary: true,
   });
 
   h.isLegendary = true;
@@ -1152,8 +1286,20 @@ export function generateLegendaryHero(
   if (!h.campFeats.includes(tpl.bonusFeat)) {
     h.campFeats.push(tpl.bonusFeat);
   }
-  // Ensure primary stat reflects legendary caliber (at least 16)
+  // Guarantee highest ability score sits in the class's primary stat (even after racial bonuses)
   const primary = CLASS_SPECS[h.classId].primaryStat;
+  const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  let highestKey: AbilityScore = primary;
+  for (const k of statKeys) {
+    if (h.stats[k] > h.stats[highestKey]) {
+      highestKey = k;
+    }
+  }
+  if (highestKey !== primary) {
+    const tmp = h.stats[primary];
+    h.stats[primary] = h.stats[highestKey];
+    h.stats[highestKey] = tmp;
+  }
   h.stats[primary] = Math.max(16, h.stats[primary]);
   const sheet = computeEffectiveSheet(h);
   h.maxHp = sheet.maxHp;
@@ -1281,7 +1427,13 @@ export function swapStarterClassAndSubclass(
     else if (newClassId === 'barbarian') baseAc = 10 + mod(hero.stats.dex) + mod(hero.stats.con);
     else if (newClassId === 'ranger') baseAc = 13 + Math.min(2, mod(hero.stats.dex));
     hero.baseAc = baseAc;
-    hero.preparedSpellIds = getTierUnlockedSpells(newClassId, hero.level, newSubclass, new SeededRng(hero.level * 37 + 11));
+    hero.preparedSpellIds = getTierUnlockedSpells(
+      newClassId,
+      hero.level,
+      newSubclass,
+      new SeededRng(hero.level * 37 + 11),
+      hero.raceId,
+    );
   } else {
     if (newSubclass === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
       hero.preparedSpellIds.push('fire_bolt', 'shield', 'magic_missile');
@@ -1290,8 +1442,23 @@ export function swapStarterClassAndSubclass(
     }
   }
 
-  hero.currentSlots = getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName, blessings);
-  hero.classCharges = getDefaultClassCharges(hero.classId, hero.level, hero.subclassName, hero.stats.cha, blessings);
+  hero.currentSlots = getSlotsForClassLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    blessings,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
+  hero.classCharges = getDefaultClassCharges(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    hero.stats.cha,
+    blessings,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
   hero.subclassSwapUsed = true;
 
   const sheet = computeEffectiveSheet(hero, blessings);
@@ -1339,16 +1506,24 @@ export function draftFeatOptionsForHero(hero: HeroCharacter, rng: SeededRng): st
 
 export function draftSpellOptionsForHero(hero: HeroCharacter, rng: SeededRng): string[] {
   if (!isHeroCaster(hero)) return [];
-  const maxSlot = getMaxCastableSlotLevel(hero.classId, hero.level, hero.subclassName);
-  const classPool = (CLASS_SPELL_LISTS[hero.classId] ?? []).filter((sid) => {
+  const maxSlot = getMaxCastableSlotLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
+  const allowedIds = new Set<string>();
+  if (CLASS_SPECS[hero.classId].casterType !== 'none' || hero.subclassName === 'Eldritch Knight' || hero.subclassName === 'Arcane Trickster') {
+    for (const sid of CLASS_SPELL_LISTS[hero.classId] ?? []) allowedIds.add(sid);
+  }
+  if (hero.secondaryClassId && CLASS_SPECS[hero.secondaryClassId].casterType !== 'none') {
+    for (const sid of CLASS_SPELL_LISTS[hero.secondaryClassId] ?? []) allowedIds.add(sid);
+  }
+  const pool = Array.from(allowedIds).filter((sid) => {
     const sp = SPELLS[sid];
     return sp && sp.slotLevel <= maxSlot && !hero.preparedSpellIds.includes(sid);
   });
-  const fallbackPool = ALL_HERO_SPELL_IDS.filter((sid) => {
-    const sp = SPELLS[sid];
-    return sp && sp.slotLevel <= maxSlot && !hero.preparedSpellIds.includes(sid);
-  });
-  const pool = classPool.length >= 3 ? [...classPool] : Array.from(new Set([...classPool, ...fallbackPool]));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng.chance() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -1358,12 +1533,13 @@ export function draftSpellOptionsForHero(hero: HeroCharacter, rng: SeededRng): s
 
 /**
  * Interactive single-level advancement used inside the Camp/Town Level-Up Folio.
- * Applies automatic Hit Die HP gain + proficiency/class unlocks, and opens ASI/Feat & Spell Drafts!
+ * Supports advancing the primary class OR multiclassing into a second 5e class starting at the first Town visit!
  */
 export function applyInteractiveLevelUp(
   hero: HeroCharacter,
   blessings: BlessingId[] = [],
   rng: SeededRng = new SeededRng(Date.now()),
+  multiclassTarget?: AnyClassId,
 ): {
   leveled: boolean;
   newLevel: number;
@@ -1376,39 +1552,87 @@ export function applyInteractiveLevelUp(
     return { leveled: false, newLevel: hero.level, hpGained: 0, autoUnlocks: [], gainedAsi: false, gainedSpellDraft: false };
   }
 
-  const spec = CLASS_SPECS[hero.classId];
+  const isMulticlassing =
+    Boolean(multiclassTarget) &&
+    multiclassTarget !== hero.classId &&
+    (!hero.secondaryClassId || hero.secondaryClassId === multiclassTarget);
+
+  const activeClassId: AnyClassId = isMulticlassing && multiclassTarget ? multiclassTarget : hero.classId;
+  const spec = CLASS_SPECS[activeClassId];
   const race = RACES[hero.raceId];
   const conMod = mod(hero.stats.con);
+  const autoUnlocks: string[] = [];
+
+  if (hero.primaryClassLevel === undefined) {
+    hero.primaryClassLevel = hero.level - (hero.secondaryClassLevel ?? 0);
+  }
 
   hero.level = Math.min(12, hero.level + 1);
   if (hero.pendingRestLevels > 0) hero.pendingRestLevels -= 1;
   hero.xp = Math.max(hero.xp, XP_THRESHOLDS[hero.level] ?? hero.xp);
 
+  let classLvl = hero.level;
+  if (isMulticlassing && multiclassTarget) {
+    const firstDip = !hero.secondaryClassId;
+    hero.secondaryClassId = multiclassTarget;
+    hero.secondaryClassLevel = (hero.secondaryClassLevel ?? 0) + 1;
+    classLvl = hero.secondaryClassLevel;
+
+    const cap = multiclassTarget.charAt(0).toUpperCase() + multiclassTarget.slice(1);
+    autoUnlocks.push(
+      firstDip
+        ? `Multiclassed into ${cap} (Level 1)`
+        : `Advanced Multiclass: ${cap} Level ${classLvl}`,
+    );
+
+    if (firstDip) {
+      // Grant 5e multiclass proficiencies & Level-1 starter spells if caster
+      const mcProfs = spec.proficiencies.filter((p) => p !== 'heavy_armor');
+      hero.proficiencies = Array.from(new Set([...hero.proficiencies, ...mcProfs]));
+      if (spec.casterType !== 'none') {
+        const starterSpells = spec.defaultSpellsL3.filter((sid) => (SPELLS[sid]?.slotLevel ?? 0) <= 1).slice(0, 2);
+        for (const sid of starterSpells) {
+          if (!hero.preparedSpellIds.includes(sid)) {
+            hero.preparedSpellIds.push(sid);
+          }
+        }
+        if (starterSpells.length > 0) {
+          autoUnlocks.push(`Learned ${starterSpells.map((s) => SPELLS[s]?.name ?? s).join(', ')}`);
+        }
+      }
+      if (spec.hasFightingStyle && !hero.fightingStyle) {
+        hero.fightingStyle = FIGHTING_STYLES[0].id;
+      }
+    }
+  } else {
+    hero.primaryClassLevel = (hero.primaryClassLevel ?? hero.level - 1) + 1;
+    classLvl = hero.primaryClassLevel;
+  }
+
   const lvlHp = Math.max(3, spec.hpPerLvl + conMod + race.bonusHpPerLevel);
   hero.baseMaxHp += lvlHp;
 
-  const autoUnlocks: string[] = [];
   if (hero.level === 5) autoUnlocks.push('+3 Proficiency Bonus & Cantrip Scaling');
   if (hero.level === 9) autoUnlocks.push('+4 Proficiency Bonus');
   if (hero.level === 11) autoUnlocks.push('Master Cantrip Scaling');
   if (
-    hero.level === 5 &&
-    ['fighter', 'barbarian', 'paladin', 'ranger', 'monk'].includes(hero.classId)
+    classLvl === 5 &&
+    ['fighter', 'barbarian', 'paladin', 'ranger', 'monk'].includes(activeClassId)
   ) {
     autoUnlocks.push('Extra Attack (2x strikes/action)');
   }
-  if (hero.level === 11 && hero.classId === 'fighter') {
+  if (classLvl === 11 && activeClassId === 'fighter') {
     autoUnlocks.push('Extra Attack (3x strikes/action)');
   }
-  if (hero.level === 5 && hero.classId === 'rogue') {
+  if (classLvl === 5 && activeClassId === 'rogue') {
     autoUnlocks.push('Uncanny Dodge & 3d6 Sneak Attack');
   }
-  if (hero.level === 7 && hero.classId === 'rogue') autoUnlocks.push('4d6 Sneak Attack');
-  if (hero.level === 9 && hero.classId === 'rogue') autoUnlocks.push('5d6 Sneak Attack');
-  if (hero.level === 11 && hero.classId === 'rogue') autoUnlocks.push('6d6 Sneak Attack');
+  if (classLvl === 7 && activeClassId === 'rogue') autoUnlocks.push('4d6 Sneak Attack');
+  if (classLvl === 9 && activeClassId === 'rogue') autoUnlocks.push('5d6 Sneak Attack');
+  if (classLvl === 11 && activeClassId === 'rogue') autoUnlocks.push('6d6 Sneak Attack');
 
   let gainedAsi = false;
-  if (isAsiLevel(hero.classId, hero.level)) {
+  if (isAsiLevel(activeClassId, classLvl)) {
     hero.levelUpPoints += 1;
     hero.draftedFeatIds = draftFeatOptionsForHero(hero, rng);
     gainedAsi = true;
@@ -1421,7 +1645,7 @@ export function applyInteractiveLevelUp(
     hero.draftedSpellIds = draftSpellOptionsForHero(hero, rng);
     if (hero.draftedSpellIds.length > 0) {
       gainedSpellDraft = true;
-      autoUnlocks.push('Spellbook Scroll Draft (+1–2 New Spells)');
+      autoUnlocks.push('Spellbook Scroll Draft (+1 New Spell)');
     }
   }
 
@@ -2226,6 +2450,223 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     }
   }
 
+  // === MULTICLASS SECONDARY CLASS SIGNATURE FEATURES ===
+  const secClass = hero.secondaryClassId;
+  const secLvl = hero.secondaryClassLevel ?? 0;
+  if (secClass && secLvl > 0) {
+    if (secClass === 'fighter' && !list.some((a) => a.id === 'second_wind')) {
+      list.push({
+        id: 'second_wind',
+        name: 'Second Wind',
+        kind: 'feature',
+        economy: 'bonus',
+        slotLevel: 0,
+        rangeFt: 0,
+        reachFt: 0,
+        isRanged: false,
+        concentration: false,
+        windup: 0.35,
+        targeting: 'self',
+        tags: ['heal', 'defensive'],
+        baseWeight: 7.5,
+        avgDmg: 0,
+        effect: 'second_wind',
+        healDice: '1d10',
+        healFlat: secLvl,
+        chargeKey: 'second_wind',
+        restType: 'short',
+        description: `Multiclass Fighter (Short Rest): Regain 1d10+${secLvl} HP.`,
+      });
+      if (secLvl >= 2 && !list.some((a) => a.id === 'action_surge')) {
+        list.push({
+          id: 'action_surge',
+          name: 'Action Surge',
+          kind: 'feature',
+          economy: 'bonus',
+          slotLevel: 0,
+          rangeFt: 5,
+          reachFt: 5,
+          isRanged: false,
+          concentration: false,
+          windup: 0.25,
+          targeting: 'enemy',
+          tags: ['damage', 'finisher'],
+          baseWeight: 8.2,
+          avgDmg: 9 + Math.max(strMod, dexMod),
+          effect: 'action_surge',
+          chargeKey: 'action_surge',
+          restType: 'short',
+          attackBonus: sheet.profBonus + Math.max(strMod, dexMod) + wepAtkBonus,
+          damageDice: `1d8${fmtMod(Math.max(strMod, dexMod) + wepDmgBonus)}`,
+          damageType: 'slashing',
+          critMin,
+          description: 'Multiclass Fighter (Short Rest): Surge into an immediate extra melee strike!',
+        });
+      }
+    } else if (secClass === 'barbarian' && !list.some((a) => a.id === 'barbarian_rage')) {
+      list.push({
+        id: 'barbarian_rage',
+        name: 'Rage',
+        kind: 'feature',
+        economy: 'bonus',
+        slotLevel: 0,
+        rangeFt: 0,
+        reachFt: 0,
+        isRanged: false,
+        concentration: false,
+        windup: 0.35,
+        targeting: 'self',
+        tags: ['buff', 'defensive'],
+        baseWeight: 10.2,
+        avgDmg: 0,
+        effect: 'barbarian_rage',
+        chargeKey: 'barbarian_rage',
+        restType: 'long',
+        description: 'Multiclass Barbarian (Long Rest): Enter Rage (+2 melee dmg & physical resistance).',
+      });
+    } else if (secClass === 'paladin' && !list.some((a) => a.id === 'lay_on_hands')) {
+      list.push({
+        id: 'lay_on_hands',
+        name: 'Lay on Hands',
+        kind: 'feature',
+        economy: 'action',
+        slotLevel: 0,
+        rangeFt: 5,
+        reachFt: 5,
+        isRanged: false,
+        concentration: false,
+        windup: 0.4,
+        targeting: 'ally',
+        tags: ['heal'],
+        baseWeight: 8.2,
+        avgDmg: 0,
+        effect: 'cure_wounds',
+        healDice: '1d8',
+        healFlat: secLvl * 4,
+        chargeKey: 'lay_on_hands',
+        restType: 'long',
+        description: `Multiclass Paladin (Long Rest): Restores 1d8+${secLvl * 4} HP by touch.`,
+      });
+      if (secLvl >= 2 && !list.some((a) => a.id === 'divine_smite')) {
+        list.push({
+          id: 'divine_smite',
+          name: 'Divine Smite',
+          kind: 'feature',
+          economy: 'action',
+          slotLevel: 1,
+          rangeFt: 5,
+          reachFt: 5,
+          isRanged: false,
+          concentration: false,
+          windup: 0.35,
+          targeting: 'enemy',
+          tags: ['damage', 'finisher', 'highSlot'],
+          baseWeight: 11.4,
+          avgDmg: 15 + Math.max(strMod, dexMod),
+          effect: 'divine_smite',
+          attackBonus: sheet.profBonus + Math.max(strMod, dexMod) + wepAtkBonus,
+          damageDice: `1d8${fmtMod(Math.max(strMod, dexMod) + wepDmgBonus)}`,
+          damageType: 'radiant',
+          critMin,
+          description: 'Multiclass Paladin (L1 Slot): Channels +2d8 Radiant Smite into a melee strike!',
+        });
+      }
+    } else if (secClass === 'monk' && secLvl >= 2 && !list.some((a) => a.id === 'flurry_of_blows')) {
+      list.push({
+        id: 'flurry_of_blows',
+        name: 'Ki: Flurry of Blows',
+        kind: 'feature',
+        economy: 'bonus',
+        slotLevel: 0,
+        rangeFt: 5,
+        reachFt: 5,
+        isRanged: false,
+        concentration: false,
+        windup: 0.3,
+        targeting: 'enemy',
+        tags: ['damage', 'finisher'],
+        baseWeight: 9.8,
+        avgDmg: (3.5 + dexMod) * 2,
+        effect: 'melee_attack',
+        multiattack: 2,
+        chargeKey: 'ki',
+        restType: 'short',
+        attackBonus: sheet.profBonus + dexMod,
+        damageDice: `1d4${fmtMod(dexMod)}`,
+        damageType: 'bludgeoning',
+        critMin,
+        description: 'Multiclass Monk (1 Ki): Unleashes 2 rapid Martial Arts strikes!',
+      });
+    } else if (secClass === 'bard' && !list.some((a) => a.id === 'bardic_inspiration')) {
+      list.push({
+        id: 'bardic_inspiration',
+        name: 'Bardic Inspiration',
+        kind: 'feature',
+        economy: 'bonus',
+        slotLevel: 0,
+        rangeFt: 60,
+        reachFt: 0,
+        isRanged: true,
+        concentration: false,
+        windup: 0.35,
+        targeting: 'ally',
+        tags: ['buff'],
+        baseWeight: 8.4,
+        avgDmg: 0,
+        effect: 'bless_single',
+        chargeKey: 'bardic_inspiration',
+        restType: secLvl >= 5 ? 'short' : 'long',
+        description: 'Multiclass Bard (Bonus Action): Inspires an ally (+1d4/Bless bonus).',
+      });
+    } else if (secClass === 'cleric' && secLvl >= 2 && !list.some((a) => a.id === 'channel_divinity')) {
+      list.push({
+        id: 'channel_divinity',
+        name: 'Channel Divinity',
+        kind: 'feature',
+        economy: 'action',
+        slotLevel: 0,
+        rangeFt: 30,
+        reachFt: 0,
+        isRanged: true,
+        concentration: false,
+        windup: 0.45,
+        targeting: 'multi-ally',
+        tags: ['heal'],
+        baseWeight: 8.4,
+        avgDmg: 0,
+        effect: 'mass_heal',
+        healDice: '2d6',
+        healFlat: secLvl * 2,
+        chargeKey: 'channel_divinity',
+        restType: 'short',
+        description: 'Multiclass Cleric (Short Rest): Channels divine power to heal allies.',
+      });
+    } else if (secClass === 'druid' && secLvl >= 2 && !list.some((a) => a.id === 'wild_shape')) {
+      list.push({
+        id: 'wild_shape',
+        name: 'Wild Shape: Dire Bear',
+        kind: 'feature',
+        economy: 'bonus',
+        slotLevel: 0,
+        rangeFt: 0,
+        reachFt: 0,
+        isRanged: false,
+        concentration: false,
+        windup: 0.45,
+        targeting: 'self',
+        tags: ['buff', 'defensive', 'heal'],
+        baseWeight: 8.0,
+        avgDmg: 0,
+        effect: 'wild_shape',
+        healDice: '2d6',
+        healFlat: secLvl * 3,
+        chargeKey: 'wild_shape',
+        restType: 'short',
+        description: `Multiclass Druid (Short Rest): Assumes beast form for 2d6+${secLvl * 3} Temp HP.`,
+      });
+    }
+  }
+
   // === OPEN WILDCARD SUBCLASS FEATURES (Safe Cross-Class Resolution!) ===
   if (hero.subclassName === 'The Hexblade') {
     pushMelee('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', Math.max(chaMod, strMod), 9.4);
@@ -2387,7 +2828,14 @@ export function heroToCombatUnit(
     basePeriod = Number((basePeriod * 0.75).toFixed(2));
   }
 
-  const maxSlots = getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName, blessings);
+  const maxSlots = getSlotsForClassLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    blessings,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
   let slots: UnitSlots;
   if (hero.sandboxSlotOverride) {
     slots = cloneSlots(hero.sandboxSlotOverride);
@@ -2404,7 +2852,15 @@ export function heroToCombatUnit(
     slots = maxSlots;
   }
 
-  const defaultCharges = getDefaultClassCharges(hero.classId, hero.level, hero.subclassName, sheet.stats.cha, blessings);
+  const defaultCharges = getDefaultClassCharges(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    sheet.stats.cha,
+    blessings,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
   const classCharges: Record<string, ClassChargePool> = {};
   for (const [k, def] of Object.entries(defaultCharges)) {
     const existing = hero.classCharges?.[k];
@@ -2516,7 +2972,12 @@ export function heroToCombatUnit(
     epithet: hero.epithet,
     fightingStyle: hero.fightingStyle,
     feats: [...hero.campFeats],
-    sneakDice: hero.classId === 'rogue' ? Math.min(6, Math.ceil(hero.level / 2)) : 0,
+    sneakDice:
+      hero.classId === 'rogue'
+        ? Math.min(6, Math.ceil((hero.primaryClassLevel ?? hero.level) / 2))
+        : hero.secondaryClassId === 'rogue' && (hero.secondaryClassLevel ?? 0) > 0
+          ? Math.min(6, Math.ceil((hero.secondaryClassLevel ?? 0) / 2))
+          : 0,
     extraAttacks:
       hero.classId === 'fighter' && hero.level >= 11
         ? 3

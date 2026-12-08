@@ -36,8 +36,9 @@ const NODE_TAG: Record<MapNodeType, string> = {
 
 function nodeCoords(node: MapNode, maxRank: number): { xPct: number; yPct: number } {
   const span = Math.max(1, maxRank - 1);
-  const xPct = 5 + ((node.rank - 1) / span) * 90;
-  const yPct = node.lane === 0 ? 25 : node.lane === 1 ? 54 : 82;
+  // Keep nodes cleanly inside the unrolled scroll margins of map.png (11%..89%)
+  const xPct = 11 + ((node.rank - 1) / span) * 78;
+  const yPct = node.lane === 0 ? 25 : node.lane === 1 ? 52 : 80;
   return { xPct, yPct };
 }
 
@@ -100,7 +101,8 @@ export class ActMapScreen implements Screen {
     if (!this.root) return;
     const run = this.getRunState();
     const map = run.actMap;
-    const maxRank = Math.max(...map.nodes.map((n) => n.rank), 13);
+    const isTutorial = Boolean(map.isTutorial || run.isTutorial);
+    const maxRank = Math.max(...map.nodes.map((n) => n.rank), isTutorial ? 5 : 13);
     const reachable = new Set(getReachableNodeIds(map));
     const visited = new Set(map.visitedNodeIds);
 
@@ -108,7 +110,7 @@ export class ActMapScreen implements Screen {
     this.root.style.backgroundSize = 'cover';
     this.root.style.backgroundPosition = 'center';
 
-    this.topBar?.syncRun(run, false, true, ACT_NAMES[map.act]);
+    this.topBar?.syncRun(run, false, true, isTutorial ? 'Guided Tutorial Expedition' : ACT_NAMES[map.act]);
     this.root.innerHTML = '';
 
     const shell = document.createElement('div');
@@ -119,22 +121,29 @@ export class ActMapScreen implements Screen {
     const readyCount = [...run.activeParty, ...run.bench].filter(
       (h) => getPendingLevelUps(h) > 0,
     ).length;
-    const canSwapSubclass = !run.firstCombatStarted && run.activeParty.some((h) => !h.subclassSwapUsed);
+    const canSwapSubclass =
+      !run.firstCombatStarted &&
+      !run.tymoraFreeSwapUsed &&
+      run.blessings.includes('tymora_wild_reroll');
 
     header.innerHTML = `
       <div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="ribbon-banner">EXPEDITION ATLAS · ACT ${map.act}/3</span>
-          <span class="title-font" style="font-size:18px;">${ACT_NAMES[map.act]}</span>
+          <span class="ribbon-banner">${isTutorial ? 'GUIDED TUTORIAL · 5 NODES' : `EXPEDITION ATLAS · ACT ${map.act}/3`}</span>
+          <span class="title-font" style="font-size:18px;">${isTutorial ? 'Tutorial Expedition (1 of Every Node)' : ACT_NAMES[map.act]}</span>
           ${map.bloodInkActive ? `<span class="wax-seal crimson">BLOOD-INK PATHS UNLOCKED</span>` : ''}
         </div>
         <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
-          3 Guaranteed <strong>Town</strong> Hubs (Ranks 4, 8 &amp; 12 · +1 Level each)${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Roster [I] before Fight 1 for Free Class/Subclass Swap!</strong>' : ''}
+          ${
+            isTutorial
+              ? 'Follow the black ink trail through 1 Skirmish, 1 "?" Event, 1 Town Hub, 1 Elite, and 1 Act Boss.'
+              : '3 Guaranteed <strong>Town</strong> Hubs (Ranks 4, 8 &amp; 12 · +1 Level each)'
+          }${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Character Sheet [I] before Fight 1 for your 1 Free Tymora Swap!</strong>' : ''}
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         ${readyCount > 0 ? `<span class="wax-seal emerald">${readyCount} Hero Ready to Level!</span>` : ''}
-        <button type="button" id="map-roster-btn" class="retro-btn parchment-btn">[I] Roster &amp; Items</button>
+        <button type="button" id="map-roster-btn" class="retro-btn parchment-btn">[I] Character Sheet &amp; Items</button>
       </div>
     `;
     header.querySelector('#map-roster-btn')?.addEventListener('click', () => {
@@ -142,33 +151,38 @@ export class ActMapScreen implements Screen {
       this.router.openOverlay('ROSTER_DRAWER');
     });
 
-    // Clean, solid unmarked parchment surface (#efe2c4) with ZERO clutter or background lines!
+    // Antique unrolled parchment scroll (public/assets/sprites/interface/map/map.png)
     const board = document.createElement('div');
-    board.className = 'map-board';
-    board.style.backgroundColor = '#efe2c4';
-    board.style.backgroundImage = 'none';
+    board.className = 'map-board map-scroll-board';
+    board.style.backgroundColor = 'transparent';
+    board.style.backgroundImage = `url('./assets/sprites/interface/map/map.png')`;
+    board.style.backgroundSize = '100% 100%';
+    board.style.backgroundRepeat = 'no-repeat';
+    board.style.backgroundPosition = 'center';
 
-    const rankLabels = [
-      'I',
-      'II',
-      'III',
-      'IV · TOWN',
-      'V',
-      'VI',
-      'VII',
-      'VIII · TOWN',
-      'IX',
-      'X',
-      'XI',
-      'XII · TOWN',
-      'XIII · BOSS',
-    ];
+    const rankLabels = isTutorial
+      ? ['I · SKIRMISH', 'II · EVENT', 'III · TOWN', 'IV · ELITE', 'V · BOSS']
+      : [
+          'I',
+          'II',
+          'III',
+          'IV · TOWN',
+          'V',
+          'VI',
+          'VII',
+          'VIII · TOWN',
+          'IX',
+          'X',
+          'XI',
+          'XII · TOWN',
+          'XIII · BOSS',
+        ];
     rankLabels.slice(0, maxRank).forEach((lbl, idx) => {
       const tag = document.createElement('div');
-      const isTown = idx === 3 || idx === 7 || idx === 11;
+      const isTown = isTutorial ? idx === 2 : idx === 3 || idx === 7 || idx === 11;
       const isBoss = idx === maxRank - 1;
       tag.className = `map-rank-label ${isTown ? 'camp-rank' : isBoss ? 'boss-rank' : ''}`;
-      tag.style.left = `${5 + (idx / Math.max(1, maxRank - 1)) * 90}%`;
+      tag.style.left = `${11 + (idx / Math.max(1, maxRank - 1)) * 78}%`;
       tag.textContent = lbl;
       board.appendChild(tag);
     });
