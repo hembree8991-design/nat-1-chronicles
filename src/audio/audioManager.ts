@@ -22,7 +22,7 @@ import {
 export const PINNED_MUSIC: PinnedMusicMap = {
   title: '/assets/audio/music/title theme/first_light_particles.wav',
   map: '/assets/audio/music/map',
-  combat: '/assets/audio/music/combat',
+  combat: '/assets/audio/music/act 1|/assets/audio/music/act_1|/assets/audio/music/combat',
   boss: '/assets/audio/music/boss',
   campTown: '/assets/audio/music/camp_town',
   event: '/assets/audio/music/event',
@@ -97,6 +97,7 @@ export class WebAudioManager implements IAudioManager {
   private muted = false;
   private lastPlayed = new Map<SfxId, number>();
   private sfxRoundRobin = new Map<SfxId, number>();
+  private lastChannelUrl = new Map<MusicChannelId, string>();
   private decodedBuffers = new Map<string, AudioBuffer | null>();
   private loadingBuffers = new Set<string>();
   private activeNodes = new Set<AudioScheduledSourceNode>();
@@ -134,9 +135,16 @@ export class WebAudioManager implements IAudioManager {
           )
         : ['  (no audio files found under public/assets/audio/)'];
 
-    const channelLines = (Object.keys(this.routing.music) as MusicChannelId[]).map(
-      (ch) => `  • ${ch}: ${this.routing.music[ch][0] ?? '(silent — no file matched)'}`,
-    );
+    const channelLines = (Object.keys(this.routing.music) as MusicChannelId[]).map((ch) => {
+      const tracks = this.routing.music[ch];
+      const summary =
+        tracks.length === 0
+          ? '(silent — no file matched)'
+          : tracks.length === 1
+            ? tracks[0]
+            : `${tracks.length} tracks (random pick): ${tracks.join(', ')}`;
+      return `  • ${ch}: ${summary}`;
+    });
 
     console.info(
       `[AudioManager] Discovered ${this.routing.totalFiles} audio file(s) under public/assets/audio/:\n` +
@@ -150,10 +158,18 @@ export class WebAudioManager implements IAudioManager {
     return this.routing;
   }
 
+  /** Pick a track for the given channel (randomly among all tracks when a folder like `act 1` has multiple files, avoiding back-to-back repeats). */
   private resolveMusicPublicUrl(channel: MusicChannelId | null): string | null {
     if (!channel) return null;
     const list = this.routing.music[channel];
-    return list && list.length > 0 ? list[0] : null;
+    if (!list || list.length === 0) return null;
+    if (list.length === 1) return list[0];
+
+    const prev = this.lastChannelUrl.get(channel);
+    const pool = prev ? list.filter((u) => u !== prev) : list;
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? list[0];
+    this.lastChannelUrl.set(channel, chosen);
+    return chosen;
   }
 
   private targetMusicVolume(): number {
@@ -291,6 +307,21 @@ export class WebAudioManager implements IAudioManager {
 
   public playMusic(track: MusicTrackId): void {
     const channel = toMusicChannel(track);
+
+    // If this exact music channel is already playing cleanly (e.g. Staging -> Roll Initiative), keep playing seamlessly
+    if (
+      channel &&
+      this.activeChannel === channel &&
+      this.currentMusicUrl &&
+      this.musicEl &&
+      !this.musicEl.paused &&
+      this.fadeTimer === null
+    ) {
+      this.musicTrack = track;
+      this.musicEl.volume = this.targetMusicVolume();
+      return;
+    }
+
     const nextPublicUrl = this.resolveMusicPublicUrl(channel);
 
     // If this exact file is already playing cleanly, keep playing seamlessly

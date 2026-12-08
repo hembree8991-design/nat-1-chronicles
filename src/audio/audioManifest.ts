@@ -374,7 +374,7 @@ const MUSIC_RULES: MusicRule[] = [
       'war drums',
     ],
     filenameWords: ['battle', 'combat', 'fight', 'skirmish', 'encounter', 'clash'],
-    folderHints: ['combat', 'battle', 'fight'],
+    folderHints: ['act 1', 'act1', 'combat', 'battle', 'fight'],
   },
   {
     channel: 'music:title',
@@ -551,24 +551,34 @@ function lookupPinnedMusic(
   const normRel = normalizeAudioRelPath(file.relPath);
   const normRelNoExt = normRel.replace(/\.[a-z0-9]+$/i, '');
   const normStem = normalizeAudioName(file.stem);
+  const normFolders = file.folders.map((f) => normalizeAudioName(f));
 
   for (const [key, channel] of PINNED_KEY_TO_CHANNEL) {
-    const rawPin = pinned[key]?.trim();
-    if (!rawPin) continue;
-    const pinRel = normalizeAudioRelPath(rawPin);
-    const pinRelNoExt = pinRel.replace(/\.[a-z0-9]+$/i, '');
+    const rawPinSpec = pinned[key]?.trim();
+    if (!rawPinSpec) continue;
+    // Allow pipe-separated fallback folder/file pins (e.g. "/assets/audio/music/act 1|/assets/audio/music/combat")
+    const candidates = rawPinSpec.split('|').map((s) => s.trim()).filter(Boolean);
+    for (const rawPin of candidates) {
+      const pinRel = normalizeAudioRelPath(rawPin);
+      const pinRelNoExt = pinRel.replace(/\.[a-z0-9]+$/i, '');
 
-    // 1. Exact relative path match (with or without extension)
-    if (pinRel === normRel || pinRelNoExt === normRelNoExt) {
-      return channel;
-    }
-    // 2. Folder prefix match (e.g. "/assets/audio/music/camp_town" matches any audio file inside music/camp_town/)
-    if (pinRel && normRel.startsWith(pinRel + '/')) {
-      return channel;
-    }
-    // 3. Exact normalized filename stem match (when pin has no slashes)
-    if (!pinRel.includes('/') && normalizeAudioName(rawPin) === normStem) {
-      return channel;
+      // 1. Exact relative path match (with or without extension)
+      if (pinRel === normRel || pinRelNoExt === normRelNoExt) {
+        return channel;
+      }
+      // 2. Folder prefix match (e.g. "/assets/audio/music/camp_town" or "/assets/audio/music/act 1")
+      if (pinRel && normRel.startsWith(pinRel + '/')) {
+        return channel;
+      }
+      // 3. Normalized folder-segment match (e.g. folder named "camp_town" or "act 1" anywhere under audio/)
+      const pinLastSeg = normalizeAudioName(pinRel.split('/').pop() ?? '');
+      if (pinLastSeg && normFolders.includes(pinLastSeg)) {
+        return channel;
+      }
+      // 4. Exact normalized filename stem match (when pin has no slashes)
+      if (!pinRel.includes('/') && normalizeAudioName(rawPin) === normStem) {
+        return channel;
+      }
     }
   }
   return null;
