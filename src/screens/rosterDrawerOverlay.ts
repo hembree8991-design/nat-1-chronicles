@@ -577,73 +577,7 @@ export class RosterDrawerOverlay implements Overlay {
     eqHdr.appendChild(stripBtn);
     right.appendChild(eqHdr);
 
-    const equipSquares = document.createElement('div');
-    equipSquares.className = 'equip-square-row';
-
-    const makeEquipSquare = (
-      label: string,
-      slotType: 'weapon' | 'armor' | 'attunement',
-      item: HeroCharacter['equipment']['weapon'],
-      attuneIdx?: number,
-    ) => {
-      const box = document.createElement('div');
-      box.className = `inv-square-tile equip-slot ${item ? `filled rarity-${item.rarity}` : 'empty'}`;
-      box.dataset.tip = item
-        ? `${item.name} (${item.rarity.toUpperCase()} ${label}): ${item.summary} — Click to unequip`
-        : `${label} Slot (Empty) — Drag or click gear from Items to equip`;
-      box.innerHTML = `
-        <div class="inv-square-icon">${itemIconSvg(item, slotType)}</div>
-        <div class="inv-square-tag">${label}</div>
-        ${item ? `<div class="inv-square-name">${item.name}</div>` : `<div class="inv-square-empty">Empty</div>`}
-      `;
-      box.addEventListener('click', () => {
-        if (inCombat || !item) return;
-        if (unequipToPack(run, h.id, slotType, attuneIdx)) {
-          this.audio.play('equip');
-          this.onRosterChanged();
-          this.render();
-        }
-      });
-      box.addEventListener('dragover', (e) => {
-        if (inCombat) return;
-        e.preventDefault();
-        box.classList.add('drag-over');
-      });
-      box.addEventListener('dragleave', () => box.classList.remove('drag-over'));
-      box.addEventListener('drop', (e) => {
-        e.preventDefault();
-        box.classList.remove('drag-over');
-        if (inCombat || this.draggedPackIdx === null) return;
-        const pItem = run.partyPack[this.draggedPackIdx];
-        if (!pItem || pItem.slot !== slotType) {
-          this.toast.show(`Item must go in ${pItem?.slot ?? ''} slot.`);
-          return;
-        }
-        const res = equipFromPack(run, h.id, this.draggedPackIdx, attuneIdx);
-        this.draggedPackIdx = null;
-        if (res.ok) {
-          this.audio.play('equip');
-          if (res.warning) this.toast.show(`⚠ ${res.warning}`);
-          this.onRosterChanged();
-          this.render();
-        }
-      });
-      return box;
-    };
-
-    equipSquares.append(
-      makeEquipSquare('WPN', 'weapon', h.equipment.weapon),
-      makeEquipSquare('ARM', 'armor', h.equipment.armor),
-      makeEquipSquare('ATT 1', 'attunement', h.equipment.attunement[0] ?? null, 0),
-      makeEquipSquare('ATT 2', 'attunement', h.equipment.attunement[1] ?? null, 1),
-      makeEquipSquare('ATT 3', 'attunement', h.equipment.attunement[2] ?? null, 2),
-    );
-    if (sheet.maxAttunementSlots >= 4) {
-      equipSquares.append(
-        makeEquipSquare('ATT 4', 'attunement', h.equipment.attunement[3] ?? null, 3),
-      );
-    }
-    right.appendChild(equipSquares);
+    right.appendChild(this.buildEquipRow(run, h, sheet.maxAttunementSlots, inCombat));
 
     // Hero 2-Slot Combat Quick-Belt
     if (!h.quickBelt) h.quickBelt = [null, null];
@@ -840,20 +774,167 @@ export class RosterDrawerOverlay implements Overlay {
       beltGrid.appendChild(card);
     });
 
+    const sheet = computeEffectiveSheet(hero, run.blessings);
     const packSec = document.createElement('div');
     packSec.className = 'inv-section-box';
     packSec.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
         <div>
-          <div class="folio-section-label">Shared Party Pack — Gear Inventory (${run.partyPack.length} Items)</div>
-          <div style="font-size:10px; color:var(--ink-muted);">Click any square item icon to equip it directly onto <strong>${hero.name}</strong> (hover for full stats).</div>
+          <div class="folio-section-label">${hero.name}'s Equipped Gear &amp; Shared Party Pack (${run.partyPack.length} Items)</div>
+          <div style="font-size:10px; color:var(--ink-muted);">Click or drag any item below onto <strong>${hero.name}</strong>'s gear slots to equip immediately.</div>
         </div>
       </div>
     `;
+    packSec.appendChild(this.buildEquipRow(run, hero, sheet.maxAttunementSlots, inCombat));
+    const divider = document.createElement('div');
+    divider.style.cssText = 'height:1px; background:rgba(90,60,36,0.22); margin:8px 0;';
+    packSec.appendChild(divider);
     packSec.appendChild(this.buildPackSquareGrid(run, hero, inCombat));
 
     wrap.append(heroBeltSec, beltSec, packSec);
     host.appendChild(wrap);
+  }
+
+  private clearDropHighlights(): void {
+    this.el?.querySelectorAll('.equip-slot.drop-valid, .equip-slot.drag-over').forEach((el) => {
+      el.classList.remove('drop-valid', 'drag-over');
+    });
+  }
+
+  private tryEquipItem(
+    run: RunState,
+    h: HeroCharacter,
+    packIdx: number,
+    inCombat: boolean,
+    preferredAttuneIdx?: number,
+  ): void {
+    if (inCombat) {
+      this.audio.play('blip');
+      this.toast.show('Cannot swap gear during live combat!');
+      return;
+    }
+    const item = run.partyPack[packIdx];
+    if (!item) return;
+
+    const res = equipFromPack(run, h.id, packIdx, preferredAttuneIdx);
+    this.draggedPackIdx = null;
+    this.clearDropHighlights();
+
+    if (!res.ok) {
+      this.audio.play('blip');
+      this.toast.show(res.warning ?? `Could not equip ${item.name} on ${h.name}.`);
+      return;
+    }
+
+    this.audio.play('equip');
+    if (res.warning) {
+      this.toast.show(`Equipped ${item.name} on ${h.name} (⚠ ${res.warning})`);
+    } else {
+      this.toast.show(`Equipped ${item.name} on ${h.name}!`);
+    }
+    this.onRosterChanged();
+    this.render();
+  }
+
+  private buildEquipRow(
+    run: RunState,
+    h: HeroCharacter,
+    maxAttunementSlots: number,
+    inCombat: boolean,
+  ): HTMLElement {
+    const equipSquares = document.createElement('div');
+    equipSquares.className = 'equip-square-row';
+
+    const makeEquipSquare = (
+      label: string,
+      slotType: 'weapon' | 'armor' | 'attunement',
+      item: HeroCharacter['equipment']['weapon'],
+      attuneIdx?: number,
+    ) => {
+      const box = document.createElement('div');
+      box.className = `inv-square-tile equip-slot ${item ? `filled rarity-${item.rarity}` : 'empty'}`;
+      box.dataset.slotType = slotType;
+      box.dataset.tipTitle = item ? `${item.name} (${label})` : `${label} Slot (Empty)`;
+      box.dataset.tip = item
+        ? `${item.rarity.toUpperCase()} ${slotType.toUpperCase()}: ${item.summary} — Click to unequip.`
+        : `Click or drag any ${slotType === 'attunement' ? 'attunement relic, shield, cloak, ring, wand, or boots' : slotType} from the Party Pack to equip.`;
+      box.innerHTML = `
+        <div class="inv-square-icon">${itemIconSvg(item, slotType)}</div>
+        <div class="inv-square-tag">${label}</div>
+        ${item ? `<div class="inv-square-name">${item.name}</div>` : `<div class="inv-square-empty">Empty</div>`}
+      `;
+      box.addEventListener('click', () => {
+        if (inCombat || !item) return;
+        if (unequipToPack(run, h.id, slotType, attuneIdx)) {
+          this.audio.play('equip');
+          this.toast.show(`Unequipped ${item.name} to Party Pack.`);
+          this.onRosterChanged();
+          this.render();
+        }
+      });
+      box.addEventListener('dragover', (e) => {
+        if (inCombat) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        box.classList.add('drag-over');
+      });
+      box.addEventListener('dragleave', () => box.classList.remove('drag-over'));
+      box.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        box.classList.remove('drag-over');
+        if (inCombat) return;
+        const raw = e.dataTransfer?.getData('text/plain');
+        const idx =
+          this.draggedPackIdx !== null
+            ? this.draggedPackIdx
+            : raw !== undefined && raw !== '' && !Number.isNaN(Number(raw))
+              ? Number(raw)
+              : null;
+        if (idx === null) return;
+        const pItem = run.partyPack[idx];
+        if (!pItem) return;
+        // Smart-route to the item's matching slot (respect exact attunement slot if dropped on one!)
+        const targetAttune = pItem.slot === 'attunement' && slotType === 'attunement' ? attuneIdx : undefined;
+        this.tryEquipItem(run, h, idx, inCombat, targetAttune);
+      });
+      return box;
+    };
+
+    equipSquares.append(
+      makeEquipSquare('WPN', 'weapon', h.equipment.weapon),
+      makeEquipSquare('ARM', 'armor', h.equipment.armor),
+      makeEquipSquare('ATT 1', 'attunement', h.equipment.attunement[0] ?? null, 0),
+      makeEquipSquare('ATT 2', 'attunement', h.equipment.attunement[1] ?? null, 1),
+      makeEquipSquare('ATT 3', 'attunement', h.equipment.attunement[2] ?? null, 2),
+    );
+    if (maxAttunementSlots >= 4) {
+      equipSquares.append(
+        makeEquipSquare('ATT 4', 'attunement', h.equipment.attunement[3] ?? null, 3),
+      );
+    }
+
+    // Also accept drops in the gaps between slots inside the equip row
+    equipSquares.addEventListener('dragover', (e) => {
+      if (inCombat) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    });
+    equipSquares.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (inCombat) return;
+      const raw = e.dataTransfer?.getData('text/plain');
+      const idx =
+        this.draggedPackIdx !== null
+          ? this.draggedPackIdx
+          : raw !== undefined && raw !== '' && !Number.isNaN(Number(raw))
+            ? Number(raw)
+            : null;
+      if (idx === null) return;
+      this.tryEquipItem(run, h, idx, inCombat);
+    });
+
+    return equipSquares;
   }
 
   private buildPackSquareGrid(run: RunState, h: HeroCharacter, inCombat: boolean): HTMLElement {
@@ -867,31 +948,41 @@ export class RosterDrawerOverlay implements Overlay {
 
     run.partyPack.forEach((item, pIdx) => {
       const profOk = item.universalMastery || !item.proficiencyReq || h.proficiencies.includes(item.proficiencyReq);
+      const slotLabel =
+        item.slot === 'weapon' ? 'WEAPON' : item.slot === 'armor' ? 'ARMOR' : 'ATTUNEMENT';
       const tile = document.createElement('div');
       tile.className = `inv-square-tile filled rarity-${item.rarity} ${!profOk ? 'no-prof' : ''}`;
       tile.draggable = !inCombat;
-      tile.dataset.tip = `${item.name} (${item.rarity.toUpperCase()} ${item.slot.toUpperCase()}): ${item.summary}${!profOk ? ' · ⚠ Not proficient' : ''} — Click to equip on ${h.name}`;
+      tile.dataset.tipTitle = `${item.name} (${item.rarity.toUpperCase()} ${slotLabel})`;
+      tile.dataset.tip = `${item.summary}${!profOk ? ' · ⚠ Not proficient (can still equip with penalty)' : ' · ✓ Proficient'} — Click or drag onto ${h.name}'s gear slots to equip.`;
       tile.innerHTML = `
         <div class="inv-square-icon">${itemIconSvg(item)}</div>
         <div class="inv-square-tag">${item.rarity === 'legendary' ? '★ LEG' : item.slot.slice(0, 3).toUpperCase()}</div>
         <div class="inv-square-name">${item.name}</div>
-        ${!profOk ? `<span class="inv-warn-dot" title="Not proficient">!</span>` : ''}
+        ${!profOk ? `<span class="inv-warn-dot">!</span>` : ''}
       `;
-      tile.addEventListener('dragstart', () => {
-        this.draggedPackIdx = pIdx;
-      });
-      tile.addEventListener('click', () => {
+      tile.addEventListener('dragstart', (e) => {
         if (inCombat) {
-          this.toast.show('Cannot swap gear during live combat!');
+          e.preventDefault();
           return;
         }
-        const res = equipFromPack(run, h.id, pIdx);
-        if (res.ok) {
-          this.audio.play('equip');
-          if (res.warning) this.toast.show(`⚠ ${res.warning}`);
-          this.onRosterChanged();
-          this.render();
+        this.draggedPackIdx = pIdx;
+        if (e.dataTransfer) {
+          e.dataTransfer.setData('text/plain', String(pIdx));
+          e.dataTransfer.effectAllowed = 'move';
         }
+        this.el?.querySelectorAll<HTMLElement>(`.equip-slot[data-slot-type="${item.slot}"]`).forEach((s) => {
+          s.classList.add('drop-valid');
+        });
+      });
+      tile.addEventListener('dragend', () => {
+        this.draggedPackIdx = null;
+        this.clearDropHighlights();
+      });
+      tile.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.tryEquipItem(run, h, pIdx, inCombat);
       });
       packGrid.appendChild(tile);
     });

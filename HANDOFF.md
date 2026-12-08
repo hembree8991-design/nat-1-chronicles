@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 5.3 — Clean Subclass Display, Boon-Gated Free Swap & Comprehensive Character Sheet Hover Tooltips** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 5.4 — Reliable Gear Click & Drag-and-Drop Equipping Across All Slots & Tabs** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: StS rarity pity `0%` early Legendaries & reset on drop, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
@@ -51,6 +51,12 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 5.4: Reliable Gear Click & Drag-and-Drop Equipping (`main`)
+- **Fixed Gear Click & Drag-and-Drop Equipping (`src/screens/rosterDrawerOverlay.ts`, `src/style.css`):**
+  - Added proper `e.dataTransfer.setData('text/plain', String(pIdx))`, `effectAllowed = 'move'`, `dragend` cleanup, and `.inv-square-tile > * { pointer-events: none; }` so drags and clicks never silently drop or misfire on tile child nodes.
+  - Highlighted matching target gear slots in green dashed glow (`.drop-valid`) while dragging, and smart-routed drops anywhere on the Equipped Gear row to the item's matching slot (so dragging a Shield onto `ARM` or a Focus/Wand onto `WPN` automatically equips into an open Attunement slot instead of failing).
+  - Rendered the selected hero's live Equipped Gear row on BOTH `Hero Sheet & Gear` and `Items & Quick-Belts` tabs, and added guaranteed toast feedback for both successful equips and blocked equips (such as *Ilmater's Martyrdom* forbidding Magic Weapons).
 
 ### 2026-12-08 — Milestone 5.3: Clean Subclass Display, Boon-Gated Free Swap & Comprehensive Hover Tooltips (`main`)
 - **Clean Subclass Presentation (`src/sim/characterGen.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/campfireScreen.ts`, `src/style.css`):**
@@ -188,11 +194,12 @@ Full design and UI specifications live in the repository:
 - [x] **Combat Music Playback Fix:** Eliminated duplicate `enter()`/`reset()` `playMusic` abort race, fixed mid-crossfade idempotency, preserved blob MIME types, and added direct-URL / browser-codec fallback without modifying any audio files
 - [x] **Bottom-Bar Drag-and-Drop Reserve Bench & Last Formation Persistence:** Drag bench hero cards from the bottom tray onto the 3D battlefield (RED model on empty ground when 4/4 full, GREEN model + swap ring over any battlefield hero to swap bench ↔ field, GREEN deploy on open `<4` slot); next skirmish automatically restores your last saved formation
 - [x] **Clean Subclass Presentation, Boon-Gated Swap & Comprehensive Tooltips:** Removed Standard/Anomaly/Unbound meta-labels, gated Pre-Fight-1 free swap strictly behind *Tymora's Wild Re-Roll*, and added rich parchment hover tooltips (`z-index: 500`, edge-clamped) across all 37 subclasses, class charges (*Second Wind*, *Action Surge*, *Rage*, *Ki*, etc.), spell slots, prepared spells, fighting styles, feats, Live AI Action Weights, stats, proficiencies, blessings, gear, and Quick-Belt items
+- [x] **Reliable Gear Click & Drag-and-Drop Equipping:** Fixed `dataTransfer` drag-and-drop, child `pointer-events: none`, `.drop-valid` slot highlights, smart slot auto-routing (shields/focuses/accessories route straight to Attunement), Equipped Gear row visible on both Roster & Items tabs, and clear toast feedback for every equip or block (e.g. *Ilmater's Martyrdom*)
 - [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 5.3 character sheet tooltips, clean subclass display & boon-gated swap on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 5.4 gear click & drag-and-drop equipping on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -200,9 +207,7 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify character sheet & tavern cards display clean subclass names (no "Standard" / "Anomaly" tags) with full hover tooltips explaining each subclass.
-   - Verify Pre-Fight-1 free Class/Subclass Swap ONLY appears when *Tymora's Wild Re-Roll* is chosen as the starting boon.
-   - Verify hover tooltips appear cleanly across *Second Wind*, *Action Surge*, class charges, spell slots, prepared spells, fighting styles, feats, Live AI Action Weights, ability scores, blessings, gear, and Quick-Belt items.
+   - Verify clicking OR dragging any weapon, armor, shield, wand, cloak, ring, boots, or legendary relic equips cleanly onto the selected hero across both `Hero Sheet & Gear` and `Items & Quick-Belts` tabs, with green valid-slot highlights and toast confirmation.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.
