@@ -8,11 +8,13 @@ import type { IAudioManager } from '../audio/audioManager.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
 import { previewActionOdds } from '../sim/ai.ts';
 import {
+  CLASS_SUBCLASSES,
   computeBehaviorBar,
   computeEffectiveSheet,
   getNextLevelXp,
   getPendingLevelUps,
   heroToCombatUnit,
+  swapStarterSubclass,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
@@ -240,19 +242,37 @@ export class RosterDrawerOverlay implements Overlay {
       )
       .join('');
 
+    const canSwapSub = !inCombat && !run.firstCombatStarted && !h.subclassSwapUsed;
+    const subChoices = CLASS_SUBCLASSES[h.classId] ?? [];
+
     left.innerHTML = `
       <div class="cand-head">
         <div class="cand-portrait" id="rd-portrait"></div>
         <div>
           <div class="title-font" style="font-size:16px;">${h.name} — Lvl ${h.level} ${h.classId.toUpperCase()}</div>
           <div style="font-size:10.5px; color:var(--ink-muted);">
-            ${h.raceName} · ${h.subclassName} · XP ${h.xp}/${nextXp}
+            ${h.raceName} · ${h.subclassName}${h.fightingStyle ? ` · ${h.fightingStyle}` : ''} · XP ${h.xp}/${nextXp}
             ${pendLvls > 0 ? '<strong style="color:#1e6b38;"> · READY TO LEVEL IN TOWN!</strong>' : ''}
           </div>
         </div>
       </div>
+      ${
+        canSwapSub && subChoices.length > 1
+          ? `<div class="subclass-swap-box">
+              <div style="font-size:10px; font-weight:700; color:#8b1e1e; margin-bottom:4px;">★ One-Time Free Subclass Swap (Available Before Fight 1):</div>
+              <div style="display:flex; flex-wrap:wrap; gap:5px;" id="rd-sub-swap">
+                ${subChoices
+                  .map(
+                    (sc) =>
+                      `<button type="button" data-sub="${sc}" class="retro-btn ${sc === h.subclassName ? 'active' : 'parchment-btn'}" style="font-size:10px; padding:3px 7px;" ${sc === h.subclassName ? 'disabled' : ''}>${sc}</button>`,
+                  )
+                  .join('')}
+              </div>
+            </div>`
+          : ''
+      }
       <div style="font-size:11px;">
-        <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>SPD:</strong> ${unitPreview.speedFt} ft · <strong>DC:</strong> ${sheet.spellSaveDc}
+        <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>SPD:</strong> ${unitPreview.speedFt} ft · <strong>Prof:</strong> +${sheet.profBonus} · <strong>DC:</strong> ${sheet.spellSaveDc}
       </div>
       <div class="stat-grid-6" style="font-size:11px;">
         ${this.statHtml('STR', sheet.stats.str)}
@@ -263,7 +283,7 @@ export class RosterDrawerOverlay implements Overlay {
         ${this.statHtml('CHA', sheet.stats.cha)}
       </div>
       <div style="font-size:10.5px;">
-        <strong>Alignment:</strong> <span title="${alignmentSummary(h.alignment)}">${alignmentLabel(h.alignment)}</span><br/>
+        <strong>Alignment:</strong> <span title="${alignmentSummary(h.alignment)}">${alignmentLabel(h.alignment)}</span> · <strong>AI Bias:</strong> ${h.aiBias.toUpperCase()}<br/>
         <strong>Background:</strong> ${bg.name} — ${bg.summary}<br/>
         <strong>Trait:</strong> <span data-kw="${h.trait}" style="text-decoration:underline dotted; cursor:help;">${trait.name}</span> — ${trait.summary}<br/>
         <strong>Proficiencies:</strong> ${h.proficiencies.map((p) => p.replace('_', ' ')).join(', ')}
@@ -287,6 +307,18 @@ export class RosterDrawerOverlay implements Overlay {
         ${oddsRows || '<div style="font-size:10px;">Weapon Attack 100%</div>'}
       </div>
     `;
+
+    left.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((sb) => {
+      sb.addEventListener('click', () => {
+        const nextSub = sb.dataset.sub;
+        if (nextSub && swapStarterSubclass(h, nextSub, run.blessings)) {
+          this.audio.play('nat20');
+          this.toast.show(`${h.name} adopted subclass: ${nextSub}!`);
+          this.onRosterChanged();
+          this.render();
+        }
+      });
+    });
 
     const set = getSpriteSet(h.visualKind);
     const pCanvas = document.createElement('canvas');
@@ -372,7 +404,7 @@ export class RosterDrawerOverlay implements Overlay {
       label: string,
       slotType: 'weapon' | 'armor' | 'attunement',
       item: HeroCharacter['equipment']['weapon'],
-      attuneIdx?: 0 | 1 | 2,
+      attuneIdx?: number,
     ) => {
       const box = document.createElement('div');
       box.className = `inv-square-tile equip-slot ${item ? `filled rarity-${item.rarity}` : 'empty'}`;
@@ -422,10 +454,15 @@ export class RosterDrawerOverlay implements Overlay {
     equipSquares.append(
       makeEquipSquare('WPN', 'weapon', h.equipment.weapon),
       makeEquipSquare('ARM', 'armor', h.equipment.armor),
-      makeEquipSquare('ATT 1', 'attunement', h.equipment.attunement[0], 0),
-      makeEquipSquare('ATT 2', 'attunement', h.equipment.attunement[1], 1),
-      makeEquipSquare('ATT 3', 'attunement', h.equipment.attunement[2], 2),
+      makeEquipSquare('ATT 1', 'attunement', h.equipment.attunement[0] ?? null, 0),
+      makeEquipSquare('ATT 2', 'attunement', h.equipment.attunement[1] ?? null, 1),
+      makeEquipSquare('ATT 3', 'attunement', h.equipment.attunement[2] ?? null, 2),
     );
+    if (sheet.maxAttunementSlots >= 4) {
+      equipSquares.append(
+        makeEquipSquare('ATT 4', 'attunement', h.equipment.attunement[3] ?? null, 3),
+      );
+    }
     right.appendChild(equipSquares);
 
     // Quick-access square Pack preview + button to jump to full Items & Potions tab

@@ -19,11 +19,19 @@ import { RosterDrawerOverlay } from './screens/rosterDrawerOverlay.ts';
 import { RunSummaryScreen } from './screens/runSummaryScreen.ts';
 import { SettingsModalOverlay } from './screens/settingsModal.ts';
 import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
-import { createDefaultSandboxHeroes } from './sim/characterGen.ts';
+import {
+  createDefaultSandboxHeroes,
+  createStarterLevel3Party,
+} from './sim/characterGen.ts';
 import type { CombatEngine } from './sim/combatEngine.ts';
 import { SeededRng } from './sim/dice.ts';
 import type { DifficultyId } from './sim/difficulty.ts';
-import { createRunFromDraft, type RunState } from './sim/economy.ts';
+import {
+  createEndlessRun,
+  createRunFromDraft,
+  getEndlessWaveMeta,
+  type RunState,
+} from './sim/economy.ts';
 import type { EncounterId } from './sim/types.ts';
 import { ToastUI } from './ui/toast.ts';
 import { TooltipUI } from './ui/tooltips.ts';
@@ -107,6 +115,35 @@ const unlockOnce = () => {
 window.addEventListener('pointerdown', unlockOnce, { once: true });
 window.addEventListener('keydown', unlockOnce, { once: true });
 
+function startNewAdventure(): void {
+  const seed = Math.floor(10000 + Math.random() * 89999);
+  const rng = new SeededRng(seed);
+  const starterParty = createStarterLevel3Party(rng);
+  setRunState(createRunFromDraft(seed, starterParty, rng, 'run', settings.gameplay.difficulty));
+  toast.show('Level 3 Starter Party assembled! Claim your Starting Godly Boon.');
+  router.goTo('BLESSING_SELECT', { phase: 'start' });
+}
+
+function startFreshEndless(): void {
+  const seed = Math.floor(10000 + Math.random() * 89999);
+  const rng = new SeededRng(seed);
+  const endlessRun = createEndlessRun(seed, rng, settings.gameplay.difficulty);
+  setRunState(endlessRun);
+  const meta = getEndlessWaveMeta(1, seed);
+  toast.show('Fresh Level 12 Party drafted for Endless Wave Simulator!');
+  router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
+}
+
+function continueRunIntoEndless(): void {
+  const cur = getRunState();
+  const rng = new SeededRng(cur.seed + 777);
+  const endlessRun = createEndlessRun(cur.seed + 777, rng, settings.gameplay.difficulty, cur);
+  setRunState(endlessRun);
+  const meta = getEndlessWaveMeta(1, endlessRun.seed);
+  toast.show('Your Level 12 champions enter the Endless Wave Simulator!');
+  router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
+}
+
 const mainMenuScreen = new MainMenuScreen(
   uiRoot,
   router,
@@ -116,6 +153,8 @@ const mainMenuScreen = new MainMenuScreen(
   () => settings,
   applySettings,
   selectDifficulty,
+  startNewAdventure,
+  startFreshEndless,
 );
 mainMenuScreenRef = mainMenuScreen;
 
@@ -173,6 +212,9 @@ const runSummaryScreen = new RunSummaryScreen(
   sceneManager,
   audio,
   getRunState,
+  saveManager,
+  continueRunIntoEndless,
+  startNewAdventure,
 );
 
 const recruitmentScreen = new RecruitmentScreen(

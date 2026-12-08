@@ -2927,3 +2927,135 @@ body {
 
 
 
+
+/* === FULL EXPANSION: DARK-GOD PACTS, LEVEL-UP FOLIO, PROFICIENCY BADGES & AI BIAS === */
+.sacrificial-pact-card {
+  border-color: #7f1d1d !important;
+  box-shadow: inset 0 0 22px rgba(127, 29, 29, 0.16), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.cracked-seal {
+  border-style: dashed !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 220, 0.35), 0 2px 6px rgba(127, 29, 29, 0.6);
+}
+
+.pact-boon-block {
+  background: rgba(212, 163, 80, 0.16);
+  border: 1.5px solid #b47b2b;
+  border-radius: 4px;
+  padding: 7px 9px;
+  font-size: 10.5px;
+  line-height: 1.38;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pact-price-block {
+  background: rgba(153, 27, 27, 0.12);
+  border: 1.5px solid #991b1b;
+  border-radius: 4px;
+  padding: 7px 9px;
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: #5c1010;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 5px;
+}
+
+.pact-label-gold {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #92540c;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.pact-label-crimson {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #991b1b;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.plaque-crimson {
+  background: linear-gradient(180deg, #991b1b 0%, #6b1111 100%) !important;
+  border-color: #fca5a5 !important;
+  color: #fff5f5 !important;
+}
+
+.camp-hero-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.level-up-glow-btn {
+  cursor: pointer;
+  animation: map-node-pulse 1.1s infinite alternate;
+}
+
+.folio-panel-box {
+  border: 1.5px solid rgba(90, 60, 36, 0.45);
+  background: rgba(255, 248, 232, 0.55);
+  border-radius: 4px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+}
+
+.ai-bias-group {
+  display: flex;
+  gap: 3px;
+}
+
+.bias-pill {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid #6b4c30;
+  background: rgba(240, 226, 194, 0.8);
+  color: #3a2414;
+  cursor: pointer;
+}
+
+.bias-pill.active {
+  background: #5a3316;
+  color: #fde68a;
+  border-color: #d4a350;
+}
+
+.subclass-swap-box {
+  background: rgba(212, 163, 80, 0.16);
+  border: 1.5px dashed #8b1e1e;
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin: 4px 0 6px;
+}
+
+.prof-badge-ok {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(22, 101, 52, 0.14);
+  border: 1px solid #166534;
+  color: #14532d;
+}
+
+.prof-badge-warn {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(153, 27, 27, 0.14);
+  border: 1px solid #991b1b;
+  color: #7f1d1d;
+}

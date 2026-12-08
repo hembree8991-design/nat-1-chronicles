@@ -50,6 +50,8 @@ export interface MetaProfile {
   renown: number;
   unlocks: string[];
   bestiary: Record<string, BestiaryEntry>;
+  highestEndlessWave?: number;
+  endlessUnlocked?: boolean;
 }
 
 const KEYS = {

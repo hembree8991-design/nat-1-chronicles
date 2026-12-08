@@ -67,6 +67,12 @@ export class CombatEngine {
   private heroOrderIds: string[] = [];
   private mercyUsedByUnit = new Set<string>();
   private fortuneRerollUsed = new Set<string>();
+  private myrkulHarvestStacks = 0;
+  private readonly actNumber: 1 | 2 | 3;
+  private readonly endlessWave: number;
+  private readonly endlessHazard: string;
+  private readonly startingGold: number;
+  private enemyDamageScale = 1;
 
   constructor(
     encounterId: EncounterId,
@@ -74,12 +80,17 @@ export class CombatEngine {
     customHeroUnits?: Unit[],
     difficulty: DifficultyId = 'normal',
     blessings: BlessingId[] = [],
+    opts?: { act?: 1 | 2 | 3; endlessWave?: number; endlessHazard?: string; startingGold?: number },
   ) {
     this.encounterId = encounterId;
     this.seed = seed;
     this.difficulty = difficulty;
     this.difficultyConfig = DIFFICULTIES[difficulty];
     this.blessings = [...blessings];
+    this.actNumber = opts?.act ?? (encounterId.startsWith('act3_') ? 3 : encounterId.startsWith('act2_') ? 2 : 1);
+    this.endlessWave = opts?.endlessWave ?? 0;
+    this.endlessHazard = opts?.endlessHazard ?? '';
+    this.startingGold = opts?.startingGold ?? 25;
     this.rng = new SeededRng(seed);
     this.initUnits(customHeroUnits);
   }
@@ -105,6 +116,7 @@ export class CombatEngine {
           maxHp: scaledMaxHp,
           baseMaxHp: scaledMaxHp,
           hp: scaledHp,
+          tempHp: hu.tempHp ?? 0,
           stats: { ...hu.stats },
           saveProfs: [...hu.saveProfs],
           pos: { ...hu.pos },
@@ -113,6 +125,9 @@ export class CombatEngine {
             1: { ...hu.slots[1] },
             2: { ...hu.slots[2] },
             3: { ...hu.slots[3] },
+            4: hu.slots[4] ? { ...hu.slots[4] } : { max: 0, cur: 0 },
+            5: hu.slots[5] ? { ...hu.slots[5] } : { max: 0, cur: 0 },
+            6: hu.slots[6] ? { ...hu.slots[6] } : { max: 0, cur: 0 },
           },
           statuses: [],
           deathSaves: { s: 0, f: 0 },
@@ -121,7 +136,13 @@ export class CombatEngine {
           abilityLastTurn: {},
           vetoedThisTurn: [],
           resistances: hu.resistances ? [...hu.resistances] : undefined,
+          immunities: hu.immunities ? [...hu.immunities] : undefined,
+          vulnerabilities: hu.vulnerabilities ? [...hu.vulnerabilities] : undefined,
           stagedBuffs: hu.stagedBuffs ? [...hu.stagedBuffs] : undefined,
+          agonyStacks: 0,
+          actionsThisFight: 0,
+          spellsCastThisFight: 0,
+          bloodrushUsed: false,
         });
       }
     } else {
@@ -148,6 +169,7 @@ export class CombatEngine {
           maxHp: scaledMaxHp,
           baseMaxHp: scaledMaxHp,
           hp: scaledMaxHp,
+          tempHp: 0,
           ac: h.ac + extraAc,
           speedFt: h.speedFt,
           radius: h.radius,
@@ -160,6 +182,9 @@ export class CombatEngine {
             1: { ...h.slots[1] },
             2: { ...h.slots[2] },
             3: { ...h.slots[3] },
+            4: { max: 0, cur: 0 },
+            5: { max: 0, cur: 0 },
+            6: { max: 0, cur: 0 },
           },
           concentration: null,
           reactionAvailable: true,
@@ -199,18 +224,34 @@ export class CombatEngine {
       }
     }
 
+    // Stepped Act Tier + Endless Wave enemy scaling (+12% HP, +8% Dmg per Endless Wave)
+    const actHpScale = this.actNumber === 3 ? 2.45 : this.actNumber === 2 ? 1.65 : 1.0;
+    const actDmgScale = this.actNumber === 3 ? 1.75 : this.actNumber === 2 ? 1.35 : 1.0;
+    const endlessHpScale = this.endlessWave > 0 ? 2.6 * Math.pow(1.12, this.endlessWave - 1) : 1;
+    const endlessDmgScale = this.endlessWave > 0 ? 1.8 * Math.pow(1.08, this.endlessWave - 1) : 1;
+    const tierHpMult = this.endlessWave > 0 ? endlessHpScale : actHpScale;
+    this.enemyDamageScale = this.endlessWave > 0 ? endlessDmgScale : actDmgScale;
+    const tierAtkMod =
+      this.endlessWave > 0
+        ? Math.min(8, 3 + Math.floor(this.endlessWave / 3))
+        : this.actNumber === 3
+          ? 3
+          : this.actNumber === 2
+            ? 2
+            : 0;
+
     const enc = ENCOUNTERS[this.encounterId];
     enc.enemies.forEach((spawn, idx) => {
       const tpl = ENEMY_TEMPLATES[spawn.templateId];
       const dexMod = mod(tpl.stats.dex);
       const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6) * dc.enemyTimerPeriodMult;
-      const scaledMaxHp = Math.max(1, Math.round(tpl.maxHp * dc.enemyHpMult));
+      const scaledMaxHp = Math.max(1, Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult));
       const scaledAbilities = tpl.abilities.map((a) => ({
         ...a,
         attackBonus:
-          a.attackBonus !== undefined ? a.attackBonus + dc.enemyAttackDcMod : undefined,
+          a.attackBonus !== undefined ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod : undefined,
         saveDc:
-          a.saveDc !== undefined ? Math.max(5, a.saveDc + dc.enemyAttackDcMod) : undefined,
+          a.saveDc !== undefined ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod) : undefined,
       }));
       this.units.push({
         id: `enemy_${idx}_${tpl.templateId}`,
@@ -345,8 +386,15 @@ export class CombatEngine {
       const bonus = mod(u.stats.dex) + u.initBonus + (u.alignment?.law === 'chaotic' ? 1 : 0);
       const total = roll + bonus;
       u.initRoll = total;
-      const startTimer = clamp(0.05 + ((total - 1) / 24) * 0.9, 0.05, 0.95);
+      let startTimer = clamp(0.05 + ((total - 1) / 24) * 0.9, 0.05, 0.95);
+      if (u.team === 'hero' && this.hasBlessing('vecna_severed_eye') && u.abilities.some((a) => a.kind === 'spell')) {
+        startTimer = 0.99;
+      }
       u.timer = startTimer;
+
+      if (u.team === 'hero' && this.hasBlessing('asmodeus_infernal_ledger') && this.startingGold <= 0) {
+        this.addStatus(u, 'frightened', u.id, 6);
+      }
 
       this.events.push({
         t: this.time,
@@ -366,6 +414,96 @@ export class CombatEngine {
         text: roll === 20 ? `NAT 20! INIT ${total}` : `INIT ${total}`,
         style: roll === 20 ? 'crit' : 'normal',
       });
+    }
+
+    if (this.hasBlessing('mask_shadow_twin')) {
+      const avgHp = Math.max(
+        18,
+        Math.round(
+          this.units
+            .filter((u) => u.team === 'hero')
+            .reduce((s, h) => s + h.maxHp, 0) / 6,
+        ),
+      );
+      this.units.push({
+        id: uid('shadow_twin'),
+        name: 'Shadow Decoy',
+        displayTitle: 'DECOY',
+        classOrKind: "Mask's Shadow Twin",
+        visualKind: 'rogue',
+        team: 'hero',
+        archetype: 'frontliner',
+        stats: { str: 10, dex: 16, con: 12, int: 10, wis: 10, cha: 10 },
+        saveProfs: ['dex'],
+        prof: 2,
+        maxHp: avgHp,
+        baseMaxHp: avgHp,
+        hp: avgHp,
+        tempHp: 0,
+        ac: 14,
+        speedFt: 30,
+        radius: 2.4,
+        pos: { x: 8, y: 0 },
+        facing: Math.PI,
+        state: 'idle',
+        timer: 0.4,
+        basePeriod: 5.5,
+        slots: { 1: { max: 0, cur: 0 }, 2: { max: 0, cur: 0 }, 3: { max: 0, cur: 0 } },
+        concentration: null,
+        reactionAvailable: false,
+        statuses: [],
+        deathSaves: { s: 0, f: 0 },
+        trait: 'stalwart',
+        alignment: null,
+        abilities: [
+          {
+            id: 'shadow_slash',
+            name: 'Shadow Slash',
+            kind: 'weapon',
+            economy: 'action',
+            slotLevel: 0,
+            rangeFt: 5,
+            reachFt: 5,
+            isRanged: false,
+            concentration: false,
+            windup: 0,
+            targeting: 'enemy',
+            tags: ['damage', 'peel'],
+            baseWeight: 10,
+            avgDmg: 4.5,
+            effect: 'melee_attack',
+            attackBonus: 5,
+            damageDice: '1d6+2',
+            damageType: 'necrotic',
+            description: 'Shadow decoy taunt strike.',
+          },
+        ],
+        perFightUses: {},
+        abilityLastTurn: {},
+        turnsTaken: 0,
+        sneakUsedThisTurn: false,
+        martialAdvantageUsedThisTurn: false,
+        surpriseUsed: false,
+        woundedSkipBonus: false,
+        skipNextTurn: false,
+        pendingAction: null,
+        windupRemaining: 0,
+        windupDuration: 0,
+        vetoedThisTurn: [],
+        desiredPoint: { x: 8, y: 0 },
+        isBoss: false,
+        initBonus: 2,
+        initRoll: 15,
+        isShadowDecoy: true,
+      });
+    }
+
+    if (this.hasBlessing('helm_bastion_tether')) {
+      const heroes = this.units.filter((u) => u.team === 'hero' && !u.isShadowDecoy);
+      const sortedFront = [...heroes].sort((a, b) => a.pos.x - b.pos.x);
+      for (const backliner of sortedFront.slice(2)) {
+        backliner.ac += 2;
+      }
     }
   }
 
@@ -486,11 +624,42 @@ export class CombatEngine {
     // 1. Expirations
     this.expireEffects();
 
-    // 2. 6-second round clock
+    // 2. 6-second round clock + Periodic Status / Boon / Hazard ticks
     if (this.time >= this.nextRoundRefresh) {
       this.nextRoundRefresh += 6;
       for (const u of this.units) {
-        if (isConscious(u)) u.reactionAvailable = true;
+        if (!isConscious(u)) continue;
+        u.reactionAvailable = true;
+
+        if (hasStatus(u, 'burning')) {
+          this.applyDamage(u, u, this.rng.d(6), 'fire', false, 'Burning');
+        }
+        if (u.team === 'hero' && !u.isShadowDecoy && this.hasBlessing('bhaal_crimson_tithe') && isConscious(u)) {
+          this.applyDamage(u, u, 2, 'necrotic', false, "Bhaal's Tithe");
+        }
+        if (u.team === 'hero' && !u.isShadowDecoy && this.hasBlessing('ilmater_martyrdom') && isConscious(u)) {
+          this.applyHealing(u, u, this.rng.d(6), "Ilmater's Regen");
+        }
+        if (this.endlessHazard === 'Scorching Brazier Arena' && isConscious(u)) {
+          this.applyDamage(u, u, 2, 'fire', false, 'Brazier Hazard');
+        }
+      }
+
+      if (this.hasBlessing('helm_bastion_tether')) {
+        const frontHeroes = this.units
+          .filter((u) => u.team === 'hero' && isConscious(u))
+          .sort((a, b) => a.pos.x - b.pos.x)
+          .slice(0, 2);
+        if (frontHeroes.length === 2) {
+          const [a, b] = frontHeroes;
+          const mid = { x: (a.pos.x + b.pos.x) * 0.5, y: (a.pos.y + b.pos.y) * 0.5 };
+          for (const e of this.units) {
+            if (e.team === 'enemy' && isConscious(e) && dist(e.pos, mid) <= 12) {
+              this.applyDamage(a, e, this.rng.d(6), 'force', false, "Helm's Tether");
+              this.addStatus(e, 'restrained', a.id, 3);
+            }
+          }
+        }
       }
     }
 
@@ -502,7 +671,9 @@ export class CombatEngine {
         isConscious(u) &&
         u.state !== 'casting' &&
         !hasStatus(u, 'restrained') &&
-        !hasStatus(u, 'prone')
+        !hasStatus(u, 'prone') &&
+        !hasStatus(u, 'stunned') &&
+        !hasStatus(u, 'banished')
       ) {
         u.legendary.actionTimer += dt;
         if (u.legendary.actionTimer >= u.legendary.actionPeriod) {
@@ -553,8 +724,13 @@ export class CombatEngine {
         continue;
       }
 
-      // Freeze timer while restrained or prone
-      if (hasStatus(u, 'restrained') || hasStatus(u, 'prone')) {
+      // Freeze timer while restrained, prone, stunned, or banished
+      if (
+        hasStatus(u, 'restrained') ||
+        hasStatus(u, 'prone') ||
+        hasStatus(u, 'stunned') ||
+        hasStatus(u, 'banished')
+      ) {
         continue;
       }
 
@@ -803,12 +979,42 @@ export class CombatEngine {
     unit.vetoedThisTurn = [];
     unit.turnsTaken += 1;
 
+    if (unit.team === 'enemy' && this.hasBlessing('talona_virulent_plague') && hasStatus(unit, 'poisoned')) {
+      this.applyDamage(unit, unit, this.rng.d(6), 'necrotic', false, "Talona's Rot");
+      if (!isConscious(unit)) return;
+    }
+
     let decision = chooseAction(unit, 'action', this.units, this.summons, this.rng);
     if (!decision.chosen) {
       unit.timer = 0;
       unit.state = 'idle';
       this.tryBonusAction(unit);
       return;
+    }
+
+    if (
+      unit.team === 'hero' &&
+      this.hasBlessing('cyric_fractured_mind') &&
+      decision.chosen.targetId &&
+      this.rng.chance() < 0.15
+    ) {
+      const validAny = this.units.filter((u) => u.id !== unit.id && isConscious(u));
+      if (validAny.length > 0) {
+        const randTgt = validAny[Math.floor(this.rng.chance() * validAny.length)];
+        decision.chosen = {
+          ...decision.chosen,
+          targetId: randTgt.id,
+          targetName: randTgt.name,
+        };
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'FRACTURED MIND!',
+          style: 'danger',
+        });
+      }
     }
 
     // Automatic DM Inspiration Safety Net (100% hands-off combat)
@@ -1028,16 +1234,18 @@ export class CombatEngine {
       return;
     }
 
-    // Consume resources on completion (not on vetoed windup)
-    if (ab.slotLevel === 1 || ab.slotLevel === 2 || ab.slotLevel === 3) {
-      if (unit.slots[ab.slotLevel].cur > 0) {
-        unit.slots[ab.slotLevel].cur -= 1;
+    // Consume resources on completion (supports spell slots 1..6)
+    if (ab.slotLevel >= 1 && ab.slotLevel <= 6) {
+      const pool = unit.slots[ab.slotLevel as 1 | 2 | 3 | 4 | 5 | 6];
+      if (pool && pool.cur > 0) {
+        pool.cur -= 1;
       }
     }
     if (ab.perFightLimit !== undefined) {
       unit.perFightUses[ab.id] = (unit.perFightUses[ab.id] ?? 0) + 1;
     }
     unit.abilityLastTurn[ab.id] = unit.turnsTaken;
+    unit.actionsThisFight = (unit.actionsThisFight ?? 0) + 1;
 
     // Concentration swap if casting a new Concentration spell
     if (ab.concentration && unit.concentration) {
@@ -1045,6 +1253,7 @@ export class CombatEngine {
     }
 
     if (ab.kind === 'spell') {
+      unit.spellsCastThisFight = (unit.spellsCastThisFight ?? 0) + 1;
       this.events.push({
         t: this.time,
         type: 'SPELL_CAST',
@@ -1059,7 +1268,66 @@ export class CombatEngine {
       });
     }
 
-    this.resolveAbilityEffect(unit, ab, p.targetId, p.point);
+    this.resolveAbilityEffect(unit, ab, p.targetId, p.point, 1.0);
+
+    // Mystra's Spell-Echo: every 3rd spell cast by a hero echoes automatically at 60% power for free
+    if (
+      unit.team === 'hero' &&
+      ab.kind === 'spell' &&
+      this.hasBlessing('mystra_spell_echo') &&
+      (unit.spellsCastThisFight ?? 0) % 3 === 0 &&
+      isConscious(unit)
+    ) {
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: unit.id,
+        team: unit.team,
+        text: 'SPELL-ECHO!',
+        style: 'gold',
+      });
+      this.resolveAbilityEffect(unit, ab, p.targetId, p.point, 0.6);
+    }
+
+    // Oghma's Forbidden Grimoire: 20% Wild Magic Surge on non-cantrip casts
+    if (
+      unit.team === 'hero' &&
+      ab.kind === 'spell' &&
+      ab.slotLevel >= 1 &&
+      this.hasBlessing('oghma_forbidden_grimoire') &&
+      this.rng.chance() < 0.2 &&
+      isConscious(unit)
+    ) {
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: unit.id,
+        team: unit.team,
+        text: 'WILD MAGIC SURGE!',
+        style: 'gold',
+      });
+      if (this.rng.chance() < 0.5) {
+        const foe = this.units.find((u) => u.team === 'enemy' && isConscious(u));
+        if (foe) this.applyDamage(unit, foe, this.rng.roll('2d8').total, 'force', false, 'Wild Magic Surge');
+      } else {
+        for (const ally of this.units) {
+          if (ally.team === 'hero' && isConscious(ally)) {
+            ally.tempHp = Math.max(ally.tempHp ?? 0, this.rng.d(8) + 4);
+          }
+        }
+      }
+    }
+
+    // Cyric's Fractured Mind: every 3rd action triggers a free bonus attack/cantrip
+    if (
+      unit.team === 'hero' &&
+      p.economy === 'action' &&
+      this.hasBlessing('cyric_fractured_mind') &&
+      (unit.actionsThisFight ?? 0) % 3 === 0 &&
+      isConscious(unit)
+    ) {
+      this.triggerFreeCounterStrike(unit, 'CYRIC SURGE!');
+    }
 
     // If main action finished, allow Haste extra attack + Bonus Action!
     if (p.economy === 'action') {
@@ -1147,22 +1415,233 @@ export class CombatEngine {
     this.resolveWeaponAttack(unit, weapon, enemies[0], true);
   }
 
+  private triggerFreeCounterStrike(unit: Unit, calloutText: string): void {
+    const target = this.units
+      .filter((u) => u.team !== unit.team && isConscious(u))
+      .sort((a, b) => edgeDistance(unit, a) - edgeDistance(unit, b))[0];
+    if (!target) return;
+    this.events.push({
+      t: this.time,
+      type: 'CALLOUT',
+      unitId: unit.id,
+      team: unit.team,
+      text: calloutText,
+      style: 'gold',
+    });
+    const cantrip = unit.abilities.find((a) => a.kind === 'spell' && a.slotLevel === 0 && a.targeting === 'enemy');
+    const weapon = unit.abilities.find((a) => a.kind === 'weapon');
+    if (weapon && edgeDistance(unit, target) <= weapon.rangeFt) {
+      this.resolveWeaponAttack(unit, weapon, target, true);
+    } else if (cantrip) {
+      this.resolveAbilityEffect(unit, cantrip, target.id, target.pos, 1.0);
+    } else if (weapon) {
+      this.resolveWeaponAttack(unit, weapon, target, true);
+    }
+  }
+
   private resolveAbilityEffect(
     unit: Unit,
     ab: AbilityDef,
     targetId?: string,
     point?: Vec2,
+    powerMult = 1.0,
   ): void {
+    const agonyBonus = unit.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (unit.agonyStacks ?? 0) : 0;
+    const hazardSpellMult = this.endlessHazard === 'Arcane Overcharge' && ab.kind === 'spell' ? 1.25 : 1.0;
+    const totalMult = powerMult * hazardSpellMult;
+
     switch (ab.effect) {
       case 'melee_attack':
       case 'ranged_attack':
-      case 'wolf_bite': {
+      case 'wolf_bite':
+      case 'reckless_attack': {
         const tgt = this.units.find((u) => u.id === targetId);
         if (!tgt || !isConscious(tgt)) return;
         const count = ab.multiattack ?? 1;
         for (let i = 0; i < count; i++) {
           if (!isConscious(tgt)) break;
           this.resolveWeaponAttack(unit, ab, tgt, false);
+        }
+        break;
+      }
+      case 'maneuver_trip': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        this.resolveWeaponAttack(unit, ab, tgt, false);
+        if (isConscious(tgt)) {
+          const dc = (ab.saveDc ?? 13) + agonyBonus;
+          const save = rollSave(this.rng, tgt, 'str', dc);
+          if (!save.success) this.addStatus(tgt, 'prone', unit.id, ab.statusDuration ?? 6);
+        }
+        break;
+      }
+      case 'divine_smite': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'DIVINE SMITE!', style: 'gold' });
+        this.resolveWeaponAttack(unit, ab, tgt, false);
+        if (isConscious(tgt)) {
+          const smiteDmg = Math.max(1, Math.round(this.rng.roll('2d8').total * totalMult));
+          this.applyDamage(unit, tgt, smiteDmg, 'radiant', false, 'Divine Smite');
+        }
+        break;
+      }
+      case 'barbarian_rage': {
+        this.addStatus(unit, 'raging', unit.id, 24);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'RAGE!', style: 'danger' });
+        break;
+      }
+      case 'wild_shape': {
+        const bonusHp = this.rng.roll(ab.healDice ?? '2d8').total + (ab.healFlat ?? 10);
+        unit.tempHp = Math.max(unit.tempHp ?? 0, bonusHp);
+        this.addStatus(unit, 'raging', unit.id, 18);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: `WILD SHAPE (+${bonusHp} THP)!`, style: 'gold' });
+        break;
+      }
+      case 'self_dodge': {
+        this.addStatus(unit, 'dodging', unit.id, 6);
+        break;
+      }
+      case 'shield_spell': {
+        this.addStatus(unit, 'shielded', unit.id, 6);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'SHIELD (+5 AC)!', style: 'normal' });
+        break;
+      }
+      case 'misty_step': {
+        this.addStatus(unit, 'disengaged', unit.id, 4);
+        const dirX = unit.team === 'hero' ? 1 : -1;
+        unit.pos.x = clamp(unit.pos.x + dirX * 22, -55, 55);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MISTY STEP!', style: 'normal' });
+        break;
+      }
+      case 'bless_single': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        this.addStatus(tgt, 'blessed', unit.id, 12);
+        break;
+      }
+      case 'greater_invisibility': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        const eid = this.addStatus(tgt, 'invisible', unit.id, 18, ab.id);
+        unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
+        break;
+      }
+      case 'mark_target': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        const eid = this.addStatus(tgt, 'marked', unit.id, 18, ab.id);
+        if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
+        break;
+      }
+      case 'counterspell': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        if (tgt.state === 'casting') {
+          tgt.pendingAction = null;
+          tgt.windupRemaining = 0;
+          tgt.state = 'idle';
+        }
+        if (tgt.concentration) this.breakConcentration(tgt, 'Counterspelled');
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'COUNTERSPELL!', style: 'gold' });
+        break;
+      }
+      case 'magic_missile': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        this.events.push({ t: this.time, type: 'PROJECTILE', from: { ...unit.pos }, to: { ...tgt.pos }, kind: 'sacred_flame', targetId: tgt.id });
+        const dmg = Math.max(1, Math.round(this.rng.roll(ab.damageDice ?? '3d4+3').total * totalMult));
+        this.applyDamage(unit, tgt, dmg, 'force', false, ab.name);
+        break;
+      }
+      case 'spell_attack': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        this.events.push({ t: this.time, type: 'PROJECTILE', from: { ...unit.pos }, to: { ...tgt.pos }, kind: ab.damageType === 'fire' ? 'firebolt' : 'sacred_flame', targetId: tgt.id });
+        const atk = rollAttack(this.rng, unit, tgt, (ab.attackBonus ?? unit.spellAttackBonus ?? 5) + agonyBonus, ab.isRanged, 20, this.units);
+        this.emitAttackEvent(unit, tgt, ab.name, atk);
+        if (atk.result === 'hit' || atk.result === 'crit') {
+          const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
+          const raw = this.rng.roll(ab.damageDice ?? '1d10', atk.result === 'crit').total + arcaneBonus;
+          const dmg = Math.max(1, Math.round(raw * totalMult));
+          this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'force', atk.result === 'crit', ab.name);
+          if (ab.statusEffect && isConscious(tgt)) {
+            this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
+          }
+        }
+        break;
+      }
+      case 'spell_save': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
+        const save = rollSave(this.rng, tgt, ab.saveAbility ?? 'wis', dc);
+        this.events.push({
+          t: this.time,
+          type: 'SAVE_ROLLED',
+          unitId: tgt.id,
+          unitName: tgt.name,
+          ability: ab.saveAbility ?? 'wis',
+          roll: save.roll,
+          blessBonus: save.blessBonus,
+          bonus: save.bonus,
+          total: save.total,
+          dc,
+          success: save.success,
+          sourceName: ab.name,
+        });
+        if (!save.success) {
+          if (ab.damageDice) {
+            const dmg = Math.max(1, Math.round(this.rng.roll(ab.damageDice).total * totalMult));
+            this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'psychic', false, ab.name);
+          }
+          if (ab.statusEffect && isConscious(tgt)) {
+            const eid = this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 8, ab.concentration ? ab.id : undefined);
+            if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
+          }
+        }
+        break;
+      }
+      case 'aoe_save':
+      case 'aoe_save_enemies_only': {
+        const center = point ?? unit.pos;
+        const radius = ab.aoe?.radius ?? 15;
+        const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
+        const baseDmg = ab.damageDice ? Math.max(1, Math.round(this.rng.roll(ab.damageDice).total * totalMult)) : 0;
+        const enemiesOnly = ab.effect === 'aoe_save_enemies_only';
+        for (const u of this.units) {
+          if (!isConscious(u)) continue;
+          if (enemiesOnly && u.team === unit.team) continue;
+          if (dist(center, u.pos) <= radius + u.radius * 0.5) {
+            const save = rollSave(this.rng, u, ab.saveAbility ?? 'dex', dc);
+            if (baseDmg > 0) {
+              const dmg = save.success ? Math.floor(baseDmg / 2) : baseDmg;
+              if (dmg > 0) this.applyDamage(unit, u, dmg, ab.damageType ?? 'force', false, ab.name);
+            }
+            if (!save.success && ab.statusEffect && isConscious(u)) {
+              this.addStatus(u, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
+            }
+          }
+        }
+        break;
+      }
+      case 'mass_heal': {
+        const baseHeal = Math.max(1, Math.round((this.rng.roll(ab.healDice ?? '3d8').total + (ab.healFlat ?? 5)) * powerMult));
+        for (const ally of this.units) {
+          if (ally.team === unit.team && ally.state !== 'dead' && ally.state !== 'stable') {
+            this.applyHealing(unit, ally, baseHeal, ab.name);
+          }
+        }
+        break;
+      }
+      case 'revivify':
+      case 'heal_major': {
+        const tgt = this.units.find((u) => u.id === targetId && u.state !== 'dead' && u.state !== 'stable');
+        if (!tgt) return;
+        const amt = Math.max(1, Math.round((this.rng.roll(ab.healDice ?? '2d8').total + (ab.healFlat ?? 10)) * powerMult));
+        this.applyHealing(unit, tgt, amt, ab.name);
+        if (ab.effect === 'heal_major') {
+          this.removeStatusesByKind(tgt, 'poisoned');
+          this.removeStatusesByKind(tgt, 'burning');
+          this.removeStatusesByKind(tgt, 'frightened');
         }
         break;
       }
@@ -1515,21 +1994,40 @@ export class CombatEngine {
     const oilBonus = attacker.stagedBuffs?.includes('oil_sharpness') ? 2 : 0;
     const warAtkBonus =
       attacker.team === 'hero' && this.hasBlessing('blessing_war') ? 1 : 0;
+    const agonyBonus =
+      attacker.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (attacker.agonyStacks ?? 0) : 0;
     const isShadowStrike =
       attacker.team === 'hero' &&
       this.hasBlessing('blessing_shadow') &&
       (attacker.archetype === 'skirmisher' || ab.damageType === 'piercing');
-    const effCritMin = isShadowStrike ? Math.min(ab.critMin ?? 20, 19) : (ab.critMin ?? 20);
+    let effCritMin = isShadowStrike ? Math.min(ab.critMin ?? 20, 19) : (ab.critMin ?? 20);
+    if (attacker.team === 'hero' && this.hasBlessing('bhaal_crimson_tithe')) {
+      effCritMin = Math.min(effCritMin, 19);
+    }
+    if (this.endlessHazard === 'Bloodmoon Frenzy') {
+      effCritMin = Math.min(effCritMin, 19);
+    }
 
     let atk = rollAttack(
       this.rng,
       attacker,
       target,
-      (ab.attackBonus ?? 4) + oilBonus + warAtkBonus,
+      (ab.attackBonus ?? 4) + oilBonus + warAtkBonus + agonyBonus,
       ab.isRanged,
       effCritMin,
       this.units,
     );
+
+    // Beshaba's Loaded Dice: Hero Nat 1 triggers free counter-attack/cantrip; Enemy Nat 20 deals 2d6 Psychic backlash!
+    if (this.hasBlessing('beshaba_loaded_dice')) {
+      if (atk.result === 'nat1' && attacker.team === 'hero' && !isHasteExtra) {
+        this.triggerFreeCounterStrike(attacker, "BESHABA'S COUNTER!");
+      } else if (atk.kept === 20 && attacker.team === 'enemy') {
+        const backlash = this.rng.roll('2d6').total;
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: attacker.id, team: attacker.team, text: 'LOADED DICE BACKLASH!', style: 'gold' });
+        this.applyDamage(target, attacker, backlash, 'psychic', false, "Beshaba's Backlash");
+      }
+    }
 
     // Favor of the Laughing Coin: reroll 1st Nat 1 attack fumble per hero per fight
     if (
@@ -1551,14 +2049,14 @@ export class CombatEngine {
         this.rng,
         attacker,
         target,
-        (ab.attackBonus ?? 4) + oilBonus + warAtkBonus,
+        (ab.attackBonus ?? 4) + oilBonus + warAtkBonus + agonyBonus,
         ab.isRanged,
         effCritMin,
         this.units,
       );
     }
 
-    // Shield Reaction check (Wizard L1 slot)
+    // Shield Reaction check (Wizard/Sorcerer/Eldritch Knight L1 slot)
     if (
       (atk.result === 'hit') &&
       target.reactionAvailable &&
@@ -1610,6 +2108,12 @@ export class CombatEngine {
       if (attacker.team === 'hero' && !ab.isRanged && this.hasBlessing('blessing_war')) {
         dmg += 2;
       }
+      if (!ab.isRanged && hasStatus(attacker, 'raging')) {
+        dmg += 2;
+      }
+      if (hasStatus(target, 'marked')) {
+        dmg += this.rng.d(6);
+      }
       if (isShadowStrike) {
         dmg += 3;
       }
@@ -1621,15 +2125,18 @@ export class CombatEngine {
       }
       let extraNote = '';
 
-      // Sneak Attack (Rogue)
+      // Sneak Attack (Rogue: scales 2d6..6d6; Mask's Shadow Twin allows solo Sneak Attack!)
+      const isRogueUnit = attacker.classId === 'rogue' || (attacker.visualKind === 'rogue' && !attacker.classId && !attacker.isShadowDecoy);
+      const maskSoloSneak = attacker.team === 'hero' && this.hasBlessing('mask_shadow_twin');
       if (
-        attacker.visualKind === 'rogue' &&
+        isRogueUnit &&
         !attacker.sneakUsedThisTurn &&
-        (atk.advState === 'adv' || hasAllyWithinEdgeOf(attacker, target, this.units, 5))
+        (maskSoloSneak || atk.advState === 'adv' || hasAllyWithinEdgeOf(attacker, target, this.units, 5))
       ) {
         attacker.sneakUsedThisTurn = true;
-        dmg += this.rng.roll('2d6', isCrit).total;
-        extraNote = 'Sneak Attack!';
+        const sDice = Math.max(2, attacker.sneakDice ?? 2);
+        dmg += this.rng.roll(`${sDice}d6`, isCrit).total;
+        extraNote = `Sneak Attack (${sDice}d6)!`;
         this.events.push({
           t: this.time,
           type: 'CALLOUT',
@@ -1668,7 +2175,7 @@ export class CombatEngine {
 
       // Uncanny Dodge Reaction (Rogue)
       if (
-        target.visualKind === 'rogue' &&
+        (target.classId === 'rogue' || (target.visualKind === 'rogue' && !target.classId && !target.isShadowDecoy)) &&
         target.reactionAvailable &&
         dmg >= 5 &&
         isConscious(target)
@@ -1703,6 +2210,34 @@ export class CombatEngine {
         isCrit,
         extraNote || ab.name,
       );
+
+      // Loviatar's Agony Pact: reflects 50% of melee damage taken by a hero back as Psychic!
+      if (!ab.isRanged && target.team === 'hero' && this.hasBlessing('loviatar_agony_pact') && dmg > 0 && isConscious(attacker)) {
+        const refl = Math.max(1, Math.floor(dmg * 0.5));
+        this.applyDamage(target, attacker, refl, 'psychic', false, "Loviatar's Reflect");
+      }
+
+      // Bhaal's Crimson Tithe: +1d8 Necrotic on hero melee/single-target hits
+      if (attacker.team === 'hero' && this.hasBlessing('bhaal_crimson_tithe') && isConscious(target)) {
+        this.applyDamage(attacker, target, this.rng.d(8), 'necrotic', isCrit, "Bhaal's Tithe");
+      }
+
+      // Myrkul's Death Harvest: spend 1 stack for +1d6 Necrotic on next party hit
+      if (attacker.team === 'hero' && this.hasBlessing('myrkul_death_harvest') && this.myrkulHarvestStacks > 0 && isConscious(target)) {
+        this.myrkulHarvestStacks -= 1;
+        this.applyDamage(attacker, target, this.rng.d(6), 'necrotic', false, "Myrkul's Harvest");
+      }
+
+      // Kossuth's Pyrebrand: melee hits vs Burning targets detonate a 10 ft 1d8 Fire Cinder Blast!
+      if (!ab.isRanged && attacker.team === 'hero' && this.hasBlessing('kossuth_pyrebrand') && hasStatus(target, 'burning')) {
+        const blast = this.rng.d(8);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: target.id, team: target.team, text: 'CINDER BLAST!', style: 'gold' });
+        for (const foe of this.units) {
+          if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 10 + foe.radius) {
+            this.applyDamage(attacker, foe, blast, 'fire', false, 'Cinder Blast');
+          }
+        }
+      }
 
       if (attacker.extraWeaponDmgDice && isConscious(target)) {
         const extraDmg = this.rng.roll(attacker.extraWeaponDmgDice, isCrit).total;
@@ -1795,14 +2330,75 @@ export class CombatEngine {
     extraNote?: string,
   ): void {
     if (target.state === 'dead') return;
-    if (source.team === 'enemy' && amount > 0 && this.difficultyConfig.enemyDamageMult !== 1) {
-      amount = Math.max(1, Math.round(amount * this.difficultyConfig.enemyDamageMult));
+    if (source.team === 'enemy' && amount > 0) {
+      const mult = this.difficultyConfig.enemyDamageMult * this.enemyDamageScale;
+      if (mult !== 1) amount = Math.max(1, Math.round(amount * mult));
     }
-    if (target.resistances?.includes(damageType) && amount > 0) {
-      amount = Math.floor(amount / 2);
+
+    // Ilmater's Martyrdom Price: -25% hero damage vs targets above 75% HP
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      this.hasBlessing('ilmater_martyrdom') &&
+      target.hp > target.maxHp * 0.75 &&
+      amount > 0
+    ) {
+      amount = Math.max(1, Math.round(amount * 0.75));
     }
+
+    // 12-Damage-Type Immunity / Resistance / Vulnerability Matrix
+    if (target.immunities?.includes(damageType)) {
+      amount = 0;
+    } else {
+      const isPhysical =
+        damageType === 'slashing' || damageType === 'piercing' || damageType === 'bludgeoning';
+      if (
+        amount > 0 &&
+        (target.resistances?.includes(damageType) || (isPhysical && hasStatus(target, 'raging')))
+      ) {
+        amount = Math.floor(amount / 2);
+      }
+      if (amount > 0 && target.vulnerabilities?.includes(damageType)) {
+        amount = amount * 2;
+      }
+      if (amount > 0 && isPhysical && target.feats?.includes('Heavy Armor Master')) {
+        amount = Math.max(1, amount - 3);
+      }
+    }
+
     if (this.fatigueStacks > 0 && amount > 0) {
       amount = Math.round(amount * (1 + 0.25 * this.fatigueStacks));
+    }
+
+    // Ilmater's Martyrdom Boon: Healthiest ally intercepts lethal blows meant for companions!
+    if (
+      target.team === 'hero' &&
+      !target.isShadowDecoy &&
+      this.hasBlessing('ilmater_martyrdom') &&
+      amount >= target.hp + (target.tempHp ?? 0) &&
+      target.hp > 0
+    ) {
+      const martyr = this.units
+        .filter((u) => u.team === 'hero' && !u.isShadowDecoy && u.id !== target.id && isConscious(u) && u.hp > amount)
+        .sort((a, b) => b.hp - a.hp)[0];
+      if (martyr) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: martyr.id,
+          team: martyr.team,
+          text: "ILMATER'S INTERCEPT!",
+          style: 'gold',
+        });
+        target = martyr;
+      }
+    }
+
+    // Temp HP absorption
+    if ((target.tempHp ?? 0) > 0 && amount > 0) {
+      const absorbed = Math.min(target.tempHp ?? 0, amount);
+      target.tempHp = (target.tempHp ?? 0) - absorbed;
+      amount -= absorbed;
     }
 
     const prevHp = target.hp;
@@ -1821,10 +2417,91 @@ export class CombatEngine {
       extraNote,
     });
 
+    // Loviatar's Agony Pact: taking damage grants +2 Attack & Spell Save DC (up to +6)
+    if (target.team === 'hero' && amount > 0 && this.hasBlessing('loviatar_agony_pact')) {
+      target.agonyStacks = Math.min(6, (target.agonyStacks ?? 0) + 2);
+    }
+
+    // Tempus's Bloodrush: dropping below 50% HP once/battle resets 50% Action cooldown + +15 ft speed
+    if (
+      target.team === 'hero' &&
+      !target.bloodrushUsed &&
+      target.hp > 0 &&
+      target.hp <= target.maxHp * 0.5 &&
+      this.hasBlessing('tempus_bloodrush')
+    ) {
+      target.bloodrushUsed = true;
+      target.timer = Math.min(0.98, target.timer + 0.5);
+      target.speedFt += 15;
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: target.id,
+        team: target.team,
+        text: 'TEMPUS BLOODRUSH!',
+        style: 'gold',
+      });
+    }
+
+    // Kossuth's Pyrebrand: Fire damage applies Burning!
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      damageType === 'fire' &&
+      amount > 0 &&
+      target.hp > 0 &&
+      this.hasBlessing('kossuth_pyrebrand') &&
+      extraNote !== 'Burning'
+    ) {
+      this.addStatus(target, 'burning', source.id, 12);
+    }
+
+    // Talona's Virulent Plague: Poison/Acid damage spreads Poisoned to nearest foe within 15 ft
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      (damageType === 'poison' || damageType === 'acid') &&
+      amount > 0 &&
+      this.hasBlessing('talona_virulent_plague')
+    ) {
+      if (target.hp > 0) this.addStatus(target, 'poisoned', source.id, 12);
+      const nearby = this.units
+        .filter((u) => u.team === 'enemy' && u.id !== target.id && isConscious(u) && dist(u.pos, target.pos) <= 15)
+        .sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos))[0];
+      if (nearby) this.addStatus(nearby, 'poisoned', source.id, 12);
+    }
+
+    // Umberlee's Crashing Tide: Cold/Lightning hits knock back 10 ft; slamming wall/unit deals 2d6 Bludgeoning + Prone
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      (damageType === 'cold' || damageType === 'lightning') &&
+      amount > 0 &&
+      target.hp > 0 &&
+      this.hasBlessing('umberlee_crashing_tide')
+    ) {
+      const dx = target.pos.x - source.pos.x;
+      const dy = target.pos.y - source.pos.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = target.pos.x + (dx / len) * 10;
+      const ny = target.pos.y + (dy / len) * 10;
+      const hitWall = nx < -55 || nx > 55 || ny < -32 || ny > 32;
+      target.pos.x = clamp(nx, -55, 55);
+      target.pos.y = clamp(ny, -32, 32);
+      const hitUnit = this.units.some(
+        (u) => u.id !== target.id && isConscious(u) && dist(u.pos, target.pos) <= target.radius + u.radius + 1,
+      );
+      if (hitWall || hitUnit) {
+        this.addStatus(target, 'prone', source.id, 6);
+        this.applyDamage(source, target, this.rng.roll('2d6').total, 'bludgeoning', false, "Umberlee's Slam");
+      }
+    }
+
     // If downed hero takes damage -> death save failure
+    const deathFailCap = this.hasBlessing('vecna_severed_eye') ? 2 : 3;
     if (prevHp === 0 && target.team === 'hero' && target.state === 'downed') {
       target.deathSaves.f = Math.min(3, target.deathSaves.f + (isCrit ? 2 : 1));
-      if (target.deathSaves.f >= 3) {
+      if (target.deathSaves.f >= deathFailCap) {
         target.state = 'dead';
         this.events.push({
           t: this.time,
@@ -1897,6 +2574,18 @@ export class CombatEngine {
       target.windupRemaining = 0;
       target.timer = 0;
 
+      // Mask's Shadow Decoy bursts into blinding smoke on death
+      if (target.isShadowDecoy) {
+        target.state = 'dead';
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: target.id, team: 'hero', text: 'SMOKE BURST!', style: 'gold' });
+        for (const foe of this.units) {
+          if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 18) {
+            this.addStatus(foe, 'frightened', target.id, 6);
+          }
+        }
+        return;
+      }
+
       if (target.team === 'hero') {
         target.state = 'downed';
         target.deathSaves = { s: 0, f: 0 };
@@ -1924,6 +2613,24 @@ export class CombatEngine {
           unitName: target.name,
           team: target.team,
         });
+        // Bhaal's Crimson Tithe: full action reset on kill!
+        if (source.team === 'hero' && this.hasBlessing('bhaal_crimson_tithe') && isConscious(source)) {
+          source.timer = 0.99;
+          this.events.push({ t: this.time, type: 'CALLOUT', unitId: source.id, team: 'hero', text: 'KILL RESET!', style: 'crit' });
+        }
+      }
+
+      // Myrkul's Death Harvest: any death grants lowest-HP hero 1d8+3 Temp HP & +1d6 Necrotic stack (max 3x)
+      if (this.hasBlessing('myrkul_death_harvest')) {
+        const lowest = this.units
+          .filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u))
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (lowest) {
+          const thp = this.rng.d(8) + 3;
+          lowest.tempHp = (lowest.tempHp ?? 0) + thp;
+          this.myrkulHarvestStacks = Math.min(3, this.myrkulHarvestStacks + 1);
+          this.events.push({ t: this.time, type: 'CALLOUT', unitId: lowest.id, team: 'hero', text: `HARVEST +${thp} THP`, style: 'gold' });
+        }
       }
     }
   }
@@ -1932,6 +2639,12 @@ export class CombatEngine {
     if (target.state === 'dead' || target.state === 'stable') return;
     if (source.team === 'hero' && this.hasBlessing('blessing_mercy')) {
       amount = Math.ceil(amount * 1.3);
+    }
+    if (target.team === 'hero' && this.hasBlessing('bhaal_crimson_tithe')) {
+      amount = Math.max(1, Math.floor(amount * 0.5));
+    }
+    if (this.endlessHazard === 'Miasma of the Catacombs') {
+      amount = Math.max(1, Math.floor(amount * 0.8));
     }
     if (target.alignment?.moral === 'good') {
       amount = Math.ceil(amount * 1.1);
@@ -2068,7 +2781,8 @@ export class CombatEngine {
       failures: unit.deathSaves.f,
     });
 
-    if (unit.deathSaves.f >= 3) {
+    const deathFailCap = this.hasBlessing('vecna_severed_eye') ? 2 : 3;
+    if (unit.deathSaves.f >= deathFailCap) {
       unit.state = 'dead';
       this.events.push({
         t: this.time,

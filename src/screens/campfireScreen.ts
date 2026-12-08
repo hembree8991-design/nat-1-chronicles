@@ -1,5 +1,7 @@
 import { alignmentLabel } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
+import { ITEMS_BY_ID } from '../data/items.ts';
+import { SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
@@ -7,25 +9,31 @@ import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
 import {
-  buildHeroAbilities,
+  applyInteractiveLevelUp,
   CAMP_FEAT_POOL,
   computeBehaviorBar,
   computeEffectiveSheet,
-  getNextLevelXp,
+  draftFeatOptionsForHero,
+  draftSpellOptionsForHero,
   getPendingLevelUps,
-  pruneHeroAbility,
+  isHeroCaster,
+  learnDraftedSpell,
+  setHeroAiBias,
+  spendAsiSplit,
   spendLevelUpFeat,
   spendLevelUpStat,
+  unprepareHeroSpell,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
 import {
+  applyEndlessPitStopHeal,
   buyGuildService,
   calculateSeveranceRefund,
   completeMapNode,
   dismissHero,
   generateWaystation,
-  getGuildUpgradeCost,
+  getEndlessWaveMeta,
   getRerollCost,
   hireContract,
   performCampAction,
@@ -33,11 +41,10 @@ import {
   rerollWaystation,
   swapActiveBench,
   togglePinContract,
-  upgradeGuildTier,
   type CampfireRestReport,
   type RunState,
 } from '../sim/economy.ts';
-import type { AbilityScore } from '../sim/types.ts';
+import type { AbilityScore, AiBias } from '../sim/types.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
@@ -47,12 +54,16 @@ export class CampfireScreen implements Screen {
   private root: HTMLElement | null = null;
   private topBar: TopBarUI | null = null;
   private nodeId: string | null = null;
+  private endlessPit = false;
   private tab: CampTownTab = 'rest';
   private rested = false;
   private campActionDone = false;
   private campActionLog = '';
   private restReports: CampfireRestReport[] = [];
   private selectedHeroId: string | null = null;
+  private levelFolioHeroId: string | null = null;
+  private lastLevelSummary: { hpGained: number; newLevel: number; autoUnlocks: string[] } | null = null;
+  private splitStatA: AbilityScore | null = null;
   private pendingContractIdForDismiss: string | null = null;
   private rng = new SeededRng(Date.now());
 
@@ -67,18 +78,25 @@ export class CampfireScreen implements Screen {
 
   public enter(_id: ScreenId, params?: Record<string, unknown>): void {
     const run = this.getRunState();
+    this.endlessPit = params?.endlessPit === true || (run.mode === 'endless' && Boolean(run.endless?.pitStopReady));
     this.nodeId = typeof params?.nodeId === 'string' ? params.nodeId : run.activeNodeId;
-    this.tab = 'rest';
-    this.rested = false;
+    this.tab = this.endlessPit ? 'outfitter' : 'rest';
+    this.rested = this.endlessPit;
     this.campActionDone = false;
     this.campActionLog = '';
     this.restReports = [];
+    this.levelFolioHeroId = null;
+    this.lastLevelSummary = null;
+    this.splitStatA = null;
     this.pendingContractIdForDismiss = null;
     this.selectedHeroId = run.activeParty[0]?.id ?? null;
-    this.rng = new SeededRng(run.seed + run.campfiresUsed * 557 + 91);
+    this.rng = new SeededRng(run.seed + run.campfiresUsed * 557 + (run.endless?.wave ?? 0) * 83 + 91);
 
-    // Ensure unified Town Waystation contracts & outfitter stock are ready for this rest rank
-    if (!run.waystation) {
+    if (this.endlessPit) {
+      applyEndlessPitStopHeal(run);
+      run.waystation = null;
+      generateWaystation(run, this.rng);
+    } else if (!run.waystation) {
       generateWaystation(run, this.rng);
     }
 
@@ -118,7 +136,7 @@ export class CampfireScreen implements Screen {
     this.pendingContractIdForDismiss = null;
     this.audio.play('loot');
     if (res.hiredHero) {
-      this.toast.show(`Recruited ${res.hiredHero.name} (${res.hiredHero.classId.toUpperCase()})!`);
+      this.toast.show(`Recruited ${res.hiredHero.name} (Lvl ${res.hiredHero.level} ${res.hiredHero.classId.toUpperCase()})!`);
     }
     this.render();
   }
@@ -126,66 +144,82 @@ export class CampfireScreen implements Screen {
   private render(): void {
     if (!this.root) return;
     const run = this.getRunState();
-    this.topBar?.syncRun(run, false, true, 'Borderland Town');
+    this.topBar?.syncRun(
+      run,
+      false,
+      true,
+      this.endlessPit ? `Endless Pit Stop · Wave ${run.endless?.wave ?? 1}` : `Act ${run.act} Town Waystation`,
+    );
 
     const livingRoster = [...run.activeParty, ...run.bench].filter((h) => h.alive);
-    const hero =
-      livingRoster.find((h) => h.id === this.selectedHeroId) ?? livingRoster[0];
+    const hero = livingRoster.find((h) => h.id === this.selectedHeroId) ?? livingRoster[0];
     if (hero) this.selectedHeroId = hero.id;
 
     const totalPendingLvls = livingRoster.reduce((sum, h) => sum + getPendingLevelUps(h), 0);
-    const totalUnspentPts = livingRoster.reduce((sum, h) => sum + h.levelUpPoints, 0);
+    const totalPendingChoices = livingRoster.reduce(
+      (sum, h) => sum + h.levelUpPoints + h.pendingSpellDrafts,
+      0,
+    );
 
     this.root.innerHTML = '';
 
     const shell = document.createElement('div');
     shell.className = 'campfire-shell fantasy-wood-frame';
 
-    // Top Town Courtyard Art Banner (camp_town_bg.png)
     const heroBanner = document.createElement('div');
     heroBanner.className = 'scene-art-hero campfire-art';
     heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(10,12,24,0.12) 0%, rgba(12,10,16,0.9) 100%), url('./assets/art/ui/camp_town_bg.png'), url('./assets/art/campfire_scene.png')`;
+
+    const actionBtnHtml = this.endlessPit
+      ? `<button type="button" id="cf-endless-boon" class="plaque-btn">✦ Draft Endless Boon</button>
+         <button type="button" id="cf-endless-next" class="plaque-btn plaque-primary">Enter Wave ${(run.endless?.wave ?? 1)} ▶</button>`
+      : !this.rested
+        ? `<button type="button" id="cf-rest-btn" class="plaque-btn plaque-primary">🔥 Take Long Rest (+1 Party Level &amp; Full HP)</button>`
+        : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Depart Town &amp; Return to Map ▶</button>`;
+
     heroBanner.innerHTML = `
       <div class="scene-art-caption" style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; width:100%; flex-wrap:wrap;">
         <div>
-          <span class="wax-seal gold">TOWN SANCTUARY ${run.campfiresUsed + (this.rested ? 0 : 1)}/2 · ACT 1</span>
-          <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">Borderland Town</h1>
+          <span class="wax-seal gold">${this.endlessPit ? `ENDLESS PIT STOP · +35% HP HEALED` : `UNIFIED TOWN WAYSTATION · ACT ${run.act}/3`}</span>
+          <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">
+            ${this.endlessPit ? 'Traveling Caravan Pit Stop' : 'Borderland Camp & Town Waystation'}
+          </h1>
           <div style="font-size:11px; color:var(--ivory);">
-            Take a Long Rest &amp; Level Up, recruit mercenaries, visit Outpost Services, or manage your Roster &amp; Items.
+            ${
+              this.endlessPit
+                ? 'Party recovered 35% HP! Browse the Traveling Merchant, claim an Endless Boon, and launch the next wave.'
+                : 'Long Rest & Interactive Level-Up Folio, 12-Class Town Tavern, and Town Outfitter & Armory.'
+            }
           </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          ${
-            !this.rested
-              ? `<button type="button" id="cf-rest-btn" class="plaque-btn plaque-primary">🔥 Take Long Rest${totalPendingLvls > 0 ? ` (+${totalPendingLvls} Level-Ups!)` : ''}</button>`
-              : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Leave Town &amp; Return to Map ▶</button>`
-          }
-        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">${actionBtnHtml}</div>
       </div>
     `;
+
     heroBanner.querySelector('#cf-rest-btn')?.addEventListener('click', () => {
       this.restReports = performCampfireLongRest(run);
       this.rested = true;
       this.audio.play('heal');
-      const lvls = this.restReports.reduce((s, r) => s + r.levelsGained, 0);
-      this.toast.show(
-        lvls > 0
-          ? `Long Rest complete! Party gained ${lvls} level(s) & Level-Up Points!`
-          : 'Long Rest complete! All living heroes restored to 100% HP.',
-      );
+      this.toast.show('Long Rest complete! Full HP restored & gold Level Up seals unlocked on your heroes!');
       this.render();
     });
     heroBanner.querySelector('#cf-leave-btn')?.addEventListener('click', () => {
-      if (totalUnspentPts > 0) {
-        this.toast.show(`Reminder: ${totalUnspentPts} unspent Level-Up Point(s) remain — spendable in Town.`);
-      }
       run.waystation = null;
       completeMapNode(run, this.nodeId);
       this.audio.play('confirm');
       this.router.goTo('ACT_MAP');
     });
+    heroBanner.querySelector('#cf-endless-boon')?.addEventListener('click', () => {
+      this.audio.play('confirm');
+      this.router.goTo('BLESSING_SELECT', { phase: 'endless_pit' });
+    });
+    heroBanner.querySelector('#cf-endless-next')?.addEventListener('click', () => {
+      if (run.endless) run.endless.pitStopReady = false;
+      const meta = getEndlessWaveMeta(run.endless?.wave ?? 1, run.seed);
+      this.audio.play('confirm');
+      this.router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
+    });
 
-    // Cohesive Parchment Ribbon Tab Strip
     const tabBar = document.createElement('div');
     tabBar.className = 'camp-town-tabs parchment';
     const wsCount = run.waystation?.contracts.length ?? 0;
@@ -193,13 +227,13 @@ export class CampfireScreen implements Screen {
     tabBar.innerHTML = `
       <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
         <button type="button" data-ctab="rest" class="plaque-btn ${this.tab === 'rest' ? 'selected' : ''}">
-          🔥 Long Rest &amp; Level-Up ${totalUnspentPts > 0 ? `<span class="wax-seal emerald" style="margin-left:4px;">${totalUnspentPts} PT</span>` : ''}
+          🔥 Long Rest &amp; Level-Up Folio ${totalPendingLvls + totalPendingChoices > 0 ? `<span class="wax-seal gold" style="margin-left:4px;">${totalPendingLvls + totalPendingChoices} READY</span>` : ''}
         </button>
         <button type="button" data-ctab="tavern" class="plaque-btn ${this.tab === 'tavern' ? 'selected' : ''}">
-          🍺 Recruiting (${wsCount})
+          🍺 Town Tavern (${wsCount} Recruits)
         </button>
         <button type="button" data-ctab="outfitter" class="plaque-btn ${this.tab === 'outfitter' ? 'selected' : ''}">
-          ⚖ Outpost Services (${svcCount})
+          ⚔ Town Outfitter &amp; Armory (${svcCount})
         </button>
         <button type="button" id="ct-roster" class="plaque-btn">
           🎒 Roster &amp; Items [I]
@@ -207,7 +241,6 @@ export class CampfireScreen implements Screen {
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
         <span class="wax-seal gold">${run.gold} GOLD</span>
-        <span class="wax-seal">GUILD TIER ${run.guildTier}/5</span>
       </div>
     `;
     tabBar.querySelectorAll<HTMLButtonElement>('[data-ctab]').forEach((b) => {
@@ -224,7 +257,7 @@ export class CampfireScreen implements Screen {
 
     const bodyHost = document.createElement('div');
     if (this.tab === 'rest') {
-      this.renderRestTab(bodyHost, run, livingRoster, hero, totalUnspentPts);
+      this.renderRestTab(bodyHost, run, livingRoster, hero);
     } else if (this.tab === 'tavern') {
       this.renderTavernTab(bodyHost, run);
     } else {
@@ -233,7 +266,12 @@ export class CampfireScreen implements Screen {
 
     shell.append(heroBanner, tabBar, bodyHost);
 
-    // Full-roster dismissal prompt modal if hiring when 4 Active + 2 Bench are full
+    // Interactive Tabletop Parchment Level-Up Folio Modal
+    const folioHero = livingRoster.find((h) => h.id === this.levelFolioHeroId);
+    if (folioHero) {
+      this.renderLevelUpFolioModal(folioHero, run);
+    }
+
     if (this.pendingContractIdForDismiss) {
       const backdrop = document.createElement('div');
       backdrop.className = 'center-modal-backdrop';
@@ -241,7 +279,7 @@ export class CampfireScreen implements Screen {
       card.className = 'parchment-card parchment';
       card.innerHTML = `
         <h2 class="title-font" style="margin:0 0 6px;">Roster Full (4 Active + 2 Bench)</h2>
-        <p style="font-size:11px; margin:0 0 8px;">Pick a hero to dismiss (all gear returns to Party Pack + 50% Gold Severance Refund):</p>
+        <p style="font-size:11px; margin:0 0 8px;">Dismiss a hero to make space (50% Gold refund &amp; all gear returns safely to Party Pack):</p>
         <div id="cf-dis-list" style="display:flex; flex-direction:column; gap:6px;"></div>
         <div style="display:flex; justify-content:flex-end; margin-top:10px;">
           <button type="button" id="cf-dis-cancel" class="retro-btn parchment-btn">Cancel</button>
@@ -272,63 +310,134 @@ export class CampfireScreen implements Screen {
     host: HTMLElement,
     run: RunState,
     livingRoster: HeroCharacter[],
-    hero: HeroCharacter | undefined,
-    totalUnspentPts: number,
+    _hero: HeroCharacter | undefined,
   ): void {
     const main = document.createElement('div');
     main.className = 'campfire-main-split';
 
-    // Left Desk
     const desk = document.createElement('div');
     desk.className = 'campfire-desk parchment';
-
-    const tabsHtml = livingRoster
-      .map((h) => {
-        const pend = getPendingLevelUps(h);
-        const badge =
-          h.levelUpPoints > 0
-            ? ` [+${h.levelUpPoints} PT]`
-            : pend > 0
-              ? ' [LVL READY]'
-              : '';
-        return `<button type="button" class="retro-btn ${h.id === hero?.id ? 'active' : 'parchment-btn'}" data-hid="${h.id}">${h.name} L${h.level}${badge}</button>`;
-      })
-      .join('');
-
     desk.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:8px;">
-        <div style="display:flex; flex-wrap:wrap; gap:5px;" id="cf-tabs">${tabsHtml}</div>
-        <span style="font-size:10.5px; font-weight:700; color:#5a3c24;">Unspent Party Points: ${totalUnspentPts}</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:10px;">
+        <div>
+          <div class="title-font" style="font-size:16px;">Party Chronicle &amp; Level-Up Desk</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">Take a Long Rest to earn +1 Level on active heroes, then click the glowing gold <strong>Level Up</strong> seal to open each hero's Level-Up Folio!</div>
+        </div>
       </div>
-      <div id="cf-hero-panel"></div>
+      <div class="camp-hero-cards-grid" id="cf-hero-cards"></div>
     `;
 
-    desk.querySelectorAll<HTMLButtonElement>('[data-hid]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.selectedHeroId = b.dataset.hid ?? null;
+    const grid = desk.querySelector('#cf-hero-cards')!;
+    for (const h of livingRoster) {
+      const sheet = computeEffectiveSheet(h, run.blessings);
+      const beh = computeBehaviorBar(h);
+      const pendLvls = getPendingLevelUps(h);
+      const hasDrafts = h.levelUpPoints > 0 || h.pendingSpellDrafts > 0;
+      const card = document.createElement('div');
+      card.className = 'candidate-card parchment';
+      card.innerHTML = `
+        <div class="cand-head">
+          <div class="cand-portrait" data-p></div>
+          <div style="flex:1; min-width:0;">
+            <div class="title-font" style="font-size:13.5px;">${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
+            <div style="font-size:10px; color:var(--ink-muted);">${h.raceName} · ${h.subclassName}${h.fightingStyle ? ` · ${h.fightingStyle}` : ''}</div>
+          </div>
+          ${
+            pendLvls > 0
+              ? `<button type="button" class="wax-seal gold level-up-glow-btn" data-lvlup>★ LEVEL UP!</button>`
+              : hasDrafts
+                ? `<button type="button" class="wax-seal emerald level-up-glow-btn" data-folio>OPEN FOLIO</button>`
+                : `<button type="button" class="retro-btn parchment-btn" data-folio style="font-size:10px; padding:3px 7px;">Folio / AI</button>`
+          }
+        </div>
+        <div style="font-size:10.5px;">
+          <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>Prof:</strong> +${sheet.profBonus} · <strong>DC:</strong> ${sheet.spellSaveDc}
+        </div>
+        <div class="stat-grid-6">
+          ${this.statBadge('STR', sheet.stats.str)}
+          ${this.statBadge('DEX', sheet.stats.dex)}
+          ${this.statBadge('CON', sheet.stats.con)}
+          ${this.statBadge('INT', sheet.stats.int)}
+          ${this.statBadge('WIS', sheet.stats.wis)}
+          ${this.statBadge('CHA', sheet.stats.cha)}
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:3px;">
+          <span style="font-size:9.5px; font-weight:700; text-transform:uppercase; color:var(--ink-muted);">AI Bias:</span>
+          <div class="ai-bias-group">
+            ${(['aggressive', 'balanced', 'protective'] as AiBias[])
+              .map(
+                (b) =>
+                  `<button type="button" data-bias="${b}" class="bias-pill ${h.aiBias === b ? 'active' : ''}">${b.charAt(0).toUpperCase() + b.slice(1)}</button>`,
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="behavior-bar" style="margin-top:3px;">
+          <div class="seg-offense" style="width:${beh.offensePct}%"></div>
+          <div class="seg-support" style="width:${beh.supportPct}%"></div>
+          <div class="seg-defense" style="width:${beh.defensePct}%"></div>
+        </div>
+      `;
+
+      const set = getSpriteSet(h.visualKind);
+      const pc = document.createElement('canvas');
+      pc.width = 32;
+      pc.height = 32;
+      pc.className = 'pixelated';
+      pc.style.width = '100%';
+      pc.style.height = '100%';
+      pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
+      card.querySelector('[data-p]')?.appendChild(pc);
+
+      card.querySelector('[data-lvlup]')?.addEventListener('click', () => {
+        const res = applyInteractiveLevelUp(h, run.blessings, this.rng);
+        this.lastLevelSummary = {
+          hpGained: res.hpGained,
+          newLevel: res.newLevel,
+          autoUnlocks: res.autoUnlocks,
+        };
+        this.levelFolioHeroId = h.id;
+        this.splitStatA = null;
+        this.audio.play('nat20');
+        this.toast.show(`${h.name} reached Level ${res.newLevel}! (+${res.hpGained} Max HP)`);
+        this.render();
+      });
+      card.querySelector('[data-folio]')?.addEventListener('click', () => {
+        if (h.levelUpPoints > 0 && h.draftedFeatIds.length === 0) {
+          h.draftedFeatIds = draftFeatOptionsForHero(h, this.rng);
+        }
+        if (h.pendingSpellDrafts > 0 && h.draftedSpellIds.length === 0) {
+          h.draftedSpellIds = draftSpellOptionsForHero(h, this.rng);
+        }
+        this.lastLevelSummary = null;
+        this.levelFolioHeroId = h.id;
+        this.splitStatA = null;
         this.audio.play('blip');
         this.render();
       });
-    });
+      card.querySelectorAll<HTMLButtonElement>('[data-bias]').forEach((bb) => {
+        bb.addEventListener('click', () => {
+          setHeroAiBias(h, bb.dataset.bias as AiBias);
+          this.audio.play('blip');
+          this.render();
+        });
+      });
 
-    if (hero) {
-      this.renderHeroDesk(desk.querySelector('#cf-hero-panel')!, hero, run);
+      grid.appendChild(card);
     }
 
-    // Right Column: Rest Summary + 1 Camp Action
     const rightCol = document.createElement('div');
     rightCol.className = 'campfire-side parchment';
-
     const restSummaryHtml = this.rested
       ? this.restReports
           .map(
             (r) =>
               `<div style="font-size:10.5px; padding:3px 0; border-bottom:1px dashed rgba(90,60,36,0.3);">
-                <strong>${r.heroName}</strong>: Full HP${r.levelsGained > 0 ? ` · <span style="color:#1e6b38; font-weight:700;">LEVEL ${r.newLevel}! (+${r.hpGained} HP, +${r.levelsGained} Pt)</span>` : ''}${r.unlockedSubclass ? ' · <strong>Subclass Unlocked!</strong>' : ''}${r.newSpells.length ? ` · Learned ${r.newSpells.join(', ')}` : ''}
+                <strong>${r.heroName}</strong>: Full HP &amp; Wounded cleared${r.earnedInteractiveLevel ? ' · <span style="color:#b45309; font-weight:700;">★ LEVEL UP READY!</span>' : ''}
               </div>`,
           )
           .join('')
-      : `<div style="font-size:11px; color:var(--ink-muted);">Press <strong>Take Long Rest</strong> above to recover 100% HP and cash in banked XP into new Levels &amp; Level-Up Points!</div>`;
+      : `<div style="font-size:11px; color:var(--ink-muted);">Click <strong>Take Long Rest</strong> above to restore 100% HP, clear Wounded stacks, refresh spell slots, and grant <strong>+1 Level</strong> to your active heroes!</div>`;
 
     rightCol.innerHTML = `
       <h3 class="title-font" style="margin:0 0 6px; font-size:15px;">Long Rest Chronicle</h3>
@@ -339,24 +448,12 @@ export class CampfireScreen implements Screen {
 
     const actBox = rightCol.querySelector('#cf-actions')!;
     if (this.campActionDone) {
-      actBox.innerHTML = `<div class="event-result-box passed" style="font-size:11px;"><strong>Camp Action Complete:</strong> ${this.campActionLog}</div>`;
+      actBox.innerHTML = `<div class="event-result-box passed" style="font-size:11px;"><strong>Complete:</strong> ${this.campActionLog}</div>`;
     } else {
       const actions: Array<{ id: 'sharpen' | 'briefing' | 'forage'; label: string; desc: string }> = [
-        {
-          id: 'sharpen',
-          label: 'Sharpen Blades',
-          desc: 'Apply Oil of Sharpness (+2 Atk/Dmg) to all active heroes for next battle.',
-        },
-        {
-          id: 'briefing',
-          label: 'Tactical Briefing',
-          desc: `Refill DM Inspiration Auto-Safety Net to ${run.inspiration.max}/${run.inspiration.max}.`,
-        },
-        {
-          id: 'forage',
-          label: 'Forage & Brew',
-          desc: 'Brew +1 Potion of Healing into belt and gather +8 Gold.',
-        },
+        { id: 'sharpen', label: 'Sharpen Blades', desc: 'Oil of Sharpness (+2 Atk/Dmg) on all active heroes next fight.' },
+        { id: 'briefing', label: 'Tactical Briefing', desc: `Refill DM Inspiration Auto-Safety Net to ${run.inspiration.max}/${run.inspiration.max}.` },
+        { id: 'forage', label: 'Forage & Brew', desc: 'Brew +1 Potion of Healing into Belt and gather +10 Gold.' },
       ];
       for (const a of actions) {
         const b = document.createElement('button');
@@ -378,6 +475,220 @@ export class CampfireScreen implements Screen {
     host.appendChild(main);
   }
 
+  private renderLevelUpFolioModal(h: HeroCharacter, run: RunState): void {
+    if (!this.root) return;
+    const sheet = computeEffectiveSheet(h, run.blessings);
+    const backdrop = document.createElement('div');
+    backdrop.className = 'center-modal-backdrop';
+
+    const card = document.createElement('div');
+    card.className = 'parchment-card parchment level-folio-modal';
+    card.style.maxWidth = '780px';
+    card.style.width = '94vw';
+    card.style.maxHeight = '88vh';
+    card.style.overflowY = 'auto';
+
+    const unlockHtml =
+      this.lastLevelSummary && this.lastLevelSummary.newLevel === h.level
+        ? `<div class="event-result-box passed" style="margin-bottom:10px; font-size:11px;">
+            <strong>Level ${h.level} Reached!</strong> Automatic HP Gain: <strong>+${this.lastLevelSummary.hpGained} Max HP</strong> (now ${sheet.maxHp})
+            ${this.lastLevelSummary.autoUnlocks.length > 0 ? `<br/><strong>Unlocks:</strong> ${this.lastLevelSummary.autoUnlocks.join(' · ')}` : ''}
+          </div>`
+        : '';
+
+    const featChoices = (h.draftedFeatIds.length > 0 ? h.draftedFeatIds : draftFeatOptionsForHero(h, this.rng))
+      .map((fid) => CAMP_FEAT_POOL.find((f) => f.id === fid))
+      .filter(Boolean);
+
+    const spellChoices = (h.draftedSpellIds.length > 0 ? h.draftedSpellIds : draftSpellOptionsForHero(h, this.rng))
+      .map((sid) => SPELLS[sid])
+      .filter(Boolean);
+
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
+        <div>
+          <span class="ribbon-banner">TABLETOP LEVEL-UP FOLIO</span>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:20px;">${h.name} — Level ${h.level} ${h.classId.toUpperCase()} (${h.subclassName})</h2>
+        </div>
+        <button type="button" id="lf-close" class="retro-btn primary">Done &amp; Seal Folio</button>
+      </div>
+      ${unlockHtml}
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px; font-size:11px;">
+        <span><strong>Max HP:</strong> ${sheet.maxHp}</span>
+        <span><strong>AC:</strong> ${sheet.ac}</span>
+        <span><strong>Proficiency:</strong> +${sheet.profBonus}</span>
+        <span><strong>Spell DC:</strong> ${sheet.spellSaveDc}</span>
+        <span><strong>ASI / Feat Drafts:</strong> ${h.levelUpPoints}</span>
+        ${isHeroCaster(h) ? `<span><strong>Spell Scrolls:</strong> ${h.pendingSpellDrafts}</span>` : ''}
+      </div>
+
+      ${
+        h.levelUpPoints > 0
+          ? `
+        <div class="folio-panel-box">
+          <div class="folio-section-label">ASI / Feat Draft (Levels 4, 6 Fighter, 8, 12) — ${h.levelUpPoints} Remaining</div>
+          <div style="font-size:10.5px; color:var(--ink-muted); margin-bottom:6px;">
+            Choose <strong>+2 to one stat</strong>, <strong>+1 / +1 to two stats</strong>${this.splitStatA ? ` (picked +1 ${this.splitStatA.toUpperCase()} — pick 2nd stat!)` : ''}, or draft <strong>1 of 3 D&amp;D Feats</strong>:
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:6px;" id="lf-plus2"></div>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;" id="lf-split"></div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px;" id="lf-feats"></div>
+        </div>`
+          : ''
+      }
+
+      ${
+        isHeroCaster(h)
+          ? `
+        <div class="folio-panel-box">
+          <div class="folio-section-label">Spellbook &amp; Prepared Scroll Draft (${h.pendingSpellDrafts} Pick${h.pendingSpellDrafts === 1 ? '' : 's'} Left)</div>
+          ${
+            h.pendingSpellDrafts > 0 && spellChoices.length > 0
+              ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px; margin:6px 0 8px;" id="lf-spell-draft"></div>`
+              : `<div style="font-size:10.5px; color:var(--ink-muted); margin:4px 0 6px;">All new spells drafted for this level.</div>`
+          }
+          <div style="font-size:10px; font-weight:700; text-transform:uppercase; margin-top:6px;">Prepared Spells (Click × to Unprepare 1 Older Spell to Focus AI):</div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;" id="lf-prepared"></div>
+        </div>`
+          : ''
+      }
+
+      <div class="folio-panel-box">
+        <div class="folio-section-label">AI Tactical Bias</div>
+        <div style="display:flex; gap:8px; margin-top:5px;" id="lf-bias">
+          ${(['aggressive', 'balanced', 'protective'] as AiBias[])
+            .map(
+              (b) =>
+                `<button type="button" data-lbias="${b}" class="plaque-btn ${h.aiBias === b ? 'selected' : ''}" style="flex:1; justify-content:center;">${b.toUpperCase()}</button>`,
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    card.querySelector('#lf-close')?.addEventListener('click', () => {
+      this.levelFolioHeroId = null;
+      this.splitStatA = null;
+      this.render();
+    });
+
+    if (h.levelUpPoints > 0) {
+      const p2Host = card.querySelector('#lf-plus2')!;
+      const spHost = card.querySelector('#lf-split')!;
+      const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+      for (const sk of statKeys) {
+        const b2 = document.createElement('button');
+        b2.type = 'button';
+        b2.className = 'retro-btn primary';
+        b2.disabled = h.stats[sk] >= 20;
+        b2.textContent = `+2 ${sk.toUpperCase()} (${h.stats[sk]})`;
+        b2.addEventListener('click', () => {
+          if (spendLevelUpStat(h, sk, run.blessings)) {
+            this.splitStatA = null;
+            this.audio.play('confirm');
+            this.toast.show(`${h.name}: +2 ${sk.toUpperCase()}!`);
+            this.render();
+          }
+        });
+        p2Host.appendChild(b2);
+
+        const bs = document.createElement('button');
+        bs.type = 'button';
+        bs.className = `retro-btn ${this.splitStatA === sk ? 'active' : 'parchment-btn'}`;
+        bs.disabled = h.stats[sk] >= 20;
+        bs.textContent = `+1 ${sk.toUpperCase()}`;
+        bs.addEventListener('click', () => {
+          if (!this.splitStatA) {
+            this.splitStatA = sk;
+            this.audio.play('blip');
+            this.render();
+          } else if (this.splitStatA === sk) {
+            this.splitStatA = null;
+            this.render();
+          } else if (spendAsiSplit(h, this.splitStatA, sk, run.blessings)) {
+            const first = this.splitStatA;
+            this.splitStatA = null;
+            this.audio.play('confirm');
+            this.toast.show(`${h.name}: +1 ${first.toUpperCase()} / +1 ${sk.toUpperCase()}!`);
+            this.render();
+          }
+        });
+        spHost.appendChild(bs);
+      }
+
+      const fHost = card.querySelector('#lf-feats')!;
+      for (const f of featChoices) {
+        if (!f) continue;
+        const fc = document.createElement('button');
+        fc.type = 'button';
+        fc.className = 'event-choice-btn';
+        fc.innerHTML = `<strong style="font-size:11.5px; color:#5a2810;">★ ${f.label}</strong><div style="font-size:10px; color:var(--ink-muted); margin-top:2px;">${f.summary}</div>`;
+        fc.addEventListener('click', () => {
+          if (spendLevelUpFeat(h, f.id, run.blessings)) {
+            this.audio.play('nat20');
+            this.toast.show(`${h.name} mastered Feat: ${f.label}!`);
+            this.render();
+          }
+        });
+        fHost.appendChild(fc);
+      }
+    }
+
+    if (isHeroCaster(h)) {
+      const sdHost = card.querySelector('#lf-spell-draft');
+      if (sdHost && h.pendingSpellDrafts > 0) {
+        for (const sp of spellChoices) {
+          if (!sp) continue;
+          const sc = document.createElement('button');
+          sc.type = 'button';
+          sc.className = 'event-choice-btn';
+          sc.innerHTML = `<strong style="font-size:11.5px;">📜 ${sp.name} (L${sp.slotLevel})</strong><div style="font-size:10px; color:var(--ink-muted); margin-top:2px;">${sp.description}</div>`;
+          sc.addEventListener('click', () => {
+            if (learnDraftedSpell(h, sp.id)) {
+              this.audio.play('confirm');
+              this.toast.show(`${h.name} inscribed ${sp.name}!`);
+              this.render();
+            }
+          });
+          sdHost.appendChild(sc);
+        }
+      }
+      const prepHost = card.querySelector('#lf-prepared');
+      if (prepHost) {
+        for (const sid of h.preparedSpellIds) {
+          const sp = SPELLS[sid];
+          if (!sp) continue;
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'retro-btn parchment-btn';
+          pill.style.fontSize = '10px';
+          pill.textContent = `${sp.name} (L${sp.slotLevel}) ×`;
+          pill.disabled = h.preparedSpellIds.length <= 1;
+          pill.addEventListener('click', () => {
+            if (unprepareHeroSpell(h, sid)) {
+              this.audio.play('blip');
+              this.toast.show(`Unprepared ${sp.name} from ${h.name}'s spellbook.`);
+              this.render();
+            }
+          });
+          prepHost.appendChild(pill);
+        }
+      }
+    }
+
+    card.querySelectorAll<HTMLButtonElement>('[data-lbias]').forEach((b) => {
+      b.addEventListener('click', () => {
+        setHeroAiBias(h, b.dataset.lbias as AiBias);
+        this.audio.play('blip');
+        this.render();
+      });
+    });
+
+    backdrop.appendChild(card);
+    this.root.appendChild(backdrop);
+  }
+
   private renderTavernTab(host: HTMLElement, run: RunState): void {
     const ws = run.waystation;
     if (!ws) return;
@@ -386,38 +697,25 @@ export class CampfireScreen implements Screen {
     wrap.className = 'parchment';
     wrap.style.padding = '12px 14px';
 
-    const upCost = getGuildUpgradeCost(run.guildTier);
     const rerollCost = getRerollCost(run);
 
     wrap.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div class="title-font" style="font-size:16px;">Tavern Mercenary Corkboard</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">Hire new recruits directly into your 4 Active + 2 Bench roster. All leveling happens at Campfires.</div>
+          <div class="title-font" style="font-size:16px;">Town Tavern — 12-Class Mercenary Board</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">All recruits roll at your current Party Level across all 12 D&amp;D classes, priced strictly by Level (4 Active + 2 Bench).</div>
         </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" id="ct-upgrade" class="retro-btn parchment-btn" ${run.guildTier >= 5 || run.gold < upCost ? 'disabled' : ''}>
-            ${run.guildTier >= 5 ? 'Max Guild Tier' : `Upgrade Guild (${upCost}G)`}
-          </button>
-          <button type="button" id="ct-reroll" class="retro-btn parchment-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
-            Reroll Board (${rerollCost}G)
-          </button>
-        </div>
+        <button type="button" id="ct-reroll" class="retro-btn parchment-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
+          Reroll Tavern (${rerollCost === 0 ? 'FREE · Asmodeus' : `${rerollCost}G`})
+        </button>
       </div>
       <div class="camp-tavern-grid" id="ct-contracts"></div>
       <div style="margin-top:10px; padding-top:8px; border-top:2px solid #5a3c24;">
-        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; margin-bottom:5px;">Active Party (${run.activeParty.length}/4) &amp; Camp Bench (${run.bench.length}/2)</div>
+        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; margin-bottom:5px;">Active Party (${run.activeParty.length}/4) &amp; Bench (${run.bench.length}/2)</div>
         <div class="camp-roster-row" id="ct-roster-row"></div>
       </div>
     `;
 
-    wrap.querySelector('#ct-upgrade')?.addEventListener('click', () => {
-      if (upgradeGuildTier(run)) {
-        this.audio.play('nat20');
-        this.toast.show(`Guild Tier upgraded to Tier ${run.guildTier}!`);
-        this.render();
-      }
-    });
     wrap.querySelector('#ct-reroll')?.addEventListener('click', () => {
       if (rerollWaystation(run, this.rng)) {
         this.audio.play('dice');
@@ -438,7 +736,7 @@ export class CampfireScreen implements Screen {
           <div class="cand-portrait"></div>
           <div style="flex:1; min-width:0;">
             <div class="title-font" style="font-size:12.5px;">${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
-            <div style="font-size:9.5px; color:var(--ink-muted);">${h.raceName} · ${alignmentLabel(h.alignment)}</div>
+            <div style="font-size:9.5px; color:var(--ink-muted);">${h.raceName} · ${h.subclassName} · ${alignmentLabel(h.alignment)}</div>
           </div>
           <span class="wax-seal gold">${c.costGold}G</span>
         </div>
@@ -494,7 +792,7 @@ export class CampfireScreen implements Screen {
       chip.innerHTML = `
         <div><strong>[${item.zone === 'ACTIVE' ? `A${item.idx + 1}` : `B${item.idx + 1}`}] ${rh.name}</strong> · L${rh.level} ${rh.classId.toUpperCase()} (${rh.currentHp}/${rh.maxHp})</div>
         <div style="display:flex; gap:4px;">
-          ${item.zone === 'BENCH' && run.activeParty.length > 0 ? `<button type="button" class="retro-btn parchment-btn" data-swap style="font-size:9px; padding:2px 6px;">Move Active</button>` : ''}
+          ${item.zone === 'BENCH' && run.activeParty.length > 0 ? `<button type="button" class="retro-btn parchment-btn" data-swap style="font-size:9px; padding:2px 6px;">Swap Active</button>` : ''}
           ${allRoster.length > 1 ? `<button type="button" class="retro-btn parchment-btn" data-dis style="font-size:9px; padding:2px 6px;">Dismiss (+${refund}G)</button>` : ''}
         </div>
       `;
@@ -529,10 +827,10 @@ export class CampfireScreen implements Screen {
     wrap.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div class="title-font" style="font-size:16px;">Outpost Services &amp; Supplies</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">Purchase Magic Gear (sent to Items [I]), Potions/Consumables (Belt: <strong>${beltUsed}/4</strong>), and Field Medic services.</div>
+          <div class="title-font" style="font-size:16px;">Town Outfitter &amp; Armory</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">Stocked with +1/+2 weapons, shields, Light/Medium/Heavy armor, arcane foci, magic trinkets &amp; consumables (Belt: <strong>${beltUsed}/4</strong>).</div>
         </div>
-        <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Manage Belt &amp; Items [I] (${beltUsed}/4)</button>
+        <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Belt [I]</button>
       </div>
       <div class="camp-outfitter-grid" id="ct-services"></div>
     `;
@@ -543,6 +841,16 @@ export class CampfireScreen implements Screen {
 
     const sHost = wrap.querySelector('#ct-services')!;
     for (const svc of ws.services) {
+      const itemDef = svc.itemId ? ITEMS_BY_ID[svc.itemId] : null;
+      let profTagHtml = '';
+      if (itemDef?.proficiencyReq) {
+        const profHeroes = run.activeParty.filter((h) => h.proficiencies.includes(itemDef.proficiencyReq!));
+        profTagHtml =
+          profHeroes.length > 0
+            ? `<span class="prof-badge-ok">✓ Proficient: ${profHeroes.map((h) => h.name).join(', ')}</span>`
+            : `<span class="prof-badge-warn">⚠ Non-Proficient for Current Party (${itemDef.proficiencyReq.replace('_', ' ')})</span>`;
+      }
+
       const row = document.createElement('div');
       row.className = 'event-choice-btn';
       row.style.cursor = 'default';
@@ -551,7 +859,8 @@ export class CampfireScreen implements Screen {
           <strong style="font-size:12px;">${svc.name}</strong>
           <span class="wax-seal gold">${svc.costGold}G</span>
         </div>
-        <div style="font-size:10.5px; color:var(--ink-muted); margin:4px 0 8px;">${svc.description}</div>
+        <div style="font-size:10.5px; color:var(--ink-muted); margin:4px 0 4px;">${svc.description}</div>
+        ${profTagHtml ? `<div style="margin-bottom:6px;">${profTagHtml}</div>` : ''}
         <button type="button" class="retro-btn ${svc.purchased ? 'parchment-btn' : 'primary'}" ${svc.purchased || run.gold < svc.costGold ? 'disabled' : ''}>
           ${svc.purchased ? 'Purchased ✓' : `Buy (${svc.costGold}G)`}
         </button>
@@ -566,131 +875,6 @@ export class CampfireScreen implements Screen {
     }
 
     host.appendChild(wrap);
-  }
-
-  private renderHeroDesk(host: HTMLElement, h: HeroCharacter, run: RunState): void {
-    const sheet = computeEffectiveSheet(h, run.blessings);
-    const beh = computeBehaviorBar(h);
-    const nextXp = getNextLevelXp(h.level);
-    const pend = getPendingLevelUps(h);
-    const abilities = buildHeroAbilities(h, sheet);
-    const prunable = abilities.filter(
-      (a) => a.id === 'mace' || a.id === 'thrown_dagger' || a.id === 'sacred_flame',
-    );
-
-    host.innerHTML = `
-      <div style="display:flex; gap:10px; align-items:center; margin-bottom:8px;">
-        <div class="cand-portrait" id="cf-port"></div>
-        <div style="flex:1;">
-          <div class="title-font" style="font-size:16px;">${h.name} — Lvl ${h.level} ${h.classId.toUpperCase()} (${h.subclassName})</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">
-            HP: <strong>${h.currentHp}/${sheet.maxHp}</strong> · AC: <strong>${sheet.ac}</strong> · DC: <strong>${sheet.spellSaveDc}</strong> · XP: <strong>${h.xp}/${nextXp}</strong>${pend > 0 ? ' <strong style="color:#1e6b38;">(Take Long Rest to Level!)</strong>' : ''}
-          </div>
-        </div>
-        <span class="wax-seal ${h.levelUpPoints > 0 ? 'emerald' : 'gold'}">${h.levelUpPoints} PT${h.levelUpPoints === 1 ? '' : 'S'}</span>
-      </div>
-
-      <div style="margin-bottom:8px;">
-        <div style="font-size:10px; font-weight:700; text-transform:uppercase;">Behavior Tendency Bar</div>
-        <div class="behavior-bar">
-          <div class="seg-offense" style="width:${beh.offensePct}%"></div>
-          <div class="seg-support" style="width:${beh.supportPct}%"></div>
-          <div class="seg-defense" style="width:${beh.defensePct}%"></div>
-        </div>
-        <div class="behavior-legend">
-          <span>OFF ${beh.offensePct}%</span>
-          <span>SUP ${beh.supportPct}%</span>
-          <span>DEF ${beh.defensePct}%</span>
-        </div>
-      </div>
-
-      <div style="font-size:10px; font-weight:700; text-transform:uppercase; margin-bottom:4px;">
-        Spend Level-Up Point: +2 Ability Score (Max 20)
-      </div>
-      <div class="cf-stat-btns" id="cf-stats"></div>
-
-      <div style="font-size:10px; font-weight:700; text-transform:uppercase; margin:8px 0 4px;">
-        Or Spend Level-Up Point: Campfire Feat
-      </div>
-      <div style="display:flex; flex-wrap:wrap; gap:6px;" id="cf-feats"></div>
-
-      <div style="font-size:10px; font-weight:700; text-transform:uppercase; margin:8px 0 4px;">
-        Prune AI Action Table (Free at Campfire)
-      </div>
-      <div style="display:flex; flex-wrap:wrap; gap:6px;" id="cf-prune"></div>
-    `;
-
-    const set = getSpriteSet(h.visualKind);
-    const pc = document.createElement('canvas');
-    pc.width = 32;
-    pc.height = 32;
-    pc.className = 'pixelated';
-    pc.style.width = '100%';
-    pc.style.height = '100%';
-    pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
-    host.querySelector('#cf-port')?.appendChild(pc);
-
-    // Stat upgrade buttons
-    const statHost = host.querySelector('#cf-stats')!;
-    const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-    for (const sk of statKeys) {
-      const val = h.stats[sk];
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `retro-btn ${h.levelUpPoints > 0 && val < 20 ? 'primary' : 'parchment-btn'}`;
-      b.disabled = h.levelUpPoints <= 0 || val >= 20;
-      b.textContent = `${sk.toUpperCase()} ${val} (+2)`;
-      b.addEventListener('click', () => {
-        if (spendLevelUpStat(h, sk, run.blessings)) {
-          this.audio.play('confirm');
-          this.toast.show(`${h.name}: +2 ${sk.toUpperCase()} (now ${h.stats[sk]})!`);
-          this.render();
-        }
-      });
-      statHost.appendChild(b);
-    }
-
-    // Feat buttons
-    const featHost = host.querySelector('#cf-feats')!;
-    for (const f of CAMP_FEAT_POOL) {
-      const owned = h.campFeats.includes(f.id);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `retro-btn ${owned ? 'active' : h.levelUpPoints > 0 ? 'primary' : 'parchment-btn'}`;
-      b.disabled = owned || h.levelUpPoints <= 0;
-      b.textContent = owned ? `✓ ${f.label}` : `${f.label} (1 Pt)`;
-      b.dataset.tip = f.summary;
-      b.addEventListener('click', () => {
-        if (spendLevelUpFeat(h, f.id, run.blessings)) {
-          this.audio.play('nat20');
-          this.toast.show(`${h.name} mastered ${f.id}!`);
-          this.render();
-        }
-      });
-      featHost.appendChild(b);
-    }
-
-    // Prune AI buttons
-    const pruneHost = host.querySelector('#cf-prune')!;
-    if (prunable.length === 0) {
-      pruneHost.innerHTML = `<span style="font-size:10px; color:var(--ink-muted);">AI action table is already lean (${h.trimmedAbilityIds.length > 0 ? `Pruned: ${h.trimmedAbilityIds.join(', ')}` : 'no redundant actions'}).</span>`;
-    } else {
-      for (const ab of prunable) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'retro-btn parchment-btn';
-        b.textContent = `Prune ${ab.name}`;
-        b.dataset.tip = `Remove ${ab.name} from ${h.name}'s AI decision table so they prioritize stronger actions.`;
-        b.addEventListener('click', () => {
-          if (pruneHeroAbility(h, ab.id)) {
-            this.audio.play('blip');
-            this.toast.show(`Pruned ${ab.name} from ${h.name}'s AI table!`);
-            this.render();
-          }
-        });
-        pruneHost.appendChild(b);
-      }
-    }
   }
 
   public onKey(): boolean {

@@ -58,8 +58,10 @@ function getAllAllies(unit: Unit, units: Unit[], includeDowned = false): Unit[] 
 }
 
 function hasResources(unit: Unit, ab: AbilityDef): boolean {
-  if (ab.slotLevel === 1 || ab.slotLevel === 2 || ab.slotLevel === 3) {
-    if (unit.slots[ab.slotLevel].cur <= 0) return false;
+  if (ab.kind === 'spell' && unit.nonProficientArmor) return false;
+  if (ab.slotLevel >= 1 && ab.slotLevel <= 6) {
+    const pool = unit.slots[ab.slotLevel as 1 | 2 | 3 | 4 | 5 | 6];
+    if (!pool || pool.cur <= 0) return false;
   }
   if (ab.perFightLimit !== undefined) {
     const used = unit.perFightUses[ab.id] ?? 0;
@@ -223,6 +225,17 @@ function getTraitTagMultiplier(unit: Unit, ab: AbilityDef): number {
     const tagMult = trait.tagMultipliers[tag];
     if (tagMult !== undefined) {
       mult *= tagMult;
+    }
+  }
+  if (unit.aiBias === 'aggressive') {
+    if (ab.tags.includes('damage') || ab.tags.includes('aoe') || ab.tags.includes('finisher')) {
+      mult *= 1.35;
+    } else if (ab.tags.includes('defensive')) {
+      mult *= 0.8;
+    }
+  } else if (unit.aiBias === 'protective') {
+    if (ab.tags.includes('heal') || ab.tags.includes('buff') || ab.tags.includes('defensive') || ab.tags.includes('peel')) {
+      mult *= 1.4;
     }
   }
   // Keep Glory Hound's combined damage+summon from stacking too wildly on Spiritual Weapon

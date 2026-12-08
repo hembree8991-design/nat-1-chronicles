@@ -94,6 +94,8 @@ export function computeAttackAdvantage(
   let dis = false;
 
   if (hasStatus(target, 'restrained')) adv = true;
+  if (hasStatus(target, 'stunned')) adv = true;
+  if (hasStatus(attacker, 'invisible')) adv = true;
   if (hasStatus(target, 'prone')) {
     if (!isRanged) adv = true;
     else dis = true;
@@ -104,7 +106,11 @@ export function computeAttackAdvantage(
 
   if (hasStatus(attacker, 'restrained')) dis = true;
   if (hasStatus(attacker, 'prone')) dis = true;
+  if (hasStatus(attacker, 'poisoned')) dis = true;
+  if (hasStatus(attacker, 'frightened')) dis = true;
+  if (attacker.nonProficientArmor) dis = true;
   if (hasStatus(target, 'dodging')) dis = true;
+  if (hasStatus(target, 'invisible')) dis = true;
   if (target.attackersDisadvantage) dis = true;
   if (isRanged && hasHostileWithinEdge(attacker, units, 5)) {
     dis = true;
@@ -177,7 +183,12 @@ export function rollSave(
   let bonus = mod(unit.stats[ability]) + (unit.saveProfs.includes(ability) ? unit.prof : 0);
   if (unit.alignment?.law === 'lawful') bonus += 1;
   if (unit.itemSaveBonus) bonus += unit.itemSaveBonus;
-  const advMode = ability === 'dex' && hasStatus(unit, 'hasted') ? 'adv' : 'normal';
+  const advMode =
+    unit.nonProficientArmor && (ability === 'str' || ability === 'dex')
+      ? 'dis'
+      : ability === 'dex' && hasStatus(unit, 'hasted')
+        ? 'adv'
+        : 'normal';
   const { kept } = rng.d20(advMode);
   const blessBonus = hasStatus(unit, 'blessed') ? rng.d(4) : 0;
   const total = kept + bonus + blessBonus;

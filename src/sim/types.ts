@@ -17,10 +17,14 @@ export type DamageType =
   | 'piercing'
   | 'bludgeoning'
   | 'fire'
-  | 'radiant'
-  | 'force'
+  | 'cold'
+  | 'lightning'
+  | 'acid'
+  | 'poison'
   | 'necrotic'
-  | 'psychic';
+  | 'radiant'
+  | 'psychic'
+  | 'force';
 
 export type Team = 'hero' | 'enemy';
 
@@ -67,6 +71,8 @@ export type TraitId =
   | 'methodical'
   | 'none';
 
+export type AiBias = 'aggressive' | 'balanced' | 'protective';
+
 export type AbilityTag =
   | 'damage'
   | 'heal'
@@ -91,19 +97,29 @@ export type StatusKind =
   | 'leadership'
   | 'enraged'
   | 'dodging'
-  | 'disengaged';
+  | 'disengaged'
+  | 'burning'
+  | 'poisoned'
+  | 'frightened'
+  | 'stunned'
+  | 'raging'
+  | 'invisible'
+  | 'marked'
+  | 'banished';
 
 export interface Vec2 {
   x: number;
   y: number;
 }
 
+export type SpellSlotLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
 export interface AbilityDef {
   id: string;
   name: string;
   kind: 'weapon' | 'spell' | 'feature';
   economy: 'action' | 'bonus' | 'reaction';
-  slotLevel: 0 | 1 | 2 | 3;
+  slotLevel: 0 | SpellSlotLevel;
   rangeFt: number;
   reachFt: number;
   isRanged: boolean;
@@ -131,6 +147,9 @@ export interface AbilityDef {
   healFlat?: number;
   multiattack?: number;
   critMin?: number;
+  statusEffect?: StatusKind;
+  statusDuration?: number;
+  knockbackFt?: number;
   description: string;
 }
 
@@ -158,6 +177,15 @@ export interface SlotPool {
   cur: number;
 }
 
+export interface UnitSlots {
+  1: SlotPool;
+  2: SlotPool;
+  3: SlotPool;
+  4?: SlotPool;
+  5?: SlotPool;
+  6?: SlotPool;
+}
+
 export interface Unit {
   id: string;
   name: string;
@@ -172,6 +200,7 @@ export interface Unit {
   maxHp: number;
   baseMaxHp: number;
   hp: number;
+  tempHp?: number;
   ac: number;
   speedFt: number;
   radius: number;
@@ -180,13 +209,14 @@ export interface Unit {
   state: UnitState;
   timer: number;
   basePeriod: number;
-  slots: Record<1 | 2 | 3, SlotPool>;
+  slots: UnitSlots;
   concentration: { spellId: string; spellName: string; effectIds: string[] } | null;
   reactionAvailable: boolean;
   statuses: StatusEffect[];
   deathSaves: { s: number; f: number };
   trait: TraitId;
   alignment: Alignment | null;
+  aiBias?: AiBias;
   abilities: AbilityDef[];
   perFightUses: Record<string, number>;
   abilityLastTurn: Record<string, number>;
@@ -214,6 +244,8 @@ export interface Unit {
   spellAttackBonus?: number;
   spellSaveDc?: number;
   resistances?: DamageType[];
+  immunities?: DamageType[];
+  vulnerabilities?: DamageType[];
   itemSaveBonus?: number;
   healWeightMult?: number;
   suppressMelee?: boolean;
@@ -223,6 +255,18 @@ export interface Unit {
   extraWeaponDmgType?: DamageType;
   stagedBuffs?: string[];
   heroCharacterId?: string;
+  classId?: string;
+  subclassName?: string;
+  fightingStyle?: string;
+  feats?: string[];
+  sneakDice?: number;
+  extraAttacks?: number;
+  nonProficientArmor?: boolean;
+  agonyStacks?: number;
+  actionsThisFight?: number;
+  spellsCastThisFight?: number;
+  bloodrushUsed?: boolean;
+  isShadowDecoy?: boolean;
 }
 
 export interface Summon {
@@ -567,7 +611,14 @@ export type EncounterId =
   | 'goblin_patrol'
   | 'skirmish'
   | 'elite_pack'
-  | 'miniboss';
+  | 'miniboss'
+  | 'act2_skirmish'
+  | 'act2_elite'
+  | 'act2_boss'
+  | 'act3_skirmish'
+  | 'act3_elite'
+  | 'act3_boss'
+  | 'endless_wave';
 
 export interface EncounterDef {
   id: EncounterId;

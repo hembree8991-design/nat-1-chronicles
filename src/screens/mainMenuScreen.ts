@@ -38,6 +38,8 @@ export class MainMenuScreen implements Screen {
     private readonly getSettings: () => Settings,
     private readonly applySettings: (s: Settings) => void,
     private readonly onSelectDifficulty?: (d: DifficultyId) => void,
+    private readonly onStartAdventure?: () => void,
+    private readonly onStartEndless?: () => void,
   ) {}
 
   public enter(_id: ScreenId): void {
@@ -49,7 +51,6 @@ export class MainMenuScreen implements Screen {
     root.className = 'main-menu-wrap main-menu-tabletop';
     root.style.backgroundImage = `radial-gradient(ellipse at 50% 42%, rgba(12, 10, 14, 0.16) 0%, rgba(10, 8, 12, 0.72) 100%), url('./assets/art/ui/title_backdrop.png')`;
 
-    // Subtle animated torchlight & rising ember accent layer (pointer-events: none)
     const emberLayer = document.createElement('div');
     emberLayer.className = 'title-ember-layer';
     emberLayer.innerHTML = `
@@ -64,22 +65,22 @@ export class MainMenuScreen implements Screen {
     `;
     root.appendChild(emberLayer);
 
-    // Ornate Gold-and-Iron Title Crest
+    const meta = this.saveManager.loadMeta();
+    const bestWave = meta.highestEndlessWave ?? 0;
+
     const crest = document.createElement('div');
     crest.className = 'title-crest-plaque';
     crest.innerHTML = `
-      <div class="ribbon-banner title-ribbon">THE SHATTERED BORDERLANDS · ACT 1</div>
+      <div class="ribbon-banner title-ribbon">ACTS I–III · LEVELS 3 → 12 · 12 D&amp;D 5E CLASSES</div>
       <h1 class="menu-game-title title-font">${GAME_TITLE}</h1>
       <div class="crest-divider"><span>❖</span></div>
-      <div class="menu-subtitle">HD-2D Tabletop 5e Autobattler · Hands-Off Party AI</div>
+      <div class="menu-subtitle">HD-2D Tabletop 5e Autobattler · Hands-Off Party AI${bestWave > 0 ? ` · Best Endless Wave: ${bestWave}` : ''}</div>
     `;
     root.appendChild(crest);
 
-    // Center Illuminated Parchment Folio: Difficulty Wax Seals + Framed Menu Plaques
     const folio = document.createElement('div');
     folio.className = 'menu-folio parchment';
 
-    // Wax-Seal Difficulty Selector
     const diffSection = document.createElement('div');
     diffSection.className = 'menu-diff-section';
     const diffHdr = document.createElement('div');
@@ -116,38 +117,43 @@ export class MainMenuScreen implements Screen {
     diffSection.append(diffHdr, this.diffWrap, this.diffNote);
     folio.appendChild(diffSection);
 
-    // Menu Plaques
     const menuBox = document.createElement('nav');
     menuBox.className = 'menu-plaques-col';
 
-    const hasSave = this.saveManager.hasRunSave();
     this.items = [
       {
-        id: 'continue',
-        label: 'Continue Run',
-        disabled: !hasSave,
-        tooltip: 'No saved run — campaign saves arrive in Milestone 4',
-        onSelect: () => this.router.goTo('ACT_MAP'),
+        id: 'new_run',
+        label: 'Start Adventure (Lvl 3 → 12)',
+        tooltip: 'Spawn your procedural Level 3 Starter Party, claim a Starting Godly Boon, and embark across Acts 1–3!',
+        onSelect: () => {
+          if (this.onStartAdventure) {
+            this.onStartAdventure();
+          } else {
+            this.router.goTo('BLESSING_SELECT', { phase: 'start' });
+          }
+        },
       },
       {
-        id: 'new_run',
-        label: 'Embark on New Run',
+        id: 'endless',
+        label: `Endless Wave Simulator (Lvl 12)${bestWave > 0 ? ` · Best W${bestWave}` : ''}`,
+        tooltip: 'Draft a fresh Level 12 party and fight endlessly escalating waves (+12% HP / +8% Dmg per wave)!',
+        onSelect: () => {
+          if (this.onStartEndless) {
+            this.onStartEndless();
+          } else {
+            this.router.goTo('STAGING', { endless: true });
+          }
+        },
+      },
+      {
+        id: 'tavern_draft',
+        label: 'Custom Tavern Draft',
         onSelect: () => this.router.goTo('TAVERN_DRAFT'),
       },
       {
         id: 'sandbox',
         label: 'Combat Sandbox',
         onSelect: () => this.router.goTo('STAGING', { sandbox: true }),
-      },
-      {
-        id: 'guild',
-        label: "Adventurer's Guild",
-        onSelect: () => this.router.goTo('GUILD_HUB'),
-      },
-      {
-        id: 'bestiary',
-        label: 'Monster Manual (Bestiary)',
-        onSelect: () => this.router.goTo('BESTIARY'),
       },
       {
         id: 'settings',
@@ -160,6 +166,7 @@ export class MainMenuScreen implements Screen {
         onSelect: () => this.showCredits(),
       },
     ];
+    this.selectedIndex = 0;
 
     this.itemBtns = [];
     this.items.forEach((item, idx) => {

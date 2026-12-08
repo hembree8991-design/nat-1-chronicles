@@ -6,6 +6,8 @@ export interface PostCombatCallbacks {
   onRetrySeed: () => void;
   onReturnMap?: () => void;
   onClaimBossBlessing?: () => void;
+  onNextEndlessWave?: () => void;
+  onEndlessPitStop?: () => void;
   onRunSummary?: () => void;
   onWaystation?: () => void;
   onMainMenu: () => void;
@@ -71,7 +73,13 @@ export class PostCombatModalUI {
       droppedItemName?: string;
     } | null,
     difficulty: DifficultyId = 'story',
-    ctx?: { mode: 'run' | 'sandbox'; bossCleared: boolean },
+    ctx?: {
+      mode: 'run' | 'sandbox' | 'endless';
+      bossCleared: boolean;
+      act?: 1 | 2 | 3;
+      endlessWave?: number;
+      endlessPitStop?: boolean;
+    },
   ): void {
     const mvp = tracker.mvp();
     const blunder = tracker.worstBlunder();
@@ -79,44 +87,60 @@ export class PostCombatModalUI {
     const enemyRows = tracker.rows('enemy');
     const diffCfg = DIFFICULTIES[difficulty];
     const mode = ctx?.mode ?? 'sandbox';
+    const actNum = ctx?.act ?? 1;
     const bossCleared = Boolean(ctx?.bossCleared && result === 'victory');
+    const endlessWave = ctx?.endlessWave ?? 1;
+    const endlessPitStop = Boolean(ctx?.endlessPitStop);
 
-    const titleText = bossCleared
-      ? 'ACT 1 BOSS SLAIN!'
-      : result === 'victory'
-        ? 'VICTORY!'
-        : 'PARTY WIPED';
+    const titleText =
+      mode === 'endless'
+        ? result === 'victory'
+          ? `ENDLESS WAVE ${endlessWave} CLEARED!`
+          : `FALLEN ON WAVE ${endlessWave}`
+        : bossCleared
+          ? `ACT ${actNum} BOSS SLAIN!`
+          : result === 'victory'
+            ? 'VICTORY!'
+            : 'PARTY WIPED';
     const titleColor = result === 'victory' ? '#3a1f0d' : 'var(--crimson)';
 
     const lootLine = lootSummary
       ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} Roster XP${lootSummary.droppedItemName ? ` · Found ${lootSummary.droppedItemName}` : ''}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
       : 'Roster synced to Party Pack.';
 
-    const bossBannerHtml = bossCleared
-      ? `<div class="post-boss-banner" style="background-image: linear-gradient(180deg, rgba(14,10,12,0.18), rgba(14,10,12,0.86)), url('./assets/art/boss_banner.png');">
-           <span class="title-font" style="font-size:15px; color:var(--gold-bright);">The Bugbear War-Chief Falls — Claim Your Post-Act Patron Blessing!</span>
-         </div>`
-      : '';
+    const bossBannerHtml =
+      bossCleared && mode === 'run'
+        ? `<div class="post-boss-banner" style="background-image: linear-gradient(180deg, rgba(14,10,12,0.18), rgba(14,10,12,0.86)), url('./assets/art/boss_banner.png');">
+             <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Act ${actNum} Conquered — Claim Your Godly Boon Visitation!</span>
+           </div>`
+        : '';
 
     const actionsHtml =
-      mode === 'run'
+      mode === 'endless'
         ? result === 'victory'
-          ? bossCleared
-            ? `<button type="button" id="pc-boss-blessing" class="retro-btn primary">Claim Act 1 Victory Blessing ▶</button>`
-            : `<button type="button" id="pc-map" class="retro-btn primary">Continue on Act 1 Map ▶</button>`
-          : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Battle</button>
-             <button type="button" id="pc-summary" class="retro-btn parchment-btn">Chronicle Summary</button>
-             <button type="button" id="pc-main" class="retro-btn primary">Main Menu</button>`
-        : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Seed</button>
-           <button type="button" id="pc-waystation" class="retro-btn parchment-btn">Outpost</button>
-           <button type="button" id="pc-main" class="retro-btn parchment-btn">Main Menu</button>
-           <button type="button" id="pc-again" class="retro-btn primary">Fight Again</button>`;
+          ? endlessPitStop
+            ? `<button type="button" id="pc-endless-pit" class="retro-btn primary">Enter Caravan Pit Stop (+35% Heal &amp; Boon) ▶</button>`
+            : `<button type="button" id="pc-endless-next" class="retro-btn primary">Advance to Wave ${endlessWave + 1} ▶</button>`
+          : `<button type="button" id="pc-summary" class="retro-btn primary">View Endless Chronicle</button>
+             <button type="button" id="pc-main" class="retro-btn parchment-btn">Main Menu</button>`
+        : mode === 'run'
+          ? result === 'victory'
+            ? bossCleared
+              ? `<button type="button" id="pc-boss-blessing" class="retro-btn primary">Claim Act ${actNum} Victory Boon ▶</button>`
+              : `<button type="button" id="pc-map" class="retro-btn primary">Continue on Act ${actNum} Map ▶</button>`
+            : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Battle</button>
+               <button type="button" id="pc-summary" class="retro-btn parchment-btn">Chronicle Summary</button>
+               <button type="button" id="pc-main" class="retro-btn primary">Main Menu</button>`
+          : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Seed</button>
+             <button type="button" id="pc-waystation" class="retro-btn parchment-btn">Outpost</button>
+             <button type="button" id="pc-main" class="retro-btn parchment-btn">Main Menu</button>
+             <button type="button" id="pc-again" class="retro-btn primary">Fight Again</button>`;
 
     this.card.innerHTML = `
       ${bossBannerHtml}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:8px;">
         <div>
-          <div class="ribbon-banner">${bossCleared ? 'CITADEL CONQUERED' : result === 'victory' ? 'BATTLE LEDGER · VICTORY' : 'BATTLE LEDGER · DEFEAT'}</div>
+          <div class="ribbon-banner">${mode === 'endless' ? `ENDLESS ARENA · WAVE ${endlessWave}` : bossCleared ? `ACT ${actNum} CONQUERED` : result === 'victory' ? 'BATTLE LEDGER · VICTORY' : 'BATTLE LEDGER · DEFEAT'}</div>
           <h2 class="title-font" style="color:${titleColor}; margin:3px 0 0; font-size:21px;">${titleText}</h2>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
@@ -162,9 +186,9 @@ export class PostCombatModalUI {
     this.card.querySelector('#pc-again')?.addEventListener('click', () => this.cb.onFightAgain());
     this.card.querySelector('#pc-retry')?.addEventListener('click', () => this.cb.onRetrySeed());
     this.card.querySelector('#pc-map')?.addEventListener('click', () => this.cb.onReturnMap?.());
-    this.card
-      .querySelector('#pc-boss-blessing')
-      ?.addEventListener('click', () => this.cb.onClaimBossBlessing?.());
+    this.card.querySelector('#pc-boss-blessing')?.addEventListener('click', () => this.cb.onClaimBossBlessing?.());
+    this.card.querySelector('#pc-endless-next')?.addEventListener('click', () => this.cb.onNextEndlessWave?.());
+    this.card.querySelector('#pc-endless-pit')?.addEventListener('click', () => this.cb.onEndlessPitStop?.());
     this.card.querySelector('#pc-summary')?.addEventListener('click', () => this.cb.onRunSummary?.());
     this.card.querySelector('#pc-waystation')?.addEventListener('click', () => this.cb.onWaystation?.());
     this.card.querySelector('#pc-main')?.addEventListener('click', () => this.cb.onMainMenu());

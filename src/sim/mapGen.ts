@@ -13,7 +13,7 @@ export type MapNodeType =
 export interface MapNode {
   id: string;
   act: 1 | 2 | 3;
-  rank: number; // 1..9
+  rank: number; // 1..10
   lane: number; // 0 (top), 1 (mid), 2 (bottom)
   type: MapNodeType;
   label: string;
@@ -33,27 +33,32 @@ export interface ActMapState {
 }
 
 export const ACT_NAMES: Record<1 | 2 | 3, string> = {
-  1: 'Act 1: The Shattered Borderlands',
-  2: 'Act 2: The Sunken Catacombs',
-  3: 'Act 3: The Obsidian Spire',
+  1: 'Act 1: The Shattered Borderlands (Lvl 3 → 6)',
+  2: 'Act 2: The Sunken Catacombs (Lvl 6 → 9)',
+  3: 'Act 3: The Obsidian Spire (Lvl 9 → 12)',
+};
+
+const ACT_BOSS_META: Record<1 | 2 | 3, { label: string; subtitle: string; enc: EncounterId }> = {
+  1: { label: 'Bugbear War-Chief', subtitle: 'Act 1 Boss · Shattered Citadel', enc: 'miniboss' },
+  2: { label: 'Ossuary Dread-Chief', subtitle: 'Act 2 Boss · Sunken Sepulcher', enc: 'act2_boss' },
+  3: { label: 'Obsidian Arch-Warlord', subtitle: 'Final Act 3 Boss · Unlocks Endless Mode', enc: 'act3_boss' },
+};
+
+const ACT_TIER_ENC: Record<1 | 2 | 3, { opener1: EncounterId; opener2: EncounterId; std: EncounterId; stdAlt: EncounterId; elite: EncounterId }> = {
+  1: { opener1: 'wave1', opener2: 'wave2', std: 'goblin_patrol', stdAlt: 'skirmish', elite: 'elite_pack' },
+  2: { opener1: 'act2_skirmish', opener2: 'act2_skirmish', std: 'act2_skirmish', stdAlt: 'act2_skirmish', elite: 'act2_elite' },
+  3: { opener1: 'act3_skirmish', opener2: 'act3_skirmish', std: 'act3_skirmish', stdAlt: 'act3_skirmish', elite: 'act3_elite' },
 };
 
 /**
- * Generates a deterministic 9-Rank branching Act 1 map:
- * - Rank 1: Easy Opener #1 (wave1) — 2 entry paths
- * - Rank 2: Easy Opener #2 (wave2) — 2 gentle paths
- * - Rank 3: Branching (Combat / Event / Outpost) — 3 lanes
- * - Rank 4: GUARANTEED CAMPFIRE #1 across ALL lanes (Mid-Act)
- * - Rank 5: Branching (Combat / Event / Elite) — 3 lanes
- * - Rank 6: Branching (Outpost / Event / Combat) — 3 lanes
- * - Rank 7: Branching (Elite / Combat / Event) — 3 lanes
- * - Rank 8: GUARANTEED CAMPFIRE #2 across ALL lanes (Pre-Boss)
- * - Rank 9: Act 1 Boss (Bugbear War-Chief)
- *
- * Every path from Rank 1 to Rank 9 visits EXACTLY 2 Campfires (Rank 4 & Rank 8).
+ * Generates a deterministic 10-Rank branching Act map (Acts 1, 2, or 3):
+ * - Ranks 3, 6, and 9 are GUARANTEED unified Rest/Town Waystations across ALL lanes
+ *   (3 Rest/Town stops per Act = 9 total across Acts 1-3, advancing Level 3 -> 12!).
+ * - Zero standalone Outpost nodes (Tavern & Outfitter live inside every Town stop).
+ * - Rank 10 is the Act Boss.
  */
-export function generateAct1Map(seed: number): ActMapState {
-  const rng = new SeededRng(seed ^ 0x51a7);
+export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
+  const rng = new SeededRng(seed ^ (0x51a7 * act));
   const eventPool = [...ACT1_EVENTS];
   for (let i = eventPool.length - 1; i > 0; i--) {
     const j = Math.floor(rng.chance() * (i + 1));
@@ -75,6 +80,7 @@ export function generateAct1Map(seed: number): ActMapState {
     return out;
   };
 
+  const encs = ACT_TIER_ENC[act];
   const nodes: MapNode[] = [];
   const byRank = new Map<number, MapNode[]>();
 
@@ -85,147 +91,158 @@ export function generateAct1Map(seed: number): ActMapState {
     byRank.set(node.rank, list);
   };
 
-  // Rank 1: Single opening crossroads or 2 light Wave 1 entry lanes -> let's give 2 clear Wave 1 opener trails
+  // Rank 1: Act Opener #1 (2 entry lanes)
   pushNode({
-    id: 'r1_l0',
-    act: 1,
+    id: `a${act}_r1_l0`,
+    act,
     rank: 1,
     lane: 0,
     type: 'combat',
-    label: 'Borderland Scouts',
-    subtitle: 'Wave 1 Opener · 3 Light Foes',
-    nextIds: ['r2_l0', 'r2_l2'],
-    encounterId: 'wave1',
+    label: act === 1 ? 'Borderland Scouts' : act === 2 ? 'Catacomb Vanguard' : 'Spire Outer Watch',
+    subtitle: act === 1 ? 'Opener I · Gentle Entry' : `Act ${act} Standard Tier`,
+    nextIds: [`a${act}_r2_l0`, `a${act}_r2_l2`],
+    encounterId: encs.opener1,
   });
   pushNode({
-    id: 'r1_l2',
-    act: 1,
+    id: `a${act}_r1_l2`,
+    act,
     rank: 1,
     lane: 2,
     type: 'combat',
-    label: 'Old Mill Outriders',
-    subtitle: 'Wave 1 Opener · 3 Light Foes',
-    nextIds: ['r2_l0', 'r2_l2'],
-    encounterId: 'wave1',
+    label: act === 1 ? 'Old Mill Outriders' : act === 2 ? 'Sunken Causeway' : 'Obsidian Approach',
+    subtitle: act === 1 ? 'Opener I · Gentle Entry' : `Act ${act} Standard Tier`,
+    nextIds: [`a${act}_r2_l0`, `a${act}_r2_l2`],
+    encounterId: encs.opener1,
   });
 
-  // Rank 2: Easy Opener #2 (wave2)
+  // Rank 2: Act Opener #2 (2 lanes -> connects into Rank 3 Town Sanctuary #1)
   pushNode({
-    id: 'r2_l0',
-    act: 1,
+    id: `a${act}_r2_l0`,
+    act,
     rank: 2,
     lane: 0,
     type: 'combat',
-    label: 'North Trail Raiders',
-    subtitle: 'Wave 2 Opener · Light Raiders',
-    nextIds: ['r3_l0', 'r3_l1'],
-    encounterId: 'wave2',
+    label: act === 1 ? 'North Trail Raiders' : act === 2 ? 'Crypt Reavers' : 'Spire Phalanx',
+    subtitle: act === 1 ? 'Opener II · Light Raiders' : `Act ${act} Standard Tier`,
+    nextIds: [`a${act}_r3_l0`, `a${act}_r3_l1`],
+    encounterId: encs.opener2,
   });
   pushNode({
-    id: 'r2_l2',
-    act: 1,
+    id: `a${act}_r2_l2`,
+    act,
     rank: 2,
     lane: 2,
     type: 'combat',
-    label: 'South Watch Raiders',
-    subtitle: 'Wave 2 Opener · Light Raiders',
-    nextIds: ['r3_l1', 'r3_l2'],
-    encounterId: 'wave2',
+    label: act === 1 ? 'South Watch Raiders' : act === 2 ? 'Vault Stalkers' : 'Ash Garrison',
+    subtitle: act === 1 ? 'Opener II · Light Raiders' : `Act ${act} Standard Tier`,
+    nextIds: [`a${act}_r3_l1`, `a${act}_r3_l2`],
+    encounterId: encs.opener2,
   });
 
-  // Rank 3: Combat / Event / Skirmish (3 lanes shuffled)
-  const r3Specs = shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: 'goblin_patrol' },
-    { type: 'event' },
-    { type: 'combat', enc: 'goblin_patrol' },
-  ]);
-  r3Specs.forEach((spec, lane) => {
-    pushNode(makeBranchNode(3, lane, spec.type, spec.enc, nextEventId));
-  });
-
-  // Rank 4: GUARANTEED TOWN SANCTUARY #1 across ALL 3 lanes
+  // Rank 3: GUARANTEED REST / TOWN HUB #1 across ALL 3 lanes (+1 Level -> L4 / L7 / L10)
   for (let lane = 0; lane < 3; lane++) {
     pushNode({
-      id: `r4_l${lane}`,
-      act: 1,
-      rank: 4,
+      id: `a${act}_r3_l${lane}`,
+      act,
+      rank: 3,
       lane,
       type: 'campfire',
-      label: 'Borderland Town',
-      subtitle: 'Long Rest, Level-Up, Tavern Recruiting & Outpost Services',
+      label: `Town Waystation I (Act ${act})`,
+      subtitle: 'Long Rest (+1 Level), Interactive Level-Up Folio, Tavern & Armory',
       nextIds: [],
     });
   }
 
-  // Rank 5: Combat / Event / Elite (3 lanes shuffled)
-  const r5Specs = shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: 'goblin_patrol' },
+  // Rank 4: Standard / Event / Standard
+  shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
+    { type: 'combat', enc: encs.std },
     { type: 'event' },
-    { type: 'elite', enc: 'elite_pack' },
-  ]);
-  r5Specs.forEach((spec, lane) => {
-    pushNode(makeBranchNode(5, lane, spec.type, spec.enc, nextEventId));
+    { type: 'combat', enc: encs.stdAlt },
+  ]).forEach((spec, lane) => {
+    pushNode(makeBranchNode(act, 4, lane, spec.type, spec.enc, nextEventId));
   });
 
-  // Rank 6: Combat / Event / Skirmish (3 lanes shuffled)
-  const r6Specs = shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: 'goblin_patrol' },
+  // Rank 5: Standard / Elite / Event
+  shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
+    { type: 'combat', enc: encs.std },
+    { type: 'elite', enc: encs.elite },
     { type: 'event' },
-    { type: 'combat', enc: 'skirmish' },
-  ]);
-  r6Specs.forEach((spec, lane) => {
-    pushNode(makeBranchNode(6, lane, spec.type, spec.enc, nextEventId));
+  ]).forEach((spec, lane) => {
+    pushNode(makeBranchNode(act, 5, lane, spec.type, spec.enc, nextEventId));
   });
 
-  // Rank 7: Elite / Combat / Event (3 lanes shuffled)
-  const r7Specs = shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'elite', enc: 'elite_pack' },
-    { type: 'combat', enc: 'skirmish' },
-    { type: 'event' },
-  ]);
-  r7Specs.forEach((spec, lane) => {
-    pushNode(makeBranchNode(7, lane, spec.type, spec.enc, nextEventId));
-  });
-
-  // Rank 8: GUARANTEED TOWN SANCTUARY #2 across ALL 3 lanes (Pre-Boss)
+  // Rank 6: GUARANTEED REST / TOWN HUB #2 across ALL 3 lanes (+1 Level -> L5 / L8 / L11)
   for (let lane = 0; lane < 3; lane++) {
     pushNode({
-      id: `r8_l${lane}`,
-      act: 1,
-      rank: 8,
+      id: `a${act}_r6_l${lane}`,
+      act,
+      rank: 6,
       lane,
       type: 'campfire',
-      label: 'Borderland Town',
-      subtitle: 'Final Long Rest, Level-Up, Recruiting & Outpost Services',
-      nextIds: ['r9_boss'],
+      label: `Town Waystation II (Act ${act})`,
+      subtitle: 'Long Rest (+1 Level), Interactive Level-Up Folio, Tavern & Armory',
+      nextIds: [],
     });
   }
 
-  // Rank 9: Act 1 Boss
-  pushNode({
-    id: 'r9_boss',
-    act: 1,
-    rank: 9,
-    lane: 1,
-    type: 'boss',
-    label: 'Bugbear War-Chief',
-    subtitle: 'Act 1 Boss · Shattered Citadel',
-    nextIds: [],
-    encounterId: 'miniboss',
+  // Rank 7: Standard / Event / Elite
+  shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
+    { type: 'combat', enc: encs.stdAlt },
+    { type: 'event' },
+    { type: 'elite', enc: encs.elite },
+  ]).forEach((spec, lane) => {
+    pushNode(makeBranchNode(act, 7, lane, spec.type, spec.enc, nextEventId));
   });
 
-  // Connect ranks 3->4->5->6->7->8 cleanly without ugly line crossings
+  // Rank 8: Elite / Standard / Event
+  shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
+    { type: 'elite', enc: encs.elite },
+    { type: 'combat', enc: encs.stdAlt },
+    { type: 'event' },
+  ]).forEach((spec, lane) => {
+    pushNode(makeBranchNode(act, 8, lane, spec.type, spec.enc, nextEventId));
+  });
+
+  // Rank 9: GUARANTEED REST / TOWN HUB #3 across ALL 3 lanes (+1 Level -> L6 / L9 / L12)
+  const bossId = `a${act}_r10_boss`;
+  for (let lane = 0; lane < 3; lane++) {
+    pushNode({
+      id: `a${act}_r9_l${lane}`,
+      act,
+      rank: 9,
+      lane,
+      type: 'campfire',
+      label: `Pre-Boss Town Sanctuary (Act ${act})`,
+      subtitle: 'Final Long Rest (+1 Level), Tavern & Outfitter Before Act Boss',
+      nextIds: [bossId],
+    });
+  }
+
+  // Rank 10: Act Boss
+  const bMeta = ACT_BOSS_META[act];
+  pushNode({
+    id: bossId,
+    act,
+    rank: 10,
+    lane: 1,
+    type: 'boss',
+    label: bMeta.label,
+    subtitle: bMeta.subtitle,
+    nextIds: [],
+    encounterId: bMeta.enc,
+  });
+
   const connect3to3 = (fromRank: number, toRank: number) => {
     const fromNodes = byRank.get(fromRank) ?? [];
     for (const fn of fromNodes) {
       const targets = new Set<string>();
-      targets.add(`r${toRank}_l${fn.lane}`);
-      if (fn.lane === 0 && rng.chance() < 0.7) targets.add(`r${toRank}_l1`);
+      targets.add(`a${act}_r${toRank}_l${fn.lane}`);
+      if (fn.lane === 0 && rng.chance() < 0.7) targets.add(`a${act}_r${toRank}_l1`);
       if (fn.lane === 1) {
-        targets.add(`r${toRank}_l0`);
-        targets.add(`r${toRank}_l2`);
+        targets.add(`a${act}_r${toRank}_l0`);
+        targets.add(`a${act}_r${toRank}_l2`);
       }
-      if (fn.lane === 2 && rng.chance() < 0.7) targets.add(`r${toRank}_l1`);
+      if (fn.lane === 2 && rng.chance() < 0.7) targets.add(`a${act}_r${toRank}_l1`);
       fn.nextIds = Array.from(targets);
     }
   };
@@ -235,9 +252,10 @@ export function generateAct1Map(seed: number): ActMapState {
   connect3to3(5, 6);
   connect3to3(6, 7);
   connect3to3(7, 8);
+  connect3to3(8, 9);
 
   return {
-    act: 1,
+    act,
     seed,
     nodes,
     currentNodeId: null,
@@ -246,18 +264,23 @@ export function generateAct1Map(seed: number): ActMapState {
   };
 }
 
+export function generateAct1Map(seed: number): ActMapState {
+  return generateActMap(1, seed);
+}
+
 function makeBranchNode(
+  act: 1 | 2 | 3,
   rank: number,
   lane: number,
   type: MapNodeType,
   enc: EncounterId | undefined,
   nextEventId: () => string,
 ): MapNode {
-  const id = `r${rank}_l${lane}`;
+  const id = `a${act}_r${rank}_l${lane}`;
   if (type === 'event') {
     return {
       id,
-      act: 1,
+      act,
       rank,
       lane,
       type: 'event',
@@ -267,39 +290,34 @@ function makeBranchNode(
       eventId: nextEventId(),
     };
   }
-  if (type === 'outpost') {
-    return {
-      id,
-      act: 1,
-      rank,
-      lane,
-      type: 'outpost',
-      label: 'Guild Outpost',
-      subtitle: 'Mercenaries, Gear & Services',
-      nextIds: [],
-    };
-  }
   if (type === 'elite') {
     return {
       id,
-      act: 1,
+      act,
       rank,
       lane,
       type: 'elite',
-      label: 'Ironfang Elite',
-      subtitle: 'Tough Clash · Guaranteed Relic Gear',
+      label: act === 1 ? 'Ironfang Elite' : act === 2 ? 'Sepulcher Wardens' : 'Crownbreaker Guard',
+      subtitle: 'Elite Clash · Guaranteed Magic Gear',
       nextIds: [],
       encounterId: enc ?? 'elite_pack',
     };
   }
   return {
     id,
-    act: 1,
+    act,
     rank,
     lane,
     type: 'combat',
-    label: enc === 'skirmish' ? 'Goblin Warband' : 'Borderland Patrol',
-    subtitle: 'Standard Encounter · Gold & XP',
+    label:
+      act === 1
+        ? enc === 'skirmish'
+          ? 'Goblin Warband'
+          : 'Borderland Patrol'
+        : act === 2
+          ? 'Crypt Vanguard'
+          : 'Spire Garrison',
+    subtitle: `Act ${act} Standard Tier · Gold & XP`,
     nextIds: [],
     encounterId: enc ?? 'goblin_patrol',
   };
@@ -319,10 +337,7 @@ export function getReachableNodeIds(map: ActMapState): string[] {
   return cur ? [...cur.nextIds] : [];
 }
 
-/**
- * Verifies that every path from any Rank 1 node to the Rank 9 Boss passes through
- * the exact guaranteed count of Campfires (2).
- */
+/** Verifies every path from Rank 1 to Rank 10 Boss visits exact 3 Rest/Town hubs per Act. */
 export function verifyAct1CampfireInvariant(map: ActMapState): { ok: boolean; minCampfires: number; maxCampfires: number } {
   const startNodes = map.nodes.filter((n) => n.rank === 1);
   let minC = Infinity;
@@ -346,5 +361,5 @@ export function verifyAct1CampfireInvariant(map: ActMapState): { ok: boolean; mi
     dfs(s.id, 0);
   }
 
-  return { ok: minC === 2 && maxC === 2, minCampfires: minC, maxCampfires: maxC };
+  return { ok: minC === 3 && maxC === 3, minCampfires: minC, maxCampfires: maxC };
 }

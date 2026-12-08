@@ -15,6 +15,7 @@ import { SeededRng } from '../sim/dice.ts';
 import {
   applyPostCombatSync,
   createRunFromDraft,
+  getEndlessWaveMeta,
   getPartyBackgroundFlags,
   swapActiveBench,
   useConsumable,
@@ -210,6 +211,32 @@ export class CombatScreen implements Screen {
       onRetrySeed: () => this.retry(),
       onReturnMap: () => this.router.goTo('ACT_MAP'),
       onClaimBossBlessing: () => this.router.goTo('BLESSING_SELECT', { phase: 'post_act' }),
+      onNextEndlessWave: () => {
+        const run = this.getRunState();
+        if (run.endless) {
+          run.endless.wave += 1;
+          const meta = getEndlessWaveMeta(run.endless.wave, run.seed);
+          run.endless.hazardName = meta.hazardName;
+          run.endless.hazardDesc = meta.hazardDesc;
+          this.currentEncounter = meta.encounterId;
+          this.toast.show(
+            meta.isBoss
+              ? `ENDLESS WAVE ${run.endless.wave} BOSS! Hazard: ${meta.hazardName}`
+              : meta.isElite
+                ? `ENDLESS WAVE ${run.endless.wave} ELITE!`
+                : `ENDLESS WAVE ${run.endless.wave}!`,
+          );
+          this.reset();
+        }
+      },
+      onEndlessPitStop: () => {
+        const run = this.getRunState();
+        if (run.endless) {
+          run.endless.wave += 1;
+          run.endless.pitStopReady = true;
+        }
+        this.router.goTo('CAMPFIRE', { endlessPit: true });
+      },
       onRunSummary: () => this.router.goTo('RUN_SUMMARY', { victory: false }),
       onWaystation: () => this.router.goTo('RECRUITMENT'),
       onMainMenu: () => this.router.goTo('MAIN_MENU'),
@@ -226,6 +253,19 @@ export class CombatScreen implements Screen {
     if (id === 'POST_COMBAT') {
       const res = this.engine.phase === 'victory' ? 'victory' : 'defeat';
       const run = this.getRunState();
+      const isBossEnc =
+        this.engine.encounterId === 'miniboss' ||
+        this.engine.encounterId === 'act2_boss' ||
+        this.engine.encounterId === 'act3_boss';
+      const endlessWave = run.endless?.wave ?? 1;
+      const endlessPitStop = run.mode === 'endless' && res === 'victory' && endlessWave % 3 === 0;
+
+      if (run.mode === 'endless' && res === 'victory') {
+        const meta = this.saveManager.loadMeta();
+        meta.highestEndlessWave = Math.max(meta.highestEndlessWave ?? 0, endlessWave);
+        this.saveManager.saveMeta(meta);
+      }
+
       this.vfx?.setCelebrate(res === 'victory');
       this.audio.playMusic(res === 'victory' ? 'music:victory' : 'music:defeat');
       this.postCombat?.show(
@@ -234,7 +274,13 @@ export class CombatScreen implements Screen {
         this.stats,
         this.lastPostCombatSummary,
         this.engine.difficulty,
-        { mode: run.mode, bossCleared: run.act1Cleared || this.engine.encounterId === 'miniboss' },
+        {
+          mode: run.mode,
+          bossCleared: isBossEnc,
+          act: run.act,
+          endlessWave,
+          endlessPitStop,
+        },
       );
     } else {
       this.vfx?.setCelebrate(false);
@@ -261,6 +307,12 @@ export class CombatScreen implements Screen {
       this.buildCustomHeroUnits(run, preserved),
       run.difficulty,
       run.blessings,
+      {
+        act: run.act,
+        endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
+        endlessHazard: run.endless?.hazardName ?? '',
+        startingGold: run.gold,
+      },
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -400,6 +452,12 @@ export class CombatScreen implements Screen {
       this.buildCustomHeroUnits(run),
       run.difficulty,
       run.blessings,
+      {
+        act: run.act,
+        endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
+        endlessHazard: run.endless?.hazardName ?? '',
+        startingGold: run.gold,
+      },
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -430,8 +488,20 @@ export class CombatScreen implements Screen {
   }
 
   private getEncounterMusic(): 'music:boss' | 'music:elite' | 'music:combat' {
-    if (this.currentEncounter === 'miniboss') return 'music:boss';
-    if (this.currentEncounter === 'elite_pack') return 'music:elite';
+    if (
+      this.currentEncounter === 'miniboss' ||
+      this.currentEncounter === 'act2_boss' ||
+      this.currentEncounter === 'act3_boss'
+    ) {
+      return 'music:boss';
+    }
+    if (
+      this.currentEncounter === 'elite_pack' ||
+      this.currentEncounter === 'act2_elite' ||
+      this.currentEncounter === 'act3_elite'
+    ) {
+      return 'music:elite';
+    }
     return 'music:combat';
   }
 
@@ -756,7 +826,7 @@ export class CombatScreen implements Screen {
       this.activeSubState === 'STAGING',
       this.engine.encounterId,
       showHint,
-      run.mode,
+      run.mode === 'endless' ? 'run' : run.mode,
     );
     this.benchDrawer?.setVisible(this.activeSubState === 'STAGING');
     this.benchDrawer?.sync(run);
