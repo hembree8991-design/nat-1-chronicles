@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 7.2 — Pure Black Ink Only (`#000000`, No Grey Text Option), Solid Black Borders on All Buttons/Bubbles/Cards/Dividers & Town Hero Level-Up Card Overflow Fix** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 7.3 — Complete Handwritten Black-Ink Font & Bubble Redo (`Caveat` + `Patrick Hand`, Pure `#000000` Ink, Clean Paper Bubbles with Solid Black Borders, Zero Red-Bubble White Text & Zero Grey Text)** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean bundle); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
@@ -35,7 +35,7 @@ Every contributor or session working on this repository in the cloud environment
 
 Full design and UI specifications live in the repository:
 - [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses, Smart 5e Auto Level-Up, 34 Starting Gods (22 Standard + 12 Sacrificial including Ao's custom Mortal Avatar Sheet), Named Legendary Recruits (flat 15% Town Tavern chance) & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 90 non-repeating `?` events (30/Act), 9 Act 1–3 arenas, expanded enemy/encounter decks, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Pure crisp black ink (`#000000`, `Cinzel` + `Inter`, zero grey text or ink-shade options) with crisp solid `#000000` black borders across all buttons, bubbles, cards, panels, modals, inputs, and dividers on `character_sheet.jpg`, full-screen antique rolled scroll map (`map.png`), 9 Act 1–3 combat arenas, Guided Tutorial coach, Ao's Mortal Avatar 5e Character Sheet Creator modal, Smart Auto Level-Up UI controls, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Handwritten pure black ink (`#000000`, `Caveat` headings + `Patrick Hand` body/UI, zero grey text or ink-shade options) with clean paper buttons/bubbles and crisp solid `#000000` black borders across `character_sheet.jpg`, full-screen antique rolled scroll map (`map.png`), 9 Act 1–3 combat arenas, Guided Tutorial coach, Ao's Mortal Avatar 5e Character Sheet Creator modal, Smart Auto Level-Up UI controls, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–7 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
@@ -51,6 +51,14 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 7.3: Complete Handwritten Black-Ink Font & Bubble Redo (`main`)
+- **Restored Handwritten Fonts (`index.html`, `src/style.css`):**
+  - Replaced `Cinzel`/`Inter` in `index.html` with Google Fonts **`Caveat` (600, 700)** for headings/titles and **`Patrick Hand` (400)** for all body text, buttons, labels, and numbers.
+  - Updated `:root` at the top of `src/style.css` so every ink variable (`--ivory`, `--ink`, `--ink-muted`, `--gold`, `--gold-bright`, `--stat-gold`) defaults to pure `#000000` black and every font variable defaults to handwritten `Caveat` / `Patrick Hand`.
+- **Replaced Stacked Conflicting CSS Overrides With One Clean Authoritative Handwritten Black-Ink System (`src/style.css`):**
+  - Stripped ~1,770 lines of conflicting Milestone 6.2 + Milestone 7 + Milestone 7.2 override layers and neutralized legacy `!important` red-bubble rules (`.plaque-crimson`, `.wax-seal`, `.ribbon-banner`, `.plaque-btn.plaque-primary`, `.tut-nav-btn.primary`) so **zero red bubbles with white text** and **zero light-grey text** remain anywhere in the UI.
+  - Enforced pure `#000000 !important` handwritten ink at `opacity: 1` across `#ui, #ui *`, clean cream/paper button & bubble fills with solid `1.5px–2px solid #000000` borders, and preserved the Town hero level-up card 3-column `.ai-bias-group` zero-overflow layout.
 
 ### 2026-12-08 — Milestone 7.2: Pure Black Ink Only (No Grey Text), Solid Black Borders on All Buttons/Bubbles/Cards & Town Hero Level-Up Card Overflow Fix (`main`)
 - **Removed Grey Text / Ink Shader Option Entirely (`src/screens/settingsModal.ts`, `src/app/saveManager.ts`, `src/main.ts`, `src/style.css`):**

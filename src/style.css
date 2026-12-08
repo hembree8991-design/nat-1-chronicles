@@ -1,23 +1,29 @@
-/* Nat 1 Chronicles — Dual UI Theme: HD-2D Retro Navy & Tabletop Parchment */
+/* Nat 1 Chronicles — Handwritten Black Ink on Paper UI */
 :root {
   --navy: rgba(13, 21, 42, 0.92);
   --navy-solid: #0d152a;
   --navy-light: #1a284e;
-  --gold: #d8b46a;
-  --gold-bright: #f7dc88;
-  --ivory: #f7efd8;
-  --parchment: #efe2c4;
-  --parchment-dark: #dcc89b;
-  --ink: #241911;
-  --ink-muted: #5c4633;
-  --crimson: #9b1c1c;
-  --stat-gold: #b8860b;
+  --gold: #000000;
+  --gold-bright: #000000;
+  --ivory: #000000;
+  --parchment: #f9efe7;
+  --parchment-dark: #efe2c4;
+  --ui-ink: #000000;
+  --ink: #000000;
+  --ink-muted: #000000;
+  --charcoal: #000000;
+  --charcoal-deep: #000000;
+  --charcoal-soft: #000000;
+  --crimson: #8a0a0a;
+  --stat-gold: #000000;
   --hero-blue: #60a5fa;
   --enemy-red: #ef4444;
   --heal-green: #4cd97b;
   --ui-scale: 1;
-  --font-title: 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
-  --font-num: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+  --font-title: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive;
+  --font-display: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive;
+  --font-num: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
+  --font-ui: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
 }
 
 * {
@@ -33,9 +39,9 @@ body {
   height: 100%;
   overflow: hidden;
   background: #070a12;
-  color: var(--ivory);
-  font-family: var(--font-num);
-  font-size: 12px;
+  color: #000000;
+  font-family: var(--font-ui);
+  font-size: 16px;
 }
 
 #app {
@@ -3258,9 +3264,9 @@ body.bench-dragging * {
 }
 
 .plaque-crimson {
-  background: linear-gradient(180deg, #991b1b 0%, #6b1111 100%) !important;
-  border-color: #fca5a5 !important;
-  color: #fff5f5 !important;
+  background: rgba(255, 248, 240, 0.92);
+  border-color: #000000;
+  color: #000000;
 }
 
 .camp-hero-cards-grid {
@@ -4100,1186 +4106,50 @@ body.bench-dragging * {
 }
 
 /* ======================================================================
-   MILESTONE 6.2: UNIVERSAL DARK GRAPHITE PENCIL ON CHARACTER_SHEET.JPG,
-   FULL-SCREEN MAP.PNG SCROLL & ZERO DIGITAL LINES ACROSS EVERY SCREEN
-   ====================================================================== */
-
-:root {
-  --ink: #14110e;
-  --ink-muted: #28211b;
-  --crimson: #6e1111;
-  --stat-gold: #5e3800;
-  --gold-bright: #5e3800;
-  --font-title: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive;
-  --font-num: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
-  --font-ui: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
-}
-
-html,
-body {
-  font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
-  font-size: 15px;
-  color: var(--ink);
-}
-
-button,
-input,
-select,
-textarea,
-option,
-table,
-th,
-td {
-  font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
-}
-
-.title-font,
-.pencil-heading {
-  font-family: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive !important;
-  font-variant: normal !important;
-  letter-spacing: 0.015em !important;
-  text-shadow: 0 0 0.75px rgba(18, 14, 10, 0.55), 0.4px 0.4px 0 rgba(18, 14, 10, 0.25) !important;
-  color: #120f0c;
-}
-
-.num-font {
-  font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive !important;
-}
-
-/* Accent pencil ink helpers */
-.pencil-accent-red {
-  color: #6e1111 !important;
-}
-
-.pencil-accent-gold {
-  color: #5a3400 !important;
-}
-
-.pencil-accent-green {
-  color: #114b24 !important;
-}
-
-.pencil-meta-note {
-  font-family: 'Caveat', 'Patrick Hand', cursive;
-  font-size: 18px;
-  font-weight: 700;
-  color: #221b15;
-}
-
-/* Darkened rich 6B graphite pencil strokes */
-.pencil-text,
-.pencil-word {
-  font-family: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive !important;
-  color: #14110e !important;
-  font-weight: 700;
-  text-shadow: 0 0 0.75px rgba(18, 14, 10, 0.55), 0.35px 0.35px 0 rgba(18, 14, 10, 0.24) !important;
-}
-
-.pencil-word:hover,
-.paper-stat-line:hover .pencil-text,
-.paper-vital-line:hover .pencil-text,
-.paper-meta-val:hover {
-  color: #060504 !important;
-}
-
-.pencil-legendary .pencil-text,
-.pencil-legendary {
-  color: #5c3600 !important;
-}
-
-.paper-field-lbl {
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.04em !important;
-  text-transform: uppercase;
-  color: #241d17 !important;
-}
-
-.paper-section-hdr {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 21px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em !important;
-  text-transform: none !important;
-  color: #120f0c !important;
-  border: none !important;
-  padding-bottom: 2px !important;
-  margin-bottom: 6px !important;
-}
-
-.paper-hero-name {
-  font-size: 36px !important;
-  color: #100d0b !important;
-}
-
-.paper-hero-epithet {
-  font-size: 18px !important;
-  color: #4f2f00 !important;
-}
-
-.paper-stat-mod {
-  color: #221c16 !important;
-  font-weight: 700 !important;
-}
-
-.paper-empty-note {
-  color: #3d332a !important;
-  font-weight: 600 !important;
-}
-
-.paper-sep {
-  color: #3a3028 !important;
-}
-
-.paper-tab-title {
-  font-size: 21px !important;
-  color: #14110e !important;
-}
-
-.paper-tab-sub {
-  font-size: 11px !important;
-  color: #261f19 !important;
-}
-
-.paper-edge-label {
-  color: #1e1813 !important;
-  font-size: 16px !important;
-}
-
-.paper-tab-link,
-.paper-hero-tab,
-.paper-action-link {
-  color: #1a1511 !important;
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 20px !important;
-  font-weight: 700 !important;
-  text-decoration: none !important;
-  padding: 2px 7px !important;
-  border-radius: 10px 12px 9px 11px;
-  transition: background 0.12s ease, transform 0.1s ease;
-}
-
-.paper-tab-link:hover,
-.paper-hero-tab:hover,
-.paper-action-link:hover:not(:disabled) {
-  background: rgba(24, 18, 12, 0.1) !important;
-  color: #090705 !important;
-  text-decoration: none !important;
-}
-
-.paper-action-link {
-  color: #631313 !important;
-}
-
-.paper-tab-link.active,
-.paper-hero-tab.active {
-  background: rgba(24, 18, 12, 0.12) !important;
-  color: #0d0a08 !important;
-  text-decoration: none !important;
-}
-
-/* Borders & ink rules are enforced in pure #000000 black in the final #ui block below */
-
-/* Remove dotted digital tooltip underline; replace with subtle soft paper highlight on hover */
-.has-tip,
-[data-kw] {
-  text-decoration: none !important;
-  cursor: help;
-  border-radius: 6px;
-  transition: background 0.12s ease;
-}
-
-.has-tip:hover,
-[data-kw]:hover {
-  background: rgba(24, 18, 12, 0.08);
-}
-
-/* Paper Surfaces: every panel / modal / HUD container uses character_sheet.jpg */
-.retro-panel,
-.parchment,
-.fantasy-wood-frame,
-.kw-tooltip,
-.retro-toast,
-.dossier-card,
-.tutorial-guide-card {
-  background-color: #f9efe7;
-  background-size: 100% 100%;
-  background-position: center;
-  background-repeat: no-repeat;
-  color: #14110e !important;
-  box-shadow: 0 12px 32px rgba(10, 7, 5, 0.52);
-  border-radius: 4px;
-}
-
-.fantasy-wood-frame {
-  padding: 18px 22px;
-}
-
-/* Sub-cards inside a paper sheet use gentle organic watercolor/graphite washes instead of boxes */
-.parchment .parchment,
-.fantasy-wood-frame .parchment,
-.folio-panel-box,
-.event-choice-btn,
-.event-result-box,
-.event-interactive-panel,
-.ledger-tally-box,
-.blunder-box,
-.summary-stats-bar,
-.summary-hero-card,
-.camp-roster-chip,
-.bestiary-entry,
-.service-card,
-.diff-meta-box,
-.tarot-stat-callout,
-.pact-boon-block,
-.pact-price-block,
-.bench-hero-card,
-.bench-card-empty,
-.roster-mini-card,
-.draft-slot-pill {
-  background-image: none !important;
-  background-color: rgba(34, 24, 18, 0.055) !important;
-  box-shadow: none !important;
-  color: #14110e !important;
-  border-radius: 10px 14px 11px 13px !important;
-}
-
-/* Keep top-level tarot boon cards and standalone modals as full character_sheet.jpg paper sheets */
-.tarot-boon-card.parchment,
-.altar-banner.parchment,
-.parchment-card.parchment,
-.pause-panel.parchment,
-.roster-book.paper-character-sheet.paper-front-sheet,
-.paper-back-sheet,
-.paper-sheet-tab {
-  background-color: #f9efe7 !important;
-  box-shadow: 0 14px 36px rgba(10, 7, 5, 0.55) !important;
-  color: #14110e !important;
-}
-
-.paper-sheet-tab.is-behind {
-  box-shadow: 0 -2px 8px rgba(10, 7, 5, 0.34), inset 0 -6px 10px rgba(74, 48, 32, 0.16) !important;
-}
-
-.paper-sheet-tab.is-front {
-  box-shadow: 0 -4px 16px rgba(10, 7, 5, 0.34) !important;
-}
-
-.paper-back-sheet {
-  box-shadow: 0 10px 26px rgba(10, 7, 5, 0.48), inset 0 0 18px rgba(90, 56, 38, 0.14) !important;
-}
-
-/* Subtle organic shading for drag-and-drop & hover inside character sheet (no dashed digital lines) */
-.paper-equip-line.clickable:hover,
-.paper-pack-item:hover {
-  background: rgba(34, 24, 18, 0.085) !important;
-  border-radius: 8px;
-}
-
-.paper-equip-line.drop-valid {
-  background: rgba(17, 75, 36, 0.13) !important;
-  border-radius: 8px;
-}
-
-.paper-equip-line.drag-over {
-  background: rgba(17, 75, 36, 0.24) !important;
-  border-radius: 8px;
-}
-
-.paper-ruled-block {
-  padding: 5px 0 8px !important;
-}
-
-.paper-stat-line,
-.paper-vital-line,
-.paper-equip-line,
-.paper-tactic-line {
-  padding: 3px 5px !important;
-}
-
-.paper-stat-line:nth-child(even),
-.paper-vital-line:nth-child(even) {
-  background: rgba(34, 24, 18, 0.035);
-  border-radius: 6px;
-}
-
-.paper-warning-note {
-  color: #6e1111 !important;
-  background: rgba(110, 17, 17, 0.08);
-  padding: 4px 8px;
-  border-radius: 8px;
-}
-
-.paper-swap-strip {
-  background: rgba(110, 17, 17, 0.07);
-  padding: 6px 10px !important;
-  border-radius: 10px;
-}
-
-/* Handwritten pencil buttons across ALL menus */
-.retro-btn,
-.plaque-btn,
-.tut-nav-btn,
-.tut-mini-btn,
-.bias-pill,
-.log-tab {
-  background: rgba(26, 20, 15, 0.075) !important;
-  box-shadow: none !important;
-  color: #14110e !important;
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 18px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-  letter-spacing: 0.01em !important;
-  padding: 4px 12px !important;
-  border-radius: 10px 14px 11px 12px !important;
-  text-shadow: none !important;
-  transition: background 0.12s ease, transform 0.1s ease, color 0.12s ease;
-}
-
-.retro-btn:hover:not(:disabled),
-.plaque-btn:hover:not(:disabled),
-.tut-nav-btn:hover:not(:disabled),
-.tut-mini-btn:hover:not(:disabled),
-.bias-pill:hover:not(:disabled),
-.log-tab:hover:not(:disabled) {
-  background: rgba(26, 20, 15, 0.16) !important;
-  color: #080605 !important;
-  transform: translateY(-1px);
-  box-shadow: none !important;
-}
-
-.retro-btn.primary,
-.plaque-btn.plaque-primary,
-.tut-nav-btn.primary {
-  background: rgba(110, 17, 17, 0.15) !important;
-  color: #5c0d0d !important;
-}
-
-.retro-btn.primary:hover:not(:disabled),
-.plaque-btn.plaque-primary:hover:not(:disabled),
-.tut-nav-btn.primary:hover:not(:disabled) {
-  background: rgba(110, 17, 17, 0.25) !important;
-  color: #420707 !important;
-}
-
-.retro-btn.active,
-.plaque-btn.selected,
-.bias-pill.active,
-.log-tab.active {
-  background: rgba(20, 17, 14, 0.18) !important;
-  color: #0a0806 !important;
-  box-shadow: inset 0 0 0 1.5px rgba(20, 17, 14, 0.22) !important;
-}
-
-.plaque-btn.plaque-crimson {
-  background: rgba(110, 17, 17, 0.2) !important;
-  color: #590a0a !important;
-}
-
-.retro-select,
-.paper-inline-select {
-  background: rgba(26, 20, 15, 0.08) !important;
-  color: #14110e !important;
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 15px !important;
-  font-weight: 700 !important;
-  padding: 3px 8px !important;
-  border-radius: 8px !important;
-}
-
-.retro-select option,
-.paper-inline-select option {
-  background: #f9efe7;
-  color: #14110e;
-}
-
-input[type='range'],
-input[type='checkbox'] {
-  accent-color: #241b15;
-}
-
-/* Soft borderless watercolor / pencil stamps (replacing digital badges, ribbons & wax seals) */
-.wax-seal,
-.ribbon-banner,
-.badge-pill,
-.sub-badge,
-.ev-tag,
-.ev-effect-chip,
-.blessing-hud-pill,
-.prof-badge-ok,
-.prof-badge-warn,
-.summary-blessing-pill {
-  background: rgba(26, 20, 15, 0.08) !important;
-  color: #18130f !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
-  clip-path: none !important;
-  border-radius: 10px 12px 9px 11px !important;
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-  letter-spacing: 0.01em !important;
-  padding: 2px 9px !important;
-}
-
-.wax-seal.gold,
-.badge-pill.gold-badge {
-  background: rgba(138, 86, 12, 0.14) !important;
-  color: #4f2f00 !important;
-}
-
-.wax-seal.crimson,
-.ev-tag.cost,
-.prof-badge-warn {
-  background: rgba(110, 17, 17, 0.14) !important;
-  color: #630f0f !important;
-}
-
-.wax-seal.emerald,
-.ev-tag.auto,
-.prof-badge-ok {
-  background: rgba(17, 75, 36, 0.14) !important;
-  color: #0e401e !important;
-}
-
-.wax-seal.arcane,
-.ev-tag.check {
-  background: rgba(28, 52, 118, 0.13) !important;
-  color: #162a63 !important;
-}
-
-.diff-pill.diff-story {
-  background: rgba(17, 75, 36, 0.14) !important;
-  color: #0e401e !important;
-}
-
-.diff-pill.diff-normal {
-  background: rgba(138, 86, 12, 0.14) !important;
-  color: #4f2f00 !important;
-}
-
-.diff-pill.diff-hard {
-  background: rgba(146, 56, 12, 0.16) !important;
-  color: #612206 !important;
-}
-
-.diff-pill.diff-hell {
-  background: rgba(110, 17, 17, 0.18) !important;
-  color: #5e0c0c !important;
-}
-
-.legendary-card-glow,
-.legendary-hero-card,
-.legendary-loot-pill {
-  background: rgba(186, 132, 24, 0.16) !important;
-  box-shadow: 0 0 18px rgba(186, 132, 24, 0.28) !important;
-  color: #4f2f00 !important;
-}
-
-.event-choice-btn:hover:not(:disabled) {
-  background: rgba(34, 24, 18, 0.13) !important;
-  transform: translateX(3px);
-}
-
-.event-result-box.passed {
-  background: rgba(17, 75, 36, 0.11) !important;
-}
-
-.event-result-box.failed {
-  background: rgba(110, 17, 17, 0.11) !important;
-}
-
-.pact-boon-block {
-  background: rgba(138, 86, 12, 0.11) !important;
-  font-size: 14.5px !important;
-}
-
-.pact-price-block {
-  background: rgba(110, 17, 17, 0.11) !important;
-  color: #5c0d0d !important;
-  font-size: 14.5px !important;
-}
-
-.tarot-sigil-medallion {
-  background: rgba(26, 20, 15, 0.08) !important;
-  color: #1a1511 !important;
-  box-shadow: none !important;
-  width: 50px;
-  height: 50px;
-  font-size: 26px;
-}
-
-.tarot-patron-label {
-  font-size: 14px !important;
-  color: #631313 !important;
-  text-transform: none !important;
-}
-
-.tarot-boon-name {
-  font-size: 24px !important;
-}
-
-.tarot-stat-callout {
-  font-size: 15px !important;
-}
-
-.blessing-lore {
-  font-size: 15px !important;
-  color: #28211b !important;
-}
-
-.folio-section-label {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 20px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-  letter-spacing: 0.01em !important;
-  color: #18130f !important;
-}
-
-/* Scene Hero Art Banners inside Campfire/Event/Summary: soft paper-integrated vignette, no gold border */
-.scene-art-hero,
-.event-art-frame,
-.post-boss-banner {
-  border-radius: 10px !important;
-  box-shadow: 0 6px 18px rgba(10, 7, 5, 0.35) !important;
-}
-
-.scene-art-hero .title-font,
-.event-art-footer .title-font,
-.post-boss-banner .title-font {
-  color: #fff6e0 !important;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85) !important;
-}
-
-.scene-art-hero .plaque-btn,
-.scene-art-hero .wax-seal {
-  background: rgba(249, 239, 231, 0.92) !important;
-  color: #14110e !important;
-}
-
-.scene-art-hero .plaque-btn.plaque-primary {
-  background: rgba(249, 239, 231, 0.96) !important;
-  color: #630f0f !important;
-}
-
-/* Battle Stats Table (Post-Combat): zero digital grid lines */
-.stats-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14.5px;
-  margin-top: 4px;
-}
-
-.stats-table th,
-.stats-table td {
-  padding: 3px 6px;
-  text-align: left;
-  color: #14110e;
-}
-
-.stats-table thead th {
-  font-family: 'Caveat', 'Patrick Hand', cursive;
-  font-size: 17px;
-  font-weight: 700;
-  color: #261f19;
-}
-
-.stats-table tbody tr:nth-child(even) {
-  background: rgba(34, 24, 18, 0.045);
-}
-
-/* ======================================================================
-   TITLE MENU FULL PAPER PAGE (character_sheet.jpg + Dark Pencil)
-   ====================================================================== */
-
-.main-menu-paper-page {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 28px 24px;
-  background-color: #f9efe7;
-  background-size: 100% 100%;
-  background-position: center;
-  background-repeat: no-repeat;
-  pointer-events: auto;
-  overflow-y: auto;
-}
-
-.title-paper-column {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: min(560px, 92vw);
-  gap: 14px;
-}
-
-.title-paper-header {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.title-paper-kicker {
-  font-family: 'Patrick Hand', 'Caveat', cursive;
-  font-size: 16px;
-  font-weight: 700;
-  color: #3a2b20;
-  letter-spacing: 0.03em;
-}
-
-.main-menu-paper-page .menu-game-title {
-  margin: 0;
-  font-size: clamp(46px, 6.4vw, 68px) !important;
-  line-height: 0.98;
-  color: #120f0c !important;
-}
-
-.main-menu-paper-page .menu-subtitle {
-  font-family: 'Patrick Hand', 'Caveat', cursive;
-  font-size: 17px;
-  font-weight: 700;
-  color: #28211b;
-  margin-top: 2px;
-}
-
-.main-menu-paper-page .menu-diff-section {
-  padding-bottom: 4px;
-  gap: 6px;
-}
-
-.wax-diff-btn {
-  background: rgba(26, 20, 15, 0.06) !important;
-  color: #221b15 !important;
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 21px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-  padding: 3px 14px !important;
-  border-radius: 14px 16px 13px 15px !important;
-  box-shadow: none !important;
-}
-
-.wax-diff-btn:hover {
-  background: rgba(26, 20, 15, 0.14) !important;
-  color: #100d0b !important;
-}
-
-.wax-diff-btn.active.diff-story {
-  background: rgba(17, 75, 36, 0.18) !important;
-  color: #0e401e !important;
-  box-shadow: none !important;
-}
-
-.wax-diff-btn.active.diff-normal {
-  background: rgba(138, 86, 12, 0.18) !important;
-  color: #4f2f00 !important;
-  box-shadow: none !important;
-}
-
-.wax-diff-btn.active.diff-hard {
-  background: rgba(146, 56, 12, 0.2) !important;
-  color: #5e1f05 !important;
-  box-shadow: none !important;
-}
-
-.wax-diff-btn.active.diff-hell {
-  background: rgba(110, 17, 17, 0.22) !important;
-  color: #590a0a !important;
-  box-shadow: none !important;
-}
-
-.menu-diff-note {
-  font-size: 14.5px !important;
-  font-weight: 600;
-  color: #28211b !important;
-}
-
-.main-menu-paper-page .menu-plaques-col {
-  width: 100%;
-  max-width: 440px;
-  gap: 4px;
-}
-
-.title-pencil-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  background: transparent;
-  border: none;
-  padding: 5px 16px;
-  border-radius: 12px 16px 11px 14px;
-  font-family: 'Caveat', 'Patrick Hand', cursive;
-  font-size: 27px;
-  font-weight: 700;
-  color: #18130f;
-  text-align: left;
-  cursor: pointer;
-  pointer-events: auto;
-  text-shadow: 0 0 0.7px rgba(18, 14, 10, 0.45);
-  transition: background 0.12s ease, transform 0.1s ease, color 0.12s ease;
-}
-
-.title-pencil-item.is-primary {
-  font-size: 31px;
-  color: #5c0d0d;
-}
-
-.title-pencil-item:hover,
-.title-pencil-item.selected {
-  background: rgba(26, 20, 15, 0.1);
-  color: #090705;
-  transform: translateX(4px);
-}
-
-.title-pencil-item.is-primary:hover,
-.title-pencil-item.is-primary.selected {
-  background: rgba(110, 17, 17, 0.13);
-  color: #4a0808;
-}
-
-.title-pencil-item .menu-cursor {
-  width: 24px;
-  font-size: 22px;
-  color: #5c0d0d;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-.menu-footer-paper {
-  position: fixed;
-  right: 28px;
-  bottom: 20px;
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  pointer-events: auto;
-}
-
-/* ======================================================================
-   FULL-SCREEN ANTIQUE MAP SCROLL (map.png fills entire screen)
-   ====================================================================== */
-
-.map-fullscreen-stage {
-  position: absolute;
-  inset: 48px 0 0 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  background-color: #d9b580;
-  background-size: 100% 100%;
-  background-position: center;
-  background-repeat: no-repeat;
-  pointer-events: auto;
-  overflow: hidden;
-  z-index: 18;
-}
-
-.map-scroll-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 18px 9.5% 4px;
-  z-index: 5;
-}
-
-.map-scroll-title {
-  font-family: 'Caveat', 'Patrick Hand', cursive;
-  font-size: 30px;
-  font-weight: 700;
-  color: #14110e;
-  line-height: 1.05;
-  text-shadow: 0 0 0.7px rgba(18, 14, 10, 0.5);
-}
-
-.map-scroll-sub {
-  font-family: 'Patrick Hand', 'Caveat', cursive;
-  font-size: 15.5px;
-  font-weight: 700;
-  color: #241d17;
-  margin-top: 2px;
-}
-
-.map-fullscreen-canvas {
-  position: relative !important;
-  flex: 1 1 auto !important;
-  width: 100% !important;
-  height: auto !important;
-  min-height: 260px !important;
-  background: transparent !important;
-  overflow: visible !important;
-}
-
-.map-scroll-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 4px 9.5% 20px;
-  z-index: 5;
-}
-
-.map-rank-label {
-  top: 6px !important;
-  background: transparent !important;
-  border: none !important;
-  color: #1a1511 !important;
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 18px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-  text-shadow: 0 0 0.6px rgba(18, 14, 10, 0.45);
-}
-
-.map-rank-label.camp-rank {
-  color: #5e3200 !important;
-}
-
-.map-rank-label.boss-rank {
-  color: #6e1111 !important;
-  font-size: 20px !important;
-}
-
-.map-node {
-  width: 54px !important;
-  height: 54px !important;
-  border: none !important;
-  background: radial-gradient(circle at 40% 35%, rgba(252, 241, 218, 0.92) 0%, rgba(224, 194, 144, 0.88) 100%) !important;
-  color: #16120e !important;
-  box-shadow: 0 3px 10px rgba(20, 14, 8, 0.38), inset 0 0 0 2px rgba(28, 22, 17, 0.58) !important;
-  opacity: 0.86;
-}
-
-.map-node-caption {
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-  line-height: 1;
-}
-
-.map-node.node-campfire,
-.map-node.node-outpost {
-  background: radial-gradient(circle at 40% 35%, rgba(255, 242, 204, 0.95) 0%, rgba(235, 190, 108, 0.92) 100%) !important;
-  color: #3b1c00 !important;
-  box-shadow: 0 3px 10px rgba(20, 14, 8, 0.4), inset 0 0 0 2px rgba(110, 58, 6, 0.65) !important;
-}
-
-.map-node.node-elite {
-  background: radial-gradient(circle at 40% 35%, rgba(252, 226, 214, 0.94) 0%, rgba(214, 146, 120, 0.92) 100%) !important;
-  color: #4f0e06 !important;
-  box-shadow: 0 3px 10px rgba(20, 14, 8, 0.42), inset 0 0 0 2px rgba(110, 17, 17, 0.68) !important;
-}
-
-.map-node.node-event {
-  background: radial-gradient(circle at 40% 35%, rgba(236, 232, 248, 0.94) 0%, rgba(190, 182, 224, 0.92) 100%) !important;
-  color: #1e1848 !important;
-  box-shadow: 0 3px 10px rgba(20, 14, 8, 0.4), inset 0 0 0 2px rgba(45, 36, 102, 0.6) !important;
-}
-
-.map-node.node-boss {
-  width: 68px !important;
-  height: 68px !important;
-  background: radial-gradient(circle at 40% 35%, rgba(255, 228, 214, 0.96) 0%, rgba(192, 92, 82, 0.94) 100%) !important;
-  color: #3b0606 !important;
-  box-shadow: 0 4px 14px rgba(20, 10, 6, 0.5), inset 0 0 0 2.5px rgba(110, 14, 14, 0.8) !important;
-}
-
-.map-node.reachable {
-  opacity: 1 !important;
-  box-shadow: 0 0 20px rgba(138, 62, 12, 0.55), 0 4px 12px rgba(20, 14, 8, 0.5), inset 0 0 0 2.5px #5e1111 !important;
-}
-
-.map-node.visited {
-  opacity: 0.9;
-  box-shadow: 0 2px 6px rgba(20, 14, 8, 0.3), inset 0 0 0 2px rgba(17, 75, 36, 0.65) !important;
-  color: #114b24 !important;
-}
-
-.current-wax-ring {
-  border: none !important;
-  box-shadow: 0 0 0 3px rgba(110, 17, 17, 0.72), 0 0 14px rgba(110, 17, 17, 0.45) !important;
-}
-
-.map-hero-chip {
-  background: transparent !important;
-  border: none !important;
-  padding: 0 2px !important;
-  font-size: 14.5px !important;
-  color: #18130f !important;
-}
-
-.map-hero-chip.fallen {
-  color: #6e1111 !important;
-}
-
-/* ======================================================================
-   TOP BAR, STAGING BAR, BENCH TRAY, COMBAT CONTROLS & LOG ON PAPER
-   (Preserving exact safe-zone budgets: TopBar 48px, Bench compact)
-   ====================================================================== */
-
-.top-bar {
-  height: 48px !important;
-  border-radius: 0 !important;
-  box-shadow: 0 4px 14px rgba(10, 7, 5, 0.42) !important;
-}
-
-.top-loc {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 21px !important;
-  font-weight: 700 !important;
-  color: #14110e !important;
-  text-shadow: none !important;
-}
-
-.top-insp-lbl {
-  font-size: 14px;
-  font-weight: 700;
-  color: #1e1813;
-}
-
-.top-bar .retro-btn {
-  font-size: 16px !important;
-  padding: 2px 9px !important;
-}
-
-.empty-socket,
-.belt-slot-btn {
-  background: rgba(26, 20, 15, 0.09) !important;
-  color: #18130f !important;
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  border-radius: 8px !important;
-}
-
-.belt-slot-btn.filled {
-  background: rgba(17, 75, 36, 0.18) !important;
-  color: #0e401e !important;
-}
-
-.inspire-pip {
-  border: none !important;
-  background: rgba(26, 20, 15, 0.16) !important;
-}
-
-.inspire-pip.filled {
-  background: #6e1111 !important;
-  box-shadow: none !important;
-}
-
-.staging-top-bar {
-  color: #14110e !important;
-  padding: 5px 12px !important;
-}
-
-.staging-hint,
-.stance-toggle-label {
-  color: #241d17 !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  text-transform: none !important;
-}
-
-.stance-toggle-group {
-  background: rgba(26, 20, 15, 0.06) !important;
-  padding: 2px 6px !important;
-}
-
-.stance-pill {
-  font-size: 15px !important;
-  padding: 2px 8px !important;
-}
-
-.roll-init-cta {
-  background-color: #f9efe7 !important;
-  color: #5c0d0d !important;
-  font-size: 24px !important;
-  padding: 8px 24px !important;
-  box-shadow: 0 8px 24px rgba(10, 7, 5, 0.55) !important;
-}
-
-.roll-init-cta:hover:not(:disabled) {
-  background-color: #f4e2d4 !important;
-  color: #420707 !important;
-}
-
-.bench-tray-title {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 19px !important;
-  color: #14110e !important;
-}
-
-.bench-tray-hint {
-  font-size: 13.5px !important;
-  color: #28211b !important;
-}
-
-.bench-card-name {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 18px !important;
-  color: #14110e !important;
-}
-
-.bench-card-meta,
-.bench-drag-tag {
-  font-size: 13px !important;
-  color: #28211b !important;
-}
-
-.combat-log-panel {
-  color: #14110e !important;
-}
-
-.combat-log-list {
-  font-size: 13.5px !important;
-  color: #18130f !important;
-}
-
-.log-line.attack { color: #18130f !important; }
-.log-line.ai { color: #1e3570 !important; }
-.log-line.heal { color: #114b24 !important; }
-.log-line.danger { color: #6e1111 !important; }
-.log-line.crit { color: #5e3400 !important; font-weight: 700; }
-.log-line.inspire { color: #4f2f00 !important; font-weight: 700; }
-.log-line.blunder { color: #6e1111 !important; font-weight: 700; }
-.log-line.boss { color: #590a0a !important; font-weight: 700; }
-
-.dice-tray-label,
-.dice-tray-sub {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 18px !important;
-  font-weight: 700 !important;
-  color: #14110e !important;
-}
-
-/* Tooltips, Toasts, Dossier & Tutorial Guide on character_sheet.jpg */
-.kw-tooltip {
-  font-size: 15px !important;
-  color: #14110e !important;
-  padding: 9px 13px !important;
-}
-
-.kw-title {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 20px !important;
-  color: #5c0d0d !important;
-}
-
-.kw-body {
-  font-size: 14.5px !important;
-  color: #18130f !important;
-}
-
-.retro-toast {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 21px !important;
-  font-weight: 700 !important;
-  color: #14110e !important;
-  padding: 8px 18px !important;
-}
-
-.tutorial-guide-card {
-  padding: 14px 18px !important;
-  box-shadow: 0 14px 34px rgba(10, 7, 5, 0.58) !important;
-}
-
-.tut-tag {
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 13.5px !important;
-  color: #6e1111 !important;
-}
-
-.tut-title {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 23px !important;
-  color: #120f0c !important;
-}
-
-.tut-body {
-  font-family: 'Patrick Hand', 'Caveat', cursive !important;
-  font-size: 16px !important;
-  font-weight: 600;
-  color: #18130f !important;
-}
-
-.tut-close-btn {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 18px !important;
-  color: #28211b !important;
-}
-
-.tut-mini-btn {
-  background-color: #f9efe7 !important;
-  color: #14110e !important;
-  box-shadow: 0 6px 18px rgba(10, 7, 5, 0.45) !important;
-}
-
-/* Overhead unit nameplates in handwritten pencil while keeping red HP & blue Spell Slot bars clear */
-.oh-name-row {
-  font-family: 'Caveat', 'Patrick Hand', cursive !important;
-  font-size: 15px !important;
-  font-weight: 700 !important;
-}
-
-.oh-bar-val {
-  font-family: 'Kalam', 'Patrick Hand', cursive !important;
-  font-size: 11px !important;
-}
-
-/* ======================================================================
-   PURE BLACK INK & SOLID BLACK BORDERS OVERHAUL (#ui ID-specificity)
-   Default text color is pure #000000 black everywhere (no grey text option).
-   All buttons, bubbles, cards, panels, modals, inputs & dividers use crisp
-   solid #000000 black lines.
+   CLEAN HANDWRITTEN BLACK-INK UI SYSTEM (SINGLE AUTHORITATIVE OVERRIDE)
+   - Handwritten fonts everywhere: Caveat (headings) + Patrick Hand (body/UI)
+   - Pure #000000 black ink everywhere (zero grey text, zero red-bubble white text)
+   - Solid #000000 black borders on all buttons, bubbles, pills, cards & dividers
    ====================================================================== */
 
 :root {
   --ui-ink: #000000;
   --ink: #000000;
   --ink-muted: #000000;
+  --ivory: #000000;
   --charcoal: #000000;
   --charcoal-deep: #000000;
   --charcoal-soft: #000000;
-  --crimson: #8a0a0a;
-  --stat-gold: #000000;
+  --gold: #000000;
   --gold-bright: #000000;
-  --font-title: 'Cinzel', Georgia, serif;
-  --font-num: 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --stat-gold: #000000;
+  --font-title: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive;
+  --font-display: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive;
+  --font-num: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
+  --font-ui: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive;
 }
 
 html,
 body {
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
-  font-size: 14px;
-  font-weight: 600;
+  font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive !important;
+  font-size: 16px;
   color: #000000;
   -webkit-font-smoothing: auto;
 }
 
-/* Absolute pure #000000 black ink guarantee across every UI element */
+/* 1. UNIVERSAL HANDWRITTEN PURE BLACK INK FOR EVERY ELEMENT INSIDE #ui */
 #ui,
 #ui * {
   color: #000000 !important;
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
-  -webkit-text-stroke: 0 !important;
+  font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive !important;
   text-shadow: none !important;
+  -webkit-text-stroke: 0 !important;
 }
 
-/* Crisp serif headings */
+/* Headings & titles in bold handwritten Caveat */
+#ui h1,
+#ui h2,
+#ui h3,
 #ui .title-font,
 #ui .pencil-heading,
 #ui .paper-section-hdr,
@@ -5289,13 +4159,32 @@ body {
 #ui .tarot-boon-name,
 #ui .bench-tray-title,
 #ui .bench-card-name,
+#ui .folio-section-label,
+#ui .top-loc,
 #ui .title-pencil-item {
-  font-family: 'Cinzel', Georgia, serif !important;
+  font-family: 'Caveat', 'Patrick Hand', 'Segoe Print', cursive !important;
   font-weight: 700 !important;
-  letter-spacing: 0.01em;
+  font-variant: normal !important;
+  letter-spacing: 0.01em !important;
 }
 
-/* Full opacity on all text, labels, notes, chips & entries (never grey/washed-out) */
+/* Full 100% opacity on every text label, note, subtitle & disabled control (zero grey washout) */
+#ui p,
+#ui span,
+#ui div,
+#ui label,
+#ui small,
+#ui strong,
+#ui em,
+#ui li,
+#ui td,
+#ui th,
+#ui button,
+#ui select,
+#ui input {
+  opacity: 1;
+}
+
 #ui .paper-field-lbl,
 #ui .paper-tab-sub,
 #ui .paper-empty-note,
@@ -5317,59 +4206,78 @@ body {
 #ui .map-node,
 #ui .map-node.visited {
   opacity: 1 !important;
-  font-weight: 600 !important;
 }
 
-#ui .paper-stat-val,
-#ui .paper-stat-mod,
-#ui .paper-meta-val,
-#ui .paper-tab-title,
-#ui .folio-section-label,
-#ui .top-loc,
-#ui .dice-tray-label {
-  font-weight: 700 !important;
+/* 2. PAPER SURFACES (character_sheet.jpg applied inline via paperTheme.ts) */
+#ui .retro-panel,
+#ui .parchment,
+#ui .fantasy-wood-frame,
+#ui .kw-tooltip,
+#ui .retro-toast,
+#ui .dossier-card,
+#ui .tutorial-guide-card {
+  background-color: #f9efe7;
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: 0 10px 28px rgba(10, 7, 5, 0.48);
+  border-radius: 6px;
 }
 
-#ui .pencil-word:hover,
-#ui .paper-stat-line:hover .pencil-text,
-#ui .paper-vital-line:hover .pencil-text,
-#ui .paper-meta-val:hover {
-  text-decoration: underline;
+#ui .fantasy-wood-frame {
+  padding: 18px 22px;
 }
 
-/* Keep semantic accents ONLY in combat log lines & danger/heal callouts; all menu/UI text stays pure black */
-#ui .log-line.danger,
-#ui .log-line.blunder,
-#ui .log-line.boss,
-#ui .map-hero-chip.fallen {
-  color: #8a0a0a !important;
-  font-weight: 700 !important;
+/* Sub-cards inside paper sheets: clean cream paper tint + solid black border */
+#ui .parchment .parchment,
+#ui .fantasy-wood-frame .parchment,
+#ui .folio-panel-box,
+#ui .event-choice-btn,
+#ui .event-result-box,
+#ui .event-interactive-panel,
+#ui .ledger-tally-box,
+#ui .blunder-box,
+#ui .summary-stats-bar,
+#ui .summary-hero-card,
+#ui .camp-roster-chip,
+#ui .bestiary-entry,
+#ui .service-card,
+#ui .diff-meta-box,
+#ui .tarot-stat-callout,
+#ui .pact-boon-block,
+#ui .pact-price-block,
+#ui .bench-hero-card,
+#ui .bench-card-empty,
+#ui .roster-mini-card,
+#ui .draft-slot-pill,
+#ui .avatar-stat-row {
+  background-image: none !important;
+  background-color: rgba(255, 252, 246, 0.82) !important;
+  box-shadow: none !important;
+  border-radius: 8px !important;
 }
 
-#ui .log-line.heal {
-  color: #0b5e26 !important;
-  font-weight: 700 !important;
+#ui .tarot-boon-card.parchment,
+#ui .altar-banner.parchment,
+#ui .parchment-card.parchment,
+#ui .pause-panel.parchment,
+#ui .roster-book.paper-character-sheet.paper-front-sheet,
+#ui .paper-back-sheet,
+#ui .paper-sheet-tab {
+  background-color: #f9efe7 !important;
+  box-shadow: 0 12px 32px rgba(10, 7, 5, 0.5) !important;
 }
 
-#ui .log-line.crit,
-#ui .log-line.inspire {
-  color: #6b3b00 !important;
-  font-weight: 700 !important;
-}
-
-#ui .log-line.ai {
-  color: #103278 !important;
-  font-weight: 700 !important;
-}
-
-/* ======================================================================
-   SOLID BLACK BORDERS ON ALL BUTTONS, BUBBLES, PILLS, CARDS & DIVIDERS
-   ====================================================================== */
-
-/* All Buttons (Main Menu, Town, Combat, Modals, Settings, Roster) */
+/* 3. ALL BUTTONS, BUBBLES, SEALS, RIBBONS & PILLS:
+      CLEAN PAPER FILL + SOLID #000000 BORDER + PURE BLACK HANDWRITTEN INK
+      (ZERO red bubbles with white text!) */
 #ui .retro-btn,
 #ui .plaque-btn,
+#ui .plaque-btn.plaque-primary,
+#ui .plaque-btn.plaque-crimson,
+#ui .retro-btn.primary,
 #ui .tut-nav-btn,
+#ui .tut-nav-btn.primary,
 #ui .tut-mini-btn,
 #ui .log-tab,
 #ui .wax-diff-btn,
@@ -5380,85 +4288,63 @@ body {
 #ui .belt-slot-btn,
 #ui .stance-pill,
 #ui .roll-init-cta {
+  background: rgba(255, 252, 246, 0.9) !important;
+  background-image: none !important;
   color: #000000 !important;
-  font-size: 13px !important;
-  line-height: 1.25 !important;
-  font-weight: 700 !important;
-  padding: 5px 11px !important;
-  border: 1.5px solid #000000 !important;
-  border-radius: 7px !important;
-  background: rgba(255, 252, 246, 0.82) !important;
-  box-shadow: none !important;
-  opacity: 1 !important;
-}
-
-#ui .top-bar .retro-btn {
-  font-size: 12.5px !important;
-  padding: 3px 9px !important;
-}
-
-#ui .wax-diff-btn {
-  font-size: 14px !important;
-  padding: 5px 14px !important;
-  border-radius: 999px !important;
-}
-
-#ui .roll-init-cta {
-  font-size: 17px !important;
-  padding: 8px 22px !important;
-  border-width: 2px !important;
-}
-
-/* Main Menu action buttons: crisp solid black borders & jet black text */
-#ui .title-pencil-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 14px !important;
-  margin: 2px 0;
-  font-size: 17px !important;
-  line-height: 1.25 !important;
-  color: #000000 !important;
-  background: rgba(255, 252, 246, 0.78) !important;
   border: 1.5px solid #000000 !important;
   border-radius: 8px !important;
-  text-decoration: none !important;
+  box-shadow: none !important;
+  font-size: 15px !important;
+  line-height: 1.2 !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  padding: 4px 11px !important;
+  opacity: 1 !important;
+  transition: background 0.12s ease, transform 0.1s ease;
 }
 
-#ui .title-pencil-item.is-primary {
-  font-size: 19px !important;
-  background: rgba(255, 243, 224, 0.92) !important;
+#ui .retro-btn.primary,
+#ui .plaque-btn.plaque-primary,
+#ui .plaque-btn.plaque-crimson,
+#ui .tut-nav-btn.primary,
+#ui .roll-init-cta {
+  background: rgba(255, 244, 224, 0.95) !important;
   border: 2px solid #000000 !important;
-}
-
-#ui .title-pencil-item:hover,
-#ui .title-pencil-item.selected {
-  background: rgba(0, 0, 0, 0.14) !important;
-  border: 2px solid #000000 !important;
-  text-decoration: none !important;
-}
-
-#ui .title-pencil-item .menu-cursor {
-  color: #000000 !important;
-  font-weight: 800 !important;
 }
 
 #ui .retro-btn:hover:not(:disabled),
 #ui .plaque-btn:hover:not(:disabled),
 #ui .tut-nav-btn:hover:not(:disabled),
+#ui .tut-mini-btn:hover:not(:disabled),
 #ui .bias-pill:hover:not(:disabled),
 #ui .log-tab:hover:not(:disabled),
 #ui .wax-diff-btn:hover:not(:disabled),
 #ui .paper-tab-link:hover,
 #ui .paper-hero-tab:hover,
 #ui .paper-action-link:hover:not(:disabled),
-#ui .stance-pill:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.14) !important;
+#ui .stance-pill:hover:not(:disabled),
+#ui .event-choice-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.12) !important;
   border-color: #000000 !important;
+  box-shadow: none !important;
 }
 
-/* Disabled controls stay pure black ink (NEVER faded grey) with dashed black border */
+#ui .retro-btn.active,
+#ui .plaque-btn.selected,
+#ui .bias-pill.active,
+#ui .log-tab.active,
+#ui .wax-diff-btn.active,
+#ui .paper-tab-link.active,
+#ui .paper-hero-tab.active,
+#ui .stance-pill.active {
+  background: rgba(0, 0, 0, 0.18) !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+  box-shadow: inset 0 0 0 1px #000000 !important;
+}
+
+/* Disabled controls stay pure black ink (never grey!) with dashed black outline */
 #ui .retro-btn:disabled,
 #ui .plaque-btn:disabled,
 #ui .paper-action-link:disabled,
@@ -5471,37 +4357,12 @@ body {
   cursor: not-allowed !important;
 }
 
-#ui .retro-btn.primary,
-#ui .plaque-btn.plaque-primary,
-#ui .tut-nav-btn.primary {
-  background: rgba(180, 120, 40, 0.22) !important;
-  color: #000000 !important;
-  border: 2px solid #000000 !important;
-}
-
-#ui .retro-btn.primary:hover:not(:disabled),
-#ui .plaque-btn.plaque-primary:hover:not(:disabled),
-#ui .tut-nav-btn.primary:hover:not(:disabled) {
-  background: rgba(180, 120, 40, 0.36) !important;
-  color: #000000 !important;
-}
-
-#ui .retro-btn.active,
-#ui .plaque-btn.selected,
-#ui .bias-pill.active,
-#ui .log-tab.active,
-#ui .wax-diff-btn.active,
-#ui .paper-tab-link.active,
-#ui .paper-hero-tab.active,
-#ui .stance-pill.active {
-  background: rgba(0, 0, 0, 0.2) !important;
-  color: #000000 !important;
-  border: 2px solid #000000 !important;
-  box-shadow: inset 0 0 0 1px #000000 !important;
-}
-
-/* All Bubbles, Wax Seals, Pills & Badges: pure black border + pure black text */
+/* Bubbles, Wax Seals, Ribbon Banners, Tags & Badges: NO red-fill white-text! */
 #ui .wax-seal,
+#ui .wax-seal.gold,
+#ui .wax-seal.crimson,
+#ui .wax-seal.emerald,
+#ui .wax-seal.arcane,
 #ui .ribbon-banner,
 #ui .badge-pill,
 #ui .sub-badge,
@@ -5513,35 +4374,39 @@ body {
 #ui .summary-blessing-pill,
 #ui .draft-slot-pill,
 #ui .legendary-loot-pill {
+  background: rgba(255, 252, 246, 0.92) !important;
+  background-image: none !important;
   color: #000000 !important;
-  font-size: 11.5px !important;
-  line-height: 1.2 !important;
-  font-weight: 700 !important;
-  padding: 2px 8px !important;
-  background: rgba(255, 252, 246, 0.86) !important;
   border: 1.5px solid #000000 !important;
   border-radius: 999px !important;
+  clip-path: none !important;
   box-shadow: none !important;
+  font-size: 13.5px !important;
+  line-height: 1.2 !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  padding: 2px 9px !important;
   opacity: 1 !important;
 }
 
 #ui .wax-seal.gold,
 #ui .badge-pill.gold-badge,
 #ui .legendary-loot-pill {
-  background: rgba(235, 185, 65, 0.34) !important;
-}
-
-#ui .wax-seal.crimson,
-#ui .prof-badge-warn {
-  background: rgba(200, 45, 45, 0.2) !important;
+  background: rgba(245, 215, 130, 0.45) !important;
 }
 
 #ui .wax-seal.emerald,
 #ui .prof-badge-ok {
-  background: rgba(34, 155, 78, 0.22) !important;
+  background: rgba(155, 225, 175, 0.42) !important;
 }
 
-/* Inputs & Selects: crisp black borders & pure black text */
+#ui .wax-seal.crimson,
+#ui .prof-badge-warn {
+  background: rgba(245, 185, 185, 0.45) !important;
+}
+
+/* Inputs & Selects */
 #ui .retro-select,
 #ui .paper-inline-select,
 #ui .filter-select,
@@ -5549,12 +4414,12 @@ body {
 #ui input[type='text'],
 #ui select {
   color: #000000 !important;
-  font-size: 12.5px !important;
+  font-size: 14.5px !important;
   font-weight: 700 !important;
-  padding: 4px 8px !important;
+  padding: 3px 8px !important;
   border: 1.5px solid #000000 !important;
   border-radius: 6px !important;
-  background: rgba(255, 255, 255, 0.9) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
 }
 
 #ui input[type='range'],
@@ -5562,7 +4427,7 @@ body {
   accent-color: #000000 !important;
 }
 
-/* Cards, Panels, Boxes, Modals, Tooltips & Containers: crisp solid black borders */
+/* 4. SOLID BLACK BORDERS ON CARDS, PANELS, MODALS & DIVIDERS */
 #ui .parchment,
 #ui .parchment-card,
 #ui .retro-panel,
@@ -5622,20 +4487,14 @@ body {
   border: 2px solid #000000 !important;
 }
 
-#ui .main-menu-paper-page {
-  border: none !important;
+#ui .tarot-sigil-medallion {
+  background: rgba(255, 252, 246, 0.9) !important;
+  box-shadow: none !important;
+  width: 50px;
+  height: 50px;
+  font-size: 26px;
 }
 
-#ui .top-bar {
-  border: none !important;
-  border-bottom: 2px solid #000000 !important;
-}
-
-#ui .map-node {
-  border: 2px solid #000000 !important;
-}
-
-/* Crisp black dividers & ruled lines */
 #ui .setting-row,
 #ui .tut-head,
 #ui .combat-log-header,
@@ -5655,44 +4514,309 @@ body {
   border-bottom: 1px solid #000000 !important;
 }
 
-/* Clean tinted sub-containers on paper so pure black ink & black borders pop */
-#ui .parchment .parchment,
-#ui .fantasy-wood-frame .parchment,
-#ui .folio-panel-box,
-#ui .event-choice-btn,
-#ui .event-result-box,
-#ui .event-interactive-panel,
-#ui .ledger-tally-box,
-#ui .blunder-box,
-#ui .summary-stats-bar,
-#ui .summary-hero-card,
-#ui .camp-roster-chip,
-#ui .bestiary-entry,
-#ui .service-card,
-#ui .diff-meta-box,
-#ui .tarot-stat-callout,
-#ui .pact-boon-block,
-#ui .pact-price-block,
-#ui .bench-hero-card,
-#ui .bench-card-empty,
-#ui .roster-mini-card,
-#ui .draft-slot-pill {
-  background-color: rgba(255, 252, 246, 0.72) !important;
+/* 5. MAIN MENU FULL PAPER PAGE */
+#ui .main-menu-paper-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px;
+  background-color: #f9efe7;
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: auto;
+  overflow-y: auto;
+  border: none !important;
 }
 
-/* ======================================================================
-   TOWN HERO LEVEL-UP CARDS & CANDIDATE CARDS (ZERO OVERFLOW GUARANTEE)
-   ====================================================================== */
+.title-paper-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(560px, 92vw);
+  gap: 12px;
+}
 
+.title-paper-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.title-paper-kicker {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+#ui .main-menu-paper-page .menu-game-title {
+  margin: 0;
+  font-size: clamp(46px, 6.4vw, 68px) !important;
+  line-height: 0.98;
+}
+
+#ui .main-menu-paper-page .menu-subtitle {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+#ui .main-menu-paper-page .menu-diff-section {
+  padding-bottom: 4px;
+  gap: 6px;
+}
+
+#ui .wax-diff-btn {
+  font-size: 18px !important;
+  padding: 4px 15px !important;
+  border-radius: 999px !important;
+}
+
+#ui .menu-diff-note {
+  font-size: 15.5px !important;
+  font-weight: 700;
+}
+
+#ui .main-menu-paper-page .menu-plaques-col {
+  width: 100%;
+  max-width: 460px;
+  gap: 6px;
+}
+
+#ui .title-pencil-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 16px !important;
+  background: rgba(255, 252, 246, 0.85) !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 10px !important;
+  font-size: 24px !important;
+  line-height: 1.15 !important;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.12s ease, transform 0.1s ease;
+}
+
+#ui .title-pencil-item.is-primary {
+  font-size: 27px !important;
+  background: rgba(255, 244, 224, 0.94) !important;
+  border: 2px solid #000000 !important;
+}
+
+#ui .title-pencil-item:hover,
+#ui .title-pencil-item.selected {
+  background: rgba(0, 0, 0, 0.13) !important;
+  border: 2px solid #000000 !important;
+  transform: translateX(3px);
+}
+
+#ui .title-pencil-item .menu-cursor {
+  width: 22px;
+  font-size: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.menu-footer-paper {
+  position: fixed;
+  right: 28px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+/* 6. FULL-SCREEN ANTIQUE MAP SCROLL (map.png) */
+.map-fullscreen-stage {
+  position: absolute;
+  inset: 48px 0 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: #d9b580;
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: auto;
+  overflow: hidden;
+  z-index: 18;
+}
+
+.map-scroll-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 18px 9.5% 4px;
+  z-index: 5;
+}
+
+.map-scroll-title {
+  font-size: 30px;
+  line-height: 1.05;
+}
+
+.map-scroll-sub {
+  font-size: 16px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.map-fullscreen-canvas {
+  position: relative !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 260px !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+.map-scroll-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 4px 9.5% 20px;
+  z-index: 5;
+}
+
+#ui .map-rank-label {
+  top: 6px !important;
+  background: transparent !important;
+  border: none !important;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+}
+
+#ui .map-node {
+  width: 54px !important;
+  height: 54px !important;
+  border: 2px solid #000000 !important;
+  background: rgba(252, 241, 218, 0.94) !important;
+  box-shadow: 0 3px 10px rgba(20, 14, 8, 0.38) !important;
+}
+
+#ui .map-node-caption {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  line-height: 1;
+}
+
+#ui .map-node.node-boss {
+  width: 68px !important;
+  height: 68px !important;
+}
+
+#ui .current-wax-ring {
+  border: none !important;
+  box-shadow: 0 0 0 3px #000000, 0 0 12px rgba(0, 0, 0, 0.45) !important;
+}
+
+#ui .map-hero-chip {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 3px !important;
+  font-size: 15px !important;
+}
+
+/* 7. TOP BAR, STAGING BAR, BENCH TRAY, COMBAT LOG & HUD */
+#ui .top-bar {
+  height: 48px !important;
+  border: none !important;
+  border-bottom: 2px solid #000000 !important;
+  border-radius: 0 !important;
+  box-shadow: 0 4px 12px rgba(10, 7, 5, 0.35) !important;
+}
+
+#ui .top-loc {
+  font-size: 22px !important;
+}
+
+#ui .top-bar .retro-btn {
+  font-size: 15px !important;
+  padding: 2px 10px !important;
+}
+
+#ui .inspire-pip {
+  border: 1px solid #000000 !important;
+  background: rgba(255, 252, 246, 0.8) !important;
+}
+
+#ui .inspire-pip.filled {
+  background: #000000 !important;
+  box-shadow: none !important;
+}
+
+#ui .roll-init-cta {
+  font-size: 22px !important;
+  padding: 6px 22px !important;
+  box-shadow: 0 6px 18px rgba(10, 7, 5, 0.45) !important;
+}
+
+#ui .combat-log-list {
+  font-size: 14.5px !important;
+}
+
+#ui .log-line.danger,
+#ui .log-line.blunder,
+#ui .log-line.boss,
+#ui .map-hero-chip.fallen {
+  color: #8a0a0a !important;
+  font-weight: 700 !important;
+}
+
+#ui .log-line.heal {
+  color: #0b5e26 !important;
+  font-weight: 700 !important;
+}
+
+#ui .log-line.crit,
+#ui .log-line.inspire {
+  color: #6b3b00 !important;
+  font-weight: 700 !important;
+}
+
+#ui .log-line.ai {
+  color: #103278 !important;
+  font-weight: 700 !important;
+}
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  margin-top: 4px;
+}
+
+.stats-table th,
+.stats-table td {
+  padding: 3px 6px;
+  text-align: left;
+}
+
+/* 8. TOWN HERO LEVEL-UP CARDS & CANDIDATE CARDS (ZERO OVERFLOW) */
 #ui .camp-hero-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
   gap: 12px;
 }
 
 #ui .camp-tavern-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
   gap: 10px;
 }
 
@@ -5705,7 +4829,7 @@ body {
   border-radius: 8px !important;
   padding: 10px 11px !important;
   gap: 6px !important;
-  background-color: rgba(255, 252, 246, 0.84) !important;
+  background-color: rgba(255, 252, 246, 0.88) !important;
 }
 
 #ui .cand-head {
@@ -5718,23 +4842,23 @@ body {
 
 #ui .candidate-card .retro-btn,
 #ui .candidate-card .wax-seal {
-  font-size: 11px !important;
-  line-height: 1.2 !important;
-  padding: 3px 8px !important;
+  font-size: 13px !important;
+  line-height: 1.15 !important;
+  padding: 2px 8px !important;
   max-width: 100%;
   white-space: nowrap;
 }
 
 #ui .candidate-card .sub-badge {
-  font-size: 10.5px !important;
-  line-height: 1.2 !important;
-  padding: 2px 6px !important;
+  font-size: 12.5px !important;
+  line-height: 1.15 !important;
+  padding: 1px 7px !important;
   max-width: 100%;
 }
 
 #ui .camp-roster-chip .retro-btn {
-  font-size: 11px !important;
-  padding: 3px 7px !important;
+  font-size: 13px !important;
+  padding: 2px 8px !important;
 }
 
 #ui .ai-bias-row {
@@ -5749,10 +4873,10 @@ body {
 }
 
 #ui .ai-bias-lbl {
-  font-size: 10px !important;
-  font-weight: 800 !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 #ui .ai-bias-group {
@@ -5768,22 +4892,22 @@ body {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  font-size: 11px !important;
-  line-height: 1.2 !important;
+  font-size: 13.5px !important;
+  line-height: 1.15 !important;
   font-weight: 700 !important;
-  padding: 4px 4px !important;
+  padding: 3px 4px !important;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: #000000 !important;
-  background: rgba(255, 252, 246, 0.9) !important;
+  background: rgba(255, 252, 246, 0.94) !important;
   border: 1.5px solid #000000 !important;
-  border-radius: 6px !important;
+  border-radius: 7px !important;
   box-shadow: none !important;
 }
 
-/* Keep crisp bright white text ONLY on dark photographic hero banners & combat arena overheads */
+/* 9. ONLY TWO WHITE-TEXT EXCEPTIONS: DARK PHOTO HERO BANNERS & 3D ARENA OVERHEADS */
 #ui .scene-art-hero .title-font,
 #ui .scene-art-hero .scene-art-caption,
 #ui .scene-art-hero .scene-art-caption div,
@@ -5796,6 +4920,7 @@ body {
 }
 
 #ui .scene-art-hero .plaque-btn,
+#ui .scene-art-hero .plaque-btn.plaque-primary,
 #ui .scene-art-hero .wax-seal,
 #ui .event-art-footer .wax-seal {
   background: rgba(255, 252, 246, 0.96) !important;
@@ -5804,23 +4929,16 @@ body {
   text-shadow: none !important;
 }
 
-#ui .scene-art-hero .plaque-btn.plaque-primary {
-  background: rgba(255, 244, 224, 0.98) !important;
-  color: #000000 !important;
-  border: 2px solid #000000 !important;
-  text-shadow: none !important;
-}
-
 .oh-name-row,
 .oh-bar-val {
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif !important;
-  font-size: 12px !important;
+  font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive !important;
+  font-size: 14px !important;
   font-weight: 700 !important;
   color: #ffffff !important;
   text-shadow: 0 1px 3px #000000, 0 0 2px #000000 !important;
 }
 
-/* Custom Mortal Avatar D&D Character Sheet Builder Modal */
+/* 10. CUSTOM MORTAL AVATAR D&D CHARACTER SHEET BUILDER MODAL */
 .avatar-builder-modal {
   max-width: 880px !important;
   width: 96vw !important;
@@ -5842,8 +4960,6 @@ body {
   justify-content: space-between;
   gap: 6px;
   padding: 4px 8px;
-  border-radius: 6px;
-  background: rgba(255, 252, 246, 0.78);
 }
 
 .avatar-stat-controls {
@@ -5859,16 +4975,10 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px !important;
+  font-size: 16px !important;
 }
 
 .avatar-text-input:focus {
   outline: 2px solid #000000 !important;
   background: #ffffff !important;
 }
-
-
-
-
-
-
