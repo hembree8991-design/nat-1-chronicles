@@ -4,7 +4,8 @@ import {
   CONSUMABLES_BY_ID,
   getNextHigherRarity,
   pickRandomGear,
-  pickUnweightedRandomGear,
+  rollStsGearBatch,
+  STS_INITIAL_RARE_OFFSET,
   type GearItemDef,
 } from '../data/items.ts';
 import { SPELLS } from '../data/spells.ts';
@@ -130,7 +131,7 @@ export function applyProfaneForgeMelt(
   if (!item) {
     return { ok: false, error: 'Select a Party Pack item.', passed: false, autoPassed: false, narrative: '', effectsSummary: [] };
   }
-  const payout = Math.max(16, item.costGold * 2);
+  const payout = Math.max(10, Math.round(item.costGold * 1.25));
   run.partyPack.splice(packIdx, 1);
   run.gold += payout;
   return {
@@ -191,20 +192,20 @@ export function applyPeddlerUpgradeTrade(
   }
   const nextRarity = getNextHigherRarity(oldItem.rarity);
   run.partyPack.splice(packIdx, 1);
-  const newItem = pickUnweightedRandomGear(
+  const newItem = pickRandomGear(
     rng,
+    [nextRarity],
     1,
     [oldItem.id, ...run.partyPack.map((i) => i.id)],
-    nextRarity,
   )[0];
   if (!newItem) {
-    run.gold += 35;
+    run.gold += 20;
     return {
       ok: true,
       passed: true,
       autoPassed: false,
-      narrative: 'The Peddler was out of higher-tier relics and paid 35 Gold instead.',
-      effectsSummary: [`Traded ${oldItem.name}`, '+35 Gold'],
+      narrative: 'The Peddler was out of higher-tier relics and paid 20 Gold instead.',
+      effectsSummary: [`Traded ${oldItem.name}`, '+20 Gold'],
     };
   }
   run.partyPack.push(newItem);
@@ -279,7 +280,7 @@ export function resolveDungeonEventChoice(
   if (spec.goldDelta) {
     const amt =
       spec.goldDelta > 0
-        ? Math.round(spec.goldDelta * diff.goldMult)
+        ? Math.max(4, Math.round(spec.goldDelta * 0.55 * diff.goldMult))
         : spec.goldDelta;
     run.gold = Math.max(0, run.gold + amt);
     effects.push(amt > 0 ? `+${amt} Gold` : `${amt} Gold`);
@@ -440,13 +441,16 @@ export function resolveDungeonEventChoice(
   }
 
   if (spec.unweightedGearCount && spec.unweightedGearCount > 0) {
-    const items = pickUnweightedRandomGear(
+    const roll = rollStsGearBatch(
       rng,
+      'event',
       spec.unweightedGearCount,
+      run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET,
       run.partyPack.map((i) => i.id),
       spec.unweightedMinRarity,
     );
-    for (const item of items) {
+    run.rarePityOffset = roll.nextOffset;
+    for (const item of roll.items) {
       run.partyPack.push(item);
       droppedItem = item;
       effects.push(`Found ${item.name} (${item.rarity.toUpperCase()})`);

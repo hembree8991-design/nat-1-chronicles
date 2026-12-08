@@ -1430,8 +1430,8 @@ body {
 }
 
 .roster-book {
-  width: min(920px, 94vw);
-  max-height: 86vh;
+  width: min(980px, 95vw);
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   padding: 14px 18px;
@@ -1445,20 +1445,48 @@ body {
   margin-bottom: 10px;
   border-bottom: 2px solid #6b4e33;
   padding-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.roster-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 8px;
+  padding-bottom: 10px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #7c542c rgba(90, 60, 36, 0.14);
+}
+
+.roster-scroll-body::-webkit-scrollbar {
+  width: 9px;
+}
+
+.roster-scroll-body::-webkit-scrollbar-track {
+  background: rgba(90, 60, 36, 0.12);
+  border-radius: 5px;
+}
+
+.roster-scroll-body::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #9a6a38 0%, #63401f 100%);
+  border: 1px solid #d8b46a;
+  border-radius: 5px;
 }
 
 .roster-panes {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
-  overflow-y: auto;
-  flex: 1;
+  align-items: start;
 }
 
 .roster-pane {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .gear-slots-grid {
@@ -1695,7 +1723,7 @@ body {
   inset: 0;
   padding: 54px 18px 14px;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   pointer-events: none;
   overflow-y: auto;
@@ -1854,8 +1882,8 @@ body {
 .map-node {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 54px;
-  height: 54px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: 3px solid #4a301a;
   background: radial-gradient(circle at 35% 30%, #f6e9cb 0%, #cfb484 75%, #9d7d4b 100%);
@@ -1873,14 +1901,14 @@ body {
 }
 
 .map-node-icon {
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
 }
 
 .map-node-caption {
-  font-size: 7.5px;
+  font-size: 7px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
@@ -1909,8 +1937,8 @@ body {
 }
 
 .map-node.node-boss {
-  width: 68px;
-  height: 68px;
+  width: 60px;
+  height: 60px;
   border-color: #fca5a5;
   background: radial-gradient(circle at 35% 30%, #fde047 0%, #b91c1c 62%, #450a0a 100%);
   color: #fff9db;

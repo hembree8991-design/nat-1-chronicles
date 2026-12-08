@@ -188,7 +188,7 @@ export class RosterDrawerOverlay implements Overlay {
       </div>
       ${blessBarHtml}
       <div class="roster-tabs" id="rd-tabs"></div>
-      <div id="rd-content"></div>
+      <div id="rd-content" class="roster-scroll-body"></div>
     `;
 
     book.querySelector('#rd-close')?.addEventListener('click', () => this.router.closeOverlay());

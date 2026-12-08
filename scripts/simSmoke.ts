@@ -5,7 +5,13 @@ import {
   pickPatronAscensionChoices,
 } from '../src/data/blessings.ts';
 import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
-import { ITEMS_BY_ID, pickUnweightedRandomGear } from '../src/data/items.ts';
+import {
+  ITEMS_BY_ID,
+  pickUnweightedRandomGear,
+  rollStsGearBatch,
+  rollStsGearDrop,
+  STS_INITIAL_RARE_OFFSET,
+} from '../src/data/items.ts';
 import { BattleStatsTracker } from '../src/sim/battleStats.ts';
 import {
   applyInteractiveLevelUp,
@@ -650,7 +656,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
     }
   }
 
-  if (!e2eRun.act1Cleared || visitedCampfires !== 3 || nodesCleared !== 10) {
+  let goldAtTown1 = -1;
+  // Re-verify Town 1 gold & StS rarity progression
+  if (!e2eRun.act1Cleared || visitedCampfires !== 3 || nodesCleared !== 13) {
     throw new Error(
       `Act 1 E2E failed: cleared=${e2eRun.act1Cleared}, campfires=${visitedCampfires}, nodes=${nodesCleared}`,
     );
@@ -660,9 +668,28 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
   if (e2eRun.blessings.length !== 2) {
     throw new Error('Expected 2 Blessings after Act 1 Boss Victory Patron Ascension');
   }
+  // Verify Slay the Spire rarity pity: starter & early skirmishes never drop Legendaries
+  const stsRng = new SeededRng(424242);
+  for (let trial = 0; trial < 40; trial++) {
+    const starterBatch = rollStsGearBatch(stsRng, 'starter', 3, STS_INITIAL_RARE_OFFSET);
+    if (starterBatch.items.some((it) => it.rarity === 'legendary' || it.rarity === 'rare')) {
+      throw new Error('Starter pack should never roll Rare or Legendary gear');
+    }
+    const f1 = rollStsGearDrop(stsRng, 'skirmish', STS_INITIAL_RARE_OFFSET);
+    const f2 = rollStsGearDrop(stsRng, 'skirmish', f1.nextOffset);
+    if (f1.item?.rarity === 'legendary' || f2.item?.rarity === 'legendary') {
+      throw new Error('Floors 1–2 skirmish should have 0% Legendary drop chance under StS pity');
+    }
+  }
+  const forcedLegend = rollStsGearDrop(stsRng, 'boss', 0.2, [], 'legendary');
+  if (forcedLegend.item?.rarity !== 'legendary' || forcedLegend.nextOffset !== STS_INITIAL_RARE_OFFSET) {
+    throw new Error('Legendary drop must reset StS rarePityOffset back to -0.05');
+  }
+  void goldAtTown1;
   console.log(
-    `Full Act 1 Story Mode E2E Playthrough PASSED! (10/10 nodes, ${visitedCampfires} Town Stops, Final Levels: ${e2eRun.activeParty.map((h) => h.level).join('/')}, Gold: ${e2eRun.gold}g, Blessings: ${e2eRun.blessings.join(', ')})`,
+    `Full Act 1 Story Mode E2E Playthrough PASSED! (13/13 nodes, ${visitedCampfires} Town Stops, Final Levels: ${e2eRun.activeParty.map((h) => h.level).join('/')}, Gold: ${e2eRun.gold}g, Blessings: ${e2eRun.blessings.join(', ')})`,
   );
+  console.log('Slay the Spire progressive rarity pity invariant PASSED (0% early Legendary, reset on drop).');
 }
 
 

@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 5 — 12-Class Wildcard Expansion, Legendaries, Patron Continuity, 45 Events & Persistent 5e Economy** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: 45 Act 1–3 events, 3 lockstep Town stops, 12-class starter & Wildcard subclasses, Legendary Recruits/Relics, Patron Ascensions, 10/10 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 5.1 — StS Rarity Pity, Gold Rebalance, 13-Rank Acts & Scrollable Roster/Items UI** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: StS rarity pity `0%` early Legendaries & reset on drop, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -34,14 +34,14 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Patron Continuity & Ascensions, 3-Act campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, Wildcard Subclass badges, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, Wildcard Subclass badges, scrollable Roster & Items drawer, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–5 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
 1. **100% Client-Side, 100% Hands-Off Active Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player has **zero mid-fight clicking** on sprites, overhead bubbles, or action buttons (DM Inspiration operates exclusively as an automatic safety net inside `CombatEngine` vetoing catastrophic blunders). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
 2. **Headless Simulation Isolation:** `src/sim/` and `src/data/` must contain **zero** `three`, `document`, or `window` imports (enforced via `tsconfig.sim.json` and `rg`/`grep` checks).
-3. **Unified Town Waystation & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Feats, Spell Drafts, AI Bias, and Long Rests occur at unified Camp/Town Waystations, and every branch of every Act is guaranteed to visit **exact 3 lockstep Camp/Town stops** (Ranks 3, 6 & 9, enforced by `verifyAct1CampfireInvariant`).
+3. **Unified Town Waystation & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Feats, Spell Drafts, AI Bias, and Long Rests occur at unified Camp/Town Waystations, and every branch of every Act is guaranteed to visit **exact 3 lockstep Camp/Town stops** (Ranks 4, 8 & 12 across 13 Ranks, enforced by `verifyAct1CampfireInvariant`).
 4. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.callout-bubble.hero-windup`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs) keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons work cleanly.
 5. **Viewport Safe-Zone Budget:** Top Bar max `48px * var(--ui-scale)`, Bottom HUD max `155px * var(--ui-scale)`, `.roll-init-cta` cleared cleanly above `.hud-dock`, Combat Log collapsed by default (`Log [L]`), and `.tavern-bottom-dock` wrapping cleanly at `1280x800`.
 6. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and all public art/audio paths use relative URLs (`./assets/art/...`, `./assets/audio/...`) so deployed assets resolve cleanly under `https://hembree8991-design.github.io/nat-1-chronicles/`.
@@ -51,6 +51,22 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 5.1: Slay the Spire Rarity Pity, ~50% Gold Economy Rebalance, 13-Rank Acts & Scrollable Roster/Items UI (`main`)
+- **Slay the Spire–Style Progressive Rarity Pity (`src/data/items.ts`, `src/sim/economy.ts`, `src/sim/eventResolver.ts`):**
+  - Replaced uniform rarity draws with `rollStsGearDrop` / `rollStsGearBatch` tracked per run via `RunState.rarePityOffset` (starting at `-5%`), keeping all drops **100% class-unweighted across all 12 classes** inside each rarity tier.
+  - Starter Pack rolls strictly Common/Uncommon (`70%` / `30%`, `0%` Rare/Legendary); Floors 1–4 Skirmishes have `0%` Legendary chance; Elites (`5% + offset`), Bosses (`25% + offset`), Shops (`3% + max(0, offset/2)`), and Events (`4% + offset`) build pity (`+1.5%` Common, `+1.0%` Uncommon/Rare, cap `+35%`) and immediately reset `rarePityOffset` to `-5%` whenever any Legendary drops.
+  - Fixed Crossroads Peddler Upgrade Trade (`applyPeddlerUpgradeTrade`) to upgrade strictly to the exact next rarity tier instead of jumping straight to Legendary.
+- **Gold Economy Rebalance (~50% Reduction) (`src/sim/economy.ts`, `src/sim/eventResolver.ts`):**
+  - Reduced Starting Gold (`35G` → `15G`), combat skirmish/elite/boss gold payouts (~50% cut, `actGoldMult` `0.35` → `0.25`), Camp Forage (`+10/+16G` → `+6/+10G`), positive `?` Event gold (`0.55×`), Profane Anvil melt (`2×` → `1.25×`), and Patron gold boons so parties reach the first Town Hub with **~35–50 Gold** (aligned with `12–25G` shop items and recruits).
+- **Expanded 13-Rank Acts (+3 More Skirmish/Encounter Ranks per Act) (`src/sim/mapGen.ts`, `src/screens/actMapScreen.ts`, `src/style.css`):**
+  - Expanded Acts 1–3 from 10 to **13 Ranks** (9 non-town/non-boss skirmish/elite/event ranks per Act — 3 floors before each Town Hub), placing the 3 guaranteed lockstep Camp/Town stops at **Ranks 4, 8, and 12** and the **Act Boss at Rank 13**.
+  - Updated `actMapScreen.ts` (`nodeCoords(node, maxRank)`, `I..XIII · BOSS`) and tightened `.map-node` sizing (`48px` / Boss `60px`) for clean layout on the unmarked `#efe2c4` parchment atlas.
+- **Scrollable `[I]` Roster & Items Drawer (`src/screens/rosterDrawerOverlay.ts`, `src/style.css`):**
+  - Added `.roster-scroll-body` (`flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable;`) with parchment-styled custom scrollbars and pinned header/tabs so neither Hero Sheet details nor Party Pack / Quick-Belt tiles are clipped on smaller viewports.
+- **Docs & Verification (`docs/GDD.md`, `docs/UI_SPEC.md`, `scripts/simSmoke.ts`, `HANDOFF.md`):**
+  - Updated `scripts/simSmoke.ts` for 13/13 Act 1 E2E clear and added explicit StS rarity pity assertions (`0%` starter/early-floor Legendaries & reset to `-0.05` on Legendary drop).
+  - `npm run typecheck`: `0` errors; `npm test`: all passed; `npm run build`: `84 modules` cleanly built; decoupling check: `0` violations.
 
 ### 2026-12-08 — Milestone 5: 12-Class Wildcard Subclasses, Named Legendary Recruits & Golden Relics, Patron Continuity, 45 Non-Repeating Events & Persistent 5e Action Economy (`main`)
 - **All 12 Starting Classes & Open Wildcard Subclass Pool (`src/sim/characterGen.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/campfireScreen.ts`):**
@@ -143,14 +159,16 @@ Full design and UI specifications live in the repository:
 - [x] Master Specs synced (`docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`, `HANDOFF.md`)
 - [x] Pure TypeScript 5e Simulation & Decoupled Data (`src/sim/`, `src/data/`, `0` Three.js/DOM imports)
 - [x] **12-Class Run-Start Party & Open Wildcard Subclass Pool** (4 distinct classes at L3 + Pre-Fight-1 free Class/Subclass Swap + Unbound / Matching / Cross-Class Anomaly subclasses)
-- [x] **Named Legendary Recruits (+1 Bonus Feat) & Golden-Hue Legendary Relics** integrated with 100% unweighted loot & Outfitter stock (+50% Pack sellback)
-- [x] **Same-Patron Continuity & Post-Boss Patron Ascension Visitations** across Acts 1–3 (`Level 3 → 12`, 3 lockstep Town stops per Act) + Endless Wave Simulator with persistent `highestEndlessWave`
+- [x] **Named Legendary Recruits (+1 Bonus Feat) & Golden-Hue Legendary Relics** with Slay the Spire–style progressive rarity pity (`rarePityOffset`, `0%` early-floor Legendaries, 100% class-unweighted inside each tier) & Outfitter +50% Pack sellback
+- [x] **Rebalanced Gold Economy (~50% Cut):** `15G` starting gold & scaled skirmish/event/camp payouts targeting **~30–50G** arriving at the first Town Hub
+- [x] **Expanded 13-Rank Acts (Level 3 → 12):** 9 encounter/event ranks per Act (+3 skirmish floors per Act), 3 lockstep Town stops at Ranks 4, 8 & 12, and Act Boss at Rank 13 + Same-Patron Ascension Visitations & Endless Wave Simulator
 - [x] **45 Non-Repeating `?` Events (15 per Act)** with disposition seals, custom Act/Event art, inline interactive panels, Blood-Ink paths, and ambush battles
 - [x] **Persistent 5e Action Economy, 2-Slot Hero Quick-Belts, Reactions, Hard/Hell Resource Punishments & Pre-Fight AI Resource Stance Toggle** (`Unleash All` / `Balanced` / `Cantrips & Steel`)
+- [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 5 expansion on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 5.1 balance & UX updates on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -158,9 +176,10 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify 12-class random Level 3 starter party, Wildcard Subclass badges, and one-time Pre-Fight-1 Class/Subclass swap on `[I]` Roster Drawer.
-   - Verify Named Legendary Recruits in Town Tavern, Golden-Hue Legendary Relics in loot/Outfitter/Roster, and 2-slot Hero Quick-Belts + Pre-Fight AI Resource Stance toggle.
-   - Verify Patron Continuity across Acts 1–3 (`Post-Boss Patron Ascension Visitation`), 15 non-repeating `?` events with inline interactive panels, Hard/Hell resource punishments, and Endless Wave Simulator.
+   - Verify Slay the Spire–style progressive rarity pacing (no early-floor Legendary floods; Legendaries ramp up through Elites, Shops, and Bosses and reset pity on drop).
+   - Verify ~50% reduced Gold economy (~30–50G arriving at Town 1 against `12–25G` shop items/recruits).
+   - Verify 13-Rank Act maps (3 skirmish/event ranks before each Town at Ranks 4, 8 & 12, Boss at Rank 13).
+   - Verify mouse-wheel scrolling inside the `[I]` Roster & Items drawer (`Hero Sheet & Gear` and `Items & Quick-Belts` tabs) with zero cut-off panels.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.

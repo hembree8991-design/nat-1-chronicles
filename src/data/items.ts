@@ -651,9 +651,137 @@ export function pickRandomGear(
   return out;
 }
 
+export type LootSource = 'starter' | 'skirmish' | 'elite' | 'boss' | 'shop' | 'event';
+
+export const STS_INITIAL_RARE_OFFSET = -0.05;
+
+export interface StsLootRollResult {
+  item: GearItemDef | null;
+  nextOffset: number;
+}
+
 /**
- * 100% Unweighted Random Loot across all 12 classes and rarity tiers (including early Legendary rolls!).
- * Optional minRarity enforces a floor (e.g., Rare+ -> uniform across Rare & Legendary items).
+ * Slay the Spire-style rarity probability & pity-offset roll (100% class-unweighted across all 12 classes).
+ * - Starts with rareOffset = -0.05 (-5%), so early skirmishes have 0% Legendary chance.
+ * - Each non-Legendary roll increments rareOffset (+1.5% on Common, +1% on Uncommon/Rare, capped at +35%).
+ * - Whenever a Legendary rolls, rareOffset resets to -0.05 (-5%) so back-to-back early Legendaries don't flood a run.
+ */
+export function rollStsGearDrop(
+  rng: RngLike,
+  source: LootSource,
+  rareOffset: number,
+  excludeIds: string[] = [],
+  minRarity?: ItemRarity,
+): StsLootRollResult {
+  const minRank = minRarity ? RARITY_RANK[minRarity] : -1;
+
+  // Compute target rarity chances by source (Slay the Spire model)
+  let legChance = 0;
+  let rareChance = 0;
+  let uncomChance = 0;
+
+  if (minRarity === 'legendary') {
+    legChance = 1;
+  } else if (source === 'starter') {
+    legChance = 0;
+    rareChance = 0;
+    uncomChance = 0.30;
+  } else if (source === 'skirmish') {
+    // 0% Legendary until pity offset climbs above 0 (takes ~4-5 floors!), just like StS
+    legChance = Math.max(0, Math.min(0.35, 0.0 + rareOffset));
+    rareChance = Math.max(0.06, Math.min(0.28, 0.08 + Math.max(0, rareOffset * 0.5)));
+    uncomChance = 0.42;
+  } else if (source === 'elite') {
+    legChance = Math.max(0, Math.min(0.40, 0.05 + rareOffset));
+    rareChance = 0.30;
+    uncomChance = 0.45;
+  } else if (source === 'boss') {
+    legChance = Math.max(0.15, Math.min(0.60, 0.25 + rareOffset));
+    rareChance = 0.45;
+    uncomChance = 0.30;
+  } else if (source === 'shop') {
+    legChance = Math.max(0.01, Math.min(0.18, 0.03 + Math.max(0, rareOffset * 0.5)));
+    rareChance = 0.22;
+    uncomChance = 0.45;
+  } else {
+    // 'event'
+    legChance = Math.max(0, Math.min(0.32, 0.04 + rareOffset));
+    rareChance = 0.24;
+    uncomChance = 0.46;
+  }
+
+  const r = rng.chance();
+  let chosenRarity: ItemRarity;
+  if (r < legChance) {
+    chosenRarity = 'legendary';
+  } else if (r < legChance + rareChance) {
+    chosenRarity = 'rare';
+  } else if (r < legChance + rareChance + uncomChance) {
+    chosenRarity = 'uncommon';
+  } else {
+    chosenRarity = 'common';
+  }
+
+  // Respect explicit minimum rarity floor (e.g., Rare+ reward)
+  if (minRank >= 0 && RARITY_RANK[chosenRarity] < minRank) {
+    chosenRarity = minRarity!;
+  }
+
+  const filterPool = (rarity: ItemRarity) =>
+    ITEMS.filter((it) => it.rarity === rarity && !excludeIds.includes(it.id));
+
+  let pool = filterPool(chosenRarity);
+  if (pool.length === 0) {
+    // Graceful fallback if all items of chosen rarity are already excluded
+    pool = ITEMS.filter(
+      (it) => !excludeIds.includes(it.id) && (minRank < 0 || RARITY_RANK[it.rarity] >= minRank),
+    );
+  }
+  if (pool.length === 0) {
+    return { item: null, nextOffset: rareOffset };
+  }
+
+  const picked = { ...pool[Math.floor(rng.chance() * pool.length)] };
+
+  // Update Slay the Spire pity counter (starter pack doesn't alter pity offset)
+  let nextOffset = rareOffset;
+  if (source !== 'starter') {
+    if (picked.rarity === 'legendary') {
+      nextOffset = STS_INITIAL_RARE_OFFSET;
+    } else if (picked.rarity === 'common') {
+      nextOffset = Math.min(0.35, rareOffset + 0.015);
+    } else {
+      nextOffset = Math.min(0.35, rareOffset + 0.01);
+    }
+  }
+
+  return { item: picked, nextOffset };
+}
+
+export function rollStsGearBatch(
+  rng: RngLike,
+  source: LootSource,
+  count: number,
+  rareOffset: number,
+  excludeIds: string[] = [],
+  minRarity?: ItemRarity,
+): { items: GearItemDef[]; nextOffset: number } {
+  const excluded = [...excludeIds];
+  const items: GearItemDef[] = [];
+  let offset = rareOffset;
+  for (let i = 0; i < count; i++) {
+    const res = rollStsGearDrop(rng, source, offset, excluded, minRarity);
+    offset = res.nextOffset;
+    if (res.item) {
+      items.push(res.item);
+      excluded.push(res.item.id);
+    }
+  }
+  return { items, nextOffset: offset };
+}
+
+/**
+ * Unweighted Random Loot across all 12 classes (used when explicitly requesting a uniform tier or Legendary reward).
  */
 export function pickUnweightedRandomGear(
   rng: RngLike,

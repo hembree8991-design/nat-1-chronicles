@@ -20,18 +20,19 @@
 
 ## 3. Legendary Recruits & Golden-Hue Legendary Equipment
 - **Named MTG-Style Legendary Recruits (+1 Bonus Feat):** 12 named Legendary champions with proper name + epithet (e.g., *"Vaelen Ashwalker, Oathbreaker of the Cinder Spire"*), a signature quirk/trait, and **1 Bonus Feat** above standard progression. Appear rarely in Town Tavern boards or via Patron Ascensions / `?` events.
-- **100% Unweighted Random Loot & Named Legendary Equipment:** All combat drops, event relics, and Outfitter stock draw unweighted across all 12 classes and rarity tiers (`common` → `legendary`). Named **Legendary Relics** (`rarity: 'legendary'`) feature a warm golden hue (`#f5c443` / `#ffd76b`) and build-defining combat mechanics:
+- **Slay the Spire–Style Progressive Rarity Pity & 100% Class-Unweighted Loot:** Gear drops remain 100% unweighted across all 12 classes inside every rarity tier, while rarity progression uses a Slay the Spire–style `rarePityOffset` (starting at `-5%`): Starter Pack (`70%` Common / `30%` Uncommon, `0%` Rare/Legendary), Skirmishes (`0% + offset` Legendary — `0%` on Floors 1–4), Elites (`5% + offset`), Bosses (`25% + offset`), Shops (`3% + max(0, offset/2)`), and Events (`4% + offset`). Each non-Legendary roll increases `rarePityOffset` (`+1.5%` Common, `+1.0%` Uncommon/Rare, capped at `+35%`), and any Legendary drop immediately resets `rarePityOffset` back to `-5%`. Named **Legendary Relics** (`rarity: 'legendary'`) feature a warm golden hue (`#f5c443` / `#ffd76b`) and build-defining combat mechanics:
   - *Sunblade of the First Dawn*, *Bloodreaver, Scythe of the Cinder Lord*, *Aegis of the Eternal Bastion*, *Mantle of the Spell-Sovereign*, *Chronomancer's Pocket Astrolabe*, *Plate of the Unbroken Titan*, *Quiver of Infinite Stars*, and *Grimoire of the Shattered Weave*.
+- **Tight Gold Economy:** Starting Treasury (`15G`) and ~50% reduced skirmish/event/camp gold payouts target **~30–50 Gold** on arrival at the first Town Hub (where standard gear and recruits cost `12–25G`).
 
 ---
 
 ## 4. Patron Continuity, Three-Act Campaign (Level 3 → 12) & 45 Non-Repeating `?` Events
 - **Patron Lock & Post-Boss Ascension Visitations:** Choosing a Starting Boon locks `selectedPatronId` for the entire campaign. After defeating the **Act 1** and **Act 2** Bosses, that **same Patron** returns in a Post-Boss Ascension Visitation (`BLESSING_SELECT` `phase: 'post_act'`) offering 2–3 exclusive **Patron Ascension Blessings** before advancing to the next Act's map. Defeating the **Act 3** Final Boss at Level 12 awards a final Patron Ascension and unlocks direct continuation into the **Endless Wave Simulator**.
-- **3 Acts × 3 Lockstep Camp/Town Hubs = Levels 3 → 12:**
+- **3 Acts × 13 Ranks (9 Encounter/Event Ranks + 3 Lockstep Camp/Town Hubs + Act Boss) = Levels 3 → 12:**
   - **Act 1:** *The Shattered Borderlands* (Lvl 3 → 6; Boss: *Bugbear War-Chief*).
   - **Act 2:** *The Sunken & Ashen Marches* (Lvl 6 → 9; Boss: *Ossuary Dread-Chief*).
   - **Act 3:** *The Shattered Sanctum & Abyssal Spire* (Lvl 9 → 12; Boss: *Obsidian Arch-Warlord*).
-  - Ranks **3, 6, and 9** of every Act are guaranteed unified **Town Waystations** (Long Rest & Level-Up Folio, 12-Class Wildcard Town Tavern, Town Outfitter & Armory with +50% Pack sellback).
+  - Ranks **4, 8, and 12** of every Act are guaranteed unified **Town Waystations** (3 skirmish/event/elite floors before each Town; **Rank 13** is the **Act Boss**).
 - **15 Non-Repeating `?` Events per Act (45 Total):** Tracked per run via `seenEventIds` with disposition badges (`Fortune`, `Peril`, `Crossroads`, `Skill Check`) and inline interactive UI selectors (*Mirror of Inverted Fates*, *Forge of the Profane Master*, *Wandering Spell-Stitcher*, *Altar of the Forgotten Patron*, *Crossroads Peddler*) plus Ambush encounters (*Mimic Banquet*, *Bridge of the Toll-Taker*).
 
 ---

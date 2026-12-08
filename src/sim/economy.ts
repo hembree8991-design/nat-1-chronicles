@@ -10,6 +10,9 @@ import {
   ITEMS_BY_ID,
   pickRandomGear,
   pickUnweightedRandomGear,
+  rollStsGearBatch,
+  rollStsGearDrop,
+  STS_INITIAL_RARE_OFFSET,
   type ConsumableDef,
   type GearItemDef,
   type ItemRarity,
@@ -83,6 +86,8 @@ export interface RunState {
   blessings: BlessingId[];
   seenEventIds: string[];
   resourceStance: ResourceStance;
+  /** Slay the Spire-style progressive rare/legendary pity offset (starts at -0.05, resets on Legendary). */
+  rarePityOffset: number;
   pendingEventEncounterReward?: { minRarity: ItemRarity; nodeId: string | null } | null;
   actMap: ActMapState;
   activeNodeId: string | null;
@@ -172,8 +177,8 @@ export function createRunFromDraft(
   mode: 'run' | 'sandbox' | 'endless' = 'run',
   difficulty: DifficultyId = DEFAULT_DIFFICULTY,
 ): RunState {
-  // 100% Unweighted starter pack rolls across all 12 classes and rarity tiers!
-  const starterGear = pickUnweightedRandomGear(rng, 3);
+  // Starter pack rolls Common/Uncommon gear across all 12 classes (0% Floor-0 Legendaries)
+  const starterGear = rollStsGearBatch(rng, 'starter', 3, STS_INITIAL_RARE_OFFSET).items;
   return {
     mode,
     difficulty,
@@ -181,13 +186,14 @@ export function createRunFromDraft(
     act: 1,
     nodeIndex: 1,
     encountersWon: 0,
-    gold: 35,
+    gold: 15,
     guildTier: 1,
     inspiration: { cur: 2, max: 2 },
     selectedPatronId: null,
     blessings: [],
     seenEventIds: [],
     resourceStance: 'balanced',
+    rarePityOffset: STS_INITIAL_RARE_OFFSET,
     pendingEventEncounterReward: null,
     actMap: generateActMap(1, seed),
     activeNodeId: null,
@@ -235,8 +241,10 @@ export function createEndlessRun(
     : createRunFromDraft(seed, party, rng, 'endless', difficulty);
 
   if (!existingRun) {
-    base.gold = 90;
-    base.partyPack = pickUnweightedRandomGear(rng, 4, [], 'uncommon');
+    base.gold = 50;
+    const roll = rollStsGearBatch(rng, 'elite', 4, base.rarePityOffset, [], 'uncommon');
+    base.partyPack = roll.items;
+    base.rarePityOffset = roll.nextOffset;
     base.firstCombatStarted = true;
   }
   base.endless = {
@@ -291,7 +299,7 @@ export function grantBlessing(
     rerollPartyTymora([...run.activeParty, ...run.bench], rng);
   }
   if (blessingId === 'asmodeus_infernal_ledger' || blessingId === 'asc_pact_treasury') {
-    run.gold += blessingId === 'asc_pact_treasury' ? 140 : 120;
+    run.gold += blessingId === 'asc_pact_treasury' ? 80 : 65;
     for (const h of [...run.activeParty, ...run.bench]) {
       while (h.equipment.attunement.length < 4) {
         h.equipment.attunement.push(null);
@@ -300,7 +308,7 @@ export function grantBlessing(
   }
   if (blessingId === 'asc_domain_relic' || blessingId === 'asc_pact_treasury') {
     if (blessingId === 'asc_domain_relic') {
-      run.gold += 85;
+      run.gold += 45;
       for (const h of [...run.activeParty, ...run.bench]) {
         if (h.alive) restoreHeroResources(h, 'long', run.blessings);
       }
@@ -501,14 +509,14 @@ export function performCampAction(
     }
     return 'Honed blades by firelight! Active party gains Oil of Sharpness (+2 Atk/Dmg) for the next battle.';
   }
-  run.gold += 10;
+  run.gold += 6;
   const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
   if (emptyIdx >= 0) {
     run.consumableBelt[emptyIdx] = { ...CONSUMABLES_BY_ID.potion_healing };
-    return 'Foraged healing herbs (+1 Potion of Healing in belt) and salvaged +10 Gold!';
+    return 'Foraged healing herbs (+1 Potion of Healing in belt) and salvaged +6 Gold!';
   }
-  run.gold += 6;
-  return 'Belt full — traded foraged herbs at camp for +16 Gold!';
+  run.gold += 4;
+  return 'Belt full — traded foraged herbs at camp for +10 Gold!';
 }
 
 export function findHeroInRun(
@@ -782,8 +790,16 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
   }
   run.pinnedContracts = [];
 
-  // Outfitter & Armory stock: 6 100% unweighted random gear items (can roll Legendary!) + 3 Consumables + Services
-  const armoryItems = pickUnweightedRandomGear(rng, 6);
+  // Outfitter & Armory stock: 6 StS-rarity-weighted (class-unweighted) gear items + 3 Consumables + Services
+  const armoryRoll = rollStsGearBatch(
+    rng,
+    'shop',
+    6,
+    run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET,
+    run.partyPack.map((i) => i.id),
+  );
+  run.rarePityOffset = armoryRoll.nextOffset;
+  const armoryItems = armoryRoll.items;
 
   const services: GuildServiceOffer[] = [];
   for (const gear of armoryItems) {
@@ -1101,14 +1117,14 @@ export function applyPostCombatSync(
     const isElite =
       encounterId === 'elite_pack' || encounterId === 'act2_elite' || encounterId === 'act3_elite';
 
-    const actGoldMult = 1 + (run.act - 1) * 0.35;
+    const actGoldMult = 1 + (run.act - 1) * 0.25;
     const baseGold = isBoss
-      ? 38 + Math.floor(rng.chance() * 14)
+      ? 22 + Math.floor(rng.chance() * 8)
       : isElite
-        ? 24 + Math.floor(rng.chance() * 8)
+        ? 14 + Math.floor(rng.chance() * 5)
         : encounterId === 'wave1' || encounterId === 'wave2'
-          ? 14 + Math.floor(rng.chance() * 5)
-          : 18 + Math.floor(rng.chance() * 6);
+          ? 7 + Math.floor(rng.chance() * 4)
+          : 9 + Math.floor(rng.chance() * 4);
 
     goldEarned = Math.round(
       baseGold * actGoldMult * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult * fortuneMult,
@@ -1126,27 +1142,32 @@ export function applyPostCombatSync(
       if (h.alive) h.xp += benchXp;
     }
 
-    // 100% Unweighted Random Loot across all 12 classes & rarity tiers!
+    // Slay the Spire–style progressive rarity drop table (100% class-unweighted across all 12 classes!)
+    const currentOffset = run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET;
+    const packIds = run.partyPack.map((i) => i.id);
     if (run.pendingEventEncounterReward) {
-      const drop = pickUnweightedRandomGear(
+      const roll = rollStsGearDrop(
         rng,
-        1,
-        run.partyPack.map((i) => i.id),
+        isBoss ? 'boss' : isElite ? 'elite' : 'event',
+        currentOffset,
+        packIds,
         run.pendingEventEncounterReward.minRarity,
-      )[0];
-      if (drop) {
-        run.partyPack.push(drop);
-        droppedItem = drop;
-        droppedItemName = drop.name;
+      );
+      run.rarePityOffset = roll.nextOffset;
+      if (roll.item) {
+        run.partyPack.push(roll.item);
+        droppedItem = roll.item;
+        droppedItemName = roll.item.name;
       }
       run.pendingEventEncounterReward = null;
     } else if (isElite || isBoss) {
       const minR: ItemRarity = isBoss ? 'rare' : 'uncommon';
-      const drop = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id), minR)[0];
-      if (drop) {
-        run.partyPack.push(drop);
-        droppedItem = drop;
-        droppedItemName = drop.name;
+      const roll = rollStsGearDrop(rng, isBoss ? 'boss' : 'elite', currentOffset, packIds, minR);
+      run.rarePityOffset = roll.nextOffset;
+      if (roll.item) {
+        run.partyPack.push(roll.item);
+        droppedItem = roll.item;
+        droppedItemName = roll.item.name;
       }
     } else {
       const emptyBelt = run.consumableBelt.findIndex((c) => c === null);
@@ -1155,11 +1176,12 @@ export function applyPostCombatSync(
         run.consumableBelt[emptyBelt] = pot;
         droppedItemName = pot.name;
       } else {
-        const drop = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id))[0];
-        if (drop) {
-          run.partyPack.push(drop);
-          droppedItem = drop;
-          droppedItemName = drop.name;
+        const roll = rollStsGearDrop(rng, 'skirmish', currentOffset, packIds);
+        run.rarePityOffset = roll.nextOffset;
+        if (roll.item) {
+          run.partyPack.push(roll.item);
+          droppedItem = roll.item;
+          droppedItemName = roll.item.name;
         }
       }
     }

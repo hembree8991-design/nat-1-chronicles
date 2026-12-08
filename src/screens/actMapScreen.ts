@@ -34,9 +34,10 @@ const NODE_TAG: Record<MapNodeType, string> = {
   boss: 'ACT BOSS',
 };
 
-function nodeCoords(node: MapNode): { xPct: number; yPct: number } {
-  const xPct = 6 + ((node.rank - 1) / 9) * 88;
-  const yPct = node.lane === 0 ? 24 : node.lane === 1 ? 53 : 81;
+function nodeCoords(node: MapNode, maxRank: number): { xPct: number; yPct: number } {
+  const span = Math.max(1, maxRank - 1);
+  const xPct = 5 + ((node.rank - 1) / span) * 90;
+  const yPct = node.lane === 0 ? 25 : node.lane === 1 ? 54 : 82;
   return { xPct, yPct };
 }
 
@@ -99,6 +100,7 @@ export class ActMapScreen implements Screen {
     if (!this.root) return;
     const run = this.getRunState();
     const map = run.actMap;
+    const maxRank = Math.max(...map.nodes.map((n) => n.rank), 13);
     const reachable = new Set(getReachableNodeIds(map));
     const visited = new Set(map.visitedNodeIds);
 
@@ -127,7 +129,7 @@ export class ActMapScreen implements Screen {
           ${map.bloodInkActive ? `<span class="wax-seal crimson">BLOOD-INK PATHS UNLOCKED</span>` : ''}
         </div>
         <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
-          3 Guaranteed <strong>Town</strong> Hubs (Ranks 3, 6 &amp; 9 · +1 Level each)${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Roster [I] before Fight 1 for Free Class/Subclass Swap!</strong>' : ''}
+          3 Guaranteed <strong>Town</strong> Hubs (Ranks 4, 8 &amp; 12 · +1 Level each)${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Roster [I] before Fight 1 for Free Class/Subclass Swap!</strong>' : ''}
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -149,20 +151,24 @@ export class ActMapScreen implements Screen {
     const rankLabels = [
       'I',
       'II',
-      'III · TOWN',
-      'IV',
+      'III',
+      'IV · TOWN',
       'V',
-      'VI · TOWN',
+      'VI',
       'VII',
-      'VIII',
-      'IX · TOWN',
-      'X · BOSS',
+      'VIII · TOWN',
+      'IX',
+      'X',
+      'XI',
+      'XII · TOWN',
+      'XIII · BOSS',
     ];
-    rankLabels.forEach((lbl, idx) => {
+    rankLabels.slice(0, maxRank).forEach((lbl, idx) => {
       const tag = document.createElement('div');
-      const isTown = idx === 2 || idx === 5 || idx === 8;
-      tag.className = `map-rank-label ${isTown ? 'camp-rank' : idx === 9 ? 'boss-rank' : ''}`;
-      tag.style.left = `${6 + (idx / 9) * 88}%`;
+      const isTown = idx === 3 || idx === 7 || idx === 11;
+      const isBoss = idx === maxRank - 1;
+      tag.className = `map-rank-label ${isTown ? 'camp-rank' : isBoss ? 'boss-rank' : ''}`;
+      tag.style.left = `${5 + (idx / Math.max(1, maxRank - 1)) * 90}%`;
       tag.textContent = lbl;
       board.appendChild(tag);
     });
@@ -175,11 +181,11 @@ export class ActMapScreen implements Screen {
     svg.classList.add('map-trails-svg');
 
     for (const node of map.nodes) {
-      const a = nodeCoords(node);
+      const a = nodeCoords(node, maxRank);
       for (const nextId of node.nextIds) {
         const tgt = getMapNode(map, nextId);
         if (!tgt) continue;
-        const b = nodeCoords(tgt);
+        const b = nodeCoords(tgt, maxRank);
         const line = document.createElementNS(svgNS, 'line');
         line.setAttribute('x1', `${a.xPct * 10}`);
         line.setAttribute('y1', `${a.yPct * 5}`);
@@ -199,7 +205,7 @@ export class ActMapScreen implements Screen {
     board.appendChild(svg);
 
     for (const node of map.nodes) {
-      const { xPct, yPct } = nodeCoords(node);
+      const { xPct, yPct } = nodeCoords(node, maxRank);
       const isReach = reachable.has(node.id);
       const isVis = visited.has(node.id);
       const isCur = map.currentNodeId === node.id;

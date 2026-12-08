@@ -7,7 +7,7 @@
 - **Zero-Clutter Map Surface (`ACT_MAP`):**
   - Pure, solid unmarked parchment canvas (`#efe2c4`) with **zero compass overlays, zero light-blue grid lines, and zero background artwork clutter**; Act 1/2/3 backdrop artwork frames the outer screen behind the wood-framed atlas.
   - Node-to-node trails are rendered exclusively as **solid black ink lines** (`#111111`), supporting Blood-Ink cross-lane diagonal paths and hidden reward previews when unlocked.
-  - 10-Rank Act layout highlighting **Ranks 3, 6, and 9** as unified **TOWN** hubs and **Rank 10** as **ACT BOSS**, plus an active Patron badge in the party strip.
+  - 13-Rank Act layout highlighting **Ranks 4, 8, and 12** as unified **TOWN** hubs (3 encounter/event floors before each Town) and **Rank 13** as **ACT BOSS**, plus an active Patron badge in the party strip.
 
 ## 2. God & Dark-God Visitation & Post-Boss Patron Ascensions (`BLESSING_SELECT`)
 - **Run Start:** Displays 3 tarot-styled parchment boon cards (at least 1 Standard Godly Boon + 1 Sacrificial Dark-God Pact) and locks `selectedPatronId` for the campaign.
@@ -21,10 +21,11 @@
 - Three cohesive parchment ribbon tabs:
   1. **Long Rest & Level-Up Folio:** Restores 100% HP, Spell Slots, and Class Charges; hero cards with Legendary crown frames, Wildcard Subclass tags, glowing gold **★ LEVEL UP!** wax seals, live Behavior Bar, AI Tactical Bias pills, and the **Tabletop Parchment Level-Up Folio** modal.
   2. **Town Tavern:** 12-class Wildcard mercenary corkboard rolled at party level, featuring rare Golden **Legendary Recruits** with crown seal, epithet, signature quirk, and Bonus Feat callout.
-  3. **Town Outfitter & Armory:** 100% unweighted gear stock (with golden Legendary aura) + expanded Potions/Antitoxins/Scrolls + **Sell Spare Gear (+50% Gold)** strip.
+  3. **Town Outfitter & Armory:** Slay the Spire–rarity-paced, class-unweighted gear stock (with golden Legendary aura) + expanded Potions/Antitoxins/Scrolls + **Sell Spare Gear (+50% Gold)** strip.
 - Doubles as the **Endless Caravan Pit Stop** every 3 waves (+35% HP recovery, Traveling Merchant, Endless Boon draft, and Next Wave launch).
 
 ## 5. Roster & Inventory Overlay (`ROSTER_DRAWER` [I]) & Pre-Fight Staging (`StagingBarUI`)
+- **Scrollable Tome Layout (`.roster-scroll-body`):** Header and tab strip stay pinned while the entire Hero Sheet and Items/Party Pack content scrolls smoothly with mouse-wheel and parchment-styled scrollbars so no slots, spells, or inventory tiles are ever clipped.
 - **Hero Sheet & Gear:** Displays Legendary champion banner, Wildcard Subclass badge + anomaly note, persistent Spell Slot & Class Charge chips, one-time free **Pre-Fight-1 Class & Subclass Swap** dropdowns, 2-slot **Hero Combat Quick-Belt**, and dynamic 3–4 Attunement slots.
 - **Items & Quick-Belts:** Manages the hero's 2-slot auto-use Quick-Belt, the 4-slot Party Consumable Pouch (Equip to Quick-Belt / Use Now / Discard), and the shared Party Pack square tile grid.
 - **Pre-Fight Staging Bar:** Includes a 3-way **AI Resource Stance** toggle (`Unleash All` | `Balanced` | `Cantrips & Steel`) alongside Formation presets, dynamic `Act N Map` button, and `ROLL INITIATIVE`. Active combat HUD displays L1–6 spell slot pips and `GRIEVOUS WOUNDS` / `POTION SICKNESS` warning chips while keeping active combat 100% hands-off.
