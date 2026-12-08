@@ -1,11 +1,15 @@
 import { GAME_TITLE, GAME_VERSION } from '../app/config.ts';
-import type { Router } from '../app/router.ts';
+import type { Router, Screen } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
-import type { Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { DIFFICULTIES, formatDifficultySummary } from '../sim/difficulty.ts';
+import {
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
+  formatDifficultySummary,
+  type DifficultyId,
+} from '../sim/difficulty.ts';
 
 interface MenuItemDef {
   id: string;
@@ -22,7 +26,8 @@ export class MainMenuScreen implements Screen {
   private items: MenuItemDef[] = [];
   private selectedIndex = 1; // Default highlight on New Run
   private muteBtn: HTMLButtonElement | null = null;
-  private diffBadge: HTMLElement | null = null;
+  private diffWrap: HTMLElement | null = null;
+  private diffNote: HTMLElement | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -32,6 +37,7 @@ export class MainMenuScreen implements Screen {
     private readonly saveManager: SaveManager,
     private readonly getSettings: () => Settings,
     private readonly applySettings: (s: Settings) => void,
+    private readonly onSelectDifficulty?: (d: DifficultyId) => void,
   ) {}
 
   public enter(_id: ScreenId): void {
@@ -40,24 +46,79 @@ export class MainMenuScreen implements Screen {
     this.audio.playMusic('title');
 
     const root = document.createElement('div');
-    root.className = 'main-menu-wrap';
+    root.className = 'main-menu-wrap main-menu-tabletop';
+    root.style.backgroundImage = `radial-gradient(ellipse at 50% 42%, rgba(12, 10, 14, 0.16) 0%, rgba(10, 8, 12, 0.72) 100%), url('./assets/art/ui/title_backdrop.png')`;
 
-    // Title Block with Fantasy Key Art Medallion
-    const titleBlock = document.createElement('div');
-    titleBlock.className = 'menu-title-block menu-title-framed';
-    titleBlock.style.backgroundImage = `linear-gradient(180deg, rgba(13,18,38,0.28) 0%, rgba(13,18,38,0.88) 100%), url('./assets/art/title_keyart.png')`;
-    const h1 = document.createElement('h1');
-    h1.className = 'menu-game-title title-font';
-    h1.textContent = GAME_TITLE;
-    const sub = document.createElement('div');
-    sub.className = 'menu-subtitle';
-    sub.textContent = 'Act 1 Demo · HD-2D 5e Autobattler · Hands-Off Tabletop Brain AI';
-    titleBlock.append(h1, sub);
-    root.appendChild(titleBlock);
+    // Subtle animated torchlight & rising ember accent layer (pointer-events: none)
+    const emberLayer = document.createElement('div');
+    emberLayer.className = 'title-ember-layer';
+    emberLayer.innerHTML = `
+      <span class="torch-halo left"></span>
+      <span class="torch-halo right"></span>
+      <span class="title-ember e1"></span>
+      <span class="title-ember e2"></span>
+      <span class="title-ember e3"></span>
+      <span class="title-ember e4"></span>
+      <span class="title-ember e5"></span>
+      <span class="title-ember e6"></span>
+    `;
+    root.appendChild(emberLayer);
 
-    // Menu Box
+    // Ornate Gold-and-Iron Title Crest
+    const crest = document.createElement('div');
+    crest.className = 'title-crest-plaque';
+    crest.innerHTML = `
+      <div class="ribbon-banner title-ribbon">THE SHATTERED BORDERLANDS · ACT 1</div>
+      <h1 class="menu-game-title title-font">${GAME_TITLE}</h1>
+      <div class="crest-divider"><span>❖</span></div>
+      <div class="menu-subtitle">HD-2D Tabletop 5e Autobattler · Hands-Off Party AI</div>
+    `;
+    root.appendChild(crest);
+
+    // Center Illuminated Parchment Folio: Difficulty Wax Seals + Framed Menu Plaques
+    const folio = document.createElement('div');
+    folio.className = 'menu-folio parchment';
+
+    // Wax-Seal Difficulty Selector
+    const diffSection = document.createElement('div');
+    diffSection.className = 'menu-diff-section';
+    const diffHdr = document.createElement('div');
+    diffHdr.className = 'folio-section-label';
+    diffHdr.textContent = 'Expedition Difficulty';
+    this.diffWrap = document.createElement('div');
+    this.diffWrap.className = 'wax-diff-row';
+    this.diffNote = document.createElement('div');
+    this.diffNote.className = 'menu-diff-note';
+
+    for (const did of DIFFICULTY_ORDER) {
+      const cfg = DIFFICULTIES[did];
+      const wb = document.createElement('button');
+      wb.type = 'button';
+      wb.className = `wax-diff-btn diff-${did}`;
+      wb.dataset.diff = did;
+      wb.dataset.tip = `${cfg.label}: ${formatDifficultySummary(did)}`;
+      wb.textContent = cfg.label;
+      wb.addEventListener('click', () => {
+        wb.blur();
+        this.audio.play('confirm');
+        if (this.onSelectDifficulty) {
+          this.onSelectDifficulty(did);
+        } else {
+          const s = this.getSettings();
+          s.gameplay.difficulty = did;
+          this.applySettings(s);
+          this.saveManager.saveSettings(s);
+        }
+        this.syncDifficultySeals();
+      });
+      this.diffWrap.appendChild(wb);
+    }
+    diffSection.append(diffHdr, this.diffWrap, this.diffNote);
+    folio.appendChild(diffSection);
+
+    // Menu Plaques
     const menuBox = document.createElement('nav');
-    menuBox.className = 'menu-box retro-panel';
+    menuBox.className = 'menu-plaques-col';
 
     const hasSave = this.saveManager.hasRunSave();
     this.items = [
@@ -70,7 +131,7 @@ export class MainMenuScreen implements Screen {
       },
       {
         id: 'new_run',
-        label: 'New Run',
+        label: 'Embark on New Run',
         onSelect: () => this.router.goTo('TAVERN_DRAFT'),
       },
       {
@@ -85,7 +146,7 @@ export class MainMenuScreen implements Screen {
       },
       {
         id: 'bestiary',
-        label: 'Bestiary',
+        label: 'Monster Manual (Bestiary)',
         onSelect: () => this.router.goTo('BESTIARY'),
       },
       {
@@ -101,10 +162,10 @@ export class MainMenuScreen implements Screen {
     ];
 
     this.itemBtns = [];
-    this.diffBadge = null;
     this.items.forEach((item, idx) => {
       const btn = document.createElement('button');
-      btn.className = 'menu-item';
+      btn.type = 'button';
+      btn.className = `plaque-btn menu-item ${item.id === 'new_run' ? 'plaque-primary' : ''}`;
       btn.disabled = Boolean(item.disabled);
       if (item.tooltip) btn.dataset.tip = item.tooltip;
 
@@ -113,16 +174,10 @@ export class MainMenuScreen implements Screen {
       cursor.textContent = '';
 
       const lbl = document.createElement('span');
+      lbl.className = 'plaque-label';
       lbl.textContent = item.label;
 
       btn.append(cursor, lbl);
-
-      if (item.id === 'new_run') {
-        const badge = document.createElement('span');
-        badge.className = 'badge-pill menu-diff-badge';
-        btn.appendChild(badge);
-        this.diffBadge = badge;
-      }
 
       btn.addEventListener('mouseenter', () => {
         if (!item.disabled && this.selectedIndex !== idx) {
@@ -141,17 +196,19 @@ export class MainMenuScreen implements Screen {
       menuBox.appendChild(btn);
       this.itemBtns.push(btn);
     });
-    root.appendChild(menuBox);
+    folio.appendChild(menuBox);
+    root.appendChild(folio);
 
-    // Bottom-right Version + Mute
+    // Bottom-right Version + Audio Seal
     const footer = document.createElement('div');
-    footer.className = 'menu-footer retro-panel';
+    footer.className = 'menu-footer parchment';
     const ver = document.createElement('span');
-    ver.style.fontSize = '10px';
+    ver.className = 'wax-seal gold';
     ver.textContent = `v${GAME_VERSION}`;
 
     this.muteBtn = document.createElement('button');
-    this.muteBtn.className = 'retro-btn';
+    this.muteBtn.type = 'button';
+    this.muteBtn.className = 'retro-btn parchment-btn';
     this.muteBtn.addEventListener('click', () => {
       this.muteBtn?.blur();
       const s = this.getSettings();
@@ -169,16 +226,18 @@ export class MainMenuScreen implements Screen {
     this.selectedIndex = 1;
     this.syncSelection();
     this.syncMuteBtn();
-    this.syncDifficultyBadge();
+    this.syncDifficultySeals();
   }
 
-  private syncDifficultyBadge(): void {
-    if (!this.diffBadge) return;
+  public syncDifficultySeals(): void {
     const d = this.getSettings().gameplay.difficulty;
     const cfg = DIFFICULTIES[d];
-    this.diffBadge.textContent = cfg.shortLabel;
-    this.diffBadge.className = `badge-pill menu-diff-badge diff-pill diff-${d}`;
-    this.diffBadge.dataset.tip = `${cfg.label} Mode: ${formatDifficultySummary(d)}`;
+    this.diffWrap?.querySelectorAll<HTMLButtonElement>('.wax-diff-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.diff === d);
+    });
+    if (this.diffNote) {
+      this.diffNote.textContent = `${cfg.tagline} — ${formatDifficultySummary(d)}`;
+    }
   }
 
   private syncMuteBtn(): void {
@@ -193,7 +252,7 @@ export class MainMenuScreen implements Screen {
       const active = i === this.selectedIndex;
       btn.classList.toggle('selected', active);
       const cur = btn.querySelector('.menu-cursor');
-      if (cur) cur.textContent = active ? '▶' : '';
+      if (cur) cur.textContent = active ? '✦' : '';
     });
   }
 
@@ -204,17 +263,17 @@ export class MainMenuScreen implements Screen {
     const card = document.createElement('div');
     card.className = 'parchment-card parchment';
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h2 class="title-font">${GAME_TITLE} — Credits</h2>
-        <span class="wax-seal">v${GAME_VERSION}</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:10px;">
+        <h2 class="title-font" style="margin:0;">${GAME_TITLE} — Chronicle Colophon</h2>
+        <span class="wax-seal gold">v${GAME_VERSION}</span>
       </div>
-      <p style="line-height:1.55;">
-        Prototype built with <strong>TypeScript, Vite &amp; Three.js</strong>.<br/>
-        All pixel art &amp; audio procedurally generated at runtime. No generative AI.<br/>
+      <p style="line-height:1.6;">
+        Built with <strong>TypeScript, Vite &amp; Three.js</strong>.<br/>
+        HD-2D Tabletop presentation with local deterministic 5e combat AI — zero generative AI.<br/>
         Rules adapted from the <strong>D&amp;D 5e SRD (CC-BY-4.0)</strong>.
       </p>
       <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-        <button type="button" id="cred-back" class="retro-btn parchment-btn">Back</button>
+        <button type="button" id="cred-back" class="retro-btn parchment-btn">Close</button>
       </div>
     `;
     card.querySelector('#cred-back')?.addEventListener('click', () => this.hideCredits());
@@ -273,7 +332,7 @@ export class MainMenuScreen implements Screen {
 
   public update(): void {
     this.syncMuteBtn();
-    this.syncDifficultyBadge();
+    this.syncDifficultySeals();
   }
 
   public exit(): void {
@@ -283,6 +342,7 @@ export class MainMenuScreen implements Screen {
     this.root = null;
     this.itemBtns = [];
     this.muteBtn = null;
-    this.diffBadge = null;
+    this.diffWrap = null;
+    this.diffNote = null;
   }
 }

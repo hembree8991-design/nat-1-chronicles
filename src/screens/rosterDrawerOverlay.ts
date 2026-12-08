@@ -262,7 +262,7 @@ export class RosterDrawerOverlay implements Overlay {
     stripBtn.disabled = inCombat;
     stripBtn.addEventListener('click', () => {
       const n = stripAllGear(h, run.partyPack);
-      this.audio.play('blip');
+      this.audio.play('equip');
       this.toast.show(`Returned ${n} item(s) to Party Pack.`);
       this.onRosterChanged();
       this.render();
@@ -280,15 +280,15 @@ export class RosterDrawerOverlay implements Overlay {
       attuneIdx?: 0 | 1 | 2,
     ) => {
       const box = document.createElement('div');
-      box.className = 'gear-slot-box';
+      box.className = `gear-slot-box engraved-slot ${item ? 'filled' : ''}`;
       box.innerHTML = item
-        ? `<div style="font-size:9px; color:var(--ink-muted);">${label}</div><div style="font-weight:700; font-size:10.5px;">${item.name}</div><div style="font-size:9px;">${item.summary}</div>`
-        : `<div style="font-size:9px; color:var(--ink-muted);">${label}</div><div style="font-size:10px; opacity:0.6;">Empty Slot</div>`;
+        ? `<div class="slot-engraving-lbl">${label}</div><div style="font-weight:700; font-size:10.5px;">${item.name}</div><div style="font-size:9px;">${item.summary}</div>`
+        : `<div class="slot-engraving-lbl">${label}</div><div style="font-size:10px; opacity:0.58; font-style:italic;">Empty Engraved Slot</div>`;
 
       box.addEventListener('click', () => {
         if (inCombat || !item) return;
         if (unequipToPack(run, h.id, slotType, attuneIdx)) {
-          this.audio.play('blip');
+          this.audio.play('equip');
           this.onRosterChanged();
           this.render();
         }
@@ -312,7 +312,7 @@ export class RosterDrawerOverlay implements Overlay {
         const res = equipFromPack(run, h.id, this.draggedPackIdx, attuneIdx);
         this.draggedPackIdx = null;
         if (res.ok) {
-          this.audio.play('confirm');
+          this.audio.play('equip');
           if (res.warning) this.toast.show(`⚠ ${res.warning}`);
           this.onRosterChanged();
           this.render();
@@ -366,7 +366,7 @@ export class RosterDrawerOverlay implements Overlay {
           }
           const res = equipFromPack(run, h.id, pIdx);
           if (res.ok) {
-            this.audio.play('confirm');
+            this.audio.play('equip');
             if (res.warning) this.toast.show(`⚠ ${res.warning}`);
             this.onRosterChanged();
             this.render();

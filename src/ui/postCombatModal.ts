@@ -114,17 +114,20 @@ export class PostCombatModalUI {
 
     this.card.innerHTML = `
       ${bossBannerHtml}
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <h2 class="title-font" style="color:${titleColor}; margin:0;">${titleText}</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:8px;">
+        <div>
+          <div class="ribbon-banner">${bossCleared ? 'CITADEL CONQUERED' : result === 'victory' ? 'BATTLE LEDGER · VICTORY' : 'BATTLE LEDGER · DEFEAT'}</div>
+          <h2 class="title-font" style="color:${titleColor}; margin:3px 0 0; font-size:21px;">${titleText}</h2>
+        </div>
         <div style="display:flex; align-items:center; gap:6px;">
-          <span class="badge-pill diff-pill diff-${difficulty}">${diffCfg.shortLabel}</span>
-          <span class="wax-seal">${duration.toFixed(1)}s</span>
+          <span class="wax-seal ${difficulty === 'story' ? 'emerald' : difficulty === 'normal' ? 'gold' : 'crimson'}">${diffCfg.shortLabel}</span>
+          <span class="wax-seal gold">${duration.toFixed(1)}s</span>
         </div>
       </div>
-      <div style="font-size:12px; margin:6px 0 8px;">
+      <div style="font-size:12px; margin:4px 0 8px;">
         <strong>Run MVP:</strong> ${mvp ? `${mvp.name} (${mvp.damageDealt} Dmg · ${mvp.healingDone} Heal · ${mvp.mitigated} Mit)` : '—'}
       </div>
-      <div style="padding:6px 8px; border:1px dashed #6b4e33; background:rgba(36,25,17,0.06); color:var(--ink); font-size:11px; margin-bottom:10px;">
+      <div class="ledger-tally-box">
         ${lootLine}
       </div>
       <button type="button" id="pc-stats-toggle" class="retro-btn parchment-btn" style="margin-bottom:4px;">
@@ -135,7 +138,7 @@ export class PostCombatModalUI {
         ${buildTableHtml('Defeated / Active Foes', enemyRows)}
       </div>
       <div class="blunder-box">
-        <span class="wax-seal">BLUNDER</span>
+        <span class="wax-seal crimson">BLUNDER</span>
         <div style="font-size:11px;">
           ${
             blunder

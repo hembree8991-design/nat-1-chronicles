@@ -15,13 +15,20 @@ import {
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
-const NODE_ICON: Record<MapNodeType, string> = {
-  combat: '⚔',
-  elite: '☠',
-  event: '?',
-  outpost: '⚖',
-  campfire: '🔥',
-  boss: '♛',
+/** Hand-drawn ink SVG landmark icons for each map node type */
+const NODE_SVG: Record<MapNodeType, string> = {
+  // Crossed swords
+  combat: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M4 20l6-6m-4-4l12 12M20 4l-6 6m4 4L6 2M3 17l4 4m14-4l-4 4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>`,
+  // Horned elite skull
+  elite: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M5 6C3 4 3 2 5 2c1 2 2 3 3 4m11 0c2-2 2-4 0-4-1 2-2 3-3 4M6 12a6 6 0 1112 0c0 2.5-1 4-2 5v2H8v-2c-1-1-2-2.5-2-5z" stroke="currentColor" stroke-width="1.9" fill="none"/><circle cx="9.5" cy="12" r="1.4" fill="currentColor"/><circle cx="14.5" cy="12" r="1.4" fill="currentColor"/><path d="M10 19v-2m4 2v-2" stroke="currentColor" stroke-width="1.6"/></svg>`,
+  // Glowing '?' scroll
+  event: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><rect x="5" y="3" width="14" height="18" rx="2" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M9.5 9.2a2.6 2.6 0 114.6 1.6c-.9.9-2.1 1.4-2.1 2.7m0 3.2v.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none"/></svg>`,
+  // Guild Outpost scales / tavern roof
+  outpost: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M3 11l9-7 9 7M6 10v10h12V10M10 20v-6h4v6" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>`,
+  // Blazing Campfire + Town Crest
+  campfire: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M12 3c2 3.2 4.5 5.4 4.5 9a4.5 4.5 0 11-9 0c0-1.9.9-3.6 2.1-5 .3 1.4 1.1 2.1 2.1 2.3C11.1 6.8 11.4 4.8 12 3z" fill="currentColor"/><path d="M5 19l14-2M5 17l14 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  // Crowned Boss Citadel
+  boss: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M4 18l-1-9 5 4 4-7 4 7 5-4-1 9H4zm0 2h16" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>`,
 };
 
 const NODE_TAG: Record<MapNodeType, string> = {
@@ -29,15 +36,13 @@ const NODE_TAG: Record<MapNodeType, string> = {
   elite: 'ELITE',
   event: 'EVENT',
   outpost: 'OUTPOST',
-  campfire: 'CAMPFIRE',
+  campfire: 'CAMP & TOWN',
   boss: 'ACT BOSS',
 };
 
 function nodeCoords(node: MapNode): { xPct: number; yPct: number } {
-  // Rank 1..9 mapped horizontally left -> right (7% to 92%)
   const xPct = 7 + ((node.rank - 1) / 8) * 84;
-  // Lane 0 (top), 1 (center), 2 (bottom)
-  const yPct = node.lane === 0 ? 22 : node.lane === 1 ? 50 : 78;
+  const yPct = node.lane === 0 ? 23 : node.lane === 1 ? 52 : 80;
   return { xPct, yPct };
 }
 
@@ -59,7 +64,7 @@ export class ActMapScreen implements Screen {
     this.hoveredNode = null;
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('tavern');
+    this.audio.playMusic('map');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {
       onMenu: () => this.router.openOverlay('PAUSE_MODAL'),
@@ -76,7 +81,7 @@ export class ActMapScreen implements Screen {
     const run = this.getRunState();
     const reachable = getReachableNodeIds(run.actMap);
     if (!reachable.includes(node.id)) {
-      this.toast.show('Follow a connected trail from your current rank.');
+      this.toast.show('Follow a hand-inked trail connected to your current wax seal.');
       return;
     }
 
@@ -84,11 +89,12 @@ export class ActMapScreen implements Screen {
     this.audio.play('confirm');
 
     if (node.type === 'campfire') {
+      // Unified Campfire & Town Waystation on both guaranteed rest ranks (Rank 4 & Rank 8)
+      run.waystation = null;
       this.router.goTo('CAMPFIRE', { nodeId: node.id });
     } else if (node.type === 'event') {
       this.router.goTo('EVENT', { eventId: node.eventId, nodeId: node.id });
     } else if (node.type === 'outpost') {
-      // Fresh waystation stock at each new Outpost node
       run.waystation = null;
       this.router.goTo('RECRUITMENT', { nodeId: node.id });
     } else {
@@ -113,44 +119,47 @@ export class ActMapScreen implements Screen {
     const shell = document.createElement('div');
     shell.className = 'map-shell fantasy-wood-frame';
 
-    // Header Banner
+    // Illuminated Parchment Header Banner
     const header = document.createElement('div');
-    header.className = 'map-header';
+    header.className = 'map-header parchment';
     const readyCount = [...run.activeParty, ...run.bench].filter(
       (h) => getPendingLevelUps(h) > 0,
     ).length;
     header.innerHTML = `
       <div>
-        <div class="title-font" style="font-size:20px; color:var(--gold-bright);">${ACT_NAMES[map.act]}</div>
-        <div style="font-size:11px; color:#d7e0f5;">
-          Choose your next trail node · Guaranteed Campfires at <strong>Rank 4</strong> &amp; <strong>Rank 8</strong> before the Act 1 Boss
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="ribbon-banner">EXPEDITION ATLAS</span>
+          <span class="title-font" style="font-size:19px;">${ACT_NAMES[map.act]}</span>
+        </div>
+        <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
+          Chart your course to the Citadel · Unified <strong>Campfire &amp; Town Waystations</strong> lockstep at <strong>Rank 4</strong> &amp; <strong>Rank 8</strong>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        ${readyCount > 0 ? `<span class="badge-pill" style="border-color:#4cd97b; color:#82f0a6;">${readyCount} Hero(es) Ready to Level at Campfire!</span>` : ''}
-        <button type="button" id="map-roster-btn" class="retro-btn">[I] Party &amp; Pack</button>
+        ${readyCount > 0 ? `<span class="wax-seal emerald">${readyCount} Hero Ready to Level!</span>` : ''}
+        <button type="button" id="map-roster-btn" class="retro-btn parchment-btn">[I] Party &amp; Pack</button>
       </div>
     `;
     header.querySelector('#map-roster-btn')?.addEventListener('click', () => {
+      this.audio.play('blip');
       this.router.openOverlay('ROSTER_DRAWER');
     });
 
-    // Illustrated Parchment Map Canvas + SVG Trails + Interactive Node Medallions
+    // Antique Fantasy Cartography Board (map_parchment.png)
     const board = document.createElement('div');
     board.className = 'map-board';
-    board.style.backgroundImage = `url('./assets/art/act1_map_bg.png')`;
+    board.style.backgroundImage = `url('./assets/art/ui/map_parchment.png'), url('./assets/art/act1_map_bg.png')`;
 
-    // Rank column headers (R1 .. R9)
     const rankLabels = [
-      'R1 · Wave 1',
-      'R2 · Wave 2',
-      'R3 · Trail',
-      'R4 · Camp',
-      'R5 · Wilds',
-      'R6 · Cross',
-      'R7 · Gate',
-      'R8 · Camp',
-      'R9 · BOSS',
+      'I · Wave 1',
+      'II · Wave 2',
+      'III · Trail',
+      'IV · Camp & Town',
+      'V · Wilds',
+      'VI · Crossing',
+      'VII · Gate',
+      'VIII · Camp & Town',
+      'IX · CITADEL',
     ];
     rankLabels.forEach((lbl, idx) => {
       const tag = document.createElement('div');
@@ -160,7 +169,7 @@ export class ActMapScreen implements Screen {
       board.appendChild(tag);
     });
 
-    // SVG Paths
+    // Hand-inked dotted cartography trails (curved SVG paths)
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('viewBox', '0 0 1000 500');
@@ -173,27 +182,39 @@ export class ActMapScreen implements Screen {
         const tgt = getMapNode(map, nextId);
         if (!tgt) continue;
         const b = nodeCoords(tgt);
-        const line = document.createElementNS(svgNS, 'line');
-        line.setAttribute('x1', `${a.xPct * 10}`);
-        line.setAttribute('y1', `${a.yPct * 5}`);
-        line.setAttribute('x2', `${b.xPct * 10}`);
-        line.setAttribute('y2', `${b.yPct * 5}`);
+        const x1 = a.xPct * 10;
+        const y1 = a.yPct * 5;
+        const x2 = b.xPct * 10;
+        const y2 = b.yPct * 5;
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5 + (node.lane === tgt.lane ? (node.rank % 2 === 0 ? -12 : 12) : 0);
 
-        const isActiveTrail =
-          (node.id === map.currentNodeId && reachable.has(tgt.id)) ||
-          (visited.has(node.id) && visited.has(tgt.id));
-        line.setAttribute(
-          'stroke',
-          isActiveTrail ? '#c97b18' : 'rgba(66, 44, 24, 0.45)',
-        );
-        line.setAttribute('stroke-width', isActiveTrail ? '5' : '3');
-        line.setAttribute('stroke-dasharray', isActiveTrail ? '0' : '9 7');
-        svg.appendChild(line);
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`);
+        path.setAttribute('fill', 'none');
+
+        const isVisitedEdge = visited.has(node.id) && visited.has(tgt.id);
+        const isNextEdge = node.id === map.currentNodeId && reachable.has(tgt.id);
+
+        if (isNextEdge) {
+          path.setAttribute('stroke', '#9b1c1c');
+          path.setAttribute('stroke-width', '4.5');
+          path.setAttribute('stroke-dasharray', '10 6');
+        } else if (isVisitedEdge) {
+          path.setAttribute('stroke', '#3b2616');
+          path.setAttribute('stroke-width', '4');
+        } else {
+          path.setAttribute('stroke', 'rgba(59, 38, 22, 0.48)');
+          path.setAttribute('stroke-width', '2.6');
+          path.setAttribute('stroke-dasharray', '5 7');
+        }
+        path.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(path);
       }
     }
     board.appendChild(svg);
 
-    // Interactive Nodes
+    // Illustrated Landmark Nodes + Wax Ring on Current Node
     for (const node of map.nodes) {
       const { xPct, yPct } = nodeCoords(node);
       const isReach = reachable.has(node.id);
@@ -207,7 +228,8 @@ export class ActMapScreen implements Screen {
       btn.style.top = `${yPct}%`;
       btn.dataset.nodeId = node.id;
       btn.innerHTML = `
-        <span class="map-node-icon">${isVis ? '✓' : NODE_ICON[node.type]}</span>
+        ${isCur ? '<span class="current-wax-ring" aria-hidden="true"></span>' : ''}
+        <span class="map-node-icon">${isVis ? '✓' : NODE_SVG[node.type]}</span>
         <span class="map-node-caption">${NODE_TAG[node.type]}</span>
       `;
       btn.addEventListener('mouseenter', () => {
@@ -251,14 +273,17 @@ export class ActMapScreen implements Screen {
       : canGo
         ? 'CLICK TO EMBARK'
         : `RANK ${preview.rank} (AHEAD)`;
+    const sealTone = preview.type === 'campfire' ? 'gold' : preview.type === 'outpost' ? 'emerald' : 'crimson';
 
     el.innerHTML = `
-      <div style="display:flex; align-items:center; gap:8px;">
-        <span class="wax-seal">${NODE_TAG[preview.type]}</span>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span class="wax-seal ${sealTone}">${NODE_TAG[preview.type]}</span>
         <strong class="title-font" style="font-size:15px;">${preview.label}</strong>
         <span style="font-size:10px; font-weight:700; color:${canGo ? '#1e6b38' : 'var(--ink-muted)'};">[${statusTxt}]</span>
       </div>
-      <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">${preview.subtitle}</div>
+      <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
+        ${preview.type === 'campfire' ? 'Unified Rest & Town Hub: Long Rest, Level-Ups, Ability Points, Tavern Recruitment, Bench Swaps & Outfitter Supplies.' : preview.subtitle}
+      </div>
     `;
   }
 
@@ -275,7 +300,7 @@ export class ActMapScreen implements Screen {
       .join('');
     host.innerHTML = `
       <div style="font-size:10px; font-weight:700; color:#5a3c24; margin-bottom:3px;">Blessings: ${blessTxt}</div>
-      <div style="display:flex; flex-wrap:wrap; gap:5px;">${heroesHtml}</div>
+      <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px;">${heroesHtml}</div>
     `;
   }
 

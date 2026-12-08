@@ -439,6 +439,7 @@ export class CombatScreen implements Screen {
     this.vfx?.showStagingRings(null);
     this.vfx?.showIntentTether(null, null);
     this.sceneManager.setStagingVisual(false);
+    this.audio.playMusic(this.currentEncounter === 'miniboss' ? 'boss' : 'combat');
     this.engine.startCombat();
     this.processSimEvents();
     this.router.goTo('COMBAT');
@@ -761,6 +762,7 @@ export class CombatScreen implements Screen {
   }
 
   public exit(): void {
+    this.audio.playMusic('none');
     this.closeConsumablePicker();
     this.postCombatTimer = null;
     this.vfx?.clearAll();

@@ -1,26 +1,12 @@
-export type SfxId =
-  | 'dice'
-  | 'sword'
-  | 'miss'
-  | 'spell'
-  | 'nat20'
-  | 'nat1'
-  | 'heal'
-  | 'shatter'
-  | 'blip'
-  | 'confirm'
-  | 'boss';
+import {
+  buildAudioRouting,
+  type MusicTrackId,
+  type ResolvedAudioRouting,
+  type SfxId,
+} from './audioManifest.ts';
 
+export type { MusicTrackId, SfxId };
 export type AudioChannel = 'master' | 'sfx' | 'music' | 'ambient';
-export type MusicTrackId = 'title' | 'tavern' | 'combat' | 'waystation' | 'none';
-
-const MUSIC_TRACK_URLS: Record<MusicTrackId, string | null> = {
-  title: encodeURI('./assets/audio/music/title theme/first_light_particles.wav'),
-  tavern: null,
-  combat: null,
-  waystation: null,
-  none: null,
-};
 
 export interface MusicState {
   track: MusicTrackId;
@@ -29,7 +15,7 @@ export interface MusicState {
 }
 
 export interface IAudioManager {
-  play(id: SfxId, opts?: { volume?: number }): void;
+  play(id: SfxId, opts?: { volume?: number; pitchJitter?: boolean }): void;
   setVolume(channel: AudioChannel, v: number): void;
   setMuted(muted: boolean): void;
   unlock(): void;
@@ -50,6 +36,9 @@ export class NullAudioManager implements IAudioManager {
   }
 }
 
+/** Combat & impact cues automatically receive +/-8% pitch variation on repeated plays. */
+const PITCH_VARIATION_SFX = new Set<SfxId>(['sword', 'miss', 'spell', 'boss', 'dice', 'shatter']);
+
 export class WebAudioManager implements IAudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -65,17 +54,42 @@ export class WebAudioManager implements IAudioManager {
   };
   private muted = false;
   private lastPlayed = new Map<SfxId, number>();
+  private sfxRoundRobin = new Map<SfxId, number>();
+  private decodedBuffers = new Map<string, AudioBuffer | null>();
+  private loadingBuffers = new Set<string>();
+
   private ambientTimer: number | null = null;
   private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientEl: HTMLAudioElement | null = null;
   private desiredAmbient: 'fire' | 'none' = 'none';
   private noiseBuffer: AudioBuffer | null = null;
+
+  private routing: ResolvedAudioRouting = buildAudioRouting();
   private musicTrack: MusicTrackId = 'none';
   private musicEl: HTMLAudioElement | null = null;
+  private currentMusicUrl: string | null = null;
   private pendingMusicPlay = false;
+  private fadeTimer: number | null = null;
+
+  private resolveMusicUrl(track: MusicTrackId): string | null {
+    if (track === 'none') return null;
+    const list = this.routing.music[track];
+    return list && list.length > 0 ? list[0] : null;
+  }
+
+  private targetMusicVolume(): number {
+    return this.muted ? 0 : Math.max(0, Math.min(1, this.volumes.master * this.volumes.music));
+  }
+
+  private targetAmbientElVolume(): number {
+    return this.muted ? 0 : Math.max(0, Math.min(1, this.volumes.master * this.volumes.ambient * 0.65));
+  }
 
   public unlock(): void {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
@@ -93,13 +107,46 @@ export class WebAudioManager implements IAudioManager {
       if (this.desiredAmbient === 'fire') {
         this.beginFireLoop();
       }
+      this.preloadDiscoveredSfx();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
-    if (this.pendingMusicPlay && this.musicEl && MUSIC_TRACK_URLS[this.musicTrack]) {
+    if (this.pendingMusicPlay && this.musicEl && this.currentMusicUrl) {
       this.pendingMusicPlay = false;
       this.tryPlayMusicElement();
+    }
+  }
+
+  private preloadDiscoveredSfx(): void {
+    for (const urls of Object.values(this.routing.sfx)) {
+      for (const url of urls) {
+        void this.ensureBufferLoaded(url);
+      }
+    }
+  }
+
+  private async ensureBufferLoaded(url: string): Promise<AudioBuffer | null> {
+    if (this.decodedBuffers.has(url)) {
+      return this.decodedBuffers.get(url) ?? null;
+    }
+    if (!this.ctx || this.loadingBuffers.has(url)) return null;
+    this.loadingBuffers.add(url);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        this.decodedBuffers.set(url, null);
+        return null;
+      }
+      const arr = await res.arrayBuffer();
+      const buf = await this.ctx.decodeAudioData(arr);
+      this.decodedBuffers.set(url, buf);
+      return buf;
+    } catch {
+      this.decodedBuffers.set(url, null);
+      return null;
+    } finally {
+      this.loadingBuffers.delete(url);
     }
   }
 
@@ -114,8 +161,11 @@ export class WebAudioManager implements IAudioManager {
   }
 
   private applyGains(): void {
-    if (this.musicEl) {
-      this.musicEl.volume = this.muted ? 0 : this.volumes.master * this.volumes.music;
+    if (this.musicEl && this.fadeTimer === null) {
+      this.musicEl.volume = this.targetMusicVolume();
+    }
+    if (this.ambientEl) {
+      this.ambientEl.volume = this.targetAmbientElVolume();
     }
     if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain || !this.ambientGain) return;
     const now = this.ctx.currentTime;
@@ -125,32 +175,99 @@ export class WebAudioManager implements IAudioManager {
     this.ambientGain.gain.setTargetAtTime(this.volumes.ambient, now, 0.02);
   }
 
+  private clearFade(): void {
+    if (this.fadeTimer !== null) {
+      window.clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+  }
+
   public playMusic(track: MusicTrackId): void {
-    const url = MUSIC_TRACK_URLS[track];
-    if (this.musicTrack === track && this.musicEl && !this.musicEl.paused) {
+    const nextUrl = this.resolveMusicUrl(track);
+    if (this.musicTrack === track && this.currentMusicUrl === nextUrl && this.musicEl && !this.musicEl.paused) {
       return;
     }
+    // Keep playing seamlessly if two adjacent screens resolve to the exact same audio URL
+    if (nextUrl && this.currentMusicUrl === nextUrl && this.musicEl && !this.musicEl.paused) {
+      this.musicTrack = track;
+      return;
+    }
+
     this.musicTrack = track;
-    if (!url) {
+    this.clearFade();
+
+    if (!nextUrl) {
       this.pendingMusicPlay = false;
-      if (this.musicEl) {
+      this.currentMusicUrl = null;
+      if (this.musicEl && !this.musicEl.paused) {
+        const el = this.musicEl;
+        const startVol = el.volume;
+        let step = 0;
+        const steps = 8;
+        this.fadeTimer = window.setInterval(() => {
+          step++;
+          el.volume = Math.max(0, startVol * (1 - step / steps));
+          if (step >= steps) {
+            this.clearFade();
+            el.pause();
+            el.currentTime = 0;
+          }
+        }, 30);
+      } else if (this.musicEl) {
         this.musicEl.pause();
         this.musicEl.currentTime = 0;
       }
       return;
     }
+
     if (!this.musicEl) {
       this.musicEl = new Audio();
       this.musicEl.loop = true;
       this.musicEl.preload = 'auto';
     }
-    if (this.musicEl.getAttribute('data-track') !== track) {
-      this.musicEl.src = url;
+
+    const startNext = () => {
+      if (!this.musicEl) return;
+      this.currentMusicUrl = nextUrl;
+      this.musicEl.src = nextUrl;
       this.musicEl.setAttribute('data-track', track);
       this.musicEl.currentTime = 0;
+      this.musicEl.volume = 0;
+      this.tryPlayMusicElement();
+      // Smooth 280ms fade-in
+      let step = 0;
+      const steps = 10;
+      this.fadeTimer = window.setInterval(() => {
+        step++;
+        if (!this.musicEl) {
+          this.clearFade();
+          return;
+        }
+        this.musicEl.volume = this.targetMusicVolume() * Math.min(1, step / steps);
+        if (step >= steps) {
+          this.clearFade();
+          this.musicEl.volume = this.targetMusicVolume();
+        }
+      }, 28);
+    };
+
+    if (!this.musicEl.paused && this.musicEl.volume > 0.02) {
+      const el = this.musicEl;
+      const startVol = el.volume;
+      let step = 0;
+      const steps = 7;
+      this.fadeTimer = window.setInterval(() => {
+        step++;
+        el.volume = Math.max(0, startVol * (1 - step / steps));
+        if (step >= steps) {
+          this.clearFade();
+          el.pause();
+          startNext();
+        }
+      }, 25);
+    } else {
+      startNext();
     }
-    this.musicEl.volume = this.muted ? 0 : this.volumes.master * this.volumes.music;
-    this.tryPlayMusicElement();
   }
 
   private tryPlayMusicElement(): void {
@@ -158,16 +275,15 @@ export class WebAudioManager implements IAudioManager {
     const p = this.musicEl.play();
     if (p && typeof p.catch === 'function') {
       p.catch(() => {
-        // Browser autoplay blocked before user gesture; retry in unlock()
+        // Browser autoplay blocked before user gesture; silently retry in unlock()
         this.pendingMusicPlay = true;
       });
     }
   }
 
   public getMusicState(): MusicState {
-    const src = MUSIC_TRACK_URLS[this.musicTrack];
-    const playing = Boolean(this.musicEl && !this.musicEl.paused && src);
-    return { track: this.musicTrack, playing, src };
+    const playing = Boolean(this.musicEl && !this.musicEl.paused && this.currentMusicUrl);
+    return { track: this.musicTrack, playing, src: this.currentMusicUrl };
   }
 
   private buildNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -183,12 +299,35 @@ export class WebAudioManager implements IAudioManager {
   public startAmbient(kind: 'fire' | 'none'): void {
     this.desiredAmbient = kind;
     this.stopAmbientNodes();
-    if (kind === 'fire' && this.ctx) {
-      this.beginFireLoop();
+    if (kind === 'fire') {
+      if (this.routing.ambientFire.length > 0) {
+        if (!this.ambientEl) {
+          this.ambientEl = new Audio();
+          this.ambientEl.loop = true;
+          this.ambientEl.preload = 'auto';
+        }
+        this.ambientEl.src = this.routing.ambientFire[0];
+        this.ambientEl.volume = this.targetAmbientElVolume();
+        const p = this.ambientEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            // Fall back silently to procedural fire if audio file autoplay is blocked
+            if (this.ctx) this.beginFireLoop();
+          });
+        }
+        return;
+      }
+      if (this.ctx) {
+        this.beginFireLoop();
+      }
     }
   }
 
   private stopAmbientNodes(): void {
+    if (this.ambientEl) {
+      this.ambientEl.pause();
+      this.ambientEl.currentTime = 0;
+    }
     if (this.ambientSource) {
       try {
         this.ambientSource.stop();
@@ -235,19 +374,50 @@ export class WebAudioManager implements IAudioManager {
     }, 260);
   }
 
-  public play(id: SfxId, opts?: { volume?: number }): void {
+  private pitchFactor(id: SfxId, explicit?: boolean): number {
+    const jitter = explicit ?? PITCH_VARIATION_SFX.has(id);
+    if (!jitter) return 1;
+    // +/- 8% pitch variation (0.92 .. 1.08)
+    return 0.92 + Math.random() * 0.16;
+  }
+
+  public play(id: SfxId, opts?: { volume?: number; pitchJitter?: boolean }): void {
     const nowMs = performance.now();
     const prev = this.lastPlayed.get(id) ?? 0;
-    if (nowMs - prev < 60) return;
+    if (nowMs - prev < 55) return;
     this.lastPlayed.set(id, nowMs);
 
     if (!this.ctx || !this.sfxGain || this.muted || this.ctx.state !== 'running') return;
-    const t = this.ctx.currentTime;
     const vol = opts?.volume ?? 1;
+    const pitch = this.pitchFactor(id, opts?.pitchJitter);
 
+    // 1. Try discovered audio file(s) first
+    const urls = this.routing.sfx[id];
+    if (urls && urls.length > 0) {
+      const idx = (this.sfxRoundRobin.get(id) ?? 0) % urls.length;
+      this.sfxRoundRobin.set(id, idx + 1);
+      const url = urls[idx];
+      const buf = this.decodedBuffers.get(url);
+      if (buf) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = pitch;
+        const g = this.ctx.createGain();
+        g.gain.value = Math.max(0, Math.min(1.5, vol));
+        src.connect(g);
+        g.connect(this.sfxGain);
+        src.start();
+        return;
+      }
+      // Kick off lazy decode for subsequent plays while using procedural fallback immediately
+      void this.ensureBufferLoaded(url);
+    }
+
+    // 2. Procedural Web Audio API fallback (with +/-8% pitch variation on repeated weapon/combat hits)
+    const t = this.ctx.currentTime;
     switch (id) {
       case 'blip':
-        this.playTone(t, 880, 880, 0.05, 'square', 0.07 * vol);
+        this.playTone(t, 880 * pitch, 880 * pitch, 0.05, 'square', 0.07 * vol);
         break;
       case 'confirm':
         this.playTone(t, 660, 660, 0.06, 'square', 0.08 * vol);
@@ -255,20 +425,22 @@ export class WebAudioManager implements IAudioManager {
         break;
       case 'dice': {
         for (let i = 0; i < 6; i++) {
-          this.playNoiseTick(t + i * 0.058, 0.03, 950 + i * 160, 0.14 * vol, this.sfxGain);
+          this.playNoiseTick(t + i * 0.058, 0.03, (950 + i * 160) * pitch, 0.14 * vol, this.sfxGain);
         }
         break;
       }
       case 'sword':
-        this.playNoiseTick(t, 0.08, 1200, 0.2 * vol, this.sfxGain);
-        this.playTone(t, 120, 65, 0.11, 'square', 0.16 * vol);
+        this.playNoiseTick(t, 0.08, 1200 * pitch, 0.2 * vol, this.sfxGain);
+        this.playTone(t, 120 * pitch, 65 * pitch, 0.11, 'square', 0.16 * vol);
         break;
       case 'miss':
-        this.playNoiseTick(t, 0.12, 600, 0.12 * vol, this.sfxGain);
+        this.playNoiseTick(t, 0.12, 600 * pitch, 0.12 * vol, this.sfxGain);
         break;
       case 'spell': {
         const notes = [440, 554, 659, 880];
-        notes.forEach((f, i) => this.playTone(t + i * 0.045, f, f * 1.03, 0.1, 'triangle', 0.12 * vol));
+        notes.forEach((f, i) =>
+          this.playTone(t + i * 0.045, f * pitch, f * 1.03 * pitch, 0.1, 'triangle', 0.12 * vol),
+        );
         break;
       }
       case 'nat20': {
@@ -288,13 +460,33 @@ export class WebAudioManager implements IAudioManager {
         break;
       case 'shatter': {
         for (let i = 0; i < 5; i++) {
-          this.playNoiseTick(t + i * 0.035, 0.045, 3200 - i * 480, 0.18 * vol, this.sfxGain);
+          this.playNoiseTick(t + i * 0.035, 0.045, (3200 - i * 480) * pitch, 0.18 * vol, this.sfxGain);
         }
         break;
       }
       case 'boss':
-        this.playTone(t, 140, 55, 0.42, 'sawtooth', 0.22 * vol);
-        this.playNoiseTick(t, 0.25, 420, 0.22 * vol, this.sfxGain);
+        this.playTone(t, 140 * pitch, 55 * pitch, 0.42, 'sawtooth', 0.22 * vol);
+        this.playNoiseTick(t, 0.25, 420 * pitch, 0.22 * vol, this.sfxGain);
+        break;
+      case 'equip':
+        this.playNoiseTick(t, 0.06, 1400 * pitch, 0.14 * vol, this.sfxGain);
+        this.playTone(t + 0.02, 420, 560, 0.09, 'triangle', 0.09 * vol);
+        break;
+      case 'loot':
+        this.playTone(t, 987.77, 1318.5, 0.08, 'triangle', 0.11 * vol);
+        this.playTone(t + 0.07, 1318.5, 1760, 0.14, 'triangle', 0.12 * vol);
+        break;
+      case 'event':
+        this.playTone(t, 392, 523.25, 0.22, 'sine', 0.11 * vol);
+        this.playTone(t + 0.12, 587.33, 783.99, 0.28, 'triangle', 0.09 * vol);
+        break;
+      case 'npc':
+        this.playTone(t, 330, 440, 0.18, 'sine', 0.1 * vol);
+        this.playTone(t + 0.08, 493.88, 659.25, 0.26, 'triangle', 0.09 * vol);
+        break;
+      case 'campfire':
+        this.playNoiseTick(t, 0.12, 900, 0.1 * vol, this.sfxGain);
+        this.playTone(t, 261.63, 392, 0.3, 'sine', 0.09 * vol);
         break;
     }
   }

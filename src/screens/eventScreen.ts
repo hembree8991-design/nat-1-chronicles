@@ -39,7 +39,8 @@ export class EventScreen implements Screen {
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('tavern');
+    this.audio.playMusic('event');
+    this.audio.play('event');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {
       onMenu: () => this.router.openOverlay('PAUSE_MODAL'),
@@ -65,9 +66,9 @@ export class EventScreen implements Screen {
     const artPanel = document.createElement('div');
     artPanel.className = 'event-art-col';
     artPanel.innerHTML = `
-      <div class="event-art-frame" style="background-image: linear-gradient(180deg, rgba(10,12,24,0.08) 0%, rgba(10,12,24,0.8) 100%), url('${this.eventDef.artPath}');">
+      <div class="event-art-frame" style="background-image: linear-gradient(180deg, rgba(10,12,24,0.08) 0%, rgba(10,12,24,0.82) 100%), url('${this.eventDef.artPath}');">
         <div class="event-art-footer">
-          <span class="wax-seal">ACT 1 EVENT</span>
+          <span class="wax-seal gold">ADVENTURE MODULE · ACT 1</span>
           <div class="title-font" style="font-size:20px; color:var(--gold-bright); margin-top:4px;">${this.eventDef.title}</div>
           <div style="font-size:11px; color:#d7e0f5;">${this.eventDef.subtitle}</div>
         </div>
@@ -77,9 +78,12 @@ export class EventScreen implements Screen {
     const journal = document.createElement('div');
     journal.className = 'event-journal parchment';
     journal.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #6b4e33; padding-bottom:6px; margin-bottom:10px;">
-        <h2 class="title-font" style="margin:0; font-size:19px;">Chronicle Encounter</h2>
-        <span style="font-size:11px; font-weight:700; color:#5a3c24;">Party Gold: ${run.gold} G</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:10px; gap:8px;">
+        <div>
+          <span class="ribbon-banner">CHRONICLE LEDGER</span>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:18px;">${this.eventDef.title}</h2>
+        </div>
+        <span class="wax-seal gold">${run.gold} GOLD</span>
       </div>
       <p class="event-prompt-text">${this.eventDef.prompt}</p>
       <div id="ev-body" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>

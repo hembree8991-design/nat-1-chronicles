@@ -76,28 +76,47 @@ export class PlaceholderScreen implements Screen {
         .map((tpl) => {
           const rec = profile.bestiary[tpl.templateId];
           if (rec?.seen) {
-            return `<li><strong>${tpl.name}</strong> — AC ${tpl.ac}, HP ${tpl.maxHp}, Archetype: ${tpl.archetype.toUpperCase()} · Slain: <strong>${rec.kills}</strong></li>`;
+            return `
+              <div class="bestiary-entry">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong class="title-font" style="font-size:14px;">${tpl.name}</strong>
+                  <span class="wax-seal gold">${tpl.archetype.toUpperCase()}</span>
+                </div>
+                <div style="font-size:10.5px; color:var(--ink-muted); margin-top:2px;">
+                  AC <strong>${tpl.ac}</strong> · Max HP <strong>${tpl.maxHp}</strong> · Slain: <strong>${rec.kills}</strong>
+                </div>
+              </div>`;
           }
-          return `<li style="color:var(--ink-muted);"><em>??? Unknown Silhouette (${tpl.displayTitle})</em> — Fight in Combat Sandbox to discover</li>`;
+          return `
+            <div class="bestiary-entry unseen">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <em style="font-size:12px;">??? Unknown Silhouette (${tpl.displayTitle})</em>
+                <span class="wax-seal">UNSEEN</span>
+              </div>
+              <div style="font-size:10px; color:var(--ink-muted); margin-top:2px;">Encounter in Act 1 or Combat Sandbox to inscribe stats.</div>
+            </div>`;
         })
         .join('');
       extraHtml = `
-        <div style="margin-top:8px; padding-top:6px; border-top:1px solid rgba(90,60,36,0.35);">
-          <div style="font-size:11px; font-weight:700; text-transform:uppercase;">Encountered Foes (Sandbox Progress)</div>
-          <ul style="margin:4px 0 8px;">${rows}</ul>
+        <div style="margin-top:8px; padding-top:8px; border-top:2px solid #5a3c24;">
+          <div class="folio-section-label" style="margin-bottom:6px;">Field Entries · Monster Manual</div>
+          <div class="bestiary-grid">${rows}</div>
         </div>
       `;
     }
 
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-        <h2 class="title-font">${meta.title}</h2>
-        <span class="wax-seal">Coming in Milestone ${meta.milestone}</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
+        <div>
+          <div class="ribbon-banner">${id === 'BESTIARY' ? 'MONSTER MANUAL · FOLIO' : `MILESTONE ${meta.milestone}`}</div>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:21px;">${meta.title}</h2>
+        </div>
+        <span class="wax-seal ${id === 'BESTIARY' ? 'gold' : ''}">${id === 'BESTIARY' ? 'BESTIARY [B]' : `M${meta.milestone}`}</span>
       </div>
-      <ul>${bullets.map((b) => `<li>${b}</li>`).join('')}</ul>
+      ${id === 'BESTIARY' ? '' : `<ul style="line-height:1.6;">${bullets.map((b) => `<li>${b}</li>`).join('')}</ul>`}
       ${extraHtml}
       <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-        <button type="button" id="ph-back" class="retro-btn parchment-btn">Back</button>
+        <button type="button" id="ph-back" class="plaque-btn">Return</button>
       </div>
     `;
 

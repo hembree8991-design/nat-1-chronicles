@@ -58,6 +58,7 @@ const setRunState = (next: RunState) => {
 };
 
 let combatScreenRef: CombatScreen | null = null;
+let mainMenuScreenRef: MainMenuScreen | null = null;
 let tavernDraftScreenRef: TavernDraftScreen | null = null;
 let recruitmentScreenRef: RecruitmentScreen | null = null;
 
@@ -73,7 +74,9 @@ function applySettings(next: Settings): void {
 
   if (diffChanged) {
     runState.difficulty = next.gameplay.difficulty;
-    if (machine.current === 'TAVERN_DRAFT') {
+    if (machine.current === 'MAIN_MENU') {
+      mainMenuScreenRef?.syncDifficultySeals();
+    } else if (machine.current === 'TAVERN_DRAFT') {
       tavernDraftScreenRef?.syncDifficulty(next.gameplay.difficulty);
     } else if (machine.current === 'STAGING') {
       combatScreenRef?.refreshFromRunState();
@@ -112,7 +115,9 @@ const mainMenuScreen = new MainMenuScreen(
   saveManager,
   () => settings,
   applySettings,
+  selectDifficulty,
 );
+mainMenuScreenRef = mainMenuScreen;
 
 const tavernDraftScreen = new TavernDraftScreen(
   uiRoot,

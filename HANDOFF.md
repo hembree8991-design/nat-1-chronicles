@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 3 — Complete Playable Act 1 Demo** *(Tavern Draft → Patron Blessing → 9-Rank Branching Map → 6 `?` Events → 2 Guaranteed Campfires w/ Level-Up Hub → Act 1 Boss → Post-Act Blessing → Chronicle Summary; pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing — Wave 1 Story `100.0%`, 20-seed Campfire invariant `2/2`, 6 Blessings, 6 Events, Campfire Leveling, full 9-node Act 1 Story E2E Boss clear), `npm run build` (`82 modules`, `dist/assets/art/` 11 artworks), decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 3 + Tabletop Parchment UI & Recursive Audio Overhaul** *(pushed to `main`)* |
+| **Build & Test Status** | `tsc --noEmit` (`0` errors); `src/sim/` & combat rendering untouched; 5 tabletop UI artworks in `public/assets/art/ui/` & recursive `virtual:audio-manifest` scanner live |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -35,7 +35,7 @@ Every contributor or session working on this repository in the cloud environment
 
 Full design and UI specifications live in the repository:
 - [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, Tabletop Brain AI, Alignment perks, 3-Act bestiary, Patron Blessings, Campfire Level-Up Hub (no Guild Promotions), 100% hands-off Auto DM Inspiration, Difficulty Modes, Wave 1 tuning, Act 1 Map & Events.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Dual HD-2D aesthetic, Pointer-Events Layering Law, Viewport Safe-Zone Budget, 15-screen UI bible, hotkeys, custom artwork paths.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Pointer-Events Layering Law, Viewport Safe-Zone Budget, 15 screens, custom art kit, recursive filename-first audio discovery.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–4 progress checklist and deliverables.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
@@ -51,6 +51,15 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Tabletop Parchment & Wax-Seal UI Overhaul + Recursive Audio Discovery (`main`)
+- **Tabletop UI Art & Texture Kit (`public/assets/art/ui/`):** Generated 5 painted/HD-2D assets (`title_backdrop.png`, seamless `parchment_tile.png`, `altar_visitation.png`, `map_parchment.png`, `camp_town_bg.png`).
+- **Unified Non-Combat Tabletop Parchment & Wax-Seal UI (`src/style.css`, `docs/UI_SPEC.md`, all non-combat screens/overlays):**
+  - Layered vellum `.parchment` with seamless `parchment_tile.png`, double-ruled sepia ink borders (`#3b2616`), brass corner filigree brackets, embossed crimson/gold/emerald wax seals, tattered ribbon banners, and beveled bronze/gold tabletop plaques (`.plaque-btn`).
+  - Overhauled `MAIN_MENU` (full-bleed `title_backdrop.png`, flickering torch/ember accents, ornate gold-and-iron crest, interactive wax-seal difficulty selector), `BLESSING_SELECT` (`altar_visitation.png` + 3 illuminated tarot Boon cards), `ACT_MAP` (`map_parchment.png`, curved hand-inked dotted SVG trails, illustrated SVG landmarks, embossed crimson wax ring on current node), unified `CAMPFIRE & TOWN WAYSTATION` (`camp_town_bg.png` + Long Rest/Level-Up, Tavern Recruitment/Bench, and Outfitter Supplies tabs on both guaranteed rest ranks), `EVENT`, `POST_COMBAT`, `RUN_SUMMARY`, `ROSTER_DRAWER` (engraved gear slots), `BESTIARY` (Monster Manual folio), and `PAUSE_MODAL`. Active 3D HD-2D combat arena, hands-off rules, and `src/sim/` left completely untouched.
+- **Recursive Audio Discovery & Filename-First Routing (`vite.config.ts`, `src/vite-env.d.ts`, `src/audio/audioManifest.ts`, `src/audio/audioManager.ts`):**
+  - Added build-time recursive scanner over `public/assets/audio/` (`virtual:audio-manifest`) supporting `.wav`, `.mp3`, `.ogg`, `.m4a`, `.flac`, spaces in folder names, nested subfolders (e.g., `world/sound effects/`), and empty folders with zero warnings.
+  - Added filename-first matching with secondary folder hints (`combat`, `event`, `interface`, `inventory`, `misc`, `npc`, `title menu`, `world`), smooth music fades/looping (`title`, `map`, `combat`, `boss`, `campfire`, `tavern`, `waystation`, `event`, `npc`), `±8%` pitch jitter on repeated combat/weapon SFX, and Web Audio procedural fallbacks.
 
 ### 2026-12-08 — Complete Playable Act 1 Demo: Blessings, Branching Map, 6 Events, Campfire Level-Up Hub, Hands-Off Combat & HD-2D Fantasy Art (`main`)
 - **Removed Guild Promotions & Built Campfire Level-Up Hub (`src/sim/characterGen.ts`, `src/sim/economy.ts`, `src/screens/campfireScreen.ts`, `src/screens/recruitmentScreen.ts`):**

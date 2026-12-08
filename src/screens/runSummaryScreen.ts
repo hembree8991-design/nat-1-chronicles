@@ -36,7 +36,7 @@ export class RunSummaryScreen implements Screen {
     if (!this.root) return;
     const run = this.getRunState();
     const diff = DIFFICULTIES[run.difficulty];
-    const artUrl = this.victory ? './assets/art/boss_banner.png' : './assets/art/title_keyart.png';
+    const artUrl = this.victory ? './assets/art/boss_banner.png' : './assets/art/ui/title_backdrop.png';
 
     const blessingsHtml =
       run.blessings.length > 0
@@ -55,9 +55,9 @@ export class RunSummaryScreen implements Screen {
     shell.innerHTML = `
       <div class="scene-art-hero" style="min-height:170px; background-image: linear-gradient(180deg, rgba(10,12,24,0.18) 0%, rgba(10,12,24,0.92) 100%), url('${artUrl}');">
         <div class="scene-art-caption">
-          <div style="display:flex; gap:8px; align-items:center;">
-            <span class="wax-seal">${this.victory ? 'ACT 1 DEMO COMPLETE!' : 'CHRONICLE ENDED'}</span>
-            <span class="badge-pill diff-pill diff-${run.difficulty}">${diff.shortLabel} MODE</span>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="wax-seal ${this.victory ? 'gold' : 'crimson'}">${this.victory ? 'ACT 1 DEMO COMPLETE!' : 'CHRONICLE ENDED'}</span>
+            <span class="wax-seal ${run.difficulty === 'story' ? 'emerald' : run.difficulty === 'normal' ? 'gold' : 'crimson'}">${diff.shortLabel} MODE</span>
           </div>
           <h1 class="title-font" style="margin:6px 0 2px; font-size:26px; color:${this.victory ? 'var(--gold-bright)' : '#fca5a5'};">
             ${this.victory ? 'Champions of the Shattered Borderlands' : 'The Expedition Has Fallen'}
@@ -73,6 +73,7 @@ export class RunSummaryScreen implements Screen {
       </div>
 
       <div class="parchment summary-body">
+        <div class="ribbon-banner" style="margin-bottom:8px;">EXPEDITION CHRONICLE LEDGER</div>
         <div class="summary-stats-bar">
           <div><strong>Encounters Won:</strong> ${run.encountersWon}</div>
           <div><strong>Nodes Explored:</strong> ${run.actMap.visitedNodeIds.length}</div>
@@ -80,14 +81,14 @@ export class RunSummaryScreen implements Screen {
           <div><strong>Treasury:</strong> ${run.gold} Gold</div>
         </div>
         <div style="margin:8px 0;">
-          <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:#5a3c24; margin-bottom:4px;">Sworn Patron Blessings</div>
+          <div class="folio-section-label" style="margin-bottom:4px;">Sworn Patron Blessings</div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">${blessingsHtml}</div>
         </div>
-        <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:#5a3c24; margin:8px 0 4px;">Expedition Roster</div>
+        <div class="folio-section-label" style="margin:8px 0 4px;">Expedition Roster</div>
         <div class="summary-roster-grid" id="sum-roster"></div>
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:14px;">
-          <button type="button" id="sum-menu" class="retro-btn parchment-btn">Main Menu</button>
-          <button type="button" id="sum-new" class="retro-btn primary">Play New Act 1 Run</button>
+          <button type="button" id="sum-menu" class="plaque-btn">Main Menu</button>
+          <button type="button" id="sum-new" class="plaque-btn plaque-primary">Play New Act 1 Run</button>
         </div>
       </div>
     `;

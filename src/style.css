@@ -2170,4 +2170,585 @@ body {
   background: rgba(255, 250, 232, 0.65);
 }
 
+/* =====================================================================
+   TABLETOP PARCHMENT & ILLUMINATED TOME UI OVERHAUL (NON-COMBAT SCREENS)
+   Active 3D HD-2D Combat Arena & Bottom Combat HUD remain untouched.
+   ===================================================================== */
+
+/* Layered Aged Vellum Parchment with seamless tile, sepia double-rules & brass filigree corners */
+.parchment {
+  position: relative;
+  background-color: var(--parchment);
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(255, 249, 232, 0.42) 0%, rgba(235, 217, 178, 0.25) 62%, rgba(124, 84, 42, 0.34) 100%),
+    url('./assets/art/ui/parchment_tile.png');
+  background-size: 100% 100%, 320px 320px;
+  background-repeat: no-repeat, repeat;
+  color: var(--ink);
+  border: 3px double #3b2616;
+  outline: 1px solid rgba(184, 134, 11, 0.55);
+  outline-offset: -6px;
+  box-shadow:
+    inset 0 0 28px rgba(72, 44, 18, 0.28),
+    inset 0 1px 0 rgba(255, 250, 235, 0.7),
+    0 12px 30px rgba(0, 0, 0, 0.78);
+  pointer-events: auto;
+}
+
+.parchment::before,
+.parchment::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.parchment::before {
+  top: 3px;
+  left: 3px;
+  border-top: 2px solid #b8860b;
+  border-left: 2px solid #b8860b;
+}
+
+.parchment::after {
+  bottom: 3px;
+  right: 3px;
+  border-bottom: 2px solid #b8860b;
+  border-right: 2px solid #b8860b;
+}
+
+.parchment .title-font {
+  color: #2c1608;
+  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.85);
+}
+
+/* Embossed Wax Seals (Crimson default, Gold, Emerald) */
+.wax-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 34% 28%, #d43838 0%, #8b1e1e 65%, #4a0b0b 100%);
+  border: 2px solid #3f0808;
+  color: #fff2eb;
+  font-family: var(--font-num);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 215, 200, 0.45),
+    inset 0 -2px 3px rgba(32, 4, 4, 0.55),
+    0 3px 6px rgba(0, 0, 0, 0.48);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65);
+}
+
+.wax-seal.gold {
+  background: radial-gradient(circle at 34% 28%, #f0ca68 0%, #b8860b 65%, #634404 100%);
+  border-color: #4f3503;
+  color: #fffbeb;
+}
+
+.wax-seal.emerald {
+  background: radial-gradient(circle at 34% 28%, #2ea05b 0%, #166534 65%, #0c3b1e 100%);
+  border-color: #092e17;
+  color: #ecfdf5;
+}
+
+.wax-seal.crimson {
+  background: radial-gradient(circle at 34% 28%, #d43838 0%, #8b1e1e 65%, #4a0b0b 100%);
+  border-color: #3f0808;
+  color: #fff2eb;
+}
+
+/* Tattered Ribbon Banners */
+.ribbon-banner {
+  display: inline-block;
+  padding: 3px 14px 3px 12px;
+  background: linear-gradient(180deg, #8b1e1e 0%, #5c1111 100%);
+  border: 1px solid #d8b46a;
+  color: #f9eccf;
+  font-family: var(--font-num);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%, 5px 50%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.folio-section-label {
+  font-family: var(--font-title);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5c3a1a;
+}
+
+/* Ornate Beveled Bronze/Gold-Trimmed Tabletop Plaque Buttons */
+.plaque-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: linear-gradient(180deg, #5d3b21 0%, #3a2211 55%, #2a170b 100%);
+  border: 2px solid #c99d4b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 186, 0.45),
+    inset 0 -2px 0 rgba(18, 9, 4, 0.8),
+    0 3px 8px rgba(0, 0, 0, 0.5);
+  color: #f8ecd2;
+  font-family: var(--font-title);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+.plaque-btn:hover:not(:disabled),
+.plaque-btn.selected:not(:disabled) {
+  background: linear-gradient(180deg, #7c4f2a 0%, #4e2e16 55%, #371f0e 100%);
+  border-color: #f7dc88;
+  color: #fff9e6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 212, 0.65),
+    0 0 12px rgba(216, 180, 106, 0.55),
+    0 4px 10px rgba(0, 0, 0, 0.6);
+  transform: translateY(-1px);
+}
+
+.plaque-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.plaque-btn.plaque-primary {
+  background: linear-gradient(180deg, #8b2020 0%, #5b1010 58%, #3c0909 100%);
+  border-color: #e6be6c;
+  color: #fff6dc;
+}
+
+.plaque-btn.plaque-primary:hover:not(:disabled),
+.plaque-btn.plaque-primary.selected:not(:disabled) {
+  background: linear-gradient(180deg, #a82828 0%, #6f1515 58%, #4d0d0d 100%);
+  border-color: #ffe8a3;
+  box-shadow: 0 0 16px rgba(242, 198, 96, 0.68), 0 4px 10px rgba(0, 0, 0, 0.65);
+}
+
+.plaque-btn:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+}
+
+/* Main Menu Tabletop Overhaul */
+.main-menu-tabletop {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.title-ember-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.torch-halo {
+  position: absolute;
+  top: 26%;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 168, 56, 0.28) 0%, rgba(255, 120, 24, 0) 70%);
+  animation: torch-flicker 2.8s ease-in-out infinite alternate;
+}
+
+.torch-halo.left { left: 4%; }
+.torch-halo.right { right: 4%; animation-delay: 0.9s; }
+
+@keyframes torch-flicker {
+  0% { opacity: 0.55; transform: scale(0.95); }
+  50% { opacity: 0.92; transform: scale(1.06); }
+  100% { opacity: 0.68; transform: scale(0.99); }
+}
+
+.title-ember {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffd67a;
+  box-shadow: 0 0 8px #ff9d2e;
+  opacity: 0;
+  animation: ember-rise 5.5s linear infinite;
+}
+
+.title-ember.e1 { left: 16%; bottom: 18%; animation-delay: 0s; }
+.title-ember.e2 { left: 24%; bottom: 10%; animation-delay: 1.4s; }
+.title-ember.e3 { left: 78%; bottom: 16%; animation-delay: 0.7s; }
+.title-ember.e4 { left: 84%; bottom: 22%; animation-delay: 2.3s; }
+.title-ember.e5 { left: 12%; bottom: 28%; animation-delay: 3.1s; }
+.title-ember.e6 { left: 88%; bottom: 12%; animation-delay: 3.9s; }
+
+@keyframes ember-rise {
+  0% { transform: translateY(0) translateX(0); opacity: 0; }
+  15% { opacity: 0.85; }
+  80% { opacity: 0.6; }
+  100% { transform: translateY(-240px) translateX(18px); opacity: 0; }
+}
+
+.title-crest-plaque {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 16px 34px 14px;
+  background: linear-gradient(180deg, rgba(28, 19, 14, 0.92) 0%, rgba(16, 12, 16, 0.94) 100%);
+  border: 3px double #d8b46a;
+  box-shadow:
+    inset 0 0 0 1px rgba(247, 220, 136, 0.3),
+    0 12px 32px rgba(0, 0, 0, 0.85);
+  pointer-events: auto;
+}
+
+.title-ribbon {
+  margin-bottom: 6px;
+}
+
+.crest-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 5px 0;
+  color: #d8b46a;
+  font-size: 12px;
+}
+
+.crest-divider::before,
+.crest-divider::after {
+  content: '';
+  width: 90px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #d8b46a, transparent);
+}
+
+.menu-folio {
+  position: relative;
+  z-index: 2;
+  width: min(440px, 92vw);
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-diff-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(59, 38, 22, 0.32);
+}
+
+.wax-diff-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.wax-diff-btn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #4a301a;
+  background: linear-gradient(180deg, #e7d4ab 0%, #cab080 100%);
+  color: #2c180b;
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
+}
+
+.wax-diff-btn:hover {
+  transform: translateY(-1px);
+  border-color: #8b1e1e;
+}
+
+.wax-diff-btn.active.diff-story {
+  background: radial-gradient(circle at 35% 30%, #2ea05b 0%, #166534 72%, #0c3b1e 100%);
+  border-color: #0b331b;
+  color: #ecfdf5;
+  box-shadow: 0 0 10px rgba(46, 160, 91, 0.55);
+}
+
+.wax-diff-btn.active.diff-normal {
+  background: radial-gradient(circle at 35% 30%, #e8be59 0%, #b8860b 72%, #634404 100%);
+  border-color: #4f3503;
+  color: #fffbeb;
+  box-shadow: 0 0 10px rgba(216, 180, 106, 0.6);
+}
+
+.wax-diff-btn.active.diff-hard {
+  background: radial-gradient(circle at 35% 30%, #d95b26 0%, #9a3412 72%, #571b07 100%);
+  border-color: #4a1505;
+  color: #fff7ed;
+  box-shadow: 0 0 10px rgba(217, 91, 38, 0.6);
+}
+
+.wax-diff-btn.active.diff-hell {
+  background: radial-gradient(circle at 35% 30%, #d43838 0%, #8b1e1e 72%, #4a0b0b 100%);
+  border-color: #3f0808;
+  color: #fff2eb;
+  box-shadow: 0 0 12px rgba(212, 56, 56, 0.65);
+}
+
+.menu-diff-note {
+  font-size: 9.5px;
+  color: var(--ink-muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.menu-plaques-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-plaques-col .plaque-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 7px 14px;
+}
+
+.menu-plaques-col .menu-cursor {
+  width: 16px;
+  color: #f7dc88;
+  text-align: center;
+}
+
+/* God Visitation / Altar Tarot Cards */
+.altar-backdrop-screen {
+  background-size: cover;
+  background-position: center;
+}
+
+.altar-shell {
+  width: min(1060px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.altar-banner {
+  padding: 12px 18px;
+}
+
+.tarot-boon-card {
+  padding: 16px 15px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  border-top: 4px solid var(--boon-accent, #b8860b);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tarot-boon-card:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 26px rgba(72, 44, 18, 0.25),
+    0 0 22px rgba(247, 220, 136, 0.48),
+    0 16px 32px rgba(0, 0, 0, 0.82);
+}
+
+.tarot-top-trim {
+  display: flex;
+  justify-content: center;
+}
+
+.tarot-sigil-medallion {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 3px double currentColor;
+  background: radial-gradient(circle at 35% 30%, #241911 0%, #140d09 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 12px rgba(255, 220, 140, 0.2);
+}
+
+.tarot-patron-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8b1e1e;
+}
+
+.tarot-boon-name {
+  margin: 0;
+  font-size: 17px;
+}
+
+.tarot-stat-callout {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #6b4e33;
+  border-left: 3px solid var(--boon-accent, #b8860b);
+  background: rgba(59, 38, 22, 0.08);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #241911;
+}
+
+/* Act 1 Cartography Map Landmarks & Wax Ring */
+.map-header.parchment {
+  padding: 9px 14px;
+}
+
+.map-landmark-svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.map-node.node-boss .map-landmark-svg {
+  width: 26px;
+  height: 26px;
+}
+
+.current-wax-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 3.5px solid #9b1c1c;
+  box-shadow:
+    0 0 0 2px #f7dc88,
+    0 0 16px rgba(155, 28, 28, 0.85);
+  pointer-events: none;
+  animation: map-node-pulse 1.1s infinite alternate;
+}
+
+/* Unified Campfire & Town Waystation Tabs & Grids */
+.camp-town-tabs {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.camp-tavern-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.camp-roster-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 6px;
+}
+
+.camp-roster-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #6b4e33;
+  background: rgba(255, 250, 232, 0.65);
+  font-size: 10.5px;
+}
+
+.camp-outfitter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+/* Ledger Tally Box (Post-Combat / Summary) */
+.ledger-tally-box {
+  padding: 8px 10px;
+  border: 1px solid #6b4e33;
+  border-left: 4px solid #b8860b;
+  background: rgba(59, 38, 22, 0.08);
+  color: var(--ink);
+  font-size: 11px;
+  margin-bottom: 10px;
+}
+
+/* Roster Drawer Engraved Equipment Slots */
+.engraved-slot {
+  border: 2px solid #5a3c24;
+  background: linear-gradient(180deg, rgba(235, 219, 184, 0.85) 0%, rgba(212, 190, 148, 0.85) 100%);
+  box-shadow: inset 0 2px 5px rgba(59, 38, 22, 0.25);
+}
+
+.engraved-slot.filled {
+  border-color: #b8860b;
+  background: linear-gradient(180deg, rgba(255, 248, 226, 0.94) 0%, rgba(235, 216, 172, 0.92) 100%);
+}
+
+.slot-engraving-lbl {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6b4e33;
+  text-transform: uppercase;
+  border-bottom: 1px dashed rgba(90, 60, 36, 0.35);
+  padding-bottom: 2px;
+  margin-bottom: 3px;
+}
+
+/* Monster Manual / Bestiary Folio Grid */
+.bestiary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 7px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.bestiary-entry {
+  padding: 8px 10px;
+  border: 1px solid #6b4e33;
+  border-left: 3px solid #8b1e1e;
+  background: rgba(255, 249, 232, 0.72);
+}
+
+.bestiary-entry.unseen {
+  border-left-color: #6b5a48;
+  background: rgba(59, 38, 22, 0.07);
+  opacity: 0.82;
+}
+
+
 
