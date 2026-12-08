@@ -1,4 +1,5 @@
 import { BACKGROUNDS } from '../data/backgrounds.ts';
+import type { BlessingId } from '../data/blessings.ts';
 import {
   CONSUMABLES,
   CONSUMABLES_BY_ID,
@@ -8,10 +9,10 @@ import {
   type GearItemDef,
 } from '../data/items.ts';
 import {
+  applyCampfireLevelUp,
   computeEffectiveSheet,
   generateHero,
   type HeroCharacter,
-  type PromotionTier,
 } from './characterGen.ts';
 import { SeededRng } from './dice.ts';
 import {
@@ -19,6 +20,7 @@ import {
   getDifficultyConfig,
   type DifficultyId,
 } from './difficulty.ts';
+import { generateAct1Map, type ActMapState } from './mapGen.ts';
 import type { EncounterId, Unit } from './types.ts';
 
 export interface MercenaryContract {
@@ -56,6 +58,11 @@ export interface RunState {
   gold: number;
   guildTier: 1 | 2 | 3 | 4 | 5;
   inspiration: { cur: number; max: number };
+  blessings: BlessingId[];
+  actMap: ActMapState;
+  activeNodeId: string | null;
+  campfiresUsed: number;
+  act1Cleared: boolean;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
   partyPack: GearItemDef[];
@@ -68,8 +75,6 @@ export interface HireOutcome {
   ok: boolean;
   error?: string;
   needsDismiss?: boolean;
-  promotedHero?: HeroCharacter;
-  promotionDraftItems?: GearItemDef[];
   hiredHero?: HeroCharacter;
 }
 
@@ -135,6 +140,11 @@ export function createRunFromDraft(
     gold: 25,
     guildTier: 1,
     inspiration: { cur: 2, max: 2 },
+    blessings: [],
+    actMap: generateAct1Map(seed),
+    activeNodeId: null,
+    campfiresUsed: 0,
+    act1Cleared: false,
     activeParty: draftedHeroes.slice(0, 4),
     bench: [],
     partyPack: starterGear,
@@ -147,6 +157,93 @@ export function createRunFromDraft(
     waystation: null,
     pinnedContracts: [],
   };
+}
+
+export function grantBlessing(run: RunState, blessingId: BlessingId): void {
+  if (run.blessings.includes(blessingId)) return;
+  run.blessings.push(blessingId);
+  if (blessingId === 'blessing_fortune') {
+    run.inspiration.max += 1;
+    run.inspiration.cur = Math.min(run.inspiration.max, run.inspiration.cur + 1);
+  }
+}
+
+export function completeMapNode(run: RunState, nodeId: string | null): void {
+  if (!nodeId) return;
+  run.actMap.currentNodeId = nodeId;
+  if (!run.actMap.visitedNodeIds.includes(nodeId)) {
+    run.actMap.visitedNodeIds.push(nodeId);
+  }
+  const node = run.actMap.nodes.find((n) => n.id === nodeId);
+  if (node?.type === 'boss') {
+    run.actMap.bossDefeated = true;
+    run.act1Cleared = true;
+  }
+  run.activeNodeId = null;
+}
+
+export interface CampfireRestReport {
+  heroId: string;
+  heroName: string;
+  healedHp: number;
+  levelsGained: number;
+  newLevel: number;
+  hpGained: number;
+  unlockedSubclass: boolean;
+  newSpells: string[];
+}
+
+export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
+  const reports: CampfireRestReport[] = [];
+  for (const h of [...run.activeParty, ...run.bench]) {
+    if (!h.alive) continue;
+    const prevHp = h.currentHp;
+    const lvlRes = applyCampfireLevelUp(h, run.blessings);
+    const sheet = computeEffectiveSheet(h, run.blessings);
+    h.maxHp = sheet.maxHp;
+    h.currentHp = h.maxHp;
+    h.stagedBuffs = [];
+    reports.push({
+      heroId: h.id,
+      heroName: h.name,
+      healedHp: Math.max(0, h.currentHp - prevHp),
+      levelsGained: lvlRes.levelsGained,
+      newLevel: h.level,
+      hpGained: lvlRes.hpGained,
+      unlockedSubclass: lvlRes.unlockedSubclass,
+      newSpells: lvlRes.newSpells,
+    });
+  }
+  run.campfiresUsed += 1;
+  return reports;
+}
+
+export function performCampAction(
+  run: RunState,
+  action: 'sharpen' | 'briefing' | 'forage',
+  _rng: SeededRng,
+): string {
+  if (action === 'briefing') {
+    run.inspiration.cur = run.inspiration.max;
+    return `Tactical Briefing complete! DM Inspiration refilled (${run.inspiration.cur}/${run.inspiration.max}).`;
+  }
+  if (action === 'sharpen') {
+    for (const h of run.activeParty) {
+      if (h.alive && !h.stagedBuffs.includes('oil_sharpness')) {
+        h.stagedBuffs.push('oil_sharpness');
+      }
+    }
+    return 'Honed blades by firelight! Active party gains Oil of Sharpness (+2 Atk/Dmg) for the next battle.';
+  }
+  // forage
+  run.gold += 8;
+  const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
+  if (emptyIdx >= 0) {
+    run.consumableBelt[emptyIdx] = { ...CONSUMABLES_BY_ID.potion_healing };
+    return 'Foraged healing herbs (+1 Potion of Healing in belt) and salvaged +8 Gold!';
+  }
+  run.gold += 6;
+  return 'Belt full — traded foraged herbs at camp for +14 Gold!';
 }
 
 export function findHeroInRun(
@@ -355,8 +452,8 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     {
       id: `srv_inn_${nextEconId++}`,
       kind: 'inn_rest',
-      name: 'Paid Inn Long Rest',
-      description: 'Restores 100% HP to all Active & Bench heroes.',
+      name: 'Field Medic Patch-Up',
+      description: 'Restores 50% HP to all living heroes (Long Rests & Leveling happen at Campfires).',
       costGold: 10,
       purchased: false,
     },
@@ -470,7 +567,7 @@ export function dismissHero(
 export function hireContract(
   run: RunState,
   contractId: string,
-  rng: SeededRng,
+  _rng: SeededRng,
   dismissHeroId?: string,
 ): HireOutcome {
   if (!run.waystation) return { ok: false, error: 'Waystation not active.' };
@@ -482,47 +579,7 @@ export function hireContract(
     return { ok: false, error: `Need ${contract.costGold}G.` };
   }
 
-  // Check for duplicate classId for Guild Promotion (Bronze -> Silver -> Gold)
-  const allRoster = [...run.activeParty, ...run.bench];
-  const duplicate = allRoster.find(
-    (h) => h.classId === contract.hero.classId && h.promotionTier < 2,
-  );
-
-  if (duplicate) {
-    run.gold -= contract.costGold;
-    run.waystation.contracts.splice(idx, 1);
-
-    duplicate.promotionTier = (duplicate.promotionTier + 1) as PromotionTier;
-    const featPool = ['Tough (+2 HP/Lvl)', 'Alert (+3 Init)', 'War Caster'];
-    const newFeat = featPool.find((f) => !duplicate.promotionFeats.includes(f)) ?? featPool[0];
-    duplicate.promotionFeats.push(newFeat);
-
-    // Trim weakest junk ability if available (e.g., Mace for Cleric)
-    if (duplicate.classId === 'cleric' && !duplicate.trimmedAbilityIds.includes('mace')) {
-      duplicate.trimmedAbilityIds.push('mace');
-    }
-
-    const sheet = computeEffectiveSheet(duplicate);
-    duplicate.maxHp = sheet.maxHp;
-    duplicate.currentHp = Math.min(duplicate.maxHp, duplicate.currentHp + 6);
-
-    const rarities: Array<'uncommon' | 'rare'> =
-      duplicate.promotionTier >= 2 ? ['rare'] : ['uncommon', 'rare'];
-    const draftItems = pickRandomGear(
-      rng,
-      rarities,
-      3,
-      run.partyPack.map((i) => i.id),
-    );
-
-    return {
-      ok: true,
-      promotedHero: duplicate,
-      promotionDraftItems: draftItems,
-    };
-  }
-
-  // Otherwise standard recruit into 4 Active + 2 Bench
+  // Standard recruit into 4 Active + 2 Bench (no duplicate Guild Promotions; all leveling happens at Campfires)
   const totalCount = run.activeParty.length + run.bench.length;
   if (totalCount >= 6) {
     if (!dismissHeroId) {
@@ -574,9 +631,9 @@ export function buyGuildService(run: RunState, serviceId: string): { ok: boolean
     run.gold -= srv.costGold;
     srv.purchased = true;
     for (const h of [...run.activeParty, ...run.bench]) {
-      if (h.alive) h.currentHp = h.maxHp;
+      if (h.alive) h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.5));
     }
-    return { ok: true, msg: 'Paid Inn Long Rest: all living heroes restored to 100% HP!' };
+    return { ok: true, msg: 'Field Medic patched the party (+50% HP; Long Rests & leveling occur at Campfires).' };
   }
 
   if (srv.kind === 'temple_revive') {
@@ -626,34 +683,68 @@ export function applyPostCombatSync(
   if (victory) {
     run.encountersWon += 1;
     run.nodeIndex += 1;
+    if (run.activeNodeId) {
+      completeMapNode(run, run.activeNodeId);
+    }
+
     const diff = getDifficultyConfig(run.difficulty);
     const flags = getPartyBackgroundFlags(run.activeParty);
+    const fortuneMult = run.blessings.includes('blessing_fortune') ? 1.25 : 1;
+
     const baseGold =
       encounterId === 'miniboss'
-        ? 16 + Math.floor(rng.chance() * 6)
-        : encounterId === 'skirmish'
-          ? 10 + Math.floor(rng.chance() * 5)
-          : 8 + Math.floor(rng.chance() * 5);
-    goldEarned = Math.round(baseGold * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult);
+        ? 32 + Math.floor(rng.chance() * 10)
+        : encounterId === 'elite_pack'
+          ? 18 + Math.floor(rng.chance() * 6)
+          : encounterId === 'skirmish'
+            ? 12 + Math.floor(rng.chance() * 5)
+            : encounterId === 'goblin_patrol'
+              ? 10 + Math.floor(rng.chance() * 5)
+              : 8 + Math.floor(rng.chance() * 5);
+
+    goldEarned = Math.round(
+      baseGold * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult * fortuneMult,
+    );
     run.gold += goldEarned;
 
-    const baseXp = encounterId === 'miniboss' ? 180 : encounterId === 'skirmish' ? 120 : 80;
+    const baseXp =
+      encounterId === 'miniboss'
+        ? 200
+        : encounterId === 'elite_pack'
+          ? 150
+          : encounterId === 'skirmish'
+            ? 130
+            : encounterId === 'goblin_patrol'
+              ? 110
+              : encounterId === 'wave2'
+                ? 90
+                : 80;
     xpEarned = Math.round(baseXp * diff.xpMult);
     for (const h of [...run.activeParty, ...run.bench]) {
       if (h.alive) h.xp += xpEarned;
     }
 
-    // Small loot drop: consumable into free belt slot or Common item into Party Pack
-    const emptyBelt = run.consumableBelt.findIndex((c) => c === null);
-    if (emptyBelt >= 0 && rng.chance() < 0.55) {
-      const pot = { ...CONSUMABLES_BY_ID.potion_healing };
-      run.consumableBelt[emptyBelt] = pot;
-      droppedItemName = pot.name;
-    } else {
-      const drop = pickRandomGear(rng, ['common', 'uncommon'], 1, run.partyPack.map((i) => i.id))[0];
+    // Guaranteed Rare/Uncommon Magic Item on Elites & Boss; else consumable or gear drop
+    if (encounterId === 'elite_pack' || encounterId === 'miniboss') {
+      const rarities: Array<'uncommon' | 'rare'> =
+        encounterId === 'miniboss' ? ['rare'] : ['uncommon', 'rare'];
+      const drop = pickRandomGear(rng, rarities, 1, run.partyPack.map((i) => i.id))[0];
       if (drop) {
         run.partyPack.push(drop);
         droppedItemName = drop.name;
+      }
+    } else {
+      const emptyBelt = run.consumableBelt.findIndex((c) => c === null);
+      if (emptyBelt >= 0 && rng.chance() < 0.5) {
+        const pot = { ...CONSUMABLES_BY_ID.potion_healing };
+        run.consumableBelt[emptyBelt] = pot;
+        droppedItemName = pot.name;
+      } else {
+        const drop = pickRandomGear(rng, ['common', 'uncommon'], 1, run.partyPack.map((i) => i.id))[0];
+        if (drop) {
+          run.partyPack.push(drop);
+          droppedItemName = drop.name;
+        }
       }
     }
   }

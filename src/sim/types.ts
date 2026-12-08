@@ -561,7 +561,13 @@ export type SimEvent =
       duration: number;
     };
 
-export type EncounterId = 'wave1' | 'skirmish' | 'miniboss';
+export type EncounterId =
+  | 'wave1'
+  | 'wave2'
+  | 'goblin_patrol'
+  | 'skirmish'
+  | 'elite_pack'
+  | 'miniboss';
 
 export interface EncounterDef {
   id: EncounterId;

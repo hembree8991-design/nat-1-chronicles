@@ -1,5 +1,6 @@
 import { alignmentLabel, alignmentSummary } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
+import { BLESSINGS } from '../data/blessings.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Overlay, Router } from '../app/router.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
@@ -8,6 +9,8 @@ import { previewActionOdds } from '../sim/ai.ts';
 import {
   computeBehaviorBar,
   computeEffectiveSheet,
+  getNextLevelXp,
+  getPendingLevelUps,
   heroToCombatUnit,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
@@ -75,13 +78,23 @@ export class RosterDrawerOverlay implements Overlay {
     this.selectedHeroId = selected.hero.id;
 
     const h = selected.hero;
-    const sheet = computeEffectiveSheet(h);
+    const sheet = computeEffectiveSheet(h, run.blessings);
     const beh = computeBehaviorBar(h);
-    const unitPreview = heroToCombatUnit(h, { x: 20, y: 0 }, 0);
+    const unitPreview = heroToCombatUnit(h, { x: 20, y: 0 }, 0, run.blessings);
     const odds = previewActionOdds(unitPreview, [unitPreview], []);
     const bg = BACKGROUNDS[h.background];
     const trait = TRAITS[h.trait];
     const inCombat = this.router.machine.current === 'COMBAT';
+
+    const blessBarHtml =
+      run.blessings.length > 0
+        ? `<div class="sheet-blessings-strip">${run.blessings
+            .map((bid) => {
+              const b = BLESSINGS[bid];
+              return `<span class="sheet-blessing-chip" style="border-color:${b.accent};" title="${b.summary}"><strong>${b.sigil} ${b.name}:</strong> ${b.summary}</span>`;
+            })
+            .join('')}</div>`
+        : '';
 
     book.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -91,6 +104,7 @@ export class RosterDrawerOverlay implements Overlay {
           <button type="button" id="rd-close" class="retro-btn parchment-btn">Close (Esc / I)</button>
         </div>
       </div>
+      ${blessBarHtml}
       <div class="roster-tabs" id="rd-tabs"></div>
       <div class="roster-panes">
         <div class="roster-pane" id="rd-left"></div>
@@ -105,7 +119,8 @@ export class RosterDrawerOverlay implements Overlay {
     for (const item of all) {
       const b = document.createElement('button');
       b.className = `retro-btn ${item.hero.id === h.id ? 'active' : 'parchment-btn'}`;
-      b.textContent = `[${item.zone === 'ACTIVE' ? `A${item.index + 1}` : `B${item.index + 1}`}] ${item.hero.name} (${item.hero.classId.toUpperCase()})`;
+      const pend = getPendingLevelUps(item.hero);
+      b.textContent = `[${item.zone === 'ACTIVE' ? `A${item.index + 1}` : `B${item.index + 1}`}] ${item.hero.name} L${item.hero.level}${pend > 0 ? ' ★' : ''}`;
       b.addEventListener('click', () => {
         this.selectedHeroId = item.hero.id;
         this.audio.play('blip');
@@ -114,9 +129,10 @@ export class RosterDrawerOverlay implements Overlay {
       tabsEl.appendChild(b);
     }
 
-    // Left Pane: Full Character Sheet + Proficiencies + Behavior Bar + AI Odds
+    // Left Pane: Full Character Sheet + XP + Proficiencies + Behavior Bar + AI Odds
     const left = book.querySelector('#rd-left')!;
-    const tierName = h.promotionTier === 2 ? 'Gold Tier' : h.promotionTier === 1 ? 'Silver Tier' : 'Bronze Tier';
+    const nextXp = getNextLevelXp(h.level);
+    const pendLvls = getPendingLevelUps(h);
     const oddsRows = odds.action
       .slice(0, 4)
       .map(
@@ -134,7 +150,10 @@ export class RosterDrawerOverlay implements Overlay {
         <div class="cand-portrait" id="rd-portrait"></div>
         <div>
           <div class="title-font" style="font-size:16px; color:#3a1f0d;">${h.name} — Lvl ${h.level} ${h.classId.toUpperCase()}</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">${h.raceName} · ${h.subclassName} · ${tierName}</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">
+            ${h.raceName} · ${h.subclassName} · XP ${h.xp}/${nextXp}
+            ${pendLvls > 0 ? '<strong style="color:#1e6b38;"> · READY TO LEVEL AT CAMPFIRE!</strong>' : ''}
+          </div>
         </div>
       </div>
       <div style="font-size:11px;">
@@ -153,7 +172,7 @@ export class RosterDrawerOverlay implements Overlay {
         <strong>Background:</strong> ${bg.name} — ${bg.summary}<br/>
         <strong>Trait:</strong> <span data-kw="${h.trait}" style="text-decoration:underline dotted; cursor:help;">${trait.name}</span> — ${trait.summary}<br/>
         <strong>Proficiencies:</strong> ${h.proficiencies.map((p) => p.replace('_', ' ')).join(', ')}
-        ${h.promotionFeats.length ? `<br/><strong>Feats:</strong> ${h.promotionFeats.join(', ')}` : ''}
+        ${h.campFeats.length ? `<br/><strong>Campfire Feats:</strong> ${h.campFeats.join(', ')}` : ''}
       </div>
       <div>
         <div style="font-size:10px; font-weight:700; text-transform:uppercase;">Behavior Tendency Bar</div>

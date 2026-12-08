@@ -25,18 +25,22 @@
 - [x] Roster & Economy (`src/sim/economy.ts`): 4 Active + 2 Bench slots, pre-fight Bench swapping, Weapon/Armor/3 Attunement slots + shared Party Pack, proficiency warnings, zero-loss gear return on dismissal or combat death, 4-slot Consumable Belt usable in Staging
 - [x] HD-2D Tavern & Guild Waystation dioramas (`src/render/dioramas/tavernDiorama.ts`, `waystationDiorama.ts`)
 - [x] `TAVERN_DRAFT` screen: 6 Level 1 candidates, sprite spotlight & flourish on hover, Lock/Pin toggles, Rerolls, 4 Party slots, Embark flow
-- [x] `RECRUITMENT` screen: 4–5 contracts priced strictly by Level & Guild Tier, Guild Services, Pin/Reroll, Guild Tier upgrades, Guild Promotions (`Bronze → Silver → Gold` + Feat + AI trim + 1-of-3 Magic Item Draft), 50% Severance Refund, and full-roster dismiss prompt
-- [x] `ROSTER_DRAWER` (`I` overlay): aged parchment two-pane character sheet & equipment/pack manager with live Behavior Bar & Hover Dossiers
+- [x] `RECRUITMENT` screen: 4–5 contracts priced strictly by Level & Guild Tier, Field Medic & Guild Services, Pin/Reroll, Guild Tier upgrades, 50% Severance Refund, and full-roster dismiss prompt *(duplicate-class Guild Promotions removed in Act 1 Demo; all leveling moved to Campfires)*
+- [x] `ROSTER_DRAWER` (`I` overlay): aged parchment two-pane character sheet & equipment/pack manager with Active Blessings, XP/Campfire Feats, live Behavior Bar & Hover Dossiers
 - [x] Verify `tsc --noEmit`, `simtest`, Vite build, and Browser QA with zero console errors
 
-## Milestone 3: Campfire & Roster-Wide XP *(Pending)*
-- [ ] `CAMPFIRE` screen + Level-Up Desk (night campsite diorama, live-updating Behavior Bar & cast odds, Level-Up Points, Subclasses at Lvl 3, ASIs/Feats at 4/8/12, Prepared Spell pruning)
-- [ ] Short Rest + Camp Actions (*Prune AI*, *Tactical Briefing*, *Scout Ahead*) & Tactical Directives
-- [ ] Upgraded `POST_COMBAT` screen with banked Roster-Wide XP strip (`READY TO LEVEL` badges), Gold roll-up, loot drops, and 1-of-3 Magic Item Drafts
+## Milestone 3: Complete Playable Act 1 Demo — Blessings, Branching Map, Events, Campfire Level-Up Hub & Boss *(Done)*
+- [x] Remove duplicate-archetype Guild Promotions completely; make **Campfires** the sole Level-Up Hub (`CAMPFIRE` screen with Long Rest XP cash-in, Level-Up Points for `+2` Ability Scores & Campfire Feats, Prepared Spell / AI Pruning with live Behavior Bar preview, and Camp Actions)
+- [x] Guarantee **exact 2 Campfire ranks across every branch** of Act 1 (Rank 4 mid-act & Rank 8 pre-boss, verified by `verifyAct1CampfireInvariant`)
+- [x] **Patron Blessings System** (`BLESSING_SELECT` screen + `src/data/blessings.ts` + `src/sim/`): 6 D&D Blessings (`Shadow`, `Mercy`, `War`, `Arcane`, `Iron Bulwark`, `Fortune`) selectable at Run Start and Post-Act Victory, shown on Top Bar & Character Sheet
+- [x] **Full Playable Act 1 Branching Map (`ACT_MAP`):** 9 Ranks from 2 gentle starter fights (`wave1`, `wave2`), branching Standard/Elite/Event/Outpost choices, 2 guaranteed Campfire ranks, to Rank 9 **Act 1 Boss: Bugbear War-Chief**
+- [x] **6 Act 1 `?` Events (`EVENT` + `src/data/events.ts` + `src/sim/eventResolver.ts`):** D&D stat/proficiency checks & Background auto-passes with clear narrative & mechanical outcomes
+- [x] **100% Hands-Off Active Combat:** Removed all mid-fight clicking on sprites/bubbles/buttons & `1–4` keys; implemented Automatic DM Inspiration Safety Net inside `CombatEngine`
+- [x] **Custom Fantasy / HD-2D Art & Framing:** Generated 11 custom scene & event artworks into `public/assets/art/` and styled Title, Blessings, Act 1 Map, Campfire, Events, Boss Victory, and `RUN_SUMMARY` with carved walnut/gold/parchment HD-2D framing
+- [x] Full headless E2E Act 1 Story Mode simulation playthrough test in `scripts/simSmoke.ts`, `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing
 
-## Milestone 4: Full 3-Act Roguelike Loop, Bosses & Relics *(Pending)*
-- [ ] `ACT_MAP` screen (55° parchment map desk, 14-row branching 3-Act dungeon map, Boss Medallion scouting)
-- [ ] `EVENT` screen (vignette + journal, Background auto-passes, d20 Skill checks via Corner Dice Tray)
-- [ ] `RELIC_DRAFT` screen (post-boss pedestal, 1-of-3 Party-Wide Boss Relics, Transition Waystation)
-- [ ] `GUILD_HUB`, `BESTIARY`, `RUN_SUMMARY` screens + full `Continue Run` save serialization
-- [ ] Full Act 1–3 Enemy Bestiary, Act Bosses, DM Challenge Tiers (Ascension 1–10), Guild Renown unlocks, and music/audio polish
+## Milestone 4: Acts 2–3, Persistent Save/Continue, Meta-Progression & Boss Relics *(Pending)*
+- [ ] Acts 2 & 3 (`Sunken Catacombs` Lvls 5–8, `Obsidian Spire` Lvls 9–12) branching maps, Bestiary & multi-phase Act Bosses
+- [ ] `RELIC_DRAFT` screen (post-boss 1-of-3 Party-Wide Boss Relics + Act Transition Waystation)
+- [ ] `GUILD_HUB` & full `BESTIARY` screens + full `Continue Run` mid-Act save serialization
+- [ ] DM Challenge Tiers (Ascension 1–10), Guild Renown horizontal unlocks, and combat/act music tracks

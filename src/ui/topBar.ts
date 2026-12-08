@@ -1,3 +1,4 @@
+import { BLESSINGS } from '../data/blessings.ts';
 import { ENCOUNTERS } from '../data/encounters.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
 import { DIFFICULTIES, formatDifficultySummary } from '../sim/difficulty.ts';
@@ -7,6 +8,7 @@ import type { ToastUI } from './toast.ts';
 export interface TopBarCallbacks {
   onMenu: () => void;
   onOpenRoster?: () => void;
+  onOpenMap?: () => void;
   onUseConsumable?: (beltIdx: number) => void;
 }
 
@@ -26,6 +28,7 @@ export class TopBarUI {
   private readonly goldBadge: HTMLElement;
   private readonly guildBadge: HTMLElement;
   private readonly pipsEl: HTMLElement;
+  private readonly blessingRow: HTMLElement;
   private readonly beltSlots: HTMLButtonElement[] = [];
   private allowConsumables = false;
 
@@ -37,51 +40,43 @@ export class TopBarUI {
     this.el = document.createElement('header');
     this.el.className = 'top-bar retro-panel';
 
-    // Left: Location, DM Tier, Gold
+    // Left: Location, Difficulty, Gold
     const left = document.createElement('div');
     left.className = 'top-bar-sec';
     this.locEl = document.createElement('span');
     this.locEl.className = 'top-loc title-font';
     this.tierBadge = document.createElement('span');
     this.tierBadge.className = 'badge-pill';
-    this.tierBadge.textContent = 'DM TIER 0';
-    this.tierBadge.dataset.tip = 'DM Challenge Tier 0. Ascension Tiers unlock in Milestone 4.';
+    this.tierBadge.textContent = 'STORY';
     this.goldBadge = document.createElement('span');
     this.goldBadge.className = 'badge-pill';
     this.goldBadge.style.color = 'var(--gold-bright)';
     this.goldBadge.textContent = '25 G';
-    this.goldBadge.dataset.tip = 'Party Gold — spend on contracts, guild tiers & services at the Waystation.';
+    this.goldBadge.dataset.tip = 'Party Gold — spend at Guild Outposts & Events.';
     left.append(this.locEl, this.tierBadge, this.goldBadge);
 
-    // Center-Left: Guild Tier & DM Inspiration pips
+    // Center-Left: Guild Tier & Auto DM Inspiration pips
     const centerL = document.createElement('div');
     centerL.className = 'top-bar-sec';
     this.guildBadge = document.createElement('span');
     this.guildBadge.className = 'badge-pill';
     this.guildBadge.textContent = 'GUILD T1';
-    this.guildBadge.dataset.tip = 'Guild Reputation Tier — governs Mercenary Contract level & gear odds.';
+    this.guildBadge.dataset.tip = 'Guild Reputation Tier — governs Outpost Mercenary level & gear odds.';
 
     const inspLabel = document.createElement('span');
     inspLabel.style.fontSize = '10px';
     inspLabel.dataset.kw = 'dm_inspiration';
-    inspLabel.textContent = 'INSP:';
+    inspLabel.textContent = 'AUTO-INSP:';
     this.pipsEl = document.createElement('span');
     this.pipsEl.className = 'inspire-pips';
     this.pipsEl.dataset.kw = 'dm_inspiration';
     centerL.append(this.guildBadge, inspLabel, this.pipsEl);
 
-    // Center-Right: Boss Relic sockets + 4-Slot Consumable Belt
+    // Center-Right: Active Patron Blessings + 4-Slot Consumable Belt
     const centerR = document.createElement('div');
     centerR.className = 'top-bar-sec';
-    const relicRow = document.createElement('div');
-    relicRow.className = 'socket-row';
-    relicRow.dataset.tip = 'Boss Relics — Milestone 4.';
-    for (let i = 0; i < 3; i++) {
-      const s = document.createElement('span');
-      s.className = 'empty-socket';
-      s.textContent = 'R';
-      relicRow.appendChild(s);
-    }
+    this.blessingRow = document.createElement('div');
+    this.blessingRow.className = 'socket-row';
 
     const sep = document.createElement('span');
     sep.textContent = '|';
@@ -93,12 +88,12 @@ export class TopBarUI {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'empty-socket belt-slot-btn';
-      btn.textContent = 'P';
+      btn.textContent = '·';
       btn.dataset.tip = `Consumable Belt Slot ${i + 1} (Empty)`;
       btn.addEventListener('click', () => {
         btn.blur();
         if (!this.allowConsumables) {
-          this.toast.show('Consumables can only be used during Staging.');
+          this.toast.show('Consumables can only be used during Pre-Fight Staging.');
           return;
         }
         this.cb.onUseConsumable?.(i);
@@ -106,9 +101,9 @@ export class TopBarUI {
       this.beltSlots.push(btn);
       beltRow.appendChild(btn);
     }
-    centerR.append(relicRow, sep, beltRow);
+    centerR.append(this.blessingRow, sep, beltRow);
 
-    // Right: Quick Buttons [I] Party, [M] Map, [B] Bestiary, [Esc] Menu
+    // Right: Quick Buttons [I] Party, [M] Map, [Esc] Menu
     const right = document.createElement('div');
     right.className = 'top-bar-sec';
 
@@ -131,8 +126,13 @@ export class TopBarUI {
           this.toast.show('Roster & Pack not available on this screen.');
         }
       }),
-      mkBtn('[M] Map', () => this.toast.show('Act Map — Milestone 4')),
-      mkBtn('[B] Bestiary', () => this.toast.show('Bestiary — Milestone 4 (Viewable from Main Menu)')),
+      mkBtn('[M] Map', () => {
+        if (this.cb.onOpenMap) {
+          this.cb.onOpenMap();
+        } else {
+          this.toast.show('Viewing Act 1 Map.');
+        }
+      }),
       mkBtn('[Esc] Menu', () => this.cb.onMenu()),
     );
 
@@ -142,10 +142,8 @@ export class TopBarUI {
 
   public sync(engine: CombatEngine, run?: RunState): void {
     const enc = ENCOUNTERS[engine.encounterId];
-    const modeLabel = run?.mode === 'run' ? `Act ${run.act} · Fight ${run.nodeIndex}` : 'Combat Sandbox';
-    const encShort =
-      enc.id === 'wave1' ? 'Wave 1' : enc.id === 'skirmish' ? 'Skirmish' : 'Mini-Boss';
-    this.locEl.textContent = `${modeLabel} · ${encShort}`;
+    const modeLabel = run?.mode === 'run' ? `Act ${run.act}` : 'Sandbox';
+    this.locEl.textContent = `${modeLabel} · ${enc.name}`;
 
     if (run) {
       this.syncRun(run, engine.phase === 'staging', false);
@@ -154,10 +152,15 @@ export class TopBarUI {
     this.renderPips(engine.inspiration.cur, engine.inspiration.max);
   }
 
-  public syncRun(run: RunState, allowConsumables: boolean, updateLoc = true): void {
+  public syncRun(
+    run: RunState,
+    allowConsumables: boolean,
+    updateLoc = true,
+    customLocText?: string,
+  ): void {
     this.allowConsumables = allowConsumables;
     if (updateLoc) {
-      this.locEl.textContent = `Waystation · Act ${run.act} · Guild Shop`;
+      this.locEl.textContent = customLocText ?? `Act ${run.act} · Shattered Borderlands`;
     }
     const diffCfg = DIFFICULTIES[run.difficulty];
     this.tierBadge.textContent =
@@ -168,6 +171,7 @@ export class TopBarUI {
     this.guildBadge.textContent = `GUILD T${run.guildTier}`;
 
     this.renderPips(run.inspiration.cur, run.inspiration.max);
+    this.renderBlessings(run);
 
     for (let i = 0; i < 4; i++) {
       const item = run.consumableBelt[i];
@@ -184,6 +188,28 @@ export class TopBarUI {
         btn.style.cursor = 'default';
         btn.dataset.tip = `Consumable Belt Slot ${i + 1} (Empty)`;
       }
+    }
+  }
+
+  private renderBlessings(run: RunState): void {
+    this.blessingRow.innerHTML = '';
+    if (run.blessings.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'empty-socket';
+      empty.textContent = '✦';
+      empty.dataset.tip = 'Patron Blessings — select your Starting Blessing after Tavern Draft.';
+      this.blessingRow.appendChild(empty);
+      return;
+    }
+    for (const bid of run.blessings) {
+      const b = BLESSINGS[bid];
+      const chip = document.createElement('span');
+      chip.className = 'blessing-hud-pill';
+      chip.style.borderColor = b.accent;
+      chip.style.color = b.accent;
+      chip.textContent = `${b.sigil} ${b.domain}`;
+      chip.dataset.tip = `${b.name}: ${b.summary}`;
+      this.blessingRow.appendChild(chip);
     }
   }
 

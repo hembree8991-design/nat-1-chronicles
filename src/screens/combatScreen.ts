@@ -93,6 +93,7 @@ export class CombatScreen implements Screen {
       this.currentSeed,
       this.buildCustomHeroUnits(initialRun),
       initialRun.difficulty,
+      initialRun.blessings,
     );
     this.stats.seedUnits(this.engine.units);
   }
@@ -125,7 +126,7 @@ export class CombatScreen implements Screen {
           pos = { ...(slotDefaults[idx] ?? { x: 18 + idx * 6, y: 0 }) };
         }
       }
-      return heroToCombatUnit(h, pos, flags.partyInitBonus);
+      return heroToCombatUnit(h, pos, flags.partyInitBonus, run.blessings);
     });
   }
 
@@ -142,6 +143,8 @@ export class CombatScreen implements Screen {
           this.getSettings().gameplay.difficulty,
         ),
       );
+    } else if (typeof params?.encounterId === 'string') {
+      this.currentEncounter = params.encounterId as EncounterId;
     } else if (params?.newRun === true) {
       this.currentEncounter = 'wave1';
     }
@@ -155,6 +158,13 @@ export class CombatScreen implements Screen {
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {
       onMenu: () => this.router.openOverlay('PAUSE_MODAL'),
       onOpenRoster: () => this.router.openOverlay('ROSTER_DRAWER'),
+      onOpenMap: () => {
+        if (this.getRunState().mode === 'run' && this.engine.phase === 'staging') {
+          this.router.goTo('ACT_MAP');
+        } else {
+          this.toast.show('Map is accessible between battles in Act 1 Run mode.');
+        }
+      },
       onUseConsumable: (beltIdx) => this.openConsumablePicker(beltIdx),
     });
 
@@ -163,6 +173,7 @@ export class CombatScreen implements Screen {
       onFormation: (fid) => this.applyFormation(fid),
       onReset: () => this.reset(),
       onWaystation: () => this.router.goTo('RECRUITMENT'),
+      onBackToMap: () => this.router.goTo('ACT_MAP'),
       onRollInitiative: () => this.startCombat(),
     });
 
@@ -177,12 +188,10 @@ export class CombatScreen implements Screen {
 
     this.bossStrip = new BossStripUI(this.uiRoot);
     this.enemyStrip = new EnemyStripUI(this.uiRoot);
-    this.hud = new HudUI(this.uiRoot, () => this.handleInspireButton());
+    this.hud = new HudUI(this.uiRoot);
     this.diceTray = new DiceTrayUI(this.uiRoot, this.audio);
 
-    this.callouts = new CalloutsUI(this.worldOverlay, this.sceneManager, this.vfx, (unitId) => {
-      this.triggerInspiration(unitId);
-    });
+    this.callouts = new CalloutsUI(this.worldOverlay, this.sceneManager, this.vfx);
 
     this.log = new CombatLogUI(this.uiRoot);
     this.dossier = new DossierUI(this.uiRoot);
@@ -198,6 +207,9 @@ export class CombatScreen implements Screen {
     this.postCombat = new PostCombatModalUI(this.uiRoot, {
       onFightAgain: () => this.reset(),
       onRetrySeed: () => this.retry(),
+      onReturnMap: () => this.router.goTo('ACT_MAP'),
+      onClaimBossBlessing: () => this.router.goTo('BLESSING_SELECT', { phase: 'post_act' }),
+      onRunSummary: () => this.router.goTo('RUN_SUMMARY', { victory: false }),
       onWaystation: () => this.router.goTo('RECRUITMENT'),
       onMainMenu: () => this.router.goTo('MAIN_MENU'),
     });
@@ -212,6 +224,7 @@ export class CombatScreen implements Screen {
 
     if (id === 'POST_COMBAT') {
       const res = this.engine.phase === 'victory' ? 'victory' : 'defeat';
+      const run = this.getRunState();
       this.vfx?.setCelebrate(res === 'victory');
       this.postCombat?.show(
         res,
@@ -219,6 +232,7 @@ export class CombatScreen implements Screen {
         this.stats,
         this.lastPostCombatSummary,
         this.engine.difficulty,
+        { mode: run.mode, bossCleared: run.act1Cleared || this.engine.encounterId === 'miniboss' },
       );
     } else {
       this.vfx?.setCelebrate(false);
@@ -244,6 +258,7 @@ export class CombatScreen implements Screen {
       this.currentSeed,
       this.buildCustomHeroUnits(run, preserved),
       run.difficulty,
+      run.blessings,
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -280,6 +295,7 @@ export class CombatScreen implements Screen {
       this.currentSeed,
       this.buildCustomHeroUnits(run, preserved),
       run.difficulty,
+      run.blessings,
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -381,6 +397,7 @@ export class CombatScreen implements Screen {
       this.currentSeed,
       this.buildCustomHeroUnits(run),
       run.difficulty,
+      run.blessings,
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -436,26 +453,6 @@ export class CombatScreen implements Screen {
     if (this.engine.phase !== 'combat') return;
     this.paused = !this.paused;
     this.syncUI(0);
-  }
-
-  private handleInspireButton(): void {
-    if (this.engine.phase !== 'combat' || this.engine.inspiration.cur <= 0) return;
-    const casting = this.engine.units.filter(
-      (u) => u.team === 'hero' && u.state === 'casting' && u.pendingAction !== null,
-    );
-    if (casting.length === 1) {
-      this.triggerInspiration(casting[0].id);
-    } else if (casting.length > 1) {
-      this.paused = true;
-      this.inspireHighlightIds = new Set(casting.map((u) => u.id));
-      this.callouts?.setInspireTargets(this.inspireHighlightIds);
-      this.toast.show('Pick a hero: click bubble or press 1–4');
-      this.syncUI(0);
-    } else {
-      this.armedInspiration = !this.armedInspiration;
-      this.audio.play('blip');
-      this.syncUI(0);
-    }
   }
 
   public triggerInspiration(unitId?: string): boolean {
@@ -675,14 +672,6 @@ export class CombatScreen implements Screen {
         this.setSpeed(next);
         return true;
       }
-      if (e.key >= '1' && e.key <= '4') {
-        const heroes = this.engine.getHeroOrder();
-        const target = heroes[Number(e.key) - 1];
-        if (target && target.state === 'casting') {
-          this.triggerInspiration(target.id);
-          return true;
-        }
-      }
     }
 
     return false;
@@ -757,6 +746,7 @@ export class CombatScreen implements Screen {
       this.activeSubState === 'STAGING',
       this.engine.encounterId,
       showHint,
+      run.mode,
     );
     this.benchDrawer?.setVisible(this.activeSubState === 'STAGING');
     this.benchDrawer?.sync(run);

@@ -1,4 +1,5 @@
 import { BACKGROUNDS, BACKGROUND_LIST, type BackgroundId } from '../data/backgrounds.ts';
+import type { BlessingId } from '../data/blessings.ts';
 import { HERO_TEMPLATES } from '../data/classes.ts';
 import type { GearItemDef, ProficiencyId } from '../data/items.ts';
 import { RACES, RACE_LIST, type RaceId } from '../data/races.ts';
@@ -32,7 +33,13 @@ export type FutureClassId =
   | 'monk';
 export type AnyClassId = CoreClassId | FutureClassId;
 
-export type PromotionTier = 0 | 1 | 2; // 0: Bronze, 1: Silver, 2: Gold
+export const XP_THRESHOLDS: number[] = [0, 0, 120, 280, 520, 850, 1250, 1750, 2350, 3050, 3850, 4750, 5750];
+
+export const CAMP_FEAT_POOL: Array<{ id: string; label: string; summary: string }> = [
+  { id: 'Tough (+2 HP/Lvl)', label: 'Tough', summary: '+2 Max HP per Hero Level.' },
+  { id: 'Alert (+3 Init)', label: 'Alert', summary: '+3 Initiative for faster opening turns.' },
+  { id: 'War Caster (+2 Saves)', label: 'War Caster', summary: '+2 to all Saving Throws & Concentration checks.' },
+];
 
 export interface HeroEquipment {
   weapon: GearItemDef | null;
@@ -51,8 +58,8 @@ export interface HeroCharacter {
   archetype: Archetype;
   level: number;
   xp: number;
-  promotionTier: PromotionTier;
-  promotionFeats: string[];
+  levelUpPoints: number;
+  campFeats: string[];
   trimmedAbilityIds: string[];
   stats: Record<AbilityScore, number>;
   saveProfs: AbilityScore[];
@@ -316,8 +323,8 @@ export function generateHero(
     archetype: spec.archetype,
     level,
     xp: 0,
-    promotionTier: 0,
-    promotionFeats: [],
+    levelUpPoints: 0,
+    campFeats: [],
     trimmedAbilityIds: [],
     stats,
     saveProfs: [...spec.saveProfs],
@@ -342,6 +349,121 @@ export function generateHero(
   };
 }
 
+export function getNextLevelXp(level: number): number {
+  return XP_THRESHOLDS[Math.min(XP_THRESHOLDS.length - 1, level + 1)] ?? 9999;
+}
+
+export function getPendingLevelUps(hero: HeroCharacter): number {
+  if (!hero.alive) return 0;
+  let lvl = hero.level;
+  let pending = 0;
+  while (lvl < 12 && hero.xp >= getNextLevelXp(lvl)) {
+    lvl++;
+    pending++;
+  }
+  return pending;
+}
+
+export function applyCampfireLevelUp(
+  hero: HeroCharacter,
+  blessings: BlessingId[] = [],
+): { levelsGained: number; hpGained: number; unlockedSubclass: boolean; newSpells: string[] } {
+  const pending = getPendingLevelUps(hero);
+  if (pending <= 0) {
+    return { levelsGained: 0, hpGained: 0, unlockedSubclass: false, newSpells: [] };
+  }
+
+  const spec = CLASS_SPECS[hero.classId];
+  const race = RACES[hero.raceId];
+  const conMod = mod(hero.stats.con);
+  let hpGained = 0;
+  let unlockedSubclass = false;
+  const newSpells: string[] = [];
+
+  for (let i = 0; i < pending; i++) {
+    hero.level = Math.min(12, hero.level + 1);
+    const lvlHp = Math.max(2, spec.hpPerLvl + conMod + race.bonusHpPerLevel);
+    hero.baseMaxHp += lvlHp;
+    hpGained += lvlHp;
+    hero.levelUpPoints += 1;
+
+    if (hero.level === 3 && hero.subclassName === 'Adventurer') {
+      hero.subclassName = spec.subclassLvl3;
+      unlockedSubclass = true;
+    }
+
+    // Unlock level-appropriate spells
+    if (hero.classId === 'cleric' && hero.level >= 3 && !hero.preparedSpellIds.includes('spiritual_weapon')) {
+      hero.preparedSpellIds.push('spiritual_weapon');
+      newSpells.push('Spiritual Weapon');
+    } else if (hero.classId === 'wizard') {
+      if (hero.level >= 2 && !hero.preparedSpellIds.includes('web')) {
+        hero.preparedSpellIds.push('web');
+        newSpells.push('Web');
+      }
+      if (hero.level >= 3) {
+        if (!hero.preparedSpellIds.includes('haste')) {
+          hero.preparedSpellIds.push('haste');
+          newSpells.push('Haste');
+        }
+        if (!hero.preparedSpellIds.includes('fireball')) {
+          hero.preparedSpellIds.push('fireball');
+          newSpells.push('Fireball');
+        }
+      }
+    }
+  }
+
+  const sheet = computeEffectiveSheet(hero, blessings);
+  hero.maxHp = sheet.maxHp;
+  hero.currentHp = hero.maxHp;
+
+  return { levelsGained: pending, hpGained, unlockedSubclass, newSpells };
+}
+
+export function spendLevelUpStat(
+  hero: HeroCharacter,
+  stat: AbilityScore,
+  blessings: BlessingId[] = [],
+): boolean {
+  if (hero.levelUpPoints <= 0 || hero.stats[stat] >= 20) return false;
+  const prevConMod = mod(hero.stats.con);
+  hero.stats[stat] = Math.min(20, hero.stats[stat] + 2);
+  hero.levelUpPoints -= 1;
+
+  const newConMod = mod(hero.stats.con);
+  if (stat === 'con' && newConMod > prevConMod) {
+    hero.baseMaxHp += (newConMod - prevConMod) * hero.level;
+  }
+  const sheet = computeEffectiveSheet(hero, blessings);
+  hero.maxHp = sheet.maxHp;
+  hero.currentHp = Math.min(hero.maxHp, hero.currentHp + Math.max(0, (newConMod - prevConMod) * hero.level));
+  return true;
+}
+
+export function spendLevelUpFeat(
+  hero: HeroCharacter,
+  featId: string,
+  blessings: BlessingId[] = [],
+): boolean {
+  if (hero.levelUpPoints <= 0 || hero.campFeats.includes(featId)) return false;
+  hero.campFeats.push(featId);
+  hero.levelUpPoints -= 1;
+  const prevMax = hero.maxHp;
+  const sheet = computeEffectiveSheet(hero, blessings);
+  hero.maxHp = sheet.maxHp;
+  if (hero.maxHp > prevMax) {
+    hero.currentHp = Math.min(hero.maxHp, hero.currentHp + (hero.maxHp - prevMax));
+  }
+  return true;
+}
+
+export function pruneHeroAbility(hero: HeroCharacter, abilityId: string): boolean {
+  if (hero.trimmedAbilityIds.includes(abilityId)) return false;
+  hero.trimmedAbilityIds.push(abilityId);
+  return true;
+}
+
 export function getEquippedItems(hero: HeroCharacter): GearItemDef[] {
   const list: GearItemDef[] = [];
   if (hero.equipment.weapon) list.push(hero.equipment.weapon);
@@ -352,7 +474,10 @@ export function getEquippedItems(hero: HeroCharacter): GearItemDef[] {
   return list;
 }
 
-export function computeEffectiveSheet(hero: HeroCharacter): EffectiveSheet {
+export function computeEffectiveSheet(
+  hero: HeroCharacter,
+  blessings: BlessingId[] = [],
+): EffectiveSheet {
   const stats = { ...hero.stats };
   const items = getEquippedItems(hero);
   const warnings: string[] = [];
@@ -394,10 +519,13 @@ export function computeEffectiveSheet(hero: HeroCharacter): EffectiveSheet {
   if (hero.alignment.law === 'neutral' || hero.alignment.moral === 'neutral') {
     ac += 1;
   }
+  if (blessings.includes('blessing_war') && hero.archetype === 'frontliner') {
+    ac += 1;
+  }
 
-  // Max HP (scales if CON boosted by Amulet of Health or Promotion Tough feat)
+  // Max HP (scales if CON boosted by Amulet of Health or Campfire Tough feat)
   const conDiff = mod(stats.con) - mod(hero.stats.con);
-  const toughBonus = hero.promotionFeats.includes('Tough (+2 HP/Lvl)') ? hero.level * 2 : 0;
+  const toughBonus = hero.campFeats.includes('Tough (+2 HP/Lvl)') ? hero.level * 2 : 0;
   const maxHp = Math.max(4, hero.baseMaxHp + conDiff * hero.level + toughBonus);
 
   let saveBonus = hero.alignment.law === 'lawful' ? 1 : 0;
@@ -413,8 +541,21 @@ export function computeEffectiveSheet(hero: HeroCharacter): EffectiveSheet {
       spellAttackBonus += item.bonuses.attackBonus ?? 0;
     }
   }
-  if (hero.promotionFeats.includes('Alert (+3 Init)')) {
+  if (hero.campFeats.includes('Alert (+3 Init)')) {
     initBonus += 3;
+  }
+  if (hero.campFeats.includes('War Caster (+2 Saves)')) {
+    saveBonus += 2;
+  }
+  if (blessings.includes('blessing_shadow')) {
+    initBonus += 2;
+  }
+  if (blessings.includes('blessing_arcane')) {
+    spellDcBonus += 2;
+    spellAttackBonus += 2;
+  }
+  if (blessings.includes('blessing_bulwark')) {
+    saveBonus += 1;
   }
 
   const castStat = hero.classId === 'cleric' ? stats.wis : stats.int;
@@ -717,8 +858,9 @@ export function heroToCombatUnit(
   hero: HeroCharacter,
   defaultPos: Vec2,
   partyInitBonus: number,
+  blessings: BlessingId[] = [],
 ): Unit {
-  const sheet = computeEffectiveSheet(hero);
+  const sheet = computeEffectiveSheet(hero, blessings);
   const items = getEquippedItems(hero);
   const dexMod = mod(sheet.stats.dex);
   const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6);
@@ -841,8 +983,8 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
       archetype: tpl.archetype,
       level: 3,
       xp: 900,
-      promotionTier: 0,
-      promotionFeats: [],
+      levelUpPoints: 0,
+      campFeats: [],
       trimmedAbilityIds: [],
       stats: { ...tpl.stats },
       saveProfs: [...tpl.saveProfs],

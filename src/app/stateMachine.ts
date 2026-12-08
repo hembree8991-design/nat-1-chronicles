@@ -1,6 +1,7 @@
 export type ScreenId =
   | 'MAIN_MENU'
   | 'TAVERN_DRAFT'
+  | 'BLESSING_SELECT'
   | 'ACT_MAP'
   | 'STAGING'
   | 'COMBAT'
@@ -24,17 +25,18 @@ export interface ScreenMeta {
 export const SCREEN_META: Record<ScreenId, ScreenMeta> = {
   MAIN_MENU: { title: 'Main Menu', milestone: 1.5, showsTopBar: false },
   TAVERN_DRAFT: { title: 'Tavern Draft', milestone: 2, showsTopBar: false },
-  ACT_MAP: { title: 'Act Map', milestone: 4, showsTopBar: true },
+  BLESSING_SELECT: { title: 'Shrine of Blessings', milestone: 3, showsTopBar: true },
+  ACT_MAP: { title: 'Act 1 Map', milestone: 3, showsTopBar: true },
   STAGING: { title: 'Pre-Fight Staging', milestone: 1.5, showsTopBar: true },
   COMBAT: { title: 'Battle Arena', milestone: 1.5, showsTopBar: true },
   POST_COMBAT: { title: 'Victory & Spoils', milestone: 1.5, showsTopBar: true },
-  RECRUITMENT: { title: 'Recruitment Office', milestone: 2, showsTopBar: true },
+  RECRUITMENT: { title: 'Guild Outpost', milestone: 2, showsTopBar: true },
   CAMPFIRE: { title: 'Campfire Rest', milestone: 3, showsTopBar: true },
-  EVENT: { title: 'Dungeon Event', milestone: 4, showsTopBar: true },
+  EVENT: { title: 'Borderland Event', milestone: 3, showsTopBar: true },
   RELIC_DRAFT: { title: 'Boss Relic Pedestal', milestone: 4, showsTopBar: true },
   GUILD_HUB: { title: "Adventurer's Guild", milestone: 4, showsTopBar: false },
   BESTIARY: { title: 'Monster Manual', milestone: 4, showsTopBar: false },
-  RUN_SUMMARY: { title: 'Chronicle Summary', milestone: 4, showsTopBar: false },
+  RUN_SUMMARY: { title: 'Chronicle Summary', milestone: 3, showsTopBar: false },
 };
 
 export interface StateChangeEvent {

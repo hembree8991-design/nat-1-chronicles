@@ -32,7 +32,6 @@ export class CalloutsUI {
     private readonly worldOverlay: HTMLElement,
     private readonly sceneManager: SceneManager,
     private readonly vfx: VfxManager,
-    private readonly onInspireUnit: (unitId: string) => void,
   ) {
     this.goldFlash = document.createElement('div');
     this.goldFlash.className = 'gold-flash';
@@ -112,11 +111,6 @@ export class CalloutsUI {
     if (style === 'crit') el.classList.add('crit');
     if (isWindup && team === 'hero') {
       el.classList.add('hero-windup');
-      el.title = 'Click to veto with DM Inspiration';
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.onInspireUnit(unitId);
-      });
     }
     el.textContent = text;
     this.worldOverlay.appendChild(el);

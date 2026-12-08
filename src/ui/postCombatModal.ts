@@ -4,6 +4,9 @@ import { DIFFICULTIES, type DifficultyId } from '../sim/difficulty.ts';
 export interface PostCombatCallbacks {
   onFightAgain: () => void;
   onRetrySeed: () => void;
+  onReturnMap?: () => void;
+  onClaimBossBlessing?: () => void;
+  onRunSummary?: () => void;
   onWaystation?: () => void;
   onMainMenu: () => void;
 }
@@ -68,29 +71,57 @@ export class PostCombatModalUI {
       droppedItemName?: string;
     } | null,
     difficulty: DifficultyId = 'story',
+    ctx?: { mode: 'run' | 'sandbox'; bossCleared: boolean },
   ): void {
     const mvp = tracker.mvp();
     const blunder = tracker.worstBlunder();
     const heroRows = tracker.rows('hero');
     const enemyRows = tracker.rows('enemy');
     const diffCfg = DIFFICULTIES[difficulty];
+    const mode = ctx?.mode ?? 'sandbox';
+    const bossCleared = Boolean(ctx?.bossCleared && result === 'victory');
 
-    const titleText = result === 'victory' ? 'VICTORY!' : 'PARTY WIPED';
+    const titleText = bossCleared
+      ? 'ACT 1 BOSS SLAIN!'
+      : result === 'victory'
+        ? 'VICTORY!'
+        : 'PARTY WIPED';
     const titleColor = result === 'victory' ? '#3a1f0d' : 'var(--crimson)';
 
     const lootLine = lootSummary
-      ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} XP${lootSummary.droppedItemName ? ` · Found ${lootSummary.droppedItemName}` : ''}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
+      ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} Roster XP${lootSummary.droppedItemName ? ` · Found ${lootSummary.droppedItemName}` : ''}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
       : 'Roster synced to Party Pack.';
 
+    const bossBannerHtml = bossCleared
+      ? `<div class="post-boss-banner" style="background-image: linear-gradient(180deg, rgba(14,10,12,0.18), rgba(14,10,12,0.86)), url('./assets/art/boss_banner.png');">
+           <span class="title-font" style="font-size:15px; color:var(--gold-bright);">The Bugbear War-Chief Falls — Claim Your Post-Act Patron Blessing!</span>
+         </div>`
+      : '';
+
+    const actionsHtml =
+      mode === 'run'
+        ? result === 'victory'
+          ? bossCleared
+            ? `<button type="button" id="pc-boss-blessing" class="retro-btn primary">Claim Act 1 Victory Blessing ▶</button>`
+            : `<button type="button" id="pc-map" class="retro-btn primary">Continue on Act 1 Map ▶</button>`
+          : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Battle</button>
+             <button type="button" id="pc-summary" class="retro-btn parchment-btn">Chronicle Summary</button>
+             <button type="button" id="pc-main" class="retro-btn primary">Main Menu</button>`
+        : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Seed</button>
+           <button type="button" id="pc-waystation" class="retro-btn parchment-btn">Outpost</button>
+           <button type="button" id="pc-main" class="retro-btn parchment-btn">Main Menu</button>
+           <button type="button" id="pc-again" class="retro-btn primary">Fight Again</button>`;
+
     this.card.innerHTML = `
+      ${bossBannerHtml}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <h2 class="title-font" style="color:${titleColor};">${titleText}</h2>
+        <h2 class="title-font" style="color:${titleColor}; margin:0;">${titleText}</h2>
         <div style="display:flex; align-items:center; gap:6px;">
           <span class="badge-pill diff-pill diff-${difficulty}">${diffCfg.shortLabel}</span>
           <span class="wax-seal">${duration.toFixed(1)}s</span>
         </div>
       </div>
-      <div style="font-size:12px; margin-bottom:8px;">
+      <div style="font-size:12px; margin:6px 0 8px;">
         <strong>Run MVP:</strong> ${mvp ? `${mvp.name} (${mvp.damageDealt} Dmg · ${mvp.healingDone} Heal · ${mvp.mitigated} Mit)` : '—'}
       </div>
       <div style="padding:6px 8px; border:1px dashed #6b4e33; background:rgba(36,25,17,0.06); color:var(--ink); font-size:11px; margin-bottom:10px;">
@@ -113,11 +144,8 @@ export class PostCombatModalUI {
           }
         </div>
       </div>
-      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
-        <button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Seed</button>
-        <button type="button" id="pc-waystation" class="retro-btn parchment-btn">Waystation</button>
-        <button type="button" id="pc-main" class="retro-btn parchment-btn">Main Menu</button>
-        <button type="button" id="pc-again" class="retro-btn primary">Fight Again</button>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap;">
+        ${actionsHtml}
       </div>
     `;
 
@@ -130,6 +158,11 @@ export class PostCombatModalUI {
     });
     this.card.querySelector('#pc-again')?.addEventListener('click', () => this.cb.onFightAgain());
     this.card.querySelector('#pc-retry')?.addEventListener('click', () => this.cb.onRetrySeed());
+    this.card.querySelector('#pc-map')?.addEventListener('click', () => this.cb.onReturnMap?.());
+    this.card
+      .querySelector('#pc-boss-blessing')
+      ?.addEventListener('click', () => this.cb.onClaimBossBlessing?.());
+    this.card.querySelector('#pc-summary')?.addEventListener('click', () => this.cb.onRunSummary?.());
     this.card.querySelector('#pc-waystation')?.addEventListener('click', () => this.cb.onWaystation?.());
     this.card.querySelector('#pc-main')?.addEventListener('click', () => this.cb.onMainMenu());
 

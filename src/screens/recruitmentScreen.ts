@@ -1,20 +1,17 @@
 import { alignmentLabel } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
-import type { GearItemDef } from '../data/items.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
-import {
-  computeBehaviorBar,
-  type HeroCharacter,
-} from '../sim/characterGen.ts';
+import { computeBehaviorBar } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
 import {
   buyGuildService,
   calculateSeveranceRefund,
+  completeMapNode,
   dismissHero,
   generateWaystation,
   getGuildUpgradeCost,
@@ -33,7 +30,7 @@ export class RecruitmentScreen implements Screen {
   private topBar: TopBarUI | null = null;
   private rng = new SeededRng(Date.now());
   private pendingContractIdForDismiss: string | null = null;
-  private promotionDraft: { hero: HeroCharacter; items: GearItemDef[] } | null = null;
+  private nodeId: string | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -44,9 +41,10 @@ export class RecruitmentScreen implements Screen {
     private readonly getRunState: () => RunState,
   ) {}
 
-  public enter(_id: ScreenId): void {
+  public enter(_id: ScreenId, params?: Record<string, unknown>): void {
     const run = this.getRunState();
-    this.rng = new SeededRng(run.seed + run.encountersWon * 131 + 77);
+    this.nodeId = typeof params?.nodeId === 'string' ? params.nodeId : run.activeNodeId;
+    this.rng = new SeededRng(run.seed + run.encountersWon * 131 + run.actMap.visitedNodeIds.length * 47 + 77);
 
     this.sceneManager.setDiorama('waystation');
     this.audio.startAmbient('fire');
@@ -96,11 +94,7 @@ export class RecruitmentScreen implements Screen {
     this.pendingContractIdForDismiss = null;
     this.audio.play('confirm');
 
-    if (res.promotedHero && res.promotionDraftItems) {
-      this.promotionDraft = { hero: res.promotedHero, items: res.promotionDraftItems };
-      const tierLabel = res.promotedHero.promotionTier === 1 ? 'SILVER' : 'GOLD';
-      this.toast.show(`${res.promotedHero.name} promoted to ${tierLabel}! Choose a Magic Item.`);
-    } else if (res.hiredHero) {
+    if (res.hiredHero) {
       this.toast.show(`Recruited ${res.hiredHero.name} (${res.hiredHero.classId.toUpperCase()})!`);
     }
 
@@ -111,7 +105,7 @@ export class RecruitmentScreen implements Screen {
   public render(): void {
     if (!this.root) return;
     const run = this.getRunState();
-    this.topBar?.syncRun(run, false);
+    this.topBar?.syncRun(run, false, true, `Guild Outpost · Act ${run.act}`);
     const ws = run.waystation;
     if (!ws) return;
 
@@ -122,21 +116,23 @@ export class RecruitmentScreen implements Screen {
     header.className = 'recruit-header retro-panel';
     const upCost = getGuildUpgradeCost(run.guildTier);
     const rerollCost = getRerollCost(run);
+    const leaveLabel =
+      run.mode === 'run' ? 'Continue on Act 1 Map ▶' : 'Return to Staging ▶';
 
     header.innerHTML = `
-      <div style="display:flex; align-items:center; gap:10px;">
-        <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Guild Waystation — Recruitment Office</span>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Borderland Guild Outpost</span>
         <span class="badge-pill">GOLD: ${run.gold}G</span>
         <span class="badge-pill">GUILD TIER ${run.guildTier}/5</span>
       </div>
-      <div style="display:flex; align-items:center; gap:7px;">
+      <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
         <button type="button" id="rec-upgrade" class="retro-btn" ${run.guildTier >= 5 || run.gold < upCost ? 'disabled' : ''}>
           ${run.guildTier >= 5 ? 'Max Guild Tier' : `Upgrade Tier (${upCost}G)`}
         </button>
         <button type="button" id="rec-reroll" class="retro-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
           Reroll Board (${rerollCost}G)
         </button>
-        <button type="button" id="rec-leave" class="retro-btn primary">Leave Waystation → Next Fight</button>
+        <button type="button" id="rec-leave" class="retro-btn primary">${leaveLabel}</button>
       </div>
     `;
 
@@ -155,28 +151,26 @@ export class RecruitmentScreen implements Screen {
       }
     });
     header.querySelector('#rec-leave')?.addEventListener('click', () => {
-      run.waystation = null; // refresh next time waystation is visited
+      run.waystation = null;
       this.audio.play('confirm');
-      this.router.goTo('STAGING');
+      if (run.mode === 'run') {
+        completeMapNode(run, this.nodeId);
+        this.router.goTo('ACT_MAP');
+      } else {
+        this.router.goTo('STAGING');
+      }
     });
     this.root.appendChild(header);
 
-    // Main Split: Left 70% Contracts | Right 30% Services
+    // Main Split: Left 70% Mercenary Contracts | Right 30% Guild Services
     const split = document.createElement('div');
     split.className = 'recruit-main-split';
 
     const contractsCol = document.createElement('div');
     contractsCol.className = 'recruit-contracts-grid';
 
-    const rosterClasses = new Set(
-      [...run.activeParty, ...run.bench]
-        .filter((h) => h.promotionTier < 2)
-        .map((h) => h.classId),
-    );
-
     ws.contracts.forEach((c, idx) => {
       const h = c.hero;
-      const isPromo = rosterClasses.has(h.classId);
       const beh = computeBehaviorBar(h);
       const bg = BACKGROUNDS[h.background];
       const trait = TRAITS[h.trait];
@@ -196,7 +190,6 @@ export class RecruitmentScreen implements Screen {
           <div style="flex:1; min-width:0;">
             <div class="title-font" style="font-size:12.5px; color:#3a1f0d;">
               ${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}
-              ${isPromo ? '<span class="promo-badge">PROMOTE!</span>' : ''}
             </div>
             <div style="font-size:9.5px; color:var(--ink-muted);">${h.raceName} · ${alignmentLabel(h.alignment)}</div>
           </div>
@@ -224,7 +217,7 @@ export class RecruitmentScreen implements Screen {
             ${c.pinned ? 'Pinned' : 'Pin'}
           </button>
           <button type="button" class="retro-btn primary" data-hire style="flex:2;" ${run.gold < c.costGold ? 'disabled' : ''}>
-            ${isPromo ? `Promote (${c.costGold}G)` : `Hire (${c.costGold}G)`}
+            Hire (${c.costGold}G)
           </button>
         </div>
       `;
@@ -252,15 +245,15 @@ export class RecruitmentScreen implements Screen {
     // Right 30%: Guild Services
     const servicesCol = document.createElement('div');
     servicesCol.className = 'recruit-services-col parchment';
-    servicesCol.innerHTML = `<div class="title-font" style="font-size:14px; border-bottom:1px solid #6b4e33; padding-bottom:4px;">Guild Services &amp; Inn</div>`;
+    servicesCol.innerHTML = `<div class="title-font" style="font-size:14px; border-bottom:1px solid #6b4e33; padding-bottom:4px;">Outpost Supplies &amp; Medic</div>`;
 
     for (const srv of ws.services) {
       const box = document.createElement('div');
       box.className = 'service-card';
       box.innerHTML = `
-        <div style="display:flex; justify-content:space-between; font-weight:700; font-size:11px;">
-          <span>${srv.name}</span>
-          <span>${srv.costGold}G</span>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:11px;">${srv.name}</strong>
+          <span class="wax-seal">${srv.costGold}G</span>
         </div>
         <div style="font-size:10px; color:var(--ink-muted);">${srv.description}</div>
         <button type="button" class="retro-btn parchment-btn" ${srv.purchased || run.gold < srv.costGold ? 'disabled' : ''}>
@@ -268,9 +261,9 @@ export class RecruitmentScreen implements Screen {
         </button>
       `;
       box.querySelector('button')?.addEventListener('click', () => {
-        const res = buyGuildService(run, srv.id);
-        this.toast.show(res.msg);
-        if (res.ok) this.audio.play('confirm');
+        const r = buyGuildService(run, srv.id);
+        this.audio.play(r.ok ? 'confirm' : 'blip');
+        this.toast.show(r.msg);
         this.render();
       });
       servicesCol.appendChild(box);
@@ -279,30 +272,28 @@ export class RecruitmentScreen implements Screen {
     split.append(contractsCol, servicesCol);
     this.root.appendChild(split);
 
-    // Bottom Dock: Active (4) + Bench (2) with Dismiss (+50%G & zero-loss gear strip)
+    // Bottom Dock: Roster + Dismiss (50% Refund + Zero-Loss Gear Return)
     const bottom = document.createElement('div');
     bottom.className = 'recruit-bottom-dock retro-panel';
 
     const rosterRow = document.createElement('div');
     rosterRow.className = 'roster-mini-row';
-    const allRoster: Array<{ hero: HeroCharacter; zone: string }> = [
-      ...run.activeParty.map((hero) => ({ hero, zone: 'ACTIVE' })),
-      ...run.bench.map((hero) => ({ hero, zone: 'BENCH' })),
+    const allRoster = [
+      ...run.activeParty.map((hero) => ({ hero, zone: 'ACTIVE' as const })),
+      ...run.bench.map((hero) => ({ hero, zone: 'BENCH' as const })),
     ];
-    const canDismiss = allRoster.length > 1;
 
     for (const { hero, zone } of allRoster) {
-      const tierTag = hero.promotionTier === 2 ? 'GOLD' : hero.promotionTier === 1 ? 'SILVER' : 'BRONZE';
       const refund = calculateSeveranceRefund(hero);
       const card = document.createElement('div');
       card.className = 'roster-mini-card';
       card.innerHTML = `
         <div style="display:flex; justify-content:space-between;">
-          <strong>${hero.name} (${hero.classId.toUpperCase()})</strong>
-          <span style="color:var(--gold);">${zone}</span>
+          <strong>${hero.name}</strong>
+          <span style="color:var(--gold-bright);">${zone}</span>
         </div>
-        <div style="font-size:9px; color:#b7c6e6;">Lvl ${hero.level} · ${tierTag} · HP ${hero.currentHp}/${hero.maxHp}</div>
-        <button type="button" class="retro-btn" style="padding:2px 5px; font-size:9px;" ${!canDismiss ? 'disabled' : ''}>
+        <div style="color:#b7c6e6;">L${hero.level} ${hero.classId.toUpperCase()} · ${hero.alive ? `${hero.currentHp}/${hero.maxHp}` : 'FALLEN'}</div>
+        <button type="button" class="retro-btn" style="padding:2px 5px; font-size:9px;" ${allRoster.length <= 1 ? 'disabled' : ''}>
           Dismiss (+${refund}G)
         </button>
       `;
@@ -356,48 +347,6 @@ export class RecruitmentScreen implements Screen {
         this.pendingContractIdForDismiss = null;
         this.render();
       });
-      backdrop.appendChild(modal);
-      this.root.appendChild(backdrop);
-    }
-
-    // 1-of-3 Guild Promotion Magic Item Draft Modal
-    if (this.promotionDraft) {
-      const { hero, items } = this.promotionDraft;
-      const backdrop = document.createElement('div');
-      backdrop.className = 'center-modal-backdrop';
-      const modal = document.createElement('div');
-      modal.className = 'parchment-card parchment';
-      modal.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h2 class="title-font">${hero.name} Promoted!</h2>
-          <span class="wax-seal">${hero.promotionTier === 1 ? 'SILVER TIER' : 'GOLD TIER'}</span>
-        </div>
-        <p style="font-size:11px;">Gained Feat: <strong>${hero.promotionFeats[hero.promotionFeats.length - 1]}</strong>! Choose 1 of 3 Magic Items for your Party Pack:</p>
-        <div id="promo-items" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px;"></div>
-      `;
-      const gridEl = modal.querySelector('#promo-items')!;
-      for (const item of items) {
-        const profOk = !item.proficiencyReq || hero.proficiencies.includes(item.proficiencyReq);
-        const card = document.createElement('div');
-        card.className = 'service-card';
-        card.innerHTML = `
-          <div style="font-weight:700; font-size:11px;">${item.name}</div>
-          <div style="font-size:9px; text-transform:uppercase; color:var(--stat-gold);">${item.rarity} · ${item.slot}</div>
-          <div style="font-size:10px;">${item.summary}</div>
-          <div style="font-size:9.5px; color:${profOk ? '#2b8a3e' : 'var(--crimson)'};">
-            ${profOk ? '✓ Proficient' : '⚠ Missing Proficiency'}
-          </div>
-          <button type="button" class="retro-btn primary">Claim Item</button>
-        `;
-        card.querySelector('button')?.addEventListener('click', () => {
-          run.partyPack.push(item);
-          this.promotionDraft = null;
-          this.audio.play('confirm');
-          this.toast.show(`Added ${item.name} to Party Pack!`);
-          this.render();
-        });
-        gridEl.appendChild(card);
-      }
       backdrop.appendChild(modal);
       this.root.appendChild(backdrop);
     }

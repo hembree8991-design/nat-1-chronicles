@@ -1,3 +1,4 @@
+import type { BlessingId } from '../data/blessings.ts';
 import { HERO_TEMPLATES } from '../data/classes.ts';
 import { ENCOUNTERS } from '../data/encounters.ts';
 import { ENEMY_TEMPLATES } from '../data/enemies.ts';
@@ -47,6 +48,7 @@ export class CombatEngine {
   public readonly seed: number;
   public readonly difficulty: DifficultyId;
   public readonly difficultyConfig: DifficultyConfig;
+  public readonly blessings: BlessingId[];
   public readonly rng: SeededRng;
 
   public phase: 'staging' | 'combat' | 'victory' | 'defeat' = 'staging';
@@ -63,30 +65,39 @@ export class CombatEngine {
   private prevWithinReach = new Set<string>();
   private unitInWeb = new Set<string>();
   private heroOrderIds: string[] = [];
+  private mercyUsedByUnit = new Set<string>();
+  private fortuneRerollUsed = new Set<string>();
 
   constructor(
     encounterId: EncounterId,
     seed: number,
     customHeroUnits?: Unit[],
     difficulty: DifficultyId = 'normal',
+    blessings: BlessingId[] = [],
   ) {
     this.encounterId = encounterId;
     this.seed = seed;
     this.difficulty = difficulty;
     this.difficultyConfig = DIFFICULTIES[difficulty];
+    this.blessings = [...blessings];
     this.rng = new SeededRng(seed);
     this.initUnits(customHeroUnits);
+  }
+
+  public hasBlessing(id: BlessingId): boolean {
+    return this.blessings.includes(id);
   }
 
   private initUnits(customHeroUnits?: Unit[]): void {
     this.units = [];
     this.heroOrderIds = [];
     const dc = this.difficultyConfig;
+    const heroHpMult = dc.heroHpMult * (this.hasBlessing('blessing_bulwark') ? 1.15 : 1);
 
     if (customHeroUnits && customHeroUnits.length > 0) {
       for (const hu of customHeroUnits) {
         this.heroOrderIds.push(hu.id);
-        const scaledMaxHp = Math.max(1, Math.round(hu.maxHp * dc.heroHpMult));
+        const scaledMaxHp = Math.max(1, Math.round(hu.maxHp * heroHpMult));
         const hpCushion = scaledMaxHp - hu.maxHp;
         const scaledHp = clamp(hu.hp + hpCushion, 1, scaledMaxHp);
         this.units.push({
@@ -118,7 +129,11 @@ export class CombatEngine {
         this.heroOrderIds.push(h.id);
         const dexMod = mod(h.stats.dex);
         const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6);
-        const scaledMaxHp = Math.max(1, Math.round(h.maxHp * dc.heroHpMult));
+        const scaledMaxHp = Math.max(1, Math.round(h.maxHp * heroHpMult));
+        const extraAc = this.hasBlessing('blessing_war') && h.archetype === 'frontliner' ? 1 : 0;
+        const extraInit = this.hasBlessing('blessing_shadow') ? 2 : 0;
+        const extraSave = this.hasBlessing('blessing_bulwark') ? 1 : 0;
+        const extraSpell = this.hasBlessing('blessing_arcane') ? 2 : 0;
         this.units.push({
           id: h.id,
           name: h.name,
@@ -133,7 +148,7 @@ export class CombatEngine {
           maxHp: scaledMaxHp,
           baseMaxHp: scaledMaxHp,
           hp: scaledMaxHp,
-          ac: h.ac,
+          ac: h.ac + extraAc,
           speedFt: h.speedFt,
           radius: h.radius,
           pos: { ...h.defaultPos },
@@ -152,7 +167,14 @@ export class CombatEngine {
           deathSaves: { s: 0, f: 0 },
           trait: h.trait,
           alignment: { ...h.alignment },
-          abilities: h.abilities.map((a) => ({ ...a })),
+          abilities: h.abilities.map((a) => ({
+            ...a,
+            saveDc: a.saveDc !== undefined ? a.saveDc + extraSpell : undefined,
+            attackBonus:
+              a.kind === 'spell' && a.attackBonus !== undefined
+                ? a.attackBonus + extraSpell
+                : a.attackBonus,
+          })),
           perFightUses: {},
           abilityLastTurn: {},
           turnsTaken: 0,
@@ -167,10 +189,12 @@ export class CombatEngine {
           vetoedThisTurn: [],
           desiredPoint: { ...h.defaultPos },
           isBoss: false,
-          initBonus: 0,
+          initBonus: extraInit,
           initRoll: null,
-          spellAttackBonus: h.spellAttackBonus,
-          spellSaveDc: h.spellSaveDc,
+          itemSaveBonus: extraSave,
+          spellAttackBonus:
+            h.spellAttackBonus !== undefined ? h.spellAttackBonus + extraSpell : undefined,
+          spellSaveDc: h.spellSaveDc !== undefined ? h.spellSaveDc + extraSpell : undefined,
         });
       }
     }
@@ -729,6 +753,47 @@ export class CombatEngine {
     this.zones = remainingZones;
   }
 
+  private isCatastrophicBlunder(unit: Unit, chosen: CandidateAction): boolean {
+    if (unit.team !== 'hero') return false;
+    const ab = unit.abilities.find((a) => a.id === chosen.abilityId);
+    if (!ab) return false;
+
+    // 1. Ignoring a downed or critical (<25% HP) ally while holding an affordable ally heal
+    const hasHealReady = unit.abilities.some(
+      (a) =>
+        a.tags.includes('heal') &&
+        a.targeting === 'ally' &&
+        (a.slotLevel === 0 || unit.slots[a.slotLevel as 1 | 2 | 3].cur > 0),
+    );
+    if (hasHealReady && !ab.tags.includes('heal')) {
+      const needHeal = this.units.some(
+        (a) =>
+          a.team === 'hero' &&
+          (a.state === 'downed' || (isConscious(a) && a.hp < a.maxHp * 0.25)),
+      );
+      if (needHeal) return true;
+    }
+
+    // 2. Dropping active Haste concentration for another concentration spell
+    if (ab.concentration && unit.concentration?.spellId === 'haste') {
+      return true;
+    }
+
+    // 3. Fireball blast hitting an ally
+    if (ab.id === 'fireball' && chosen.point) {
+      const r = ab.aoe?.radius ?? 15;
+      const hitsAlly = this.units.some(
+        (u) =>
+          u.team === 'hero' &&
+          isConscious(u) &&
+          dist(chosen.point!, u.pos) <= r + u.radius * 0.5,
+      );
+      if (hitsAlly) return true;
+    }
+
+    return false;
+  }
+
   private startUnitTurn(unit: Unit): void {
     this.removeStatusesByKind(unit, 'shielded');
     this.removeStatusesByKind(unit, 'disengaged');
@@ -738,12 +803,47 @@ export class CombatEngine {
     unit.vetoedThisTurn = [];
     unit.turnsTaken += 1;
 
-    const decision = chooseAction(unit, 'action', this.units, this.summons, this.rng);
+    let decision = chooseAction(unit, 'action', this.units, this.summons, this.rng);
     if (!decision.chosen) {
       unit.timer = 0;
       unit.state = 'idle';
       this.tryBonusAction(unit);
       return;
+    }
+
+    // Automatic DM Inspiration Safety Net (100% hands-off combat)
+    if (
+      unit.team === 'hero' &&
+      this.inspiration.cur > 0 &&
+      this.isCatastrophicBlunder(unit, decision.chosen)
+    ) {
+      const vetoedId = decision.chosen.abilityId;
+      const vetoedName = decision.chosen.abilityName;
+      unit.vetoedThisTurn.push(vetoedId);
+      const rerollDecision = chooseAction(unit, 'action', this.units, this.summons, this.rng);
+      if (rerollDecision.chosen && rerollDecision.chosen.abilityId !== vetoedId) {
+        this.inspiration.cur -= 1;
+        const trayRoll = this.rng.d(20);
+        decision = rerollDecision;
+        this.events.push({
+          t: this.time,
+          type: 'INSPIRATION_REROLL',
+          unitId: unit.id,
+          unitName: unit.name,
+          vetoedName,
+          newName: decision.chosen!.abilityName,
+          chargesLeft: this.inspiration.cur,
+          roll: trayRoll,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'AUTO-INSPIRATION!',
+          style: 'gold',
+        });
+      }
     }
 
     this.events.push({
@@ -752,8 +852,8 @@ export class CombatEngine {
       unitId: unit.id,
       unitName: unit.name,
       economy: 'action',
-      chosenAbilityId: decision.chosen.abilityId,
-      chosenName: decision.chosen.abilityName,
+      chosenAbilityId: decision.chosen!.abilityId,
+      chosenName: decision.chosen!.abilityName,
       topOptions: decision.topOptions,
     });
 
@@ -784,7 +884,7 @@ export class CombatEngine {
       }
     }
 
-    this.beginCandidateAction(unit, decision.chosen);
+    this.beginCandidateAction(unit, decision.chosen!);
   }
 
   private beginCandidateAction(unit: Unit, cand: CandidateAction): void {
@@ -1127,7 +1227,8 @@ export class CombatEngine {
           sourceName: ab.name,
         });
         if (!save.success) {
-          const dmg = this.rng.roll(ab.damageDice ?? '1d8').total;
+          const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
+          const dmg = this.rng.roll(ab.damageDice ?? '1d8').total + arcaneBonus;
           this.applyDamage(unit, tgt, dmg, 'radiant', false, ab.name);
         } else {
           this.events.push({
@@ -1228,7 +1329,9 @@ export class CombatEngine {
         );
         this.emitAttackEvent(unit, tgt, ab.name, atk);
         if (atk.result === 'hit' || atk.result === 'crit') {
-          const dmg = this.rng.roll(ab.damageDice ?? '1d10', atk.result === 'crit').total;
+          const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
+          const dmg =
+            this.rng.roll(ab.damageDice ?? '1d10', atk.result === 'crit').total + arcaneBonus;
           this.applyDamage(unit, tgt, dmg, 'fire', atk.result === 'crit', ab.name);
         }
         break;
@@ -1245,7 +1348,8 @@ export class CombatEngine {
           aoeRadius: radius,
         });
         const dc = ab.saveDc ?? unit.spellSaveDc ?? 13;
-        const baseDmg = this.rng.roll(ab.damageDice ?? '6d6').total;
+        const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
+        const baseDmg = this.rng.roll(ab.damageDice ?? '6d6').total + arcaneBonus;
         let alliesHit = 0;
         let friendlyDmgTotal = 0;
         let allyDownedByBlast = false;
@@ -1409,15 +1513,50 @@ export class CombatEngine {
     }
 
     const oilBonus = attacker.stagedBuffs?.includes('oil_sharpness') ? 2 : 0;
+    const warAtkBonus =
+      attacker.team === 'hero' && this.hasBlessing('blessing_war') ? 1 : 0;
+    const isShadowStrike =
+      attacker.team === 'hero' &&
+      this.hasBlessing('blessing_shadow') &&
+      (attacker.archetype === 'skirmisher' || ab.damageType === 'piercing');
+    const effCritMin = isShadowStrike ? Math.min(ab.critMin ?? 20, 19) : (ab.critMin ?? 20);
+
     let atk = rollAttack(
       this.rng,
       attacker,
       target,
-      (ab.attackBonus ?? 4) + oilBonus,
+      (ab.attackBonus ?? 4) + oilBonus + warAtkBonus,
       ab.isRanged,
-      ab.critMin ?? 20,
+      effCritMin,
       this.units,
     );
+
+    // Favor of the Laughing Coin: reroll 1st Nat 1 attack fumble per hero per fight
+    if (
+      atk.result === 'nat1' &&
+      attacker.team === 'hero' &&
+      this.hasBlessing('blessing_fortune') &&
+      !this.fortuneRerollUsed.has(attacker.id)
+    ) {
+      this.fortuneRerollUsed.add(attacker.id);
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: attacker.id,
+        team: attacker.team,
+        text: 'FORTUNE REROLL!',
+        style: 'gold',
+      });
+      atk = rollAttack(
+        this.rng,
+        attacker,
+        target,
+        (ab.attackBonus ?? 4) + oilBonus + warAtkBonus,
+        ab.isRanged,
+        effCritMin,
+        this.units,
+      );
+    }
 
     // Shield Reaction check (Wizard L1 slot)
     if (
@@ -1468,6 +1607,12 @@ export class CombatEngine {
     if (atk.result === 'hit' || atk.result === 'crit') {
       const isCrit = atk.result === 'crit';
       let dmg = this.rng.roll(ab.damageDice ?? '1d6', isCrit).total + oilBonus;
+      if (attacker.team === 'hero' && !ab.isRanged && this.hasBlessing('blessing_war')) {
+        dmg += 2;
+      }
+      if (isShadowStrike) {
+        dmg += 3;
+      }
       if (isCrit && attacker.alignment?.law === 'chaotic') {
         dmg += this.rng.d(6);
       }
@@ -1785,6 +1930,9 @@ export class CombatEngine {
 
   private applyHealing(source: Unit, target: Unit, amount: number, spellName: string): void {
     if (target.state === 'dead' || target.state === 'stable') return;
+    if (source.team === 'hero' && this.hasBlessing('blessing_mercy')) {
+      amount = Math.ceil(amount * 1.3);
+    }
     if (target.alignment?.moral === 'good') {
       amount = Math.ceil(amount * 1.1);
     }
@@ -1794,25 +1942,39 @@ export class CombatEngine {
     const wasDowned = target.state === 'downed';
 
     if (wasDowned) {
-      // Anti-yo-yo: +1 Wounded stack (-10% maxHp) & skip next Bonus Action
-      const existingWounded = target.statuses.find((s) => s.kind === 'wounded');
-      const stacks = (existingWounded?.stacks ?? 0) + 1;
-      if (existingWounded) {
-        existingWounded.stacks = stacks;
+      const mercyRelief =
+        target.team === 'hero' &&
+        this.hasBlessing('blessing_mercy') &&
+        !this.mercyUsedByUnit.has(target.id);
+
+      let stacks = target.statuses.find((s) => s.kind === 'wounded')?.stacks ?? 0;
+      if (mercyRelief) {
+        this.mercyUsedByUnit.add(target.id);
+        target.state = 'idle';
+        target.deathSaves = { s: 0, f: 0 };
+        target.woundedSkipBonus = false;
+        target.hp = Math.min(target.maxHp, amount);
       } else {
-        target.statuses.push({
-          id: uid('st'),
-          kind: 'wounded',
-          sourceId: source.id,
-          expiresAt: 9999,
-          stacks,
-        });
+        // Anti-yo-yo: +1 Wounded stack (-10% maxHp) & skip next Bonus Action
+        const existingWounded = target.statuses.find((s) => s.kind === 'wounded');
+        stacks = (existingWounded?.stacks ?? 0) + 1;
+        if (existingWounded) {
+          existingWounded.stacks = stacks;
+        } else {
+          target.statuses.push({
+            id: uid('st'),
+            kind: 'wounded',
+            sourceId: source.id,
+            expiresAt: 9999,
+            stacks,
+          });
+        }
+        target.maxHp = Math.max(1, Math.floor(target.baseMaxHp * (1 - 0.1 * stacks)));
+        target.state = 'idle';
+        target.deathSaves = { s: 0, f: 0 };
+        target.woundedSkipBonus = true;
+        target.hp = Math.min(target.maxHp, amount);
       }
-      target.maxHp = Math.max(1, Math.floor(target.baseMaxHp * (1 - 0.1 * stacks)));
-      target.state = 'idle';
-      target.deathSaves = { s: 0, f: 0 };
-      target.woundedSkipBonus = true;
-      target.hp = Math.min(target.maxHp, amount);
 
       this.events.push({
         t: this.time,
@@ -1827,8 +1989,8 @@ export class CombatEngine {
         type: 'CALLOUT',
         unitId: target.id,
         team: target.team,
-        text: 'BACK UP!',
-        style: 'normal',
+        text: mercyRelief ? 'MERCY GRACE!' : 'BACK UP!',
+        style: mercyRelief ? 'gold' : 'normal',
       });
     } else {
       target.hp = Math.min(target.maxHp, target.hp + amount);
@@ -2068,9 +2230,9 @@ export class CombatEngine {
       let dirX = dx / d;
       let dirY = dy / d;
 
-      // Tangential sidestepping if direct path crosses another unit's circle
+      // Tangential sidestepping if direct path crosses another conscious unit's circle
       for (const other of this.units) {
-        if (other.id === u.id || other.state === 'dead') continue;
+        if (other.id === u.id || !isConscious(other)) continue;
         if (u.pendingAction?.targetId === other.id) continue;
         const ox = other.pos.x - u.pos.x;
         const oy = other.pos.y - u.pos.y;
@@ -2129,39 +2291,25 @@ export class CombatEngine {
     for (let iter = 0; iter < 2; iter++) {
       for (let i = 0; i < this.units.length; i++) {
         const a = this.units[i];
-        if (a.state === 'dead') continue;
-        const rA = a.state === 'downed' || a.state === 'stable' ? 1.5 : a.radius;
-        const aImmovable = a.state === 'downed' || a.state === 'stable';
+        if (!isConscious(a)) continue;
 
         for (let j = i + 1; j < this.units.length; j++) {
           const b = this.units[j];
-          if (b.state === 'dead') continue;
-          const rB = b.state === 'downed' || b.state === 'stable' ? 1.5 : b.radius;
-          const bImmovable = b.state === 'downed' || b.state === 'stable';
-          if (aImmovable && bImmovable) continue;
+          if (!isConscious(b)) continue;
 
           const dx = b.pos.x - a.pos.x;
           const dy = b.pos.y - a.pos.y;
           const d = Math.hypot(dx, dy);
-          const minD = rA + rB;
+          const minD = a.radius + b.radius;
           if (d < minD) {
             const overlap = minD - d;
             const ux = d > 0.001 ? dx / d : 1;
             const uy = d > 0.001 ? dy / d : 0;
-
-            if (aImmovable) {
-              b.pos.x = clamp(b.pos.x + ux * overlap, -58, 58);
-              b.pos.y = clamp(b.pos.y + uy * overlap, -28, 28);
-            } else if (bImmovable) {
-              a.pos.x = clamp(a.pos.x - ux * overlap, -58, 58);
-              a.pos.y = clamp(a.pos.y - uy * overlap, -28, 28);
-            } else {
-              const half = overlap * 0.5;
-              a.pos.x = clamp(a.pos.x - ux * half, -58, 58);
-              a.pos.y = clamp(a.pos.y - uy * half, -28, 28);
-              b.pos.x = clamp(b.pos.x + ux * half, -58, 58);
-              b.pos.y = clamp(b.pos.y + uy * half, -28, 28);
-            }
+            const half = overlap * 0.5;
+            a.pos.x = clamp(a.pos.x - ux * half, -58, 58);
+            a.pos.y = clamp(a.pos.y - uy * half, -28, 28);
+            b.pos.x = clamp(b.pos.x + ux * half, -58, 58);
+            b.pos.y = clamp(b.pos.y + uy * half, -28, 28);
           }
         }
       }

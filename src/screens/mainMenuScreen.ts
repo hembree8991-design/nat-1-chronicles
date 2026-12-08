@@ -42,15 +42,16 @@ export class MainMenuScreen implements Screen {
     const root = document.createElement('div');
     root.className = 'main-menu-wrap';
 
-    // Title Block
+    // Title Block with Fantasy Key Art Medallion
     const titleBlock = document.createElement('div');
-    titleBlock.className = 'menu-title-block';
+    titleBlock.className = 'menu-title-block menu-title-framed';
+    titleBlock.style.backgroundImage = `linear-gradient(180deg, rgba(13,18,38,0.28) 0%, rgba(13,18,38,0.88) 100%), url('./assets/art/title_keyart.png')`;
     const h1 = document.createElement('h1');
     h1.className = 'menu-game-title title-font';
     h1.textContent = GAME_TITLE;
     const sub = document.createElement('div');
     sub.className = 'menu-subtitle';
-    sub.textContent = 'HD-2D Retro 5e Autobattler · Tabletop Brain AI';
+    sub.textContent = 'Act 1 Demo · HD-2D 5e Autobattler · Hands-Off Tabletop Brain AI';
     titleBlock.append(h1, sub);
     root.appendChild(titleBlock);
 

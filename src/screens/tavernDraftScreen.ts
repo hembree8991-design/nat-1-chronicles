@@ -129,7 +129,7 @@ export class TavernDraftScreen implements Screen {
     const run = createRunFromDraft(this.seed, drafted, this.rng, 'run', this.selectedDifficulty);
     this.setRunState(run);
     this.audio.play('confirm');
-    this.router.goTo('STAGING', { newRun: true });
+    this.router.goTo('BLESSING_SELECT', { phase: 'start' });
   }
 
   private statBadge(label: string, val: number): string {

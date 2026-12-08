@@ -6,12 +6,17 @@ import { SaveManager, type Settings } from './app/saveManager.ts';
 import { AppStateMachine } from './app/stateMachine.ts';
 import { WebAudioManager } from './audio/audioManager.ts';
 import { SceneManager } from './render/sceneManager.ts';
+import { ActMapScreen } from './screens/actMapScreen.ts';
+import { BlessingScreen } from './screens/blessingScreen.ts';
+import { CampfireScreen } from './screens/campfireScreen.ts';
 import { CombatScreen } from './screens/combatScreen.ts';
+import { EventScreen } from './screens/eventScreen.ts';
 import { MainMenuScreen } from './screens/mainMenuScreen.ts';
 import { PauseModalOverlay } from './screens/pauseModal.ts';
 import { PlaceholderScreen } from './screens/placeholderScreen.ts';
 import { RecruitmentScreen } from './screens/recruitmentScreen.ts';
 import { RosterDrawerOverlay } from './screens/rosterDrawerOverlay.ts';
+import { RunSummaryScreen } from './screens/runSummaryScreen.ts';
 import { SettingsModalOverlay } from './screens/settingsModal.ts';
 import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
 import { createDefaultSandboxHeroes } from './sim/characterGen.ts';
@@ -121,6 +126,50 @@ const tavernDraftScreen = new TavernDraftScreen(
 );
 tavernDraftScreenRef = tavernDraftScreen;
 
+const blessingScreen = new BlessingScreen(
+  uiRoot,
+  router,
+  sceneManager,
+  audio,
+  toast,
+  getRunState,
+);
+
+const actMapScreen = new ActMapScreen(
+  uiRoot,
+  router,
+  sceneManager,
+  audio,
+  toast,
+  getRunState,
+);
+
+const eventScreen = new EventScreen(
+  uiRoot,
+  router,
+  sceneManager,
+  audio,
+  toast,
+  getRunState,
+);
+
+const campfireScreen = new CampfireScreen(
+  uiRoot,
+  router,
+  sceneManager,
+  audio,
+  toast,
+  getRunState,
+);
+
+const runSummaryScreen = new RunSummaryScreen(
+  uiRoot,
+  router,
+  sceneManager,
+  audio,
+  getRunState,
+);
+
 const recruitmentScreen = new RecruitmentScreen(
   uiRoot,
   router,
@@ -178,20 +227,14 @@ const settingsOverlay = new SettingsModalOverlay(
 
 router.registerScreen(['MAIN_MENU'], mainMenuScreen);
 router.registerScreen(['TAVERN_DRAFT'], tavernDraftScreen);
+router.registerScreen(['BLESSING_SELECT'], blessingScreen);
+router.registerScreen(['ACT_MAP'], actMapScreen);
+router.registerScreen(['EVENT'], eventScreen);
+router.registerScreen(['CAMPFIRE'], campfireScreen);
+router.registerScreen(['RUN_SUMMARY'], runSummaryScreen);
 router.registerScreen(['RECRUITMENT'], recruitmentScreen);
 router.registerScreen(['STAGING', 'COMBAT', 'POST_COMBAT'], combatScreen);
-router.registerScreen(
-  [
-    'ACT_MAP',
-    'CAMPFIRE',
-    'EVENT',
-    'RELIC_DRAFT',
-    'GUILD_HUB',
-    'BESTIARY',
-    'RUN_SUMMARY',
-  ],
-  placeholderScreen,
-);
+router.registerScreen(['RELIC_DRAFT', 'GUILD_HUB', 'BESTIARY'], placeholderScreen);
 
 router.registerOverlay('ROSTER_DRAWER', rosterDrawerOverlay);
 router.registerOverlay('PAUSE_MODAL', pauseOverlay);

@@ -73,8 +73,8 @@ export const KEYWORDS: Record<string, KeywordDef> = {
     body: 'Triggers at 75s (+1 stack every 10s): +25% global damage dealt and -25% healing received per stack.',
   },
   dm_inspiration: {
-    title: 'DM Inspiration',
-    body: 'Click a hero’s cast bubble, press 1–4, or click DM Inspiration to veto their current wind-up and force a local AI reroll.',
+    title: 'DM Inspiration (Auto Safety Net)',
+    body: 'Combat is 100% hands-off. When a hero is about to make a catastrophic blunder (ignoring a downed ally, dropping Haste, or blasting allies with Fireball), an Inspiration pip automatically fires to force a smarter local AI reroll.',
   },
   initiative: {
     title: 'd20 Initiative',

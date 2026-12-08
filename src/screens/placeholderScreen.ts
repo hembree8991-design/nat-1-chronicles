@@ -18,7 +18,7 @@ const PLANNED_BULLETS: Partial<Record<ScreenId, string[]>> = {
   RECRUITMENT: [
     'Guild Waystation corkboard with 4–5 Mercenary Contracts priced strictly by Level & Guild Tier.',
     'Pin/Lock contracts, Reroll board, Guild Tier Upgrades (Tiers 1–5), and 50% Severance Refunds.',
-    'Duplicate archetype Guild Promotions (Bronze → Silver → Gold) granting Feats & Magic Item drafts.',
+    'All leveling up, Ability Score Increases, and Feats happen at guaranteed Act Campfires.',
   ],
   CAMPFIRE: [
     'Crackling night campsite with Long Rest (100% HP/Slots, clear Wounded) vs Short Rest + Camp Action.',

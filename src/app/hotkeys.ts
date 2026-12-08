@@ -31,7 +31,16 @@ export function installGlobalHotkeys(router: Router, toast: ToastUI): () => void
         router.closeOverlay();
       } else {
         const cur = router.machine.current;
-        if (cur === 'STAGING' || cur === 'COMBAT' || cur === 'POST_COMBAT') {
+        if (
+          cur === 'STAGING' ||
+          cur === 'COMBAT' ||
+          cur === 'POST_COMBAT' ||
+          cur === 'ACT_MAP' ||
+          cur === 'CAMPFIRE' ||
+          cur === 'EVENT' ||
+          cur === 'RECRUITMENT' ||
+          cur === 'BLESSING_SELECT'
+        ) {
           router.openOverlay('PAUSE_MODAL');
         }
       }
@@ -48,7 +57,9 @@ export function installGlobalHotkeys(router: Router, toast: ToastUI): () => void
       if (router.machine.topOverlay === 'ROSTER_DRAWER') {
         router.closeOverlay();
       } else if (
-        ['STAGING', 'COMBAT', 'POST_COMBAT', 'RECRUITMENT'].includes(router.machine.current) &&
+        ['STAGING', 'COMBAT', 'POST_COMBAT', 'RECRUITMENT', 'ACT_MAP', 'CAMPFIRE', 'EVENT', 'BLESSING_SELECT'].includes(
+          router.machine.current,
+        ) &&
         router.machine.topOverlay === null
       ) {
         router.openOverlay('ROSTER_DRAWER');
@@ -56,9 +67,17 @@ export function installGlobalHotkeys(router: Router, toast: ToastUI): () => void
         toast.show('Open a Run or Combat Sandbox to view Party Roster');
       }
     } else if (k === 'm') {
-      toast.show('Act Map — Milestone 4');
+      if (cur === 'ACT_MAP') {
+        toast.show('Already viewing the Act 1 Map');
+      } else if (cur === 'COMBAT') {
+        toast.show('Finish active combat before returning to the Act 1 Map');
+      } else if (['STAGING', 'RECRUITMENT', 'CAMPFIRE', 'EVENT'].includes(cur)) {
+        router.goTo('ACT_MAP');
+      } else {
+        toast.show('Start an Act 1 Run to view the Act Map');
+      }
     } else if (k === 'b') {
-      toast.show('Bestiary — Milestone 4 (Viewable from Main Menu)');
+      toast.show('Bestiary — Viewable from Main Menu');
     }
   };
 

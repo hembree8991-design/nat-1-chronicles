@@ -37,7 +37,7 @@ interface HeroCardRefs {
 export class HudUI {
   private readonly dock: HTMLElement;
   private readonly partyBar: HTMLElement;
-  private readonly inspireBtn: HTMLButtonElement;
+  private readonly inspireBadge: HTMLElement;
   private readonly inspireLabel: HTMLSpanElement;
   private readonly inspirePips: HTMLSpanElement;
 
@@ -46,27 +46,23 @@ export class HudUI {
   private lastInspCur = -1;
   private lastInspMax = -1;
 
-  constructor(parent: HTMLElement, onInspireClick: () => void) {
+  constructor(parent: HTMLElement) {
     this.dock = document.createElement('div');
     this.dock.className = 'hud-dock';
 
-    this.inspireBtn = document.createElement('button');
-    this.inspireBtn.className = 'retro-btn';
-    this.inspireBtn.dataset.kw = 'dm_inspiration';
+    this.inspireBadge = document.createElement('div');
+    this.inspireBadge.className = 'retro-panel auto-insp-badge';
+    this.inspireBadge.dataset.kw = 'dm_inspiration';
     this.inspireLabel = document.createElement('span');
     this.inspirePips = document.createElement('span');
     this.inspirePips.className = 'inspire-pips';
     this.inspirePips.style.marginLeft = '6px';
-    this.inspireBtn.append(this.inspireLabel, this.inspirePips);
-    this.inspireBtn.addEventListener('click', () => {
-      this.inspireBtn.blur();
-      onInspireClick();
-    });
+    this.inspireBadge.append(this.inspireLabel, this.inspirePips);
 
     this.partyBar = document.createElement('section');
     this.partyBar.className = 'party-hud';
 
-    this.dock.append(this.inspireBtn, this.partyBar);
+    this.dock.append(this.inspireBadge, this.partyBar);
     parent.appendChild(this.dock);
   }
 
@@ -161,7 +157,7 @@ export class HudUI {
 
   public sync(
     engine: CombatEngine,
-    armed: boolean,
+    _armed: boolean,
     highlightUnitIds: Set<string>,
   ): void {
     if (this.lastEngine !== engine) {
@@ -170,26 +166,12 @@ export class HudUI {
       this.lastInspCur = -1;
     }
 
-    // DM Inspiration button state
-    this.inspireBtn.style.display = engine.phase === 'combat' ? 'inline-flex' : 'none';
-    const castingCount = engine.units.filter(
-      (u) => u.team === 'hero' && u.state === 'casting',
-    ).length;
-    const inspirable = engine.getInspirableUnit();
-
-    this.inspireBtn.disabled = engine.inspiration.cur <= 0;
-    this.inspireBtn.classList.toggle('inspire-ready', Boolean(inspirable));
-    this.inspireBtn.classList.toggle('active', armed && !inspirable);
-
-    if (castingCount > 1) {
-      this.inspireLabel.textContent = 'DM Inspiration (Pick Hero 1–4)';
-    } else if (inspirable) {
-      this.inspireLabel.textContent = `DM Inspiration (${inspirable.name})`;
-    } else if (armed) {
-      this.inspireLabel.textContent = 'DM Inspiration [ARMED]';
-    } else {
-      this.inspireLabel.textContent = 'DM Inspiration';
-    }
+    // Read-only Auto DM Inspiration Safety Net status (100% hands-off combat)
+    this.inspireBadge.style.display = engine.phase === 'combat' ? 'inline-flex' : 'none';
+    this.inspireLabel.textContent =
+      engine.inspiration.cur > 0
+        ? 'DM INSPIRATION: AUTO SAFETY NET ACTIVE'
+        : 'DM INSPIRATION: DEPLETED';
 
     if (this.lastInspCur !== engine.inspiration.cur || this.lastInspMax !== engine.inspiration.max) {
       this.lastInspCur = engine.inspiration.cur;

@@ -7,6 +7,7 @@ export interface StagingBarCallbacks {
   onFormation: (id: FormationId) => void;
   onReset: () => void;
   onWaystation?: () => void;
+  onBackToMap?: () => void;
   onRollInitiative: () => void;
 }
 
@@ -14,7 +15,11 @@ export class StagingBarUI {
   private readonly topEl: HTMLElement;
   private readonly ctaBtn: HTMLButtonElement;
   private readonly selectEl: HTMLSelectElement;
+  private readonly runTitleEl: HTMLElement;
   private readonly hintEl: HTMLElement;
+  private readonly resetBtn: HTMLButtonElement;
+  private readonly shopBtn: HTMLButtonElement;
+  private readonly mapBtn: HTMLButtonElement;
 
   constructor(parent: HTMLElement, private readonly cb: StagingBarCallbacks) {
     this.topEl = document.createElement('div');
@@ -23,6 +28,10 @@ export class StagingBarUI {
     this.hintEl = document.createElement('span');
     this.hintEl.className = 'staging-hint';
     this.hintEl.textContent = 'STAGING — Drag heroes on right half';
+
+    this.runTitleEl = document.createElement('span');
+    this.runTitleEl.className = 'badge-pill';
+    this.runTitleEl.style.color = 'var(--gold-bright)';
 
     this.selectEl = document.createElement('select');
     this.selectEl.className = 'retro-select';
@@ -54,26 +63,42 @@ export class StagingBarUI {
       formWrap.appendChild(b);
     });
 
-    const resetBtn = document.createElement('button');
-    resetBtn.className = 'retro-btn';
-    resetBtn.textContent = 'New Seed';
-    resetBtn.addEventListener('click', () => {
-      resetBtn.blur();
+    this.resetBtn = document.createElement('button');
+    this.resetBtn.className = 'retro-btn';
+    this.resetBtn.textContent = 'New Seed';
+    this.resetBtn.addEventListener('click', () => {
+      this.resetBtn.blur();
       this.cb.onReset();
     });
 
-    const shopBtn = document.createElement('button');
-    shopBtn.className = 'retro-btn';
-    shopBtn.style.borderColor = 'var(--gold-bright)';
-    shopBtn.style.color = 'var(--gold-bright)';
-    shopBtn.textContent = 'Waystation';
-    shopBtn.dataset.tip = 'Visit Guild Recruitment & Waystation Shop before fighting.';
-    shopBtn.addEventListener('click', () => {
-      shopBtn.blur();
+    this.shopBtn = document.createElement('button');
+    this.shopBtn.className = 'retro-btn';
+    this.shopBtn.style.borderColor = 'var(--gold-bright)';
+    this.shopBtn.style.color = 'var(--gold-bright)';
+    this.shopBtn.textContent = 'Outpost';
+    this.shopBtn.dataset.tip = 'Visit Guild Recruitment & Outpost Shop.';
+    this.shopBtn.addEventListener('click', () => {
+      this.shopBtn.blur();
       this.cb.onWaystation?.();
     });
 
-    this.topEl.append(this.hintEl, this.selectEl, formWrap, resetBtn, shopBtn);
+    this.mapBtn = document.createElement('button');
+    this.mapBtn.className = 'retro-btn';
+    this.mapBtn.textContent = 'Act 1 Map';
+    this.mapBtn.addEventListener('click', () => {
+      this.mapBtn.blur();
+      this.cb.onBackToMap?.();
+    });
+
+    this.topEl.append(
+      this.hintEl,
+      this.runTitleEl,
+      this.selectEl,
+      formWrap,
+      this.resetBtn,
+      this.shopBtn,
+      this.mapBtn,
+    );
     parent.appendChild(this.topEl);
 
     this.ctaBtn = document.createElement('button');
@@ -86,10 +111,21 @@ export class StagingBarUI {
     parent.appendChild(this.ctaBtn);
   }
 
-  public sync(visible: boolean, encounterId: EncounterId, showHint: boolean): void {
+  public sync(
+    visible: boolean,
+    encounterId: EncounterId,
+    showHint: boolean,
+    mode: 'run' | 'sandbox' = 'run',
+  ): void {
     this.topEl.style.display = visible ? 'flex' : 'none';
     this.ctaBtn.style.display = visible ? 'block' : 'none';
     this.selectEl.value = encounterId;
+    this.selectEl.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
+    this.resetBtn.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
+    this.shopBtn.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
+    this.runTitleEl.style.display = mode === 'run' ? 'inline-flex' : 'none';
+    this.runTitleEl.textContent = ENCOUNTERS[encounterId].name;
+    this.mapBtn.style.display = mode === 'run' ? 'inline-block' : 'none';
     this.hintEl.style.display = showHint ? 'inline' : 'none';
   }
 

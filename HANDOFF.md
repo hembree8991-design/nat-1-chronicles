@@ -14,10 +14,10 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 2 + Wave 1 Rebalance & Difficulty Modes (Story / Normal / Hard / Hell)** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing — Wave 1 Story Lvl 1 `100.0%` win rate), `npm run build` (`73 modules`, built cleanly), decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 3 — Complete Playable Act 1 Demo** *(Tavern Draft → Patron Blessing → 9-Rank Branching Map → 6 `?` Events → 2 Guaranteed Campfires w/ Level-Up Hub → Act 1 Boss → Post-Act Blessing → Chronicle Summary; pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing — Wave 1 Story `100.0%`, 20-seed Campfire invariant `2/2`, 6 Blessings, 6 Events, Campfire Leveling, full 9-node Act 1 Story E2E Boss clear), `npm run build` (`82 modules`, `dist/assets/art/` 11 artworks), decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
-| **Last Updated** | 2026-12-07 |
+| **Last Updated** | 2026-12-08 |
 
 ---
 
@@ -34,22 +34,44 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, Tabletop Brain AI, Alignment perks, 3-Act bestiary, Boss mechanics, Economy & Promotion rules, Difficulty Modes, Wave 1 tuning, Roguelike loop.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Dual HD-2D aesthetic, Pointer-Events Layering Law, Viewport Safe-Zone Budget, 14-screen UI bible, hotkeys.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, Tabletop Brain AI, Alignment perks, 3-Act bestiary, Patron Blessings, Campfire Level-Up Hub (no Guild Promotions), 100% hands-off Auto DM Inspiration, Difficulty Modes, Wave 1 tuning, Act 1 Map & Events.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Dual HD-2D aesthetic, Pointer-Events Layering Law, Viewport Safe-Zone Budget, 15-screen UI bible, hotkeys, custom artwork paths.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–4 progress checklist and deliverables.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
-1. **100% Client-Side, Hands-Off Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player cannot issue manual movement/attack/spell commands (only DM Inspiration cast vetoes). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
+1. **100% Client-Side, 100% Hands-Off Active Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player has **zero mid-fight clicking** on sprites, overhead bubbles, or action buttons (DM Inspiration operates exclusively as an automatic safety net inside `CombatEngine` vetoing catastrophic blunders). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
 2. **Headless Simulation Isolation:** `src/sim/` and `src/data/` must contain **zero** `three`, `document`, or `window` imports (enforced via `tsconfig.sim.json` and `rg`/`grep` checks).
-3. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs, clickable callout bubbles) must keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons (`.roll-init-cta`, `Hide Log (L)`) work cleanly.
-4. **Viewport Safe-Zone Budget:** Top Bar max `48px * var(--ui-scale)`, Bottom HUD max `155px * var(--ui-scale)`, `.roll-init-cta` cleared cleanly above `.hud-dock`, Combat Log collapsed by default (`Log [L]`), and `.tavern-bottom-dock` wrapping cleanly at `1280x800`.
-5. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and audio/public asset paths use relative URLs (`./assets/audio/music/title%20theme/first_light_particles.wav`) so deployed assets resolve cleanly under `https://hembree8991-design.github.io/nat-1-chronicles/`.
-6. **Cloud-Only Environment & Strict `main`-Only Git Policy:** All development, automated checks, builds, and GitHub operations run strictly in the cloud environment (no local anything). Every GitHub push MUST go directly to `main` — **never create other branches and never open Pull Requests**.
-7. **Testing Split (Automated CLI vs. User Live Pages QA):** All functional and browser testing is performed **exclusively by the user on the live GitHub Pages site** (`https://hembree8991-design.github.io/nat-1-chronicles/`). Do **not** start dev servers or launch browser subagents for functional QA unless the user explicitly asks; instead, verify via CLI (`npm run typecheck`, `npm test`, `npm run build`, decoupling check), push to `main`, and confirm the GitHub Actions deploy succeeds.
+3. **Campfire Level-Up Hub & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Camp Feats, AI pruning, and Long Rests occur at Campfires, and every branch of Act 1 is guaranteed to visit **exact 2 Campfire ranks** (Rank 4 & Rank 8, enforced by `verifyAct1CampfireInvariant`).
+4. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.callout-bubble.hero-windup`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs) keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons work cleanly.
+5. **Viewport Safe-Zone Budget:** Top Bar max `48px * var(--ui-scale)`, Bottom HUD max `155px * var(--ui-scale)`, `.roll-init-cta` cleared cleanly above `.hud-dock`, Combat Log collapsed by default (`Log [L]`), and `.tavern-bottom-dock` wrapping cleanly at `1280x800`.
+6. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and all public art/audio paths use relative URLs (`./assets/art/...`, `./assets/audio/...`) so deployed assets resolve cleanly under `https://hembree8991-design.github.io/nat-1-chronicles/`.
+7. **Cloud-Only Environment & Strict `main`-Only Git Policy:** All development, automated checks, builds, and GitHub operations run strictly in the cloud environment (no local anything). Every GitHub push MUST go directly to `main` — **never create other branches and never open Pull Requests**.
+8. **Testing Split (Automated CLI vs. User Live Pages QA):** All functional and browser testing is performed **exclusively by the user on the live GitHub Pages site** (`https://hembree8991-design.github.io/nat-1-chronicles/`). Do **not** start dev servers or launch browser subagents for functional QA unless the user explicitly asks; instead, verify via CLI (`npm run typecheck`, `npm test`, `npm run build`, decoupling check), push to `main`, and confirm the GitHub Actions deploy succeeds.
 
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Complete Playable Act 1 Demo: Blessings, Branching Map, 6 Events, Campfire Level-Up Hub, Hands-Off Combat & HD-2D Fantasy Art (`main`)
+- **Removed Guild Promotions & Built Campfire Level-Up Hub (`src/sim/characterGen.ts`, `src/sim/economy.ts`, `src/screens/campfireScreen.ts`, `src/screens/recruitmentScreen.ts`):**
+  - Completely removed duplicate-class "Guild Promotions" (`PromotionTier`, `promotionTier`, `promotionFeats`) from sim, economy, recruitment UI, roster sheet, and tests. Outpost hires enter Active/Bench directly; Waystation rest is now `Field Medic Patch-Up` (`+50%` HP).
+  - Built full `CAMPFIRE` Level-Up Hub (`./assets/art/campfire_scene.png`): Long Rest recovers 100% HP & cashes in banked Roster-Wide XP into Hero Levels & Level-Up Points; spend points on `+2` Ability Score Increases or Campfire Feats (`Tough`, `Alert`, `War Caster`); prune unwanted AI abilities/spells with live 3-segment Behavior Bar preview; pick 1 Camp Action (`Sharpen Blades`, `Tactical Briefing`, `Forage & Brew`).
+- **Patron Blessings System (`src/data/blessings.ts`, `src/screens/blessingScreen.ts`, `src/sim/combatEngine.ts`, `src/ui/topBar.ts`, `src/screens/rosterDrawerOverlay.ts`):**
+  - Added 6 selectable D&D Patron Blessings (`Shadow`, `Mercy`, `War`, `Arcane`, `Iron Bulwark`, `Fortune`) offered at Run Start (right after Tavern Draft) and Post-Act Victory (after defeating the Act 1 Boss).
+  - Wired all 6 Blessings into `computeEffectiveSheet`, `CombatEngine`, and `applyPostCombatSync`, with active Blessing medallions rendered on the Top Bar and Character Sheet.
+- **Full 9-Rank Act 1 Branching Map, 6 `?` Events & Act 1 Boss (`src/sim/mapGen.ts`, `src/data/encounters.ts`, `src/data/events.ts`, `src/sim/eventResolver.ts`, `src/screens/actMapScreen.ts`, `src/screens/eventScreen.ts`, `src/screens/runSummaryScreen.ts`):**
+  - Built deterministic 9-Rank Act 1 Map (`The Shattered Borderlands`): Rank 1 `Borderland Scouts` (`wave1`), Rank 2 `Goblin Ambush` (`wave2`), branching Standard/Elite/Event/Outpost choices, **exact 2 guaranteed Campfire ranks across every branch** (Rank 4 mid-act & Rank 8 pre-boss), and Rank 9 **Act 1 Boss: Bugbear War-Chief**.
+  - Added 6 illustrated Act 1 `?` Events with party-best d20 ability/proficiency checks and Background auto-passes (`Criminal`, `Acolyte`, `Sage`, `Noble`, `Soldier`, `Outlander`).
+  - Added illustrated `RUN_SUMMARY` Victory/Defeat Chronicle screen and Boss Victory banner in `POST_COMBAT`.
+- **100% Hands-Off Active Combat & Collision Deadlock Fix (`src/sim/combatEngine.ts`, `src/ui/callouts.ts`, `src/ui/hud.ts`, `src/screens/combatScreen.ts`, `src/app/hotkeys.ts`):**
+  - Removed all mid-fight clicking on cast callout bubbles (`pointer-events: none`), manual DM Inspiration button, and `1–4` hotkeys; replaced with a read-only `DM INSPIRATION: AUTO SAFETY NET ACTIVE` status badge and automatic blunder veto in `CombatEngine.startUnitTurn()`.
+  - Fixed a latent collision deadlock where unconscious (`downed`/`stable`) heroes acted as immovable pillars blocking conscious units from reaching melee range.
+  - Wired `[M]` (Act 1 Map), `[I]` (Roster Drawer), and `[Esc]` (Pause) across all Act 1 screens.
+- **Custom HD-2D Fantasy Art & Framing (`public/assets/art/`, `src/style.css`):**
+  - Generated 11 custom fantasy scene & event artworks into `public/assets/art/` (`title_keyart.png`, `blessing_shrine.jpg`, `act1_map_bg.png`, `campfire_scene.png`, `boss_banner.png`, `event_vault.png`, `event_shrine.png`, `event_courier.png`, `event_dice.png`, `event_forge.png`, `event_obelisk.png`) and framed every Act 1 screen in carved walnut, burnished gold, and parchment styling.
+- **Docs & Verification (`docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`, `scripts/simSmoke.ts`):**
+  - Updated all design/UI/roadmap docs and expanded `scripts/simSmoke.ts` with 20-seed Campfire invariant, all 6 Blessings, all 6 Events, Campfire Leveling, and a full 9-node Act 1 Story Mode E2E Boss clear test.
+  - `npm run typecheck`: `0` errors; `npm test`: all passed (Wave 1 Story `100.0%`, Act 1 E2E `9/9` nodes / `2` Campfires / Boss cleared); `npm run build`: `82 modules`, `dist/assets/art/` bundled; decoupling check: `0` violations.
 
 ### 2026-12-07 — Testing Procedures Policy Codified (`main`)
 - **Testing Split Documented (`HANDOFF.md` Sections 1, 3 & 7):** Codified that agents perform automated CLI checks (`npm run typecheck`, `npm test`, `npm run build`, sim/DOM decoupling) and verify `.github/workflows/deploy.yml` succeeds, while **all functional and browser testing is performed by the user directly on the live GitHub Pages site** (`https://hembree8991-design.github.io/nat-1-chronicles/`).
@@ -74,18 +96,9 @@ Full design and UI specifications live in the repository:
 
 ### 2026-12-07 — Milestone 1.5 & Milestone 2: HD-2D Shell, Title Music, Tavern Draft, Recruitment & Roster Drawer (`main`)
 - **Title Music & Audio Pipeline (`src/audio/audioManager.ts`, `public/assets/audio/music/title theme/first_light_particles.wav`):** Added `first_light_particles.wav` (~24.1 MB) and wired looping `'title'` playback into `WebAudioManager` (`playMusic`, `getMusicState`), hooked up to `MAIN_MENU` with live Master/Music slider & Mute support and graceful fallbacks for unloaded tracks.
-- **HD-2D Retro App Shell (Milestone 1.5):** Upgraded to full 14-screen `AppStateMachine` + `Router` (`src/app/stateMachine.ts`, `src/app/router.ts`), persistent `SaveManager` (`localStorage`), global `hotkeys.ts`, global keyword tooltips (`tooltips.ts`), retro toast system (`toast.ts`), dual navy-gold (`#0d152a`) / aged parchment (`#efe2c4`) CSS theme (`src/style.css`), `UnitView` + procedural pixel sprites + lighting/particles/bloom (`src/render/`), `arenaDiorama`, `courtyardDiorama`, Boss HP strip, Pixel Dice Tray, clickable wind-up Inspiration bubbles + `1–4` hotkeys, `BattleStatsTracker` + worst `AI_BLUNDER` modal, and `75s` `SUDDEN_DEATH` stalemate fatigue.
-- **Procedural Character Gen, Gear & Economy (`src/data/races.ts`, `backgrounds.ts`, `items.ts`, `src/sim/characterGen.ts`, `economy.ts`):**
-  - `4d6 drop lowest` stat generation with `16+` gold and `<=8` crimson highlights, 8 Races, 7 Backgrounds + party perks, proficiencies, Traits/Flaws, Alignments, 3-segment Tendency Bar, and live AI action odds.
-  - 17 gear items (Common/Uncommon/Rare/Cursed) and 6 consumables, shared Party Pack, 4 Active + 2 Bench roster slots, Weapon/Armor/3 Attunement slots with proficiency checks/warnings, 4-slot Consumable Belt usable in Staging, strict Level + Guild Tier contract pricing, Pin/Lock, Rerolls, Guild Tier upgrades (`1–5`), Bronze → Silver → Gold Promotions + Feat + AI trim + 1-of-3 Magic Item Draft, `50%` Gold Severance Refund, and zero-loss gear return on dismissal or combat death.
-- **Milestone 2 Screens, Dioramas & HUD Wiring:** Built `tavernDiorama.ts`, `waystationDiorama.ts`, `TAVERN_DRAFT` (`tavernDraftScreen.ts`), `RECRUITMENT` (`recruitmentScreen.ts`), and `ROSTER_DRAWER` (`I` hotkey overlay in `rosterDrawerOverlay.ts`); wired live `RunState` across `topBar.ts`, `benchDrawer.ts`, `stagingBar.ts`, `postCombatModal.ts`, `combatScreen.ts`, and `main.ts` (`window.__game`).
-- **Verification & Build (`nat-1-chronicles` on `main`):**
-  - `npm ci`: `exit 0`.
-  - `npm run typecheck` (`tsconfig.json` & `tsconfig.sim.json`): `0` errors.
-  - `npm test` (`tsx scripts/simSmoke.ts`): passed (`Standard Skirmish` 77.5% win / `41.1s` avg; `Mini-Boss` 46.5% win / `38.2s` avg; determinism, `AppStateMachine`, and M2 CharacterGen/Loot/Bench/Promotion/Economy assertions all passing).
-  - `npm run build`: `exit 0` (`72 modules`, `dist/assets/audio/music/title theme/first_light_particles.wav` present).
-  - Decoupling check (`src/sim/*.ts`, `src/data/*.ts`): `0` DOM/Three.js references.
-  - Browser QA: `0` console/page errors across Main Menu audio/Settings, `TAVERN_DRAFT` at `1280x800`, `ROSTER_DRAWER` equip/proficiency warnings, Consumable Belt usage, `RECRUITMENT` (contracts, promotions, 1-of-3 draft, dismissal + gear return + 50% refund), Bench swaps, and direct mouse click into `2x` autonomous Combat.
+- **HD-2D Retro App Shell (Milestone 1.5):** Upgraded to full `AppStateMachine` + `Router`, persistent `SaveManager`, global `hotkeys.ts`, global keyword tooltips, retro toast system, dual navy-gold / aged parchment CSS theme, `UnitView` + procedural pixel sprites + lighting/particles/bloom, `arenaDiorama`, `courtyardDiorama`, Boss HP strip, Pixel Dice Tray, `BattleStatsTracker` + worst `AI_BLUNDER` modal, and `75s` `SUDDEN_DEATH` stalemate fatigue.
+- **Procedural Character Gen, Gear & Economy (`src/data/races.ts`, `backgrounds.ts`, `items.ts`, `src/sim/characterGen.ts`, `economy.ts`):** `4d6 drop lowest` stats, 8 Races, 7 Backgrounds + party perks, proficiencies, Traits/Flaws, Alignments, 3-segment Tendency Bar, 17 gear items & 6 consumables, shared Party Pack, 4 Active + 2 Bench slots, 4-slot Consumable Belt, `50%` Gold Severance Refund, and zero-loss gear return on dismissal or combat death.
+- **Milestone 2 Screens, Dioramas & HUD Wiring:** Built `tavernDiorama.ts`, `waystationDiorama.ts`, `TAVERN_DRAFT`, `RECRUITMENT`, and `ROSTER_DRAWER` (`I`).
 
 ### 2026-12-07 — Document Working GitHub CLI & Actions Pages Workflow
 - **Workflow Documentation Updated:** Updated `README.md` and `HANDOFF.md` Section 7 to document the verified **GitHub CLI (`gh`) + Git HTTPS (`gh auth setup-git`) + GitHub Actions Pages** workflow.
@@ -99,32 +112,31 @@ Full design and UI specifications live in the repository:
 
 ## 5. Current Status & Open Checklist
 
-### Milestone 1, 1.5 & 2 Deliverables
+### Milestones 1, 1.5, 2 & 3 (Act 1 Demo) Deliverables
 - [x] Master Specs synced (`docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`)
 - [x] Pure TypeScript 5e Simulation & Decoupled Data (`src/sim/`, `src/data/`, `0` Three.js/DOM imports)
-- [x] HD-2D Retro Dioramas & Pixel Sprites (`arena`, `courtyard`, `tavern`, `waystation`)
-- [x] Title Theme Music (`public/assets/audio/music/title theme/first_light_particles.wav`) integrated & verified
-- [x] Milestone 2 CharacterGen, Races, Backgrounds, Items/Consumables, Roster/Bench, Tavern Draft, Recruitment Waystation & Roster Drawer (`I`)
-- [x] Wave 1 gentle opener (`wave1`: 3 light enemies) & 4 Difficulty Modes (`Story` default, `Normal`, `Hard`, `Hell`) wired into `src/sim/`, Tavern Draft, Settings, Top Bar, Post-Combat, and `docs/GDD.md`
+- [x] HD-2D Retro Dioramas & Pixel Sprites (`arena`, `courtyard`, `tavern`, `waystation`) + 11 Custom Fantasy Artworks (`public/assets/art/`)
+- [x] Title Theme Music (`public/assets/audio/music/title theme/first_light_particles.wav`) integrated
+- [x] Wave 1 gentle opener (`wave1`) & 4 Difficulty Modes (`Story` default, `Normal`, `Hard`, `Hell`)
+- [x] Guild Promotions removed; **Campfire Level-Up Hub** (`CAMPFIRE`: Long Rest XP cash-in, `+2` ASI, Camp Feats, AI Pruning, Camp Actions) with **exact 2 guaranteed Campfire ranks per Act 1 branch**
+- [x] **Patron Blessings** (`BLESSING_SELECT` at Run Start & Post-Act Boss Victory; 6 Blessings wired into `src/sim/`, Top Bar, and Character Sheet)
+- [x] **Full 9-Rank Act 1 Branching Map (`ACT_MAP`)**, **6 Act 1 `?` Events (`EVENT`)**, **Act 1 Boss (`Bugbear War-Chief`)**, and **Chronicle Summary (`RUN_SUMMARY`)**
+- [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net (zero mid-fight clicking)
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of full Act 1 Demo on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **User Live Testing on GitHub Pages:**
-   - User tests Story vs. Normal/Hard/Hell difficulty modes, Wave 1 victory, and Milestone 2 progression (Waystation recruitment, promotions, gear, bench swap) directly on `https://hembree8991-design.github.io/nat-1-chronicles/`.
-2. **Proceed to Milestone 3 — Campfire & Roster-Wide XP (`docs/ROADMAP.md`):**
-   - Implement `CAMPFIRE` screen + Level-Up Desk (night campsite diorama, live Behavior Bar & cast odds, Level-Up Points, Subclasses at Lvl 3, ASIs/Feats at 4/8/12, Prepared Spell pruning).
-   - Implement Short Rest + Camp Actions (*Prune AI*, *Tactical Briefing*, *Scout Ahead*) & Tactical Directives.
-   - Upgrade `POST_COMBAT` with banked Roster-Wide XP strip (`READY TO LEVEL` badges) and 1-of-3 Magic Item Drafts.
-
-### Upcoming Milestones
-- **Milestone 3:** Campfire & Roster-Wide XP (`CAMPFIRE`, Level-Up Desk, Short Rest Camp Actions, upgraded `POST_COMBAT` XP strip).
-- **Milestone 4:** Full 3-Act Roguelike Loop (`ACT_MAP`, `EVENT`, `RELIC_DRAFT`, `GUILD_HUB`, `BESTIARY` (`B`), `RUN_SUMMARY`, `Continue Run` persistence, Act 1–3 Bestiary & Bosses, Ascension Tiers 1–10).
+1. **User Live Testing of Full Act 1 Demo on GitHub Pages:**
+   - User tests the complete Act 1 Demo loop (`New Run` → `Tavern Draft` → `Starting Patron Blessing` → `Act 1 Branching Map` → `Wave 1 & 2` → `? Events` & `Outpost` → `2 Guaranteed Campfires` with Leveling/ASI/Feats/AI Prune → `Act 1 Boss` → `Post-Act Blessing` → `Run Summary`) on `https://hembree8991-design.github.io/nat-1-chronicles/`.
+2. **Proceed to Milestone 4 — Acts 2–3, Persistent Save/Continue & Meta-Progression (`docs/ROADMAP.md`):**
+   - Implement `Continue Run` mid-Act run-state serialization in `SaveManager`.
+   - Build Acts 2 (`Sunken Catacombs`, Lvls 5–8) & 3 (`Obsidian Spire`, Lvls 9–12) maps, Bestiary, Bosses, and `RELIC_DRAFT`.
+   - Build `GUILD_HUB`, full `BESTIARY` (`B`), Ascension Tiers 1–10, and additional combat/campfire audio tracks.
 
 ---
 
