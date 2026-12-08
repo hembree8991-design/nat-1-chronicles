@@ -227,6 +227,7 @@ export class CombatScreen implements Screen {
       const res = this.engine.phase === 'victory' ? 'victory' : 'defeat';
       const run = this.getRunState();
       this.vfx?.setCelebrate(res === 'victory');
+      this.audio.playMusic(res === 'victory' ? 'music:victory' : 'music:defeat');
       this.postCombat?.show(
         res,
         this.engine.time,

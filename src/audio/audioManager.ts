@@ -26,7 +26,9 @@ export const PINNED_MUSIC: PinnedMusicMap = {
   boss: '/assets/audio/music/boss',
   campTown: '/assets/audio/music/camp_town',
   event: '/assets/audio/music/event',
-  npc: '/assets/audio/music/npc',
+  npc: '/assets/audio/music/npc|/assets/audio/music/event',
+  victory: '/assets/audio/music/victory',
+  defeat: '/assets/audio/music/defeat',
 };
 
 export { EXPLICIT_AUDIO_ROUTES };

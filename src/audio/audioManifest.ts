@@ -26,7 +26,9 @@ export type MusicChannelId =
   | 'music:boss'
   | 'music:camp_town'
   | 'music:event'
-  | 'music:npc';
+  | 'music:npc'
+  | 'music:victory'
+  | 'music:defeat';
 
 /** Backwards-compatible shorthand aliases + canonical music channel IDs */
 export type MusicTrackId =
@@ -41,6 +43,8 @@ export type MusicTrackId =
   | 'waystation'
   | 'event'
   | 'npc'
+  | 'victory'
+  | 'defeat'
   | 'none';
 
 export type LogicalAudioChannel =
@@ -56,6 +60,8 @@ export interface PinnedMusicMap {
   campTown: string;
   event: string;
   npc: string;
+  victory: string;
+  defeat: string;
 }
 
 export interface DiscoveredAudioResolution {
@@ -111,12 +117,25 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'waystation theme': 'music:camp_town',
   'outpost theme': 'music:camp_town',
   'camp town': 'music:camp_town',
+  'camp town bg': 'music:camp_town',
   'event theme': 'music:event',
   'event music': 'music:event',
+  'event ominous': 'music:event',
   'altar theme': 'music:npc',
   'blessing theme': 'music:npc',
   'patron theme': 'music:npc',
   'god theme': 'music:npc',
+  'victory': 'music:victory',
+  'defeat': 'music:defeat',
+  // Combat swing / weapon SFX
+  'swing': 'sfx:miss',
+  'swing2': 'sfx:miss',
+  'swing3': 'sfx:miss',
+  'sword unsheathe': 'sfx:sword',
+  'sword unsheathe2': 'sfx:sword',
+  'sword unsheathe3': 'sfx:sword',
+  'sword unsheathe4': 'sfx:sword',
+  'sword unsheathe5': 'sfx:sword',
 };
 
 /** Normalize filenames or folder segments into lowercase space-separated words. */
@@ -192,6 +211,12 @@ export function toMusicChannel(track: MusicTrackId): MusicChannelId | null {
     case 'npc':
     case 'music:npc':
       return 'music:npc';
+    case 'victory':
+    case 'music:victory':
+      return 'music:victory';
+    case 'defeat':
+    case 'music:defeat':
+      return 'music:defeat';
     default:
       return null;
   }
@@ -540,6 +565,8 @@ const PINNED_KEY_TO_CHANNEL: Array<[keyof PinnedMusicMap, MusicChannelId]> = [
   ['campTown', 'music:camp_town'],
   ['event', 'music:event'],
   ['npc', 'music:npc'],
+  ['victory', 'music:victory'],
+  ['defeat', 'music:defeat'],
 ];
 
 /** Match a file against PINNED_MUSIC (supports exact file path, folder prefix like "/assets/audio/music/camp_town", or exact filename/stem). */
@@ -710,6 +737,8 @@ export function buildAudioRouting(
     'music:camp_town': [],
     'music:event': [],
     'music:npc': [],
+    'music:victory': [],
+    'music:defeat': [],
   };
   const sfx: Record<SfxId, string[]> = {
     dice: [],
@@ -845,10 +874,15 @@ export function buildAudioRouting(
     });
   }
 
-  // Only allow Boss to fall back to Combat music when no dedicated boss track exists.
-  // All other unmatched music channels intentionally remain empty (clean silence — no wrong-track guessing!).
+  // Dedicated Boss falls back to Combat music; Altar/NPC shrine falls back to Event music when no dedicated track exists.
   if (music['music:boss'].length === 0 && music['music:combat'].length > 0) {
     music['music:boss'].push(...music['music:combat']);
+  }
+  if (music['music:npc'].length === 0 && music['music:event'].length > 0) {
+    music['music:npc'].push(...music['music:event']);
+  }
+  if (sfx.equip.length === 0 && sfx.sword.length > 0) {
+    sfx.equip.push(...sfx.sword);
   }
 
   return {
