@@ -8,9 +8,9 @@ import type { Overlay, Router } from '../app/router.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import { previewActionOdds } from '../sim/ai.ts';
 import {
-  ALL_SUBCLASSES,
   CAMP_FEAT_POOL,
   CLASS_SPECS,
+  CLASS_SUBCLASSES,
   computeEffectiveSheet,
   FIGHTING_STYLES,
   getClassChargeTooltip,
@@ -22,7 +22,7 @@ import {
   getSubclassTooltip,
   heroToCombatUnit,
   swapStarterClassAndSubclass,
-  type CoreClassId,
+  type AnyClassId,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
@@ -38,12 +38,12 @@ import {
 } from '../sim/economy.ts';
 import { mod } from '../sim/rules5e.ts';
 import type { AbilityDef } from '../sim/types.ts';
+import { PAPER_SHEET_BG } from '../ui/paperTheme.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
 type DrawerTab = 'roster' | 'items';
 
-const PAPER_SHEET_BG = `url('./assets/sprites/interface/character_sheet/character_sheet.jpg')`;
-const ALL_CLASS_IDS: CoreClassId[] = Object.keys(CLASS_SPECS) as CoreClassId[];
+const ALL_CLASS_IDS: AnyClassId[] = Object.keys(CLASS_SPECS) as AnyClassId[];
 
 const STAT_HELP: Record<string, string> = {
   STR: 'Strength — governs melee weapon attack rolls, melee damage, heavy armor, and Athletics checks.',
@@ -473,13 +473,12 @@ export class RosterDrawerOverlay implements Overlay {
       ${
         canSwapPreFight1
           ? `<div class="paper-swap-strip">
-              <span class="paper-field-lbl">TYMORA'S WILD RE-ROLL (1 FREE PRE-FIGHT-1 SWAP):</span>
+              <span class="paper-field-lbl">Tymora's Wild Re-Roll (1 Free Pre-Fight-1 Swap):</span>
               <select id="rd-swap-class" class="paper-inline-select">
                 ${ALL_CLASS_IDS.map((cid) => `<option value="${cid}" ${cid === h.classId ? 'selected' : ''}>${cid.charAt(0).toUpperCase() + cid.slice(1)}</option>`).join('')}
               </select>
               <select id="rd-swap-sub" class="paper-inline-select">
-                <option value="__UNBOUND__" ${h.subclassName === null ? 'selected' : ''}>No Subclass</option>
-                ${ALL_SUBCLASSES.map((sc) => `<option value="${sc.name}" ${sc.name === h.subclassName ? 'selected' : ''}>${sc.name}</option>`).join('')}
+                ${(CLASS_SUBCLASSES[h.classId] ?? []).map((sc) => `<option value="${sc}" ${sc === h.subclassName ? 'selected' : ''}>${sc}</option>`).join('')}
               </select>
               <button type="button" id="rd-apply-swap" class="paper-action-link">Apply 1 Free Swap</button>
             </div>`
@@ -580,10 +579,20 @@ export class RosterDrawerOverlay implements Overlay {
       </div>
     `;
 
+    const swapClassSel = sheetEl.querySelector<HTMLSelectElement>('#rd-swap-class');
+    const swapSubSel = sheetEl.querySelector<HTMLSelectElement>('#rd-swap-sub');
+    swapClassSel?.addEventListener('change', () => {
+      if (!swapSubSel) return;
+      const pickedClass = swapClassSel.value as AnyClassId;
+      const subs = CLASS_SUBCLASSES[pickedClass] ?? [];
+      swapSubSel.innerHTML = subs.map((sc) => `<option value="${sc}">${sc}</option>`).join('');
+    });
+
     sheetEl.querySelector('#rd-apply-swap')?.addEventListener('click', () => {
-      const nextClass = (sheetEl.querySelector<HTMLSelectElement>('#rd-swap-class')?.value ?? h.classId) as CoreClassId;
-      const rawSub = sheetEl.querySelector<HTMLSelectElement>('#rd-swap-sub')?.value ?? '__UNBOUND__';
-      const nextSub = rawSub === '__UNBOUND__' ? null : rawSub;
+      const nextClass = (swapClassSel?.value ?? h.classId) as AnyClassId;
+      const validSubs = CLASS_SUBCLASSES[nextClass] ?? [];
+      const rawSub = swapSubSel?.value ?? validSubs[0] ?? null;
+      const nextSub = rawSub && validSubs.includes(rawSub) ? rawSub : (validSubs[0] ?? null);
       if (swapStarterClassAndSubclass(h, nextClass, nextSub, run.blessings)) {
         run.tymoraFreeSwapUsed = true;
         this.audio.play('nat20');

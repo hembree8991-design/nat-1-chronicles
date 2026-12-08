@@ -59,8 +59,8 @@ export class DossierUI {
         ? odds.bonus.slice(0, 3).map((b) => `${b.abilityName} ${b.pct}%`).join(' | ')
         : 'None';
       extraHtml = `
-        <div style="margin-top:6px; border-top:1px solid rgba(90,60,36,0.35); padding-top:4px;">
-          <div style="font-size:10px; font-weight:700; text-transform:uppercase;">AI Action Probability</div>
+        <div style="margin-top:8px; padding-top:2px;">
+          <div style="font-size:13px; font-weight:700;">AI Action Probability</div>
           ${actionRows || '<div style="font-size:10px;">No valid actions</div>'}
           <div style="font-size:9.5px; color:var(--ink-muted); margin-top:3px;">Bonus: ${bonusStr}</div>
         </div>

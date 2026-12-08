@@ -98,7 +98,7 @@ export class PlaceholderScreen implements Screen {
         })
         .join('');
       extraHtml = `
-        <div style="margin-top:8px; padding-top:8px; border-top:2px solid #5a3c24;">
+        <div style="margin-top:12px; padding-top:4px;">
           <div class="folio-section-label" style="margin-bottom:6px;">Field Entries · Monster Manual</div>
           <div class="bestiary-grid">${rows}</div>
         </div>
@@ -106,12 +106,12 @@ export class PlaceholderScreen implements Screen {
     }
 
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div class="ribbon-banner">${id === 'BESTIARY' ? 'MONSTER MANUAL · FOLIO' : `MILESTONE ${meta.milestone}`}</div>
-          <h2 class="title-font" style="margin:3px 0 0; font-size:21px;">${meta.title}</h2>
+          <div class="ribbon-banner">${id === 'BESTIARY' ? 'Monster Manual · Folio' : `Milestone ${meta.milestone}`}</div>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:26px;">${meta.title}</h2>
         </div>
-        <span class="wax-seal ${id === 'BESTIARY' ? 'gold' : ''}">${id === 'BESTIARY' ? 'BESTIARY [B]' : `M${meta.milestone}`}</span>
+        <span class="wax-seal ${id === 'BESTIARY' ? 'gold' : ''}">${id === 'BESTIARY' ? 'Bestiary [B]' : `M${meta.milestone}`}</span>
       </div>
       ${id === 'BESTIARY' ? '' : `<ul style="line-height:1.6;">${bullets.map((b) => `<li>${b}</li>`).join('')}</ul>`}
       ${extraHtml}

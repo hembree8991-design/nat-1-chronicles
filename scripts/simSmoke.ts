@@ -15,10 +15,12 @@ import {
 } from '../src/data/items.ts';
 import { BattleStatsTracker } from '../src/sim/battleStats.ts';
 import {
+  ALL_CLASS_IDS,
   applyInteractiveLevelUp,
   buildHeroAbilities,
   CAMP_FEAT_POOL,
   CLASS_SPECS,
+  CLASS_SUBCLASSES,
   computeBehaviorBar,
   computeEffectiveSheet,
   createStarterLevel3Party,
@@ -28,10 +30,12 @@ import {
   getHeroSpellSource,
   getPendingLevelUps,
   heroToCombatUnit,
+  LEGENDARY_RECRUITS,
   pruneHeroAbility,
   roll4d6DropLowest,
   spendLevelUpFeat,
   spendLevelUpStat,
+  swapStarterClassAndSubclass,
 } from '../src/sim/characterGen.ts';
 import { CombatEngine } from '../src/sim/combatEngine.ts';
 import { SeededRng } from '../src/sim/dice.ts';
@@ -42,6 +46,7 @@ import {
   createRunFromDraft,
   createTutorialRun,
   dismissHero,
+  dropSpellInTown,
   equipFromPack,
   generateWaystation,
   getRerollCost,
@@ -800,6 +805,54 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       throw new Error(`Multiclass Fighter 3 / Cleric 1 failed: ${getHeroClassSummary(mcHero)}, L1 slots=${mcHero.currentSlots?.[1]?.max}`);
     }
     console.log('Milestone 6 (Tutorial Map, 3G x1.75 Rerolls, 1-Free Boon Limit, Legendary Primary Stat, Clean Cantrips & Multiclassing) PASSED!');
+
+    // 8. Milestone 6.2 Invariants: Natural Class Subclasses Only & Max 1 Spell Drop Per Town Visit
+    for (const cid of ALL_CLASS_IDS) {
+      const seenSubs = new Set<string>();
+      for (let k = 0; k < 24; k++) {
+        const rolledHero = generateHero(m6Rng, { level: 3, classId: cid });
+        if (!rolledHero.subclassName || !CLASS_SUBCLASSES[cid].includes(rolledHero.subclassName)) {
+          throw new Error(
+            `Class ${cid} received invalid subclass "${rolledHero.subclassName}" (allowed: ${CLASS_SUBCLASSES[cid].join(', ')})`,
+          );
+        }
+        seenSubs.add(rolledHero.subclassName);
+      }
+      if (CLASS_SUBCLASSES[cid].length > 1 && seenSubs.size < 2) {
+        throw new Error(`Expected randomized natural subclasses for ${cid}, only saw ${Array.from(seenSubs).join(', ')}`);
+      }
+    }
+    for (const tpl of LEGENDARY_RECRUITS) {
+      if (!tpl.subclassName || !CLASS_SUBCLASSES[tpl.classId].includes(tpl.subclassName)) {
+        throw new Error(`Legendary ${tpl.name} (${tpl.classId}) has non-matching subclass ${tpl.subclassName}`);
+      }
+    }
+    const forgedPaladin = generateHero(m6Rng, { level: 3, classId: 'paladin', forcedSubclass: 'Thief' });
+    if (!forgedPaladin.subclassName || !CLASS_SUBCLASSES.paladin.includes(forgedPaladin.subclassName)) {
+      throw new Error(`Paladin must never receive Thief subclass, got ${forgedPaladin.subclassName}`);
+    }
+    swapStarterClassAndSubclass(forgedPaladin, 'paladin', 'Thief');
+    if (!forgedPaladin.subclassName || !CLASS_SUBCLASSES.paladin.includes(forgedPaladin.subclassName)) {
+      throw new Error(`Tymora swap must never assign Thief to Paladin, got ${forgedPaladin.subclassName}`);
+    }
+
+    // 1 spell drop per Town visit invariant
+    const dropWiz = generateHero(m6Rng, { level: 5, classId: 'wizard', forcedRaceId: 'human' });
+    const dropRun = createRunFromDraft(6069, [dropWiz], m6Rng, 'run', 'normal');
+    generateWaystation(dropRun, m6Rng);
+    const beforeDropCount = dropWiz.preparedSpellIds.length;
+    const d1 = dropSpellInTown(dropRun, dropWiz, dropWiz.preparedSpellIds[0]);
+    const d2 = dropSpellInTown(dropRun, dropWiz, dropWiz.preparedSpellIds[0]);
+    if (!d1.ok || d2.ok || dropWiz.preparedSpellIds.length !== beforeDropCount - 1) {
+      throw new Error(`Expected strictly 1 spell drop per Town visit: d1=${d1.ok}, d2=${d2.ok}, spells=${dropWiz.preparedSpellIds.length}`);
+    }
+    // Next Town visit resets spell drop allowance
+    generateWaystation(dropRun, m6Rng);
+    const d3 = dropSpellInTown(dropRun, dropWiz, dropWiz.preparedSpellIds[0]);
+    if (!d3.ok || dropWiz.preparedSpellIds.length !== beforeDropCount - 2) {
+      throw new Error('New Town visit should reset 1-spell-drop allowance');
+    }
+    console.log('Milestone 6.2 (Natural Class Subclasses Only & Max 1 Spell Drop Per Town Visit) PASSED!');
   }
 }
 

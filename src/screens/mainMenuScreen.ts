@@ -10,6 +10,7 @@ import {
   formatDifficultySummary,
   type DifficultyId,
 } from '../sim/difficulty.ts';
+import { applyPaperSurface } from '../ui/paperTheme.ts';
 
 interface MenuItemDef {
   id: string;
@@ -24,7 +25,7 @@ export class MainMenuScreen implements Screen {
   private creditsModal: HTMLElement | null = null;
   private itemBtns: HTMLButtonElement[] = [];
   private items: MenuItemDef[] = [];
-  private selectedIndex = 1; // Default highlight on New Run
+  private selectedIndex = 0; // Default highlight on Start Adventure
   private muteBtn: HTMLButtonElement | null = null;
   private diffWrap: HTMLElement | null = null;
   private diffNote: HTMLElement | null = null;
@@ -49,38 +50,23 @@ export class MainMenuScreen implements Screen {
     this.audio.playMusic('music:title');
 
     const root = document.createElement('div');
-    root.className = 'main-menu-wrap main-menu-tabletop';
-    root.style.backgroundImage = `radial-gradient(ellipse at 50% 42%, rgba(12, 10, 14, 0.16) 0%, rgba(10, 8, 12, 0.72) 100%), url('./assets/art/ui/title_backdrop.png')`;
-
-    const emberLayer = document.createElement('div');
-    emberLayer.className = 'title-ember-layer';
-    emberLayer.innerHTML = `
-      <span class="torch-halo left"></span>
-      <span class="torch-halo right"></span>
-      <span class="title-ember e1"></span>
-      <span class="title-ember e2"></span>
-      <span class="title-ember e3"></span>
-      <span class="title-ember e4"></span>
-      <span class="title-ember e5"></span>
-      <span class="title-ember e6"></span>
-    `;
-    root.appendChild(emberLayer);
+    root.className = 'main-menu-wrap main-menu-paper-page paper-surface';
+    applyPaperSurface(root);
 
     const meta = this.saveManager.loadMeta();
     const bestWave = meta.highestEndlessWave ?? 0;
 
-    const crest = document.createElement('div');
-    crest.className = 'title-crest-plaque';
-    crest.innerHTML = `
-      <div class="ribbon-banner title-ribbon">ACTS I–III · LEVELS 3 → 12 · 12 D&amp;D 5E CLASSES</div>
-      <h1 class="menu-game-title title-font">${GAME_TITLE}</h1>
-      <div class="crest-divider"><span>❖</span></div>
-      <div class="menu-subtitle">HD-2D Tabletop 5e Autobattler · Hands-Off Party AI${bestWave > 0 ? ` · Best Endless Wave: ${bestWave}` : ''}</div>
-    `;
-    root.appendChild(crest);
+    const sheetCol = document.createElement('div');
+    sheetCol.className = 'title-paper-column';
 
-    const folio = document.createElement('div');
-    folio.className = 'menu-folio parchment';
+    const crest = document.createElement('div');
+    crest.className = 'title-paper-header';
+    crest.innerHTML = `
+      <div class="title-paper-kicker">Acts I–III · Levels 3 → 12 · 12 D&amp;D 5e Classes</div>
+      <h1 class="menu-game-title pencil-heading">${GAME_TITLE}</h1>
+      <div class="menu-subtitle">Tabletop 5e Autobattler · Hands-Off Party AI${bestWave > 0 ? ` · Best Endless Wave: ${bestWave}` : ''}</div>
+    `;
+    sheetCol.appendChild(crest);
 
     const diffSection = document.createElement('div');
     diffSection.className = 'menu-diff-section';
@@ -116,7 +102,7 @@ export class MainMenuScreen implements Screen {
       this.diffWrap.appendChild(wb);
     }
     diffSection.append(diffHdr, this.diffWrap, this.diffNote);
-    folio.appendChild(diffSection);
+    sheetCol.appendChild(diffSection);
 
     const menuBox = document.createElement('nav');
     menuBox.className = 'menu-plaques-col';
@@ -185,7 +171,7 @@ export class MainMenuScreen implements Screen {
     this.items.forEach((item, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `plaque-btn menu-item ${item.id === 'new_run' ? 'plaque-primary' : ''}`;
+      btn.className = `title-pencil-item ${item.id === 'new_run' ? 'is-primary' : ''}`;
       btn.disabled = Boolean(item.disabled);
       if (item.tooltip) btn.dataset.tip = item.tooltip;
 
@@ -216,19 +202,19 @@ export class MainMenuScreen implements Screen {
       menuBox.appendChild(btn);
       this.itemBtns.push(btn);
     });
-    folio.appendChild(menuBox);
-    root.appendChild(folio);
+    sheetCol.appendChild(menuBox);
+    root.appendChild(sheetCol);
 
-    // Bottom-right Version + Audio Seal
+    // Bottom-right handwritten Version + Audio Toggle directly on the paper
     const footer = document.createElement('div');
-    footer.className = 'menu-footer parchment';
+    footer.className = 'menu-footer-paper';
     const ver = document.createElement('span');
-    ver.className = 'wax-seal gold';
+    ver.className = 'pencil-meta-note';
     ver.textContent = `v${GAME_VERSION}`;
 
     this.muteBtn = document.createElement('button');
     this.muteBtn.type = 'button';
-    this.muteBtn.className = 'retro-btn parchment-btn';
+    this.muteBtn.className = 'paper-action-link';
     this.muteBtn.addEventListener('click', () => {
       this.muteBtn?.blur();
       const s = this.getSettings();
@@ -243,7 +229,7 @@ export class MainMenuScreen implements Screen {
 
     this.uiRoot.appendChild(root);
     this.root = root;
-    this.selectedIndex = 1;
+    this.selectedIndex = 0;
     this.syncSelection();
     this.syncMuteBtn();
     this.syncDifficultySeals();
@@ -263,7 +249,7 @@ export class MainMenuScreen implements Screen {
   private syncMuteBtn(): void {
     if (!this.muteBtn) return;
     const muted = this.getSettings().audio.muted;
-    this.muteBtn.textContent = muted ? 'AUDIO: MUTED' : 'AUDIO: ON';
+    this.muteBtn.textContent = muted ? 'Audio: Muted' : 'Audio: On';
     this.muteBtn.classList.toggle('active', muted);
   }
 
@@ -272,7 +258,7 @@ export class MainMenuScreen implements Screen {
       const active = i === this.selectedIndex;
       btn.classList.toggle('selected', active);
       const cur = btn.querySelector('.menu-cursor');
-      if (cur) cur.textContent = active ? '✦' : '';
+      if (cur) cur.textContent = active ? '✎' : '';
     });
   }
 
@@ -282,14 +268,15 @@ export class MainMenuScreen implements Screen {
     backdrop.className = 'center-modal-backdrop';
     const card = document.createElement('div');
     card.className = 'parchment-card parchment';
+    applyPaperSurface(card);
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:12px;">
         <h2 class="title-font" style="margin:0;">${GAME_TITLE} — Chronicle Colophon</h2>
-        <span class="wax-seal gold">v${GAME_VERSION}</span>
+        <span class="pencil-meta-note">v${GAME_VERSION}</span>
       </div>
-      <p style="line-height:1.6;">
+      <p style="line-height:1.65; margin:0 0 12px;">
         Built with <strong>TypeScript, Vite &amp; Three.js</strong>.<br/>
-        HD-2D Tabletop presentation with local deterministic 5e combat AI — zero generative AI.<br/>
+        Tabletop presentation with local deterministic 5e combat AI — zero generative AI.<br/>
         Rules adapted from the <strong>D&amp;D 5e SRD (CC-BY-4.0)</strong>.
       </p>
       <div style="display:flex; justify-content:flex-end; margin-top:12px;">

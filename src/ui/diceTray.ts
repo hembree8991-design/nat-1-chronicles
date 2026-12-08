@@ -101,17 +101,17 @@ export class DiceTrayUI {
       pts.push([Math.cos(a) * r, Math.sin(a) * r]);
     }
 
-    // Outer hex fill
+    // Outer hex fill (hand-sketched pencil on paper)
     ctx.beginPath();
     pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.closePath();
-    ctx.fillStyle = style === 'gold' ? '#6b4c0c' : style === 'crimson' ? '#5c1414' : '#1b2b52';
+    ctx.fillStyle = style === 'gold' ? 'rgba(180, 128, 30, 0.24)' : style === 'crimson' ? 'rgba(139, 28, 28, 0.22)' : 'rgba(34, 24, 18, 0.09)';
     ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = style === 'crimson' ? '#ff7b7b' : '#d8b46a';
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = style === 'crimson' ? '#6e1111' : style === 'gold' ? '#5a3400' : '#1b1714';
     ctx.stroke();
 
-    // Inner icosahedron facet lines
+    // Inner icosahedron facet sketch
     const ir = 15;
     const inner: Array<[number, number]> = [
       [0, -ir],
@@ -121,8 +121,8 @@ export class DiceTrayUI {
     ctx.beginPath();
     inner.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.closePath();
-    ctx.strokeStyle = 'rgba(247, 239, 216, 0.55)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(28, 23, 19, 0.42)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
     inner.forEach(([ix, iy], i) => {
@@ -135,9 +135,9 @@ export class DiceTrayUI {
 
     ctx.restore();
 
-    // Centered crisp d20 number
-    ctx.fillStyle = style === 'gold' ? '#fff3a1' : style === 'crimson' ? '#ffd4d4' : '#f7efd8';
-    ctx.font = 'bold 18px Consolas, monospace';
+    // Centered handwritten pencil d20 number
+    ctx.fillStyle = style === 'gold' ? '#5a3400' : style === 'crimson' ? '#6e1111' : '#14110e';
+    ctx.font = "700 22px 'Caveat', 'Patrick Hand', cursive";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${num}`, w / 2, h / 2 + 1);

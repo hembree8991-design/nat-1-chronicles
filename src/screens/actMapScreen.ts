@@ -6,39 +6,39 @@ import type { SceneManager } from '../render/sceneManager.ts';
 import { getPendingLevelUps } from '../sim/characterGen.ts';
 import type { RunState } from '../sim/economy.ts';
 import {
-  ACT_BACKDROPS,
   ACT_NAMES,
   getMapNode,
   getReachableNodeIds,
   type MapNode,
   type MapNodeType,
 } from '../sim/mapGen.ts';
+import { applyMapScrollSurface } from '../ui/paperTheme.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
 const NODE_SVG: Record<MapNodeType, string> = {
   combat: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M4 20l6-6m-4-4l12 12M20 4l-6 6m4 4L6 2M3 17l4 4m14-4l-4 4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>`,
   elite: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M5 6C3 4 3 2 5 2c1 2 2 3 3 4m11 0c2-2 2-4 0-4-1 2-2 3-3 4M6 12a6 6 0 1112 0c0 2.5-1 4-2 5v2H8v-2c-1-1-2-2.5-2-5z" stroke="currentColor" stroke-width="1.9" fill="none"/><circle cx="9.5" cy="12" r="1.4" fill="currentColor"/><circle cx="14.5" cy="12" r="1.4" fill="currentColor"/><path d="M10 19v-2m4 2v-2" stroke="currentColor" stroke-width="1.6"/></svg>`,
-  event: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><rect x="5" y="3" width="14" height="18" rx="2" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M9.5 9.2a2.6 2.6 0 114.6 1.6c-.9.9-2.1 1.4-2.1 2.7m0 3.2v.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none"/></svg>`,
+  event: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M9.5 8.5a2.8 2.8 0 114.9 1.8c-1 1-2.4 1.6-2.4 3.1m0 3.4v.5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" fill="none"/></svg>`,
   outpost: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M3 11l9-7 9 7M6 10v10h12V10M10 20v-6h4v6" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>`,
   campfire: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M12 3c2 3.2 4.5 5.4 4.5 9a4.5 4.5 0 11-9 0c0-1.9.9-3.6 2.1-5 .3 1.4 1.1 2.1 2.1 2.3C11.1 6.8 11.4 4.8 12 3z" fill="currentColor"/><path d="M5 19l14-2M5 17l14 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   boss: `<svg viewBox="0 0 24 24" class="map-landmark-svg"><path d="M4 18l-1-9 5 4 4-7 4 7 5-4-1 9H4zm0 2h16" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>`,
 };
 
 const NODE_TAG: Record<MapNodeType, string> = {
-  combat: 'SKIRMISH',
-  elite: 'ELITE',
-  event: 'EVENT',
-  outpost: 'TOWN',
-  campfire: 'TOWN',
-  boss: 'ACT BOSS',
+  combat: 'Skirmish',
+  elite: 'Elite',
+  event: 'Event',
+  outpost: 'Town',
+  campfire: 'Town',
+  boss: 'Act Boss',
 };
 
 function nodeCoords(node: MapNode, maxRank: number): { xPct: number; yPct: number } {
   const span = Math.max(1, maxRank - 1);
-  // Keep nodes cleanly inside the unrolled scroll margins of map.png (11%..89%)
-  const xPct = 11 + ((node.rank - 1) / span) * 78;
-  const yPct = node.lane === 0 ? 25 : node.lane === 1 ? 52 : 80;
+  // Keep nodes cleanly inside the unrolled scroll margins of map.png (10%..90%)
+  const xPct = 10 + ((node.rank - 1) / span) * 80;
+  const yPct = node.lane === 0 ? 27 : node.lane === 1 ? 53 : 78;
   return { xPct, yPct };
 }
 
@@ -68,7 +68,8 @@ export class ActMapScreen implements Screen {
     });
 
     this.root = document.createElement('div');
-    this.root.className = 'fantasy-scene-screen';
+    this.root.className = 'map-fullscreen-stage map-scroll-board';
+    applyMapScrollSurface(this.root);
     this.uiRoot.appendChild(this.root);
     this.render();
   }
@@ -77,7 +78,7 @@ export class ActMapScreen implements Screen {
     const run = this.getRunState();
     const reachable = getReachableNodeIds(run.actMap);
     if (!reachable.includes(node.id)) {
-      this.toast.show('Follow a black ink trail connected to your current node.');
+      this.toast.show('Follow a drawn charcoal trail connected to your current node.');
       return;
     }
 
@@ -106,18 +107,13 @@ export class ActMapScreen implements Screen {
     const reachable = new Set(getReachableNodeIds(map));
     const visited = new Set(map.visitedNodeIds);
 
-    this.root.style.backgroundImage = `radial-gradient(ellipse at 50% 45%, rgba(12, 10, 18, 0.35) 0%, rgba(8, 7, 14, 0.85) 100%), url('${ACT_BACKDROPS[map.act]}')`;
-    this.root.style.backgroundSize = 'cover';
-    this.root.style.backgroundPosition = 'center';
-
+    applyMapScrollSurface(this.root);
     this.topBar?.syncRun(run, false, true, isTutorial ? 'Guided Tutorial Expedition' : ACT_NAMES[map.act]);
     this.root.innerHTML = '';
 
-    const shell = document.createElement('div');
-    shell.className = 'map-shell fantasy-wood-frame';
-
+    // Top margin text written directly on the antique scroll (no boxes or digital lines)
     const header = document.createElement('div');
-    header.className = 'map-header parchment';
+    header.className = 'map-scroll-header';
     const readyCount = [...run.activeParty, ...run.bench].filter(
       (h) => getPendingLevelUps(h) > 0,
     ).length;
@@ -128,22 +124,21 @@ export class ActMapScreen implements Screen {
 
     header.innerHTML = `
       <div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="ribbon-banner">${isTutorial ? 'GUIDED TUTORIAL · 5 NODES' : `EXPEDITION ATLAS · ACT ${map.act}/3`}</span>
-          <span class="title-font" style="font-size:18px;">${isTutorial ? 'Tutorial Expedition (1 of Every Node)' : ACT_NAMES[map.act]}</span>
-          ${map.bloodInkActive ? `<span class="wax-seal crimson">BLOOD-INK PATHS UNLOCKED</span>` : ''}
+        <div style="display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;">
+          <span class="map-scroll-title">${isTutorial ? 'Tutorial Expedition (1 of Every Node)' : `Act ${map.act}/3 — ${ACT_NAMES[map.act]}`}</span>
+          ${map.bloodInkActive ? `<span class="pencil-accent-red" style="font-size:16px; font-weight:700;">Blood-Ink Paths Unlocked</span>` : ''}
         </div>
-        <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
+        <div class="map-scroll-sub">
           ${
             isTutorial
-              ? 'Follow the black ink trail through 1 Skirmish, 1 "?" Event, 1 Town Hub, 1 Elite, and 1 Act Boss.'
-              : '3 Guaranteed <strong>Town</strong> Hubs (Ranks 4, 8 &amp; 12 · +1 Level each)'
-          }${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Character Sheet [I] before Fight 1 for your 1 Free Tymora Swap!</strong>' : ''}
+              ? 'Follow the charcoal trail through 1 Skirmish, 1 "?" Event, 1 Town Hub, 1 Elite, and 1 Act Boss.'
+              : '3 Guaranteed Town Hubs (Ranks IV, VIII &amp; XII · +1 Level each)'
+          }${canSwapSubclass ? ' · <strong class="pencil-accent-red">Open Character Sheet [I] before Fight 1 for your 1 Free Tymora Swap!</strong>' : ''}
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        ${readyCount > 0 ? `<span class="wax-seal emerald">${readyCount} Hero Ready to Level!</span>` : ''}
-        <button type="button" id="map-roster-btn" class="retro-btn parchment-btn">[I] Character Sheet &amp; Items</button>
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        ${readyCount > 0 ? `<span class="pencil-accent-green" style="font-size:17px; font-weight:700;">★ ${readyCount} Hero Ready to Level!</span>` : ''}
+        <button type="button" id="map-roster-btn" class="paper-action-link" style="font-size:20px;">[I] Character Sheet &amp; Items</button>
       </div>
     `;
     header.querySelector('#map-roster-btn')?.addEventListener('click', () => {
@@ -151,43 +146,39 @@ export class ActMapScreen implements Screen {
       this.router.openOverlay('ROSTER_DRAWER');
     });
 
-    // Antique unrolled parchment scroll (public/assets/sprites/interface/map/map.png)
+    // Main node & trail canvas filling the entire center of map.png
     const board = document.createElement('div');
-    board.className = 'map-board map-scroll-board';
-    board.style.backgroundColor = 'transparent';
-    board.style.backgroundImage = `url('./assets/sprites/interface/map/map.png')`;
-    board.style.backgroundSize = '100% 100%';
-    board.style.backgroundRepeat = 'no-repeat';
-    board.style.backgroundPosition = 'center';
+    board.className = 'map-board map-scroll-board map-fullscreen-canvas';
+    board.dataset.noPaperBg = '1';
 
     const rankLabels = isTutorial
-      ? ['I · SKIRMISH', 'II · EVENT', 'III · TOWN', 'IV · ELITE', 'V · BOSS']
+      ? ['I · Skirmish', 'II · Event', 'III · Town', 'IV · Elite', 'V · Boss']
       : [
           'I',
           'II',
           'III',
-          'IV · TOWN',
+          'IV · Town',
           'V',
           'VI',
           'VII',
-          'VIII · TOWN',
+          'VIII · Town',
           'IX',
           'X',
           'XI',
-          'XII · TOWN',
-          'XIII · BOSS',
+          'XII · Town',
+          'XIII · Boss',
         ];
     rankLabels.slice(0, maxRank).forEach((lbl, idx) => {
       const tag = document.createElement('div');
       const isTown = isTutorial ? idx === 2 : idx === 3 || idx === 7 || idx === 11;
       const isBoss = idx === maxRank - 1;
       tag.className = `map-rank-label ${isTown ? 'camp-rank' : isBoss ? 'boss-rank' : ''}`;
-      tag.style.left = `${11 + (idx / Math.max(1, maxRank - 1)) * 78}%`;
+      tag.style.left = `${10 + (idx / Math.max(1, maxRank - 1)) * 80}%`;
       tag.textContent = lbl;
       board.appendChild(tag);
     });
 
-    // Solid black ink path lines (#111111) — the ONLY lines on the entire map!
+    // Hand-sketched curved charcoal trails connecting map nodes (no rigid digital straight lines)
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('viewBox', '0 0 1000 500');
@@ -200,20 +191,30 @@ export class ActMapScreen implements Screen {
         const tgt = getMapNode(map, nextId);
         if (!tgt) continue;
         const b = nodeCoords(tgt, maxRank);
-        const line = document.createElementNS(svgNS, 'line');
-        line.setAttribute('x1', `${a.xPct * 10}`);
-        line.setAttribute('y1', `${a.yPct * 5}`);
-        line.setAttribute('x2', `${b.xPct * 10}`);
-        line.setAttribute('y2', `${b.yPct * 5}`);
+        const x1 = a.xPct * 10;
+        const y1 = a.yPct * 5;
+        const x2 = b.xPct * 10;
+        const y2 = b.yPct * 5;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const hash = (node.rank * 31 + node.lane * 17 + tgt.lane * 13) % 7;
+        const bend = (hash - 3) * 6.5;
+
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${(my + bend).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+        path.setAttribute('fill', 'none');
 
         const isVisitedEdge = visited.has(node.id) && visited.has(tgt.id);
         const isNextEdge = node.id === map.currentNodeId && reachable.has(tgt.id);
 
-        line.setAttribute('stroke', '#111111');
-        line.setAttribute('stroke-width', isNextEdge ? '4.0' : isVisitedEdge ? '3.4' : '2.2');
-        line.setAttribute('stroke-opacity', isNextEdge || isVisitedEdge ? '0.95' : '0.68');
-        line.setAttribute('stroke-linecap', 'round');
-        svg.appendChild(line);
+        path.setAttribute('stroke', '#1c1713');
+        path.setAttribute('stroke-width', isNextEdge ? '3.8' : isVisitedEdge ? '3.2' : '2.2');
+        path.setAttribute('stroke-opacity', isNextEdge || isVisitedEdge ? '0.92' : '0.62');
+        path.setAttribute('stroke-linecap', 'round');
+        if (!isNextEdge && !isVisitedEdge) {
+          path.setAttribute('stroke-dasharray', '7 6');
+        }
+        svg.appendChild(path);
       }
     }
     board.appendChild(svg);
@@ -237,27 +238,27 @@ export class ActMapScreen implements Screen {
       `;
       btn.addEventListener('mouseenter', () => {
         this.hoveredNode = node;
-        this.updateInspector(shell, run);
+        this.updateInspector(this.root!, run);
       });
       btn.addEventListener('click', () => this.selectNode(node));
       board.appendChild(btn);
     }
 
+    // Bottom margin inspector & party summary written directly on the scroll
     const footer = document.createElement('div');
-    footer.className = 'map-footer parchment';
+    footer.className = 'map-scroll-footer';
     footer.innerHTML = `
       <div class="map-inspector" id="map-inspector"></div>
       <div class="map-party-strip" id="map-party-strip"></div>
     `;
 
-    shell.append(header, board, footer);
-    this.root.appendChild(shell);
-    this.updateInspector(shell, run);
+    this.root.append(header, board, footer);
+    this.updateInspector(this.root, run);
     this.renderPartyStrip(footer.querySelector('#map-party-strip')!, run);
   }
 
-  private updateInspector(shell: HTMLElement, run: RunState): void {
-    const el = shell.querySelector('#map-inspector');
+  private updateInspector(host: HTMLElement, run: RunState): void {
+    const el = host.querySelector('#map-inspector');
     if (!el) return;
     const reachable = getReachableNodeIds(run.actMap);
     const preview = this.hoveredNode ?? getMapNode(run.actMap, reachable[0] ?? null);
@@ -269,21 +270,20 @@ export class ActMapScreen implements Screen {
 
     const canGo = reachable.includes(preview.id);
     const visited = run.actMap.visitedNodeIds.includes(preview.id);
-    const statusTxt = visited ? 'CLEARED' : canGo ? 'CLICK TO EMBARK' : `RANK ${preview.rank} (AHEAD)`;
-    const sealTone = preview.type === 'campfire' ? 'gold' : 'crimson';
+    const statusTxt = visited ? 'Cleared' : canGo ? 'Click to Embark' : `Rank ${preview.rank} (Ahead)`;
     const bloodHint =
       run.actMap.bloodInkActive && preview.hiddenRewardHint
-        ? `<span class="ev-tag cost" style="margin-left:4px;">🩸 ${preview.hiddenRewardHint}</span>`
+        ? `<span class="pencil-accent-red" style="margin-left:6px; font-weight:700;">${preview.hiddenRewardHint}</span>`
         : '';
 
     el.innerHTML = `
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span class="wax-seal ${sealTone}">${NODE_TAG[preview.type]}</span>
-        <strong class="title-font" style="font-size:15px;">${preview.label}</strong>
-        <span style="font-size:10px; font-weight:700; color:${canGo ? '#1e6b38' : 'var(--ink-muted)'};">[${statusTxt}]</span>
+      <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
+        <span class="pencil-accent-red" style="font-size:15px; font-weight:700;">${NODE_TAG[preview.type]}:</span>
+        <strong class="title-font" style="font-size:21px;">${preview.label}</strong>
+        <span style="font-size:15px; font-weight:700; color:${canGo ? '#114b24' : '#2d251e'};">(${statusTxt})</span>
         ${bloodHint}
       </div>
-      <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
+      <div style="font-size:15px; color:var(--ink-muted); margin-top:1px;">
         ${preview.subtitle}
       </div>
     `;
@@ -292,23 +292,23 @@ export class ActMapScreen implements Screen {
   private renderPartyStrip(host: HTMLElement, run: RunState): void {
     const patronProfile = run.selectedPatronId ? PATRON_PROFILES[run.selectedPatronId] : null;
     const patronPrefix = patronProfile
-      ? `<span style="color:#7a4e0b; font-weight:800;">${patronProfile.sigil} Patron: ${patronProfile.name}</span> · `
+      ? `<span class="pencil-accent-gold" style="font-weight:700;">Patron: ${patronProfile.name}</span> · `
       : '';
     const blessTxt =
       run.blessings.length > 0
         ? run.blessings
-            .map((id) => `${BLESSINGS[id]?.sigil ?? '✦'} ${BLESSINGS[id]?.name ?? id}`)
-            .join(' · ')
+            .map((id) => `${BLESSINGS[id]?.name ?? id}`)
+            .join(', ')
         : 'No Boon';
     const heroesHtml = run.activeParty
       .map((h) => {
         const pend = getPendingLevelUps(h);
         return `<span class="map-hero-chip ${!h.alive ? 'fallen' : ''}"><strong>${h.name}</strong> L${h.level} (${h.currentHp}/${h.maxHp})${pend > 0 ? ' ★' : ''}</span>`;
       })
-      .join('');
+      .join(' · ');
     host.innerHTML = `
-      <div style="font-size:10px; font-weight:700; color:#5a3c24; margin-bottom:3px;">${patronPrefix}Boons: ${blessTxt}</div>
-      <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px;">${heroesHtml}</div>
+      <div style="font-size:15px; font-weight:700; color:var(--ink); margin-bottom:2px;">${patronPrefix}Boons: ${blessTxt}</div>
+      <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px;">${heroesHtml}</div>
     `;
   }
 

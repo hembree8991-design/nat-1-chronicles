@@ -375,7 +375,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     accent: '#fbbf24',
     sacrificial: false,
     boonText:
-      'Immediately rerolls party spells, fighting styles, and traits across an expanded cross-class pool, grants +1 Max DM Inspiration, AND unlocks 1 free Pre-Fight-1 Class & Subclass Swap on your Character Sheet [I].',
+      'Immediately rerolls party spells, fighting styles, and traits within each hero’s class, grants +1 Max DM Inspiration, AND unlocks 1 free Pre-Fight-1 Class & Subclass Swap on your Character Sheet [I].',
     summary:
       'Rerolls party spells/styles/traits, +1 Max DM Inspiration, & unlocks 1 free Pre-Fight-1 Class/Subclass Swap [I].',
     lore: 'Toss the silver coin high enough and even destiny forgets its script.',

@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 6.1 — Stacked Paper Folder Binder (Items Page 1 + Hero Character Sheets Behind It) & `character_sheet.jpg` Asset Load Fix** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (`83 modules`); decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 6.2 — Universal Dark-Pencil Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 6.2 natural subclass & 1-spell-drop invariants); `npm run build` (`84 modules`); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -34,8 +34,8 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Stacked real-life paper & pencil binder (`character_sheet.jpg`), antique rolled scroll map (`map.png`), Guided Tutorial coach, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses (randomized per class), Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Universal dark-pencil handwriting on `character_sheet.jpg` across every menu (including Title Menu), full-screen antique rolled scroll map (`map.png`) with hand-drawn curved trails, zero digital lines/borders, Guided Tutorial coach, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–6 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
@@ -51,6 +51,21 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 6.2: Universal Dark-Pencil Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only (`main`)
+- **Max 1 Spell Drop Per Town Visit (`src/sim/economy.ts`, `src/screens/campfireScreen.ts`, `scripts/simSmoke.ts`):**
+  - Added `spellDropsUsed` to `WaystationState` (reset to `0` on every new Town visit) and `dropSpellInTown(run, hero, spellId)` strictly capping spellbook spell drops to **1 per Town visit**.
+  - Updated the Town Level-Up Folio modal to show live `0/1` / `1/1` drop allowance and disable spell drop buttons once the visit's 1 drop is used.
+- **Natural Class Subclasses & Sensible Class Builds Only (`src/sim/characterGen.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/campfireScreen.ts`, `src/data/blessings.ts`, `scripts/simSmoke.ts`):**
+  - Removed all cross-class wildcard subclass rolling (impossible combinations like Paladin + Thief can never occur). Replaced `rollWildcardSubclass` with `rollClassSubclass`, always assigning a randomized natural subclass from `CLASS_SUBCLASSES[classId]` at Level 3+ (and unlocking one automatically when leveling from 1–2 to 3).
+  - Updated all 12 `LEGENDARY_RECRUITS` to authentic matching subclasses (`Vaelen` → *Oath of Vengeance*, `Bruk` → *Path of the Berserker*, `Nyx` → *Assassin*).
+  - Restricted `CLASS_FIGHTING_STYLES` per class (Paladins never roll Archery, Rangers never roll Great Weapon Fighting), assigned top rolled ability scores to each class's natural primary/secondary stats, and dynamically filtered the Tymora Pre-Fight-1 swap subclass dropdown strictly to the selected class's natural subclasses.
+- **Universal `character_sheet.jpg` Paper Menus, Darker Graphite Pencil & Zero Digital Lines (`src/ui/paperTheme.ts`, `index.html`, `src/main.ts`, `src/style.css`, `src/screens/mainMenuScreen.ts`, `src/ui/diceTray.ts`, all screens & HUD panels):**
+  - Added `src/ui/paperTheme.ts` (`installPaperThemeObserver`, `applyPaperSurface`, `applyMapScrollSurface`) stamping `character_sheet.jpg` inline onto every interface menu, title page, modal, tooltip, toast, tutorial guide, and HUD bar while removing the broken `parchment_tile.png` URL from bundled CSS.
+  - Overhauled the Title Menu (`MainMenuScreen`) and Credits modal into full `character_sheet.jpg` paper pages with dark handwritten pencil typography and zero digital frames, boxes, borders, or lines.
+  - Replaced all monospace/serif UI fonts across every screen with bold handwritten `Caveat` + `Patrick Hand` darkened to rich 6B graphite (`#14110e` / `#28211b`), and stripped all straight CSS borders, outlines, brass brackets, table gridlines, and dotted underlines in favor of soft organic paper washes and shadows.
+- **Full-Screen Antique Map Scroll (`src/screens/actMapScreen.ts`, `src/style.css`):**
+  - Removed the wooden frame and boxed header/footer so `map.png` fills the entire map screen below the Top Bar (`100% × 100%`), with borderless dark handwritten pencil headers, rank labels, node inspector, party strip, and curved hand-sketched charcoal trails (`<path>` quadratic curves).
 
 ### 2026-12-08 — Milestone 6.1: Stacked Paper Sheet Binder (`Items` Page 1 + Hero Character Sheets) & `character_sheet.jpg` Asset Load Fix (`main`)
 - **Fixed `character_sheet.jpg` Loading on GitHub Pages (`src/screens/rosterDrawerOverlay.ts`, `src/ui/tutorialGuide.ts`, `src/style.css`):**
@@ -240,9 +255,10 @@ Full design and UI specifications live in the repository:
 - [x] **Reliable Gear Click & Drag-and-Drop Equipping:** Fixed `dataTransfer` drag-and-drop, child `pointer-events: none`, `.drop-valid` slot highlights, smart slot auto-routing (shields/focuses/accessories route straight to Attunement), Equipped Gear row visible on both Roster & Items tabs, and clear toast feedback for every equip or block (e.g. *Ilmater's Martyrdom*)
 - [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
+- [x] **Milestone 6.2 — Universal Dark-Pencil Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 5.6 diegetic overhead red HP & blue Spell Slot bars on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 6.2 (dark pencil on `character_sheet.jpg` across every menu + title screen, full-screen `map.png`, 1 spell drop per Town visit, and natural class subclasses only) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -250,7 +266,10 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify during staging and combat that there is no side enemy health window or bottom party health window, and that every party member and enemy displays a crisp Red HP bar (`cur/max`) and (for casters) Blue Spell Slot bar (`cur/max`) directly above their head with cast bubbles and damage numbers floating cleanly above them.
+   - Verify the Title Menu and every interface menu/modal/bar render on `character_sheet.jpg` in darker handwritten graphite pencil with zero digital lines or monospace fonts.
+   - Verify the Act/Tutorial Map fills the screen with `map.png` and curved charcoal trails.
+   - Verify Town Level-Up Folio caps spellbook spell drops to strictly 1 per Town visit.
+   - Verify every generated hero, Legendary Recruit, and Tymora swap only receives natural class-matching subclasses (randomized when multiple exist).
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.

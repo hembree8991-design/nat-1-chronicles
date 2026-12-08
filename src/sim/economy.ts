@@ -29,6 +29,7 @@ import {
   isHeroCaster,
   rerollPartyTymora,
   restoreHeroResources,
+  unprepareHeroSpell,
   type HeroCharacter,
 } from './characterGen.ts';
 import { SeededRng } from './dice.ts';
@@ -63,6 +64,8 @@ export interface WaystationState {
   contracts: MercenaryContract[];
   services: GuildServiceOffer[];
   rerollCount: number;
+  /** Number of spells dropped from spellbooks during this Town visit (max 1 per visit). */
+  spellDropsUsed: number;
 }
 
 export interface EndlessState {
@@ -871,9 +874,37 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     contracts,
     services,
     rerollCount: 0,
+    spellDropsUsed: 0,
   };
   run.waystation = ws;
   return ws;
+}
+
+/**
+ * Drops a single prepared spell from a hero's spellbook during a Town visit.
+ * Strictly capped at 1 spell drop per Town visit across the party.
+ */
+export function dropSpellInTown(
+  run: RunState,
+  hero: HeroCharacter,
+  spellId: string,
+): { ok: boolean; error?: string } {
+  if (run.waystation && run.waystation.spellDropsUsed >= 1) {
+    return {
+      ok: false,
+      error: 'You can only drop 1 spell from your spellbook per Town visit.',
+    };
+  }
+  if (!unprepareHeroSpell(hero, spellId)) {
+    return {
+      ok: false,
+      error: 'Cannot drop that spell (heroes must keep at least 1 prepared spell).',
+    };
+  }
+  if (run.waystation) {
+    run.waystation.spellDropsUsed += 1;
+  }
+  return { ok: true };
 }
 
 export function getRerollCost(run: RunState): number {

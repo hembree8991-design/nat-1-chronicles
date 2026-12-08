@@ -345,12 +345,12 @@ export class EventScreen implements Screen {
     const journal = document.createElement('div');
     journal.className = 'event-journal parchment';
     journal.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:10px; gap:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; margin-bottom:10px; gap:8px;">
         <div>
-          <span class="ribbon-banner">CHRONICLE LEDGER · ${disp.label.toUpperCase()}</span>
-          <h2 class="title-font" style="margin:3px 0 0; font-size:18px;">${this.eventDef.title}</h2>
+          <span class="ribbon-banner">Chronicle Ledger · ${disp.label}</span>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:24px;">${this.eventDef.title}</h2>
         </div>
-        <span class="wax-seal gold">${run.gold} GOLD</span>
+        <span class="wax-seal gold">${run.gold} Gold</span>
       </div>
       <p class="event-prompt-text">${this.eventDef.prompt}</p>
       <div id="ev-body" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>

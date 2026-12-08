@@ -34,6 +34,7 @@ import {
   type RunState,
 } from './sim/economy.ts';
 import type { EncounterId } from './sim/types.ts';
+import { installPaperThemeObserver } from './ui/paperTheme.ts';
 import { ToastUI } from './ui/toast.ts';
 import { TooltipUI } from './ui/tooltips.ts';
 import { TutorialGuideUI } from './ui/tutorialGuide.ts';
@@ -43,6 +44,7 @@ document.title = GAME_TITLE;
 const appEl = document.getElementById('app')!;
 const worldOverlay = document.getElementById('ui-world')!;
 const uiRoot = document.getElementById('ui')!;
+installPaperThemeObserver(uiRoot);
 
 const saveManager = new SaveManager();
 let settings = saveManager.loadSettings();

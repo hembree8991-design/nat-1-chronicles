@@ -1,4 +1,5 @@
 import type { OverlayId, ScreenId } from '../app/stateMachine.ts';
+import { PAPER_SHEET_BG } from './paperTheme.ts';
 
 interface TutorialStep {
   title: string;
@@ -11,7 +12,7 @@ const TUTORIAL_STEPS: Partial<Record<ScreenId | OverlayId, TutorialStep[]>> = {
     {
       title: '1. Patron Visitation & Boons',
       body: 'Choose 1 Starting Boon to bind your expedition to a Patron Deity. Standard Boons grant pure perks; Sacrificial Dark-God Pacts offer massive power for a steep price. Your chosen Patron returns after each Act Boss with exclusive Ascensions.',
-      highlightSelector: '.blessing-card',
+      highlightSelector: '.tarot-boon-card',
     },
   ],
   ACT_MAP: [
@@ -168,7 +169,7 @@ export class TutorialGuideUI {
     }
 
     this.el.classList.remove('is-minimized');
-    this.el.style.backgroundImage = `url('./assets/sprites/interface/character_sheet/character_sheet.jpg')`;
+    this.el.style.backgroundImage = PAPER_SHEET_BG;
     this.el.innerHTML = `
       <div class="tut-head">
         <span class="tut-tag">TUTORIAL GUIDE · ${safeIdx + 1}/${steps.length}</span>

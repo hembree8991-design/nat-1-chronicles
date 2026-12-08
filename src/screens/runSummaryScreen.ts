@@ -60,7 +60,7 @@ export class RunSummaryScreen implements Screen {
         ? run.blessings
             .map((bid) => {
               const b = BLESSINGS[bid];
-              return `<span class="summary-blessing-pill" style="border-color:${b?.accent ?? '#d4a350'};"><strong>${b?.sigil ?? '✦'} ${b?.name ?? bid}</strong> — ${b?.domain ?? ''}</span>`;
+              return `<span class="summary-blessing-pill"><strong>${b?.sigil ?? '✦'} ${b?.name ?? bid}</strong> — ${b?.domain ?? ''}</span>`;
             })
             .join('')
         : '<span style="color:var(--ink-muted);">None sworn</span>';

@@ -56,7 +56,7 @@ export class BlessingScreen implements Screen {
 
     this.root = document.createElement('div');
     this.root.className = 'fantasy-scene-screen altar-backdrop-screen';
-    this.root.style.backgroundImage = `radial-gradient(ellipse at 50% 30%, rgba(12, 14, 28, 0.25) 0%, rgba(8, 8, 16, 0.82) 100%), url('./assets/art/ui/altar_visitation.png')`;
+    this.root.style.background = 'radial-gradient(ellipse at 50% 40%, rgba(28, 22, 18, 0.55) 0%, rgba(12, 9, 7, 0.88) 100%)';
     this.uiRoot.appendChild(this.root);
     this.render();
   }
@@ -143,7 +143,7 @@ export class BlessingScreen implements Screen {
         <div class="tarot-top-trim">
           <span class="${sealClass}">${b.sacrificial ? 'CRACKED SEAL · ' : ''}${b.domain}</span>
         </div>
-        <div class="tarot-sigil-medallion" style="border-color:${b.accent}; color:${b.accent};">
+        <div class="tarot-sigil-medallion">
           <span>${b.sigil}</span>
         </div>
         <div class="tarot-patron-label">${b.patron}</div>

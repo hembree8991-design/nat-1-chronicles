@@ -9,7 +9,7 @@ import {
   type ProficiencyId,
 } from '../data/items.ts';
 import { RACES, RACE_LIST, type RaceId } from '../data/races.ts';
-import { ALL_HERO_SPELL_IDS, CLASS_SPELL_LISTS, SPELLS } from '../data/spells.ts';
+import { CLASS_SPELL_LISTS, SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
 import { SeededRng } from './dice.ts';
 import { clamp, mod } from './rules5e.ts';
@@ -90,9 +90,9 @@ export function findSubclassOwner(subclassName: string | null | undefined): AnyC
 
 export const SUBCLASS_DESCRIPTIONS: Record<string, string> = {
   // Barbarian
-  'Path of the Berserker': 'Frenzied strikes channel Rage into relentless extra melee momentum and brutal heavy blows. (Requires Barbarian Rage.)',
-  'Path of the Totem Warrior': 'Spirit-warded Rage toughens defenses against nearly all incoming battlefield damage. (Requires Barbarian Rage.)',
-  'Path of Wild Magic': 'Entering Rage unleashes unpredictable arcane surges that bolster strikes and disrupt nearby foes. (Requires Barbarian Rage.)',
+  'Path of the Berserker': 'Frenzied strikes channel Rage into relentless extra melee momentum and brutal heavy blows.',
+  'Path of the Totem Warrior': 'Spirit-warded Rage toughens defenses against nearly all incoming battlefield damage.',
+  'Path of Wild Magic': 'Entering Rage unleashes unpredictable arcane surges that bolster strikes and disrupt nearby foes.',
   // Bard
   'College of Lore': 'Master of arcane secrets and Cutting Words — bolsters spellcasting versatility and tactical disruption.',
   'College of Valor': 'Skald of the frontline — blends martial poise, shields, and rallying combat inspiration.',
@@ -104,14 +104,14 @@ export const SUBCLASS_DESCRIPTIONS: Record<string, string> = {
   'Tempest Domain': 'Commands thunder and lightning blasts that punish enemies who dare strike in melee.',
   // Druid
   'Circle of the Land': 'Deepens druidic spellcasting reserves and battlefield control over vines, storms, and terrain.',
-  'Circle of the Moon': 'Empowers Wild Shape transformations into durable frontline beasts. (Requires Druid Wild Shape.)',
+  'Circle of the Moon': 'Empowers Wild Shape transformations into durable frontline beasts.',
   'Circle of Spores': 'Surrounds the hero with toxic fungal spores that sap nearby foes and fortify vitality.',
   // Fighter
   'Battle Master': 'Grants 3 Superiority Dice (Short Rest) for Trip Attack maneuvers (+1d8 damage & knock targets Prone) and Riposte.',
   'Champion': 'Superior martial precision expands weapon Critical Hit range to 19–20 on attack rolls.',
   'Eldritch Knight': 'Weaves abjuration and evocation into martial combat — grants arcane Spell Slots plus Shield & Misty Step.',
   // Monk
-  'Way of the Open Hand': 'Channels Ki into staggering palm strikes that knock foes Prone or break their guard. (Requires Monk Ki.)',
+  'Way of the Open Hand': 'Channels Ki into staggering palm strikes that knock foes Prone or break their guard.',
   'Way of Shadow': 'Grants Shadow Step (1/Short Rest Bonus Action) to teleport 30 ft through shadow and flank high-value targets.',
   'Way of Mercy': 'Balances Hands of Healing and Hands of Harm to mend allies or inflict necrotic trauma.',
   // Paladin
@@ -169,20 +169,9 @@ export function getHeroSubclassLabel(hero: Pick<HeroCharacter, 'subclassName' | 
 
 export function getSubclassTooltip(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'subclassOrigin'>): string {
   if (!hero.subclassName || hero.subclassOrigin === 'unbound') {
-    return 'No subclass specialization — relies purely on base class kit, spells/skills, and rolled ability scores.';
+    return 'No subclass specialization yet — unlocks a natural class subclass at Level 3.';
   }
-  const desc = SUBCLASS_DESCRIPTIONS[hero.subclassName] ?? 'Specialized martial or arcane discipline shaping combat tactics.';
-  const s = hero.subclassName;
-  if (s.startsWith('Path of the') && hero.classId !== 'barbarian') {
-    return `${desc} Note: This hero lacks Barbarian Rage, so Rage-dependent features remain inactive.`;
-  }
-  if (s.startsWith('Way of the Open') && hero.classId !== 'monk') {
-    return `${desc} Note: This hero lacks a Monk Ki Pool, so Ki-dependent features remain inactive.`;
-  }
-  if (s === 'Circle of the Moon' && hero.classId !== 'druid') {
-    return `${desc} Note: This hero lacks Druid Wild Shape, so beast-form features remain inactive.`;
-  }
-  return desc;
+  return SUBCLASS_DESCRIPTIONS[hero.subclassName] ?? 'Specialized martial or arcane discipline shaping combat tactics.';
 }
 
 export function getSubclassAnomalyNote(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'subclassOrigin'>): string {
@@ -206,9 +195,9 @@ export const LEGENDARY_RECRUITS: LegendaryRecruitTemplate[] = [
   {
     id: 'leg_vaelen',
     name: 'Vaelen Ashwalker',
-    epithet: 'Oathbreaker of the Cinder Spire',
+    epithet: 'Oathkeeper of the Cinder Spire',
     classId: 'paladin',
-    subclassName: 'The Hexblade',
+    subclassName: 'Oath of Vengeance',
     raceId: 'human',
     background: 'soldier',
     trait: 'stalwart',
@@ -244,24 +233,24 @@ export const LEGENDARY_RECRUITS: LegendaryRecruitTemplate[] = [
     name: 'Bruk Ironmaw',
     epithet: 'Breaker of the Obsidian Gate',
     classId: 'barbarian',
-    subclassName: 'Champion',
+    subclassName: 'Path of the Berserker',
     raceId: 'hill_dwarf',
     background: 'soldier',
     trait: 'glory_hound',
     bonusFeat: 'Tough',
-    signatureQuirk: 'Shrugs off siege bolts and crits on 19–20 in a reckless roar.',
+    signatureQuirk: 'Shrugs off siege bolts and tears through frontlines in a relentless Berserker roar.',
   },
   {
     id: 'leg_nyx',
     name: 'Nyx Veilstep',
     epithet: 'Whisper of the Velvet Crypt',
     classId: 'rogue',
-    subclassName: 'Way of Shadow',
+    subclassName: 'Assassin',
     raceId: 'wood_elf',
     background: 'charlatan',
     trait: 'opportunist',
     bonusFeat: 'Alert',
-    signatureQuirk: 'Shadow-steps behind enemy lines for effortless Sneak Attacks.',
+    signatureQuirk: 'Strikes from the dark before foes can react for lethal Sneak Attacks.',
   },
   {
     id: 'leg_orin',
@@ -355,6 +344,18 @@ export const FIGHTING_STYLES: Array<{ id: string; label: string; summary: string
   { id: 'Defense', label: 'Defense', summary: '+1 AC while wearing armor.' },
   { id: 'Great Weapon Fighting', label: 'Great Weapon Fighting', summary: '+2 melee damage & expanded martial strike power.' },
 ];
+
+export const CLASS_FIGHTING_STYLES: Partial<Record<AnyClassId, string[]>> = {
+  fighter: ['Dueling', 'Archery', 'Defense', 'Great Weapon Fighting'],
+  paladin: ['Dueling', 'Defense', 'Great Weapon Fighting'],
+  ranger: ['Archery', 'Dueling', 'Defense'],
+};
+
+function pickFightingStyleForClass(classId: AnyClassId, rng: SeededRng): string | undefined {
+  const pool = CLASS_FIGHTING_STYLES[classId];
+  if (!pool || pool.length === 0) return undefined;
+  return pool[Math.floor(rng.chance() * pool.length)];
+}
 
 export const XP_THRESHOLDS: number[] = [
   0, 0, 120, 280, 520, 850, 1250, 1750, 2350, 3050, 3850, 4750, 5750,
@@ -1039,46 +1040,32 @@ function getTierUnlockedSpells(
   return Array.from(new Set(base));
 }
 
-function rollWildcardSubclass(
+function rollClassSubclass(
   classId: AnyClassId,
   level: number,
   rng: SeededRng,
   forcedSubclass?: string | null,
 ): { subclassName: string | null; subclassOrigin: SubclassOrigin; subclassSourceClass?: AnyClassId } {
+  const matching = CLASS_SUBCLASSES[classId];
   if (forcedSubclass !== undefined) {
     if (forcedSubclass === null) {
       return { subclassName: null, subclassOrigin: 'unbound' };
     }
-    const owner = findSubclassOwner(forcedSubclass);
-    if (!owner || owner === classId) {
+    if (matching.includes(forcedSubclass)) {
       return { subclassName: forcedSubclass, subclassOrigin: 'matching', subclassSourceClass: classId };
     }
-    return { subclassName: forcedSubclass, subclassOrigin: 'cross_class', subclassSourceClass: owner };
+    // Reject cross-class mismatches and assign a randomized natural subclass for this class
+    const fallback = matching[Math.floor(rng.chance() * matching.length)];
+    return { subclassName: fallback, subclassOrigin: 'matching', subclassSourceClass: classId };
   }
 
   if (level < 3) {
     return { subclassName: null, subclassOrigin: 'unbound' };
   }
 
-  const roll = rng.chance();
-  if (roll < 0.22) {
-    // Unbound / No Subclass (Pure Base Class)
-    return { subclassName: null, subclassOrigin: 'unbound' };
-  }
-  if (roll < 0.70) {
-    // Standard Matching Subclass
-    const matching = CLASS_SUBCLASSES[classId];
-    const picked = matching[Math.floor(rng.chance() * matching.length)];
-    return { subclassName: picked, subclassOrigin: 'matching', subclassSourceClass: classId };
-  }
-  // Cross-Class Wildcard Anomaly (any subclass from the other 11 classes!)
-  const otherSubs = ALL_SUBCLASSES.filter((s) => s.ownerClass !== classId);
-  const picked = otherSubs[Math.floor(rng.chance() * otherSubs.length)];
-  return {
-    subclassName: picked.name,
-    subclassOrigin: 'cross_class',
-    subclassSourceClass: picked.ownerClass,
-  };
+  // Always pick a natural subclass belonging to this class, randomized across all applicable subclasses
+  const picked = matching[Math.floor(rng.chance() * matching.length)];
+  return { subclassName: picked, subclassOrigin: 'matching', subclassSourceClass: classId };
 }
 
 export function generateHero(
@@ -1124,24 +1111,19 @@ export function generateHero(
   const keys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const stats = {} as Record<AbilityScore, number>;
 
-  if (opts.forceOptimalPrimary || rng.chance() < 0.85) {
-    const sorted = [...rolled].sort((a, b) => b - a);
-    stats[spec.primaryStat] = sorted[0];
-    stats[spec.secondaryStat] = sorted[1];
-    const remStats = keys.filter((k) => k !== spec.primaryStat && k !== spec.secondaryStat);
-    const remRolls = sorted.slice(2);
-    for (let i = remRolls.length - 1; i > 0; i--) {
-      const j = Math.floor(rng.chance() * (i + 1));
-      [remRolls[i], remRolls[j]] = [remRolls[j], remRolls[i]];
-    }
-    remStats.forEach((k, i) => {
-      stats[k] = remRolls[i];
-    });
-  } else {
-    keys.forEach((k, i) => {
-      stats[k] = rolled[i];
-    });
+  // Always place top two 4d6-drop-lowest rolls into the class's natural primary & secondary ability scores
+  const sorted = [...rolled].sort((a, b) => b - a);
+  stats[spec.primaryStat] = sorted[0];
+  stats[spec.secondaryStat] = sorted[1];
+  const remStats = keys.filter((k) => k !== spec.primaryStat && k !== spec.secondaryStat);
+  const remRolls = sorted.slice(2);
+  for (let i = remRolls.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.chance() * (i + 1));
+    [remRolls[i], remRolls[j]] = [remRolls[j], remRolls[i]];
   }
+  remStats.forEach((k, i) => {
+    stats[k] = remRolls[i];
+  });
 
   for (const k of keys) {
     stats[k] = Math.min(20, stats[k] + (race.statBonuses[k] ?? 0));
@@ -1161,11 +1143,11 @@ export function generateHero(
     }
   }
 
-  const subRoll = rollWildcardSubclass(classId, level, rng, opts.forcedSubclass);
+  const subRoll = rollClassSubclass(classId, level, rng, opts.forcedSubclass);
   const { subclassName, subclassOrigin, subclassSourceClass } = subRoll;
 
   const fightingStyle = spec.hasFightingStyle
-    ? FIGHTING_STYLES[Math.floor(rng.chance() * FIGHTING_STYLES.length)].id
+    ? pickFightingStyleForClass(classId, rng)
     : undefined;
 
   const conMod = mod(stats.con);
@@ -1379,19 +1361,28 @@ export function swapStarterClassAndSubclass(
   hero.visualKind = spec.visualKind;
   hero.archetype = spec.archetype;
   hero.saveProfs = [...spec.saveProfs];
-  hero.subclassName = newSubclass;
 
-  if (newSubclass === null) {
+  const validSubs = CLASS_SUBCLASSES[newClassId];
+  const resolvedSubclass =
+    newSubclass === null
+      ? hero.level >= 3
+        ? validSubs[0]
+        : null
+      : validSubs.includes(newSubclass)
+        ? newSubclass
+        : validSubs[0];
+
+  hero.subclassName = resolvedSubclass;
+  if (resolvedSubclass === null) {
     hero.subclassOrigin = 'unbound';
     hero.subclassSourceClass = undefined;
   } else {
-    const owner = findSubclassOwner(newSubclass);
-    hero.subclassOrigin = !owner || owner === newClassId ? 'matching' : 'cross_class';
-    hero.subclassSourceClass = owner ?? newClassId;
+    hero.subclassOrigin = 'matching';
+    hero.subclassSourceClass = newClassId;
   }
 
   const profs = new Set<ProficiencyId>([...spec.proficiencies, ...race.bonusProfs]);
-  if (newSubclass === 'The Hexblade') {
+  if (resolvedSubclass === 'The Hexblade') {
     profs.add('martial_weapons');
     profs.add('medium_armor');
     profs.add('shields');
@@ -1408,9 +1399,12 @@ export function swapStarterClassAndSubclass(
     }
   }
 
-  if (spec.hasFightingStyle && !hero.fightingStyle) {
-    hero.fightingStyle = FIGHTING_STYLES[0].id;
-  } else if (!spec.hasFightingStyle) {
+  if (spec.hasFightingStyle) {
+    const validStyles = CLASS_FIGHTING_STYLES[newClassId] ?? [];
+    if (!hero.fightingStyle || !validStyles.includes(hero.fightingStyle)) {
+      hero.fightingStyle = validStyles[0] ?? FIGHTING_STYLES[0].id;
+    }
+  } else {
     hero.fightingStyle = undefined;
   }
 
@@ -1430,14 +1424,14 @@ export function swapStarterClassAndSubclass(
     hero.preparedSpellIds = getTierUnlockedSpells(
       newClassId,
       hero.level,
-      newSubclass,
+      resolvedSubclass,
       new SeededRng(hero.level * 37 + 11),
       hero.raceId,
     );
   } else {
-    if (newSubclass === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
+    if (resolvedSubclass === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
       hero.preparedSpellIds.push('fire_bolt', 'shield', 'magic_missile');
-    } else if (newSubclass === 'Arcane Trickster' && !hero.preparedSpellIds.includes('misty_step')) {
+    } else if (resolvedSubclass === 'Arcane Trickster' && !hero.preparedSpellIds.includes('misty_step')) {
       hero.preparedSpellIds.push('minor_illusion', 'shield', 'misty_step');
     }
   }
@@ -1601,12 +1595,26 @@ export function applyInteractiveLevelUp(
         }
       }
       if (spec.hasFightingStyle && !hero.fightingStyle) {
-        hero.fightingStyle = FIGHTING_STYLES[0].id;
+        hero.fightingStyle = pickFightingStyleForClass(multiclassTarget, rng);
       }
     }
   } else {
     hero.primaryClassLevel = (hero.primaryClassLevel ?? hero.level - 1) + 1;
     classLvl = hero.primaryClassLevel;
+    if (classLvl >= 3 && !hero.subclassName) {
+      const subRoll = rollClassSubclass(hero.classId, classLvl, rng);
+      hero.subclassName = subRoll.subclassName;
+      hero.subclassOrigin = subRoll.subclassOrigin;
+      hero.subclassSourceClass = subRoll.subclassSourceClass;
+      if (hero.subclassName) {
+        autoUnlocks.push(`Subclass Unlocked: ${hero.subclassName}`);
+        if (hero.subclassName === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
+          hero.preparedSpellIds.push('fire_bolt', 'shield', 'magic_missile');
+        } else if (hero.subclassName === 'Arcane Trickster' && !hero.preparedSpellIds.includes('misty_step')) {
+          hero.preparedSpellIds.push('minor_illusion', 'shield', 'misty_step');
+        }
+      }
+    }
   }
 
   const lvlHp = Math.max(3, spec.hpPerLvl + conMod + race.bonusHpPerLevel);
@@ -1769,22 +1777,34 @@ export function pruneHeroAbility(hero: HeroCharacter, abilityId: string): boolea
   return true;
 }
 
-/** Tymora's Wild Re-Roll: rerolls party prepared spells, fighting styles, and traits across expanded pool. */
+/** Tymora's Wild Re-Roll: rerolls party prepared spells, fighting styles, and traits cleanly within each hero's class. */
 export function rerollPartyTymora(party: HeroCharacter[], rng: SeededRng): void {
   for (const h of party) {
     h.trait = ALL_TRAITS[Math.floor(rng.chance() * ALL_TRAITS.length)];
-    if (h.fightingStyle || ['fighter', 'paladin', 'ranger', 'barbarian', 'rogue'].includes(h.classId)) {
-      h.fightingStyle = FIGHTING_STYLES[Math.floor(rng.chance() * FIGHTING_STYLES.length)].id;
+    if (CLASS_SPECS[h.classId].hasFightingStyle) {
+      h.fightingStyle = pickFightingStyleForClass(h.classId, rng);
     }
-    if (isHeroCaster(h) || h.preparedSpellIds.length > 0) {
-      const maxSlot = Math.max(2, getMaxCastableSlotLevel(h.classId, h.level, h.subclassName));
-      const pool = ALL_HERO_SPELL_IDS.filter((sid) => {
+    if (isHeroCaster(h)) {
+      const maxSlot = getMaxCastableSlotLevel(
+        h.classId,
+        h.level,
+        h.subclassName,
+        h.secondaryClassId,
+        h.secondaryClassLevel ?? 0,
+      );
+      const classPool = new Set<string>(CLASS_SPELL_LISTS[h.classId] ?? []);
+      if (h.secondaryClassId) {
+        for (const sid of CLASS_SPELL_LISTS[h.secondaryClassId] ?? []) classPool.add(sid);
+      }
+      const pool = Array.from(classPool).filter((sid) => {
         const sp = SPELLS[sid];
         return sp && sp.slotLevel <= maxSlot;
       });
-      const count = Math.max(4, h.preparedSpellIds.length);
+      const count = Math.max(3, h.preparedSpellIds.length);
       const next: string[] = [];
-      const copy = [...pool];
+      const racialCantrip = RACES[h.raceId]?.racialCantripId;
+      if (racialCantrip) next.push(racialCantrip);
+      const copy = pool.filter((sid) => !next.includes(sid));
       while (next.length < count && copy.length > 0) {
         const idx = Math.floor(rng.chance() * copy.length);
         next.push(copy.splice(idx, 1)[0]);

@@ -51,7 +51,6 @@ export class StagingBarUI {
 
     this.runTitleEl = document.createElement('span');
     this.runTitleEl.className = 'badge-pill';
-    this.runTitleEl.style.color = 'var(--gold-bright)';
 
     this.selectEl = document.createElement('select');
     this.selectEl.className = 'retro-select';
@@ -113,8 +112,6 @@ export class StagingBarUI {
 
     this.shopBtn = document.createElement('button');
     this.shopBtn.className = 'retro-btn';
-    this.shopBtn.style.borderColor = 'var(--gold-bright)';
-    this.shopBtn.style.color = 'var(--gold-bright)';
     this.shopBtn.textContent = 'Outpost';
     this.shopBtn.dataset.tip = 'Visit Guild Recruitment & Outpost Shop.';
     this.shopBtn.addEventListener('click', () => {

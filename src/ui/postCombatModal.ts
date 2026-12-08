@@ -155,10 +155,10 @@ export class PostCombatModalUI {
 
     this.card.innerHTML = `
       ${bossBannerHtml}
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-bottom:8px; margin-bottom:8px;">
         <div>
-          <div class="ribbon-banner">${mode === 'endless' ? `ENDLESS ARENA · WAVE ${endlessWave}` : bossCleared ? `ACT ${actNum} CONQUERED` : result === 'victory' ? 'BATTLE LEDGER · VICTORY' : 'BATTLE LEDGER · DEFEAT'}</div>
-          <h2 class="title-font" style="color:${titleColor}; margin:3px 0 0; font-size:21px;">${titleText}</h2>
+          <div class="ribbon-banner">${mode === 'endless' ? `Endless Arena · Wave ${endlessWave}` : bossCleared ? `Act ${actNum} Conquered` : result === 'victory' ? 'Battle Ledger · Victory' : 'Battle Ledger · Defeat'}</div>
+          <h2 class="title-font" style="color:${titleColor}; margin:3px 0 0; font-size:26px;">${titleText}</h2>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
           <span class="wax-seal ${difficulty === 'story' ? 'emerald' : difficulty === 'normal' ? 'gold' : 'crimson'}">${diffCfg.shortLabel}</span>

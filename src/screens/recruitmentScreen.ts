@@ -245,7 +245,7 @@ export class RecruitmentScreen implements Screen {
     // Right 30%: Guild Services
     const servicesCol = document.createElement('div');
     servicesCol.className = 'recruit-services-col parchment';
-    servicesCol.innerHTML = `<div class="title-font" style="font-size:14px; border-bottom:1px solid #6b4e33; padding-bottom:4px;">Outpost Supplies &amp; Medic</div>`;
+    servicesCol.innerHTML = `<div class="title-font" style="font-size:20px; padding-bottom:4px;">Outpost Supplies &amp; Medic</div>`;
 
     const allHeroes = [...run.activeParty, ...run.bench];
     for (const srv of ws.services) {

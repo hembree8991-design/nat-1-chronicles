@@ -49,8 +49,7 @@ export class TopBarUI {
     this.tierBadge.className = 'badge-pill';
     this.tierBadge.textContent = 'STORY';
     this.goldBadge = document.createElement('span');
-    this.goldBadge.className = 'badge-pill';
-    this.goldBadge.style.color = 'var(--gold-bright)';
+    this.goldBadge.className = 'badge-pill gold-badge';
     this.goldBadge.textContent = '25 G';
     this.goldBadge.dataset.tip = 'Party Gold — spend at Guild Outposts & Events.';
     left.append(this.locEl, this.tierBadge, this.goldBadge);
@@ -64,9 +63,9 @@ export class TopBarUI {
     this.guildBadge.dataset.tip = 'Guild Reputation Tier — governs Outpost Mercenary level & gear odds.';
 
     const inspLabel = document.createElement('span');
-    inspLabel.style.fontSize = '10px';
+    inspLabel.className = 'top-insp-lbl';
     inspLabel.dataset.kw = 'dm_inspiration';
-    inspLabel.textContent = 'AUTO-INSP:';
+    inspLabel.textContent = 'Auto-Insp:';
     this.pipsEl = document.createElement('span');
     this.pipsEl.className = 'inspire-pips';
     this.pipsEl.dataset.kw = 'dm_inspiration';
@@ -77,10 +76,6 @@ export class TopBarUI {
     centerR.className = 'top-bar-sec';
     this.blessingRow = document.createElement('div');
     this.blessingRow.className = 'socket-row';
-
-    const sep = document.createElement('span');
-    sep.textContent = '|';
-    sep.style.opacity = '0.4';
 
     const beltRow = document.createElement('div');
     beltRow.className = 'socket-row';
@@ -101,7 +96,7 @@ export class TopBarUI {
       this.beltSlots.push(btn);
       beltRow.appendChild(btn);
     }
-    centerR.append(this.blessingRow, sep, beltRow);
+    centerR.append(this.blessingRow, beltRow);
 
     // Right: Quick Buttons [I] Party, [M] Map, [Esc] Menu
     const right = document.createElement('div');
@@ -130,7 +125,7 @@ export class TopBarUI {
         if (this.cb.onOpenMap) {
           this.cb.onOpenMap();
         } else {
-          this.toast.show('Viewing Act 1 Map.');
+          this.toast.show('Viewing Act Map.');
         }
       }),
       mkBtn('[Esc] Menu', () => this.cb.onMenu()),
@@ -164,11 +159,11 @@ export class TopBarUI {
     }
     const diffCfg = DIFFICULTIES[run.difficulty];
     this.tierBadge.textContent =
-      run.mode === 'sandbox' ? `${diffCfg.shortLabel} · SANDBOX` : diffCfg.shortLabel;
+      run.mode === 'sandbox' ? `${diffCfg.shortLabel} · Sandbox` : diffCfg.shortLabel;
     this.tierBadge.className = `badge-pill diff-pill diff-${run.difficulty}`;
     this.tierBadge.dataset.tip = `${diffCfg.label} Mode: ${formatDifficultySummary(run.difficulty)}`;
     this.goldBadge.textContent = `${run.gold} G`;
-    this.guildBadge.textContent = `GUILD T${run.guildTier}`;
+    this.guildBadge.textContent = `Guild T${run.guildTier}`;
 
     this.renderPips(run.inspiration.cur, run.inspiration.max);
     this.renderBlessings(run);
@@ -205,8 +200,6 @@ export class TopBarUI {
       const b = BLESSINGS[bid];
       const chip = document.createElement('span');
       chip.className = 'blessing-hud-pill';
-      chip.style.borderColor = b.accent;
-      chip.style.color = b.accent;
       chip.textContent = `${b.sigil} ${b.domain}`;
       chip.dataset.tip = `${b.name}: ${b.summary}`;
       this.blessingRow.appendChild(chip);
