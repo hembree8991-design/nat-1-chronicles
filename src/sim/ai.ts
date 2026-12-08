@@ -1,538 +1,903 @@
-import { getActionDef } from '../data/spells';
-import { SeededRng } from './dice';
-import { getEffectiveAc, hasStatus } from './rules5e';
-import type { ActionProbabilityEntry, SpellOrActionDef, UnitState, Vec2 } from './types';
+import { TRAITS } from '../data/traits.ts';
+import {
+  clamp,
+  dist,
+  edgeDistance,
+  edgeDistanceToPoint,
+  hasHostileWithinEdge,
+  hasStatus,
+  isConscious,
+  pointInCone,
+} from './rules5e.ts';
+import type {
+  AbilityDef,
+  AIOptionScore,
+  RngLike,
+  Summon,
+  Unit,
+  Vec2,
+} from './types.ts';
 
-export interface EvaluatedAction {
-  action: SpellOrActionDef;
-  targetUnit: UnitState | null;
-  targetPos: Vec2;
-  rawWeight: number;
-  probability: number;
-  reason: string;
-  blunderSummary?: string;
-  blunderSeverity?: number;
+function noiseFor(unit: Unit, rng: RngLike): number {
+  if (unit.alignment?.law === 'lawful') return 0.85 + 0.3 * rng.chance();
+  if (unit.alignment?.law === 'chaotic') return 0.6 + 0.8 * rng.chance();
+  return 0.75 + 0.5 * rng.chance();
 }
 
-export function dist2d(a: Vec2, b: Vec2): number {
-  const dx = a.x - b.x;
-  const dz = a.z - b.z;
-  return Math.hypot(dx, dz);
+export interface CandidateAction {
+  abilityId: string;
+  abilityName: string;
+  economy: 'action' | 'bonus';
+  targetId?: string;
+  targetName?: string;
+  point?: Vec2;
+  dir?: Vec2;
+  weight: number;
+  isNone?: boolean;
+  isSummonAttack?: boolean;
+  summonId?: string;
 }
 
-export function isPointInCone(
-  origin: Vec2,
-  targetPos: Vec2,
-  point: Vec2,
-  radius: number,
-  angleDeg: number,
-): boolean {
-  const dx = point.x - origin.x;
-  const dz = point.z - origin.z;
-  const d = Math.hypot(dx, dz);
-  if (d > radius + 0.05) {
-    return false;
-  }
-  if (d < 0.05) {
-    return true;
-  }
-  const dirX = targetPos.x - origin.x;
-  const dirZ = targetPos.z - origin.z;
-  const dirLen = Math.hypot(dirX, dirZ);
-  if (dirLen < 0.001) {
-    return true;
-  }
-  const dot = (dx * dirX + dz * dirZ) / (d * dirLen);
-  const clampedDot = Math.max(-1, Math.min(1, dot));
-  const angleRad = Math.acos(clampedDot);
-  const halfAngleRad = ((angleDeg * 0.5) * Math.PI) / 180;
-  return angleRad <= halfAngleRad;
+export interface AIDecisionResult {
+  chosen: CandidateAction | null;
+  topOptions: AIOptionScore[];
 }
 
-export function hasSpellSlotForAction(unit: UnitState, action: SpellOrActionDef): boolean {
-  if (!action.isSpell || action.spellLevel <= 0) {
-    return true;
-  }
-  const remaining = unit.spellSlots[action.spellLevel] ?? 0;
-  return remaining > 0;
+function getAllEnemies(unit: Unit, units: Unit[]): Unit[] {
+  return units.filter((u) => u.team !== unit.team && isConscious(u));
 }
 
-export function hasAdjacentAllyOfTarget(
-  target: UnitState,
-  attacker: UnitState,
-  allUnits: readonly UnitState[],
-): boolean {
-  return allUnits.some(
+function getAllAllies(unit: Unit, units: Unit[], includeDowned = false): Unit[] {
+  return units.filter(
     (u) =>
-      u.id !== attacker.id &&
-      u.team === attacker.team &&
-      !u.isDead &&
-      !u.isDowned &&
-      dist2d(u.pos, target.pos) <= 1.75,
+      u.team === unit.team &&
+      u.state !== 'dead' &&
+      u.state !== 'stable' &&
+      (includeDowned ? u.hp >= 0 : isConscious(u)),
   );
 }
 
-function selectTargetForEnemyAction(
-  unit: UnitState,
-  action: SpellOrActionDef,
-  livingEnemies: readonly UnitState[],
-  allUnits: readonly UnitState[],
-): { target: UnitState; reasonSuffix: string } | null {
-  if (livingEnemies.length === 0) {
-    return null;
+function hasResources(unit: Unit, ab: AbilityDef): boolean {
+  if (ab.slotLevel === 1 || ab.slotLevel === 2 || ab.slotLevel === 3) {
+    if (unit.slots[ab.slotLevel].cur <= 0) return false;
   }
-
-  // Sniper / Flanker targeting
-  if (unit.team === 'enemy') {
-    if (unit.archetype === 'backline_sniper') {
-      const concentrating = livingEnemies.filter((e) => e.concentratingOn !== null);
-      if (concentrating.length > 0) {
-        const chosen = [...concentrating].sort((a, b) => getEffectiveAc(a) - getEffectiveAc(b))[0]!;
-        return { target: chosen, reasonSuffix: `disrupt ${chosen.name}'s Concentration` };
-      }
-      const lowestAc = [...livingEnemies].sort((a, b) => getEffectiveAc(a) - getEffectiveAc(b))[0]!;
-      return { target: lowestAc, reasonSuffix: `lowest AC (${getEffectiveAc(lowestAc)})` };
-    }
-
-    if (unit.archetype === 'flanker_diver') {
-      const squishiest = [...livingEnemies].sort(
-        (a, b) => a.hp + getEffectiveAc(a) * 2 - (b.hp + getEffectiveAc(b) * 2),
-      )[0]!;
-      return { target: squishiest, reasonSuffix: `flank backline ${squishiest.name}` };
-    }
+  if (ab.perFightLimit !== undefined) {
+    const used = unit.perFightUses[ab.id] ?? 0;
+    if (used >= ab.perFightLimit) return false;
   }
-
-  // AoE cluster targeting (Fireball, Web, Cleave)
-  if (action.aoeShape === 'circle' && action.aoeRadius > 0) {
-    let bestTarget = livingEnemies[0]!;
-    let bestScore = -999;
-    for (const candidate of livingEnemies) {
-      const hitsEnemies = livingEnemies.filter(
-        (e) => dist2d(e.pos, candidate.pos) <= action.aoeRadius,
-      ).length;
-      const hitsAllies = action.friendlyFire
-        ? allUnits.filter(
-            (a) =>
-              a.team === unit.team &&
-              !a.isDead &&
-              !a.isDowned &&
-              dist2d(a.pos, candidate.pos) <= action.aoeRadius,
-          ).length
-        : 0;
-      const ffPenalty = unit.trait.id === 'trigger_happy' ? hitsAllies * 0.2 : hitsAllies * 2.5;
-      const score = hitsEnemies * 2 - ffPenalty - dist2d(unit.pos, candidate.pos) * 0.05;
-      if (score > bestScore) {
-        bestScore = score;
-        bestTarget = candidate;
-      }
-    }
-    const clusterCount = livingEnemies.filter(
-      (e) => dist2d(e.pos, bestTarget.pos) <= action.aoeRadius,
-    ).length;
-    return { target: bestTarget, reasonSuffix: `${clusterCount} foe(s) in AoE` };
+  const nextTurn = unit.turnsTaken + 1;
+  if (ab.minTurn !== undefined && nextTurn < ab.minTurn) return false;
+  if (ab.cooldownTurns !== undefined && unit.abilityLastTurn[ab.id] !== undefined) {
+    if (nextTurn - unit.abilityLastTurn[ab.id] < ab.cooldownTurns) return false;
   }
-
-  if (action.aoeShape === 'cone') {
-    let bestTarget = livingEnemies[0]!;
-    let bestCount = -1;
-    for (const candidate of livingEnemies) {
-      const hits = livingEnemies.filter((e) =>
-        isPointInCone(unit.pos, candidate.pos, e.pos, action.aoeRadius, action.aoeAngleDeg ?? 85),
-      ).length;
-      if (hits > bestCount) {
-        bestCount = hits;
-        bestTarget = candidate;
-      }
-    }
-    return { target: bestTarget, reasonSuffix: `${bestCount} foe(s) in cleave cone` };
-  }
-
-  // Rogue Sneak Attack / Opportunist target selection
-  if (unit.classId === 'rogue' || unit.trait.id === 'opportunist') {
-    const scored = livingEnemies.map((e) => {
-      const flanked = hasAdjacentAllyOfTarget(e, unit, allUnits) || hasStatus(e, 'webbed');
-      const lowHp = e.hp < e.maxHp * 0.5;
-      const d = dist2d(unit.pos, e.pos);
-      const score = (flanked ? 30 : 0) + (lowHp ? 15 : 0) - d * 2;
-      return { enemy: e, score, flanked };
-    });
-    scored.sort((a, b) => b.score - a.score);
-    const pick = scored[0]!;
-    return {
-      target: pick.enemy,
-      reasonSuffix: pick.flanked ? `Sneak Attack on ${pick.enemy.name}` : `nearest exposed foe`,
-    };
-  }
-
-  // Default: nearest living enemy (with slight preference for boss/elite or low HP)
-  const sorted = [...livingEnemies].sort((a, b) => dist2d(unit.pos, a.pos) - dist2d(unit.pos, b.pos));
-  const nearest = sorted[0]!;
-  return { target: nearest, reasonSuffix: `nearest target (${dist2d(unit.pos, nearest.pos).toFixed(1)}m)` };
+  return true;
 }
 
-function selectTargetForAllyAction(
-  unit: UnitState,
-  action: SpellOrActionDef,
-  allUnits: readonly UnitState[],
-): { target: UnitState; reasonSuffix: string } | null {
-  const allies = allUnits.filter((u) => u.team === unit.team && !u.isDead);
-  if (allies.length === 0) {
-    return null;
-  }
-
-  if (action.category === 'heal') {
-    const hurt = allies
-      .filter((a) => a.isDowned || a.hp < a.maxHp * 0.85)
-      .sort((a, b) => {
-        if (a.isDowned !== b.isDowned) {
-          return a.isDowned ? -1 : 1;
-        }
-        return a.hp / a.maxHp - b.hp / b.maxHp;
-      });
-    const pick = hurt[0];
-    if (!pick) {
-      return null;
-    }
-    const pct = Math.round((pick.hp / pick.maxHp) * 100);
-    return {
-      target: pick,
-      reasonSuffix: pick.isDowned ? `revive downed ${pick.name}` : `${pick.name} at ${pct}% HP`,
-    };
-  }
-
-  // Buffs: Bless / Haste
-  if (action.id === 'wizard_haste') {
-    const candidates = allies.filter(
-      (a) => a.id !== unit.id && !a.isDowned && !hasStatus(a, 'hasted') && !hasStatus(a, 'lethargy'),
-    );
-    if (candidates.length === 0) {
-      return null;
-    }
-    // Prefer Fighter or Rogue martial striker
-    candidates.sort((a, b) => {
-      const scoreA = (a.classId === 'fighter' ? 3 : a.classId === 'rogue' ? 2 : 1) + a.hp * 0.05;
-      const scoreB = (b.classId === 'fighter' ? 3 : b.classId === 'rogue' ? 2 : 1) + b.hp * 0.05;
-      return scoreB - scoreA;
-    });
-    const pick = candidates[0]!;
-    return { target: pick, reasonSuffix: `haste ${pick.name}` };
-  }
-
-  // Bless
-  const unblessed = allies.filter((a) => !a.isDowned && !hasStatus(a, 'blessed'));
-  if (unblessed.length === 0) {
-    return null;
-  }
-  const anchor = unblessed[0]!;
-  return { target: anchor, reasonSuffix: `bless ${unblessed.length} allies` };
+function isEngagedByEnemy(unit: Unit, units: Unit[]): boolean {
+  return hasHostileWithinEdge(unit, units, 6);
 }
 
-export function evaluateUnitActions(
-  unit: UnitState,
-  allUnits: readonly UnitState[],
-  excludeActionId?: string,
-): EvaluatedAction[] {
-  if (unit.isDead || unit.isDowned) {
-    return [];
+function countAlliesEngaging(unit: Unit, target: Unit, units: Unit[]): number {
+  let count = 0;
+  for (const u of units) {
+    if (u.id !== unit.id && u.team === unit.team && isConscious(u)) {
+      if (edgeDistance(u, target) <= 6) count++;
+    }
   }
+  return count;
+}
 
-  const livingEnemies = allUnits.filter(
-    (u) => u.team !== unit.team && !u.isDead && !u.isDowned,
-  );
-  const livingAllies = allUnits.filter((u) => u.team === unit.team && !u.isDead);
-  const hurtAllies = livingAllies.filter((a) => a.isDowned || a.hp < a.maxHp * 0.45);
-  const criticallyHurtAllies = livingAllies.filter((a) => a.isDowned || a.hp < a.maxHp * 0.4);
-  const anyDownedAlly = livingAllies.some((a) => a.isDowned);
-
-  const candidates: EvaluatedAction[] = [];
-
-  for (const actionId of unit.knownActionIds) {
-    const action = getActionDef(actionId);
-    if (action.economy === 'reaction') {
-      continue;
-    }
-    if (action.economy === 'bonus' && unit.skipNextBonusAction) {
-      continue;
-    }
-    if (!hasSpellSlotForAction(unit, action)) {
-      continue;
-    }
-
-    let weight = action.baseWeight;
-    let targetUnit: UnitState | null = null;
-    let targetPos: Vec2 = { ...unit.pos };
-    let reason = action.description;
-    let blunderSummary: string | undefined;
-    let blunderSeverity: number | undefined;
-
-    if (action.targetSide === 'self') {
-      if (action.id === 'fighter_second_wind') {
-        if (hasStatus(unit, 'second_wind_used') || unit.hp >= unit.maxHp * 0.78) {
-          continue;
-        }
-        const hpRatio = unit.hp / unit.maxHp;
-        weight = hpRatio < 0.45 ? 85 : 52;
-        if (unit.trait.id === 'stalwart') {
-          weight *= 1.3;
-        }
-        reason = `HP at ${Math.round(hpRatio * 100)}%`;
-      }
-      targetUnit = unit;
-      targetPos = { ...unit.pos };
-    } else if (action.targetSide === 'ally') {
-      const sel = selectTargetForAllyAction(unit, action, allUnits);
-      if (!sel) {
-        continue;
-      }
-      targetUnit = sel.target;
-      targetPos = { ...sel.target.pos };
-      reason = sel.reasonSuffix;
-
-      if (action.category === 'heal') {
-        const ratio = sel.target.hp / sel.target.maxHp;
-        if (sel.target.isDowned) {
-          weight = action.id === 'cleric_healing_word' ? 84 : 42;
-        } else if (ratio < 0.45) {
-          weight = action.id === 'cleric_healing_word' ? 74 : 42;
-        } else if (ratio < 0.68) {
-          weight = action.id === 'cleric_healing_word' ? 44 : 26;
-        } else {
-          weight = 14;
-        }
-
-        const d = dist2d(unit.pos, sel.target.pos);
-        if (d > action.range + 0.35 && action.id === 'cleric_cure_wounds') {
-          weight *= 0.78;
-          reason += ' (requires moving to Touch)';
-        }
-      } else if (action.id === 'cleric_bless' || action.id === 'shaman_bless') {
-        if (unit.concentratingOn === action.id) {
-          continue;
-        }
-        weight = action.id === 'shaman_bless' ? 62 : 24;
-      } else if (action.id === 'wizard_haste') {
-        if (unit.concentratingOn === 'wizard_haste') {
-          continue;
-        }
-        weight = 38;
-      }
-    } else {
-      // Enemy / Ground target
-      const sel = selectTargetForEnemyAction(unit, action, livingEnemies, allUnits);
-      if (!sel) {
-        continue;
-      }
-      targetUnit = sel.target;
-      targetPos = { ...sel.target.pos };
-      reason = sel.reasonSuffix;
-
-      if (action.id === 'wizard_fireball') {
-        const hitsEnemies = livingEnemies.filter(
-          (e) => dist2d(e.pos, targetPos) <= action.aoeRadius,
-        ).length;
-        const hitsAllies = livingAllies.filter(
-          (a) => !a.isDowned && dist2d(a.pos, targetPos) <= action.aoeRadius,
-        ).length;
-        weight = 26 + hitsEnemies * 14;
-        if (hitsAllies > 0 && unit.trait.id !== 'trigger_happy') {
-          weight *= Math.max(0.15, 1 - hitsAllies * 0.45);
-        } else if (hitsAllies > 0) {
-          weight *= 0.92;
-          blunderSummary = `${unit.name} risks Fireball friendly fire on ${hitsAllies} ally(s)!`;
-          blunderSeverity = 7 + hitsAllies * 2;
-        }
-      } else if (action.id === 'wizard_web') {
-        if (unit.concentratingOn === 'wizard_web') {
-          continue;
-        }
-        const hitsEnemies = livingEnemies.filter(
-          (e) => dist2d(e.pos, targetPos) <= action.aoeRadius && !hasStatus(e, 'webbed'),
-        ).length;
-        if (hitsEnemies === 0) {
-          weight = 8;
-        } else {
-          weight = 22 + hitsEnemies * 11;
-        }
-      } else if (action.id === 'cleric_spiritual_weapon') {
-        weight = hurtAllies.length > 0 ? 18 : 36;
-        if (hasStatus(unit, 'spiritual_weapon')) {
-          weight *= 0.85;
-        }
-      } else if (action.id === 'cleric_sacred_flame') {
-        weight = hurtAllies.length > 0 ? 9 : 22;
-      } else if (action.id === 'rogue_shortsword') {
-        const d = dist2d(unit.pos, targetPos);
-        const flanked = hasAdjacentAllyOfTarget(targetUnit, unit, allUnits);
-        weight = d <= 3.0 ? 48 : 26;
-        if (flanked) {
-          weight *= 1.35;
-        }
-      } else if (action.id === 'rogue_thrown_dagger') {
-        const d = dist2d(unit.pos, targetPos);
-        weight = d > 2.2 ? 38 : 14;
-        if (unit.hp < unit.maxHp * 0.45) {
-          weight *= 1.4;
-          reason += ' (kite at range)';
-        }
-      } else if (action.id === 'bugbear_cleave') {
-        const coneHits = livingEnemies.filter((e) =>
-          isPointInCone(unit.pos, targetPos, e.pos, action.aoeRadius, action.aoeAngleDeg ?? 85),
-        ).length;
-        weight = coneHits >= 2 ? 72 : coneHits === 1 ? 42 : 12;
+function findMostHurtAlly(unit: Unit, units: Unit[]): Unit | null {
+  let best: Unit | null = null;
+  let minFrac = 1;
+  for (const u of units) {
+    if (u.team === unit.team && u.state !== 'dead' && u.state !== 'stable') {
+      const frac = u.hp / Math.max(1, u.maxHp);
+      if (frac < minFrac) {
+        minFrac = frac;
+        best = u;
       }
     }
+  }
+  return best;
+}
 
-    // === TRAIT MODIFIERS ===
-    switch (unit.trait.id) {
-      case 'glory_hound': {
-        if (action.category === 'offense') {
-          weight *= action.id === 'cleric_sacred_flame' ? 1.45 : 2.0;
-          if (criticallyHurtAllies.length > 0 || anyDownedAlly) {
-            const victim = criticallyHurtAllies[0];
-            blunderSummary = victim
-              ? `${unit.name} cast ${action.name} while ${victim.name} was at ${victim.hp}/${victim.maxHp} HP!`
-              : `${unit.name} chased glory with ${action.name} while an ally bled out!`;
-            blunderSeverity = anyDownedAlly ? 10 : 8;
-          }
-        } else if (action.category === 'heal' || action.category === 'buff') {
-          weight *= 0.5;
-        }
-        break;
-      }
-      case 'trigger_happy': {
-        if (action.spellLevel >= 2) {
-          weight *= 1.6;
-        }
-        if (action.isConcentration && unit.concentratingOn && unit.concentratingOn !== action.id) {
-          // Trigger-Happy barely respects active Concentration (Haste -> Web shatter!)
-          weight *= 0.85;
-          const prev = getActionDef(unit.concentratingOn);
-          blunderSummary = `${unit.name} cast ${action.name}, shattering ${prev.name} Concentration!`;
-          blunderSeverity = unit.concentratingOn === 'wizard_haste' ? 9 : 6;
-        }
-        break;
-      }
-      case 'over_preparer': {
-        if (action.category === 'buff' || action.category === 'control') {
-          weight *= 1.5;
-        }
-        break;
-      }
-      case 'protector': {
-        if (action.category === 'heal' && criticallyHurtAllies.length > 0) {
-          weight *= 2.0;
-        }
-        break;
-      }
-      case 'self_preservationist': {
-        if (action.targetSide === 'self' || action.category === 'defense') {
-          weight *= 1.75;
-        }
-        break;
-      }
-      case 'methodical': {
-        if (action.isConcentration && unit.concentratingOn && unit.concentratingOn !== action.id) {
-          weight *= 0.08;
-        }
-        break;
-      }
-      case 'opportunist': {
-        if (action.category === 'offense' && targetUnit && targetUnit.hp < targetUnit.maxHp * 0.5) {
-          weight *= 1.3;
-        }
-        break;
-      }
-      case 'stalwart':
-      default: {
-        if (action.isConcentration && unit.concentratingOn && unit.concentratingOn !== action.id) {
-          weight *= 0.2;
-        }
-        break;
-      }
+function findThreatToAlly(ally: Unit, enemies: Unit[]): Unit | null {
+  let closest: Unit | null = null;
+  let bestD = Infinity;
+  for (const e of enemies) {
+    const d = edgeDistance(ally, e);
+    if (d < bestD) {
+      bestD = d;
+      closest = e;
     }
+  }
+  return bestD <= 12 ? closest : null;
+}
 
-    // Non-trigger-happy casters strongly avoid overwriting Concentration
-    if (
-      unit.trait.id !== 'trigger_happy' &&
-      unit.trait.id !== 'methodical' &&
-      unit.trait.id !== 'stalwart' &&
-      action.isConcentration &&
-      unit.concentratingOn &&
-      unit.concentratingOn !== action.id
-    ) {
-      weight *= 0.15;
-    }
+function computeBestCircleAoE(
+  caster: Unit,
+  ab: AbilityDef,
+  enemies: Unit[],
+  allies: Unit[],
+): { point: Vec2; enemiesHit: number; alliesHit: number } | null {
+  if (enemies.length === 0 || !ab.aoe) return null;
+  const radius = ab.aoe.radius;
+  const trait = TRAITS[caster.trait];
+  const ffSlope = trait.friendlyFireSlope ?? 0.6;
+  const ffFloor = trait.friendlyFireFloor ?? 0.05;
 
-    // Alignment variance shaping
-    if (unit.alignment.lawChaos === 'Lawful') {
-      weight = Math.pow(Math.max(0.01, weight), 1.25);
-    } else if (unit.alignment.lawChaos === 'Chaotic') {
-      weight = Math.pow(Math.max(0.01, weight), 0.92);
-    }
-
-    if (weight > 0.01) {
+  const candidates: Vec2[] = [];
+  for (const e of enemies) {
+    candidates.push({ x: e.pos.x, y: e.pos.y });
+  }
+  for (let i = 0; i < enemies.length; i++) {
+    for (let j = i + 1; j < enemies.length; j++) {
       candidates.push({
-        action,
-        targetUnit,
-        targetPos,
-        rawWeight: Math.round(weight * 100) / 100,
-        probability: 0,
-        reason,
-        blunderSummary,
-        blunderSeverity,
+        x: (enemies[i].pos.x + enemies[j].pos.x) * 0.5,
+        y: (enemies[i].pos.y + enemies[j].pos.y) * 0.5,
       });
     }
   }
 
-  // Handle DM Inspiration veto exclusion (keep fallback if excluding leaves nothing)
-  let filtered = candidates;
-  if (excludeActionId && candidates.length > 1) {
-    const withoutExcluded = candidates.filter((c) => c.action.id !== excludeActionId);
-    if (withoutExcluded.length > 0) {
-      filtered = withoutExcluded;
+  let bestScore = -1;
+  let best: { point: Vec2; enemiesHit: number; alliesHit: number } | null = null;
+
+  for (const pt of candidates) {
+    let eHit = 0;
+    let aHit = 0;
+    for (const e of enemies) {
+      if (dist(pt, e.pos) <= radius + e.radius * 0.5) eHit++;
+    }
+    if (eHit === 0) continue;
+    for (const a of allies) {
+      if (dist(pt, a.pos) <= radius + a.radius * 0.5) aHit++;
+    }
+    const eMult = 1 + 0.6 * (eHit - 1);
+    const aMult = Math.max(ffFloor, 1 - ffSlope * aHit);
+    const rangePenalty = edgeDistanceToPoint(caster, pt) <= ab.rangeFt ? 1 : 0.6;
+    const score = eMult * aMult * rangePenalty;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { point: pt, enemiesHit: eHit, alliesHit: aHit };
     }
   }
-
-  const totalWeight = filtered.reduce((sum, c) => sum + c.rawWeight, 0);
-  if (totalWeight > 0) {
-    for (const c of filtered) {
-      c.probability = c.rawWeight / totalWeight;
-    }
-  }
-
-  filtered.sort((a, b) => b.probability - a.probability);
-  return filtered;
+  return best;
 }
 
-export function pickWeightedAction(
-  rng: SeededRng,
-  unit: UnitState,
-  allUnits: readonly UnitState[],
-  excludeActionId?: string,
-): EvaluatedAction | null {
-  const evaluated = evaluateUnitActions(unit, allUnits, excludeActionId);
-  if (evaluated.length === 0) {
-    return null;
-  }
-  const roll = rng.next();
-  let cumulative = 0;
-  for (const entry of evaluated) {
-    cumulative += entry.probability;
-    if (roll <= cumulative) {
-      return entry;
+function computeBestConeAoE(
+  caster: Unit,
+  ab: AbilityDef,
+  enemies: Unit[],
+): { dir: Vec2; targetId: string; enemiesHit: number } | null {
+  if (enemies.length === 0 || !ab.aoe) return null;
+  const radius = ab.aoe.radius;
+  const angleDeg = ab.aoe.angleDeg ?? 120;
+
+  let bestHit = -1;
+  let best: { dir: Vec2; targetId: string; enemiesHit: number } | null = null;
+
+  for (const e of enemies) {
+    const dx = e.pos.x - caster.pos.x;
+    const dy = e.pos.y - caster.pos.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const dir = { x: dx / len, y: dy / len };
+    let hits = 0;
+    for (const other of enemies) {
+      if (pointInCone(caster.pos, dir, radius, angleDeg, other.pos, other.radius)) {
+        hits++;
+      }
+    }
+    const distBonus = edgeDistance(caster, e) <= radius ? 1 : 0;
+    const score = hits * 10 + distBonus;
+    if (score > bestHit && hits > 0) {
+      bestHit = score;
+      best = { dir, targetId: e.id, enemiesHit: hits };
     }
   }
-  return evaluated[evaluated.length - 1] ?? null;
+
+  if (!best && enemies.length > 0) {
+    // Allow boss to walk toward closest hero to execute cone
+    let closest = enemies[0];
+    let minD = edgeDistance(caster, closest);
+    for (const e of enemies) {
+      const d = edgeDistance(caster, e);
+      if (d < minD) {
+        minD = d;
+        closest = e;
+      }
+    }
+    const dx = closest.pos.x - caster.pos.x;
+    const dy = closest.pos.y - caster.pos.y;
+    const len = Math.hypot(dx, dy) || 1;
+    best = { dir: { x: dx / len, y: dy / len }, targetId: closest.id, enemiesHit: 1 };
+  }
+
+  return best;
 }
 
-export function toProbabilityEntries(evaluated: readonly EvaluatedAction[]): ActionProbabilityEntry[] {
-  return evaluated.map((e) => ({
-    actionId: e.action.id,
-    actionName: e.action.name,
-    category: e.action.category,
-    rawWeight: e.rawWeight,
-    probability: e.probability,
-    targetName: e.targetUnit ? e.targetUnit.name : null,
-    reason: e.reason,
+function getTraitTagMultiplier(unit: Unit, ab: AbilityDef): number {
+  const trait = TRAITS[unit.trait];
+  let mult = 1;
+  for (const tag of ab.tags) {
+    const tagMult = trait.tagMultipliers[tag];
+    if (tagMult !== undefined) {
+      mult *= tagMult;
+    }
+  }
+  // Keep Glory Hound's combined damage+summon from stacking too wildly on Spiritual Weapon
+  if (unit.trait === 'glory_hound' && ab.tags.includes('summon') && ab.tags.includes('damage')) {
+    mult = 1.45;
+  }
+  if (ab.tags.includes('highSlot')) {
+    if (unit.turnsTaken < 2 && trait.highSlotEarlyMult !== undefined) {
+      mult *= trait.highSlotEarlyMult;
+    } else if (trait.highSlotLateMult !== undefined) {
+      mult *= trait.highSlotLateMult;
+    }
+  }
+  return mult;
+}
+
+function scoreAbilityCandidate(
+  unit: Unit,
+  ab: AbilityDef,
+  units: Unit[],
+  rng: RngLike,
+): CandidateAction | null {
+  const enemies = getAllEnemies(unit, units);
+  const alliesConscious = getAllAllies(unit, units, false);
+  const alliesAll = getAllAllies(unit, units, true);
+  const trait = TRAITS[unit.trait];
+
+  if (ab.targeting === 'enemy') {
+    if (enemies.length === 0) return null;
+
+    // Special: Rogue thrown dagger suppressed when enemy already within 15 ft
+    const enemyWithin15 = enemies.some((e) => edgeDistance(unit, e) <= 15);
+
+    let bestTarget: Unit | null = null;
+    let bestWeight = -1;
+
+    for (const target of enemies) {
+      let w = ab.baseWeight;
+      const dmgNorm = ab.avgDmg > 0 ? ab.avgDmg / 8 : 1;
+      w *= dmgNorm;
+
+      // Finisher check
+      if (ab.tags.includes('finisher') && ab.avgDmg > 0 && target.hp <= ab.avgDmg) {
+        w *= 1.5;
+      }
+
+      // Trait multipliers
+      w *= getTraitTagMultiplier(unit, ab);
+
+      // Opportunist bonus
+      const engagedByAlly = countAlliesEngaging(unit, target, units) > 0;
+      const belowHalf = target.hp <= target.maxHp * 0.5;
+      if (trait.allyEngagedOrLowHpMult !== undefined && (engagedByAlly || belowHalf)) {
+        w *= trait.allyEngagedOrLowHpMult;
+      }
+
+      // Stalwart peel bonus
+      if (trait.peelMult !== undefined && ab.tags.includes('peel')) {
+        const hurtAlly = findMostHurtAlly(unit, units);
+        if (hurtAlly && hurtAlly.hp < hurtAlly.maxHp * 0.7) {
+          const threat = findThreatToAlly(hurtAlly, enemies);
+          if (threat && threat.id === target.id) {
+            w *= trait.peelMult;
+          }
+        }
+      }
+
+      // Archetype target preferences
+      if (unit.archetype === 'sniper') {
+        const acFactor = clamp(1.8 - (target.ac - 12) * 0.12, 0.7, 1.8);
+        w *= acFactor;
+        if (target.concentration) w *= 2.0;
+      } else if (unit.archetype === 'flanker') {
+        const acHpScore = clamp(2.0 - (target.ac - 12) * 0.1, 0.8, 2.0);
+        w *= acHpScore;
+        if (target.hp < target.maxHp * 0.6) w *= 1.3;
+      } else if (unit.archetype === 'leader') {
+        const alliesNear = countAlliesEngaging(unit, target, units);
+        if (alliesNear > 0) w *= 1 + 0.4 * alliesNear;
+      }
+
+      // Range feasibility
+      const d = edgeDistance(unit, target);
+      const inRange = d <= ab.rangeFt;
+      w *= inRange ? 1.0 : 0.6;
+
+      if (ab.id === 'thrown_dagger' && enemyWithin15) {
+        w *= 0.05;
+      }
+
+      // Slot conservation
+      if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+        w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+      }
+
+      // Concentration swap penalty
+      if (ab.concentration && unit.concentration) {
+        w *= trait.concDropPenalty ?? 0.3;
+      }
+
+      if (w > bestWeight) {
+        bestWeight = w;
+        bestTarget = target;
+      }
+    }
+
+    if (!bestTarget || bestWeight <= 0) return null;
+    const noise = noiseFor(unit, rng);
+    return {
+      abilityId: ab.id,
+      abilityName: ab.name,
+      economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+      targetId: bestTarget.id,
+      targetName: bestTarget.name,
+      weight: bestWeight * noise,
+    };
+  }
+
+  if (ab.targeting === 'ally') {
+    if (ab.tags.includes('heal')) {
+      // Only heal if an ally is below 60% HP (or downed)
+      const injured = alliesAll.filter((a) => a.hp < a.maxHp * 0.6 || a.state === 'downed');
+      if (injured.length === 0) return null;
+
+      let bestTarget: Unit | null = null;
+      let bestWeight = -1;
+
+      for (const ally of injured) {
+        const hpFrac = clamp(ally.hp / Math.max(1, ally.maxHp), 0, 1);
+        let w = ab.baseWeight;
+        w *= 1 + 4 * (1 - hpFrac);
+        if (ally.state === 'downed') w *= 3.0;
+        w *= getTraitTagMultiplier(unit, ab);
+
+        if (trait.lowAllyHealBoost && hpFrac < 0.4) {
+          w *= trait.lowAllyHealBoost;
+        }
+        if (unit.healWeightMult) {
+          w *= unit.healWeightMult;
+        }
+
+        // Enemy Shaman heals allies under 50%
+        if (unit.team === 'enemy' && hpFrac >= 0.5) continue;
+
+        const d = edgeDistance(unit, ally);
+        w *= d <= ab.rangeFt ? 1.0 : 0.6;
+        if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+          w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+        }
+        if (w > bestWeight) {
+          bestWeight = w;
+          bestTarget = ally;
+        }
+      }
+      if (!bestTarget || bestWeight <= 0) return null;
+      const noise = noiseFor(unit, rng);
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+        targetId: bestTarget.id,
+        targetName: bestTarget.name,
+        weight: bestWeight * noise,
+      };
+    }
+
+    if (ab.id === 'haste') {
+      const candidates = alliesConscious.filter((a) => !hasStatus(a, 'hasted'));
+      if (candidates.length === 0) return null;
+
+      let bestTarget: Unit | null = null;
+      let bestWeight = -1;
+      for (const ally of candidates) {
+        let w = ab.baseWeight;
+        w *= getTraitTagMultiplier(unit, ab);
+        if (ally.visualKind === 'fighter' || ally.visualKind === 'rogue') {
+          w *= 2.2;
+        } else if (ally.visualKind === 'cleric') {
+          w *= 0.6;
+        } else {
+          w *= 0.2;
+        }
+        const d = edgeDistance(unit, ally);
+        w *= d <= ab.rangeFt ? 1.0 : 0.6;
+        if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+          w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+        }
+        if (ab.concentration && unit.concentration) {
+          w *= trait.concDropPenalty ?? 0.3;
+        }
+        if (w > bestWeight) {
+          bestWeight = w;
+          bestTarget = ally;
+        }
+      }
+      if (!bestTarget || bestWeight <= 0) return null;
+      const noise = noiseFor(unit, rng);
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: 'action',
+        targetId: bestTarget.id,
+        targetName: bestTarget.name,
+        weight: bestWeight * noise,
+      };
+    }
+  }
+
+  if (ab.targeting === 'multi-ally') {
+    const statusKind = ab.effect === 'leadership' ? 'leadership' : 'blessed';
+    const unbuffed = alliesConscious.filter(
+      (a) => !hasStatus(a, statusKind) && edgeDistance(unit, a) <= ab.rangeFt + 15,
+    );
+    if (unbuffed.length === 0) return null;
+    let w = ab.baseWeight * getTraitTagMultiplier(unit, ab);
+    w *= Math.min(1.5, 0.7 + 0.3 * unbuffed.length);
+    if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+      w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+    }
+    if (ab.concentration && unit.concentration) {
+      w *= trait.concDropPenalty ?? 0.3;
+    }
+    if (w <= 0) return null;
+    const noise = noiseFor(unit, rng);
+    return {
+      abilityId: ab.id,
+      abilityName: ab.name,
+      economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+      targetId: unit.id,
+      targetName: 'Party',
+      weight: w * noise,
+    };
+  }
+
+  if (ab.targeting === 'self') {
+    if (ab.id === 'second_wind') {
+      const missingFrac = 1 - unit.hp / Math.max(1, unit.maxHp);
+      if (missingFrac < 0.25) return null;
+      const w = ab.baseWeight * (0.5 + 3.5 * missingFrac) * getTraitTagMultiplier(unit, ab);
+      const noise = noiseFor(unit, rng);
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: 'bonus',
+        targetId: unit.id,
+        targetName: unit.name,
+        weight: w * noise,
+      };
+    }
+    if (ab.id === 'nimble_escape') {
+      if (!isEngagedByEnemy(unit, units)) return null;
+      const w = ab.baseWeight * 1.5;
+      const noise = noiseFor(unit, rng);
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: 'bonus',
+        targetId: unit.id,
+        targetName: unit.name,
+        weight: w * noise,
+      };
+    }
+    if (ab.id === 'cunning_action') {
+      const engaged = isEngagedByEnemy(unit, units);
+      if (!engaged && enemies.length === 0) return null;
+      const w = (engaged ? ab.baseWeight * 1.3 : ab.baseWeight * 0.45) * getTraitTagMultiplier(unit, ab);
+      const noise = noiseFor(unit, rng);
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: 'bonus',
+        targetId: unit.id,
+        targetName: unit.name,
+        weight: w * noise,
+      };
+    }
+  }
+
+  if (ab.targeting === 'point-aoe') {
+    const best = computeBestCircleAoE(unit, ab, enemies, alliesConscious);
+    if (!best) return null;
+    let w = ab.baseWeight;
+    if (ab.avgDmg > 0) {
+      w *= ab.avgDmg / 8;
+    }
+    w *= 1 + 0.6 * (best.enemiesHit - 1);
+    const ffSlope = trait.friendlyFireSlope ?? 0.6;
+    const ffFloor = trait.friendlyFireFloor ?? 0.05;
+    w *= Math.max(ffFloor, 1 - ffSlope * best.alliesHit);
+    w *= getTraitTagMultiplier(unit, ab);
+
+    const d = edgeDistanceToPoint(unit, best.point);
+    w *= d <= ab.rangeFt ? 1.0 : 0.6;
+    if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+      w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+    }
+    if (ab.concentration && unit.concentration) {
+      w *= trait.concDropPenalty ?? 0.3;
+    }
+    if (w <= 0) return null;
+    const noise = noiseFor(unit, rng);
+    return {
+      abilityId: ab.id,
+      abilityName: ab.name,
+      economy: 'action',
+      point: best.point,
+      targetName: `${best.enemiesHit} foes`,
+      weight: w * noise,
+    };
+  }
+
+  if (ab.targeting === 'cone') {
+    const best = computeBestConeAoE(unit, ab, enemies);
+    if (!best) return null;
+    let w = ab.baseWeight * (ab.avgDmg / 8);
+    w *= 1 + 0.55 * (best.enemiesHit - 1);
+    const target = enemies.find((e) => e.id === best.targetId);
+    const d = target ? edgeDistance(unit, target) : 0;
+    w *= d <= (ab.aoe?.radius ?? 18) ? 1.2 : 0.6;
+    const noise = noiseFor(unit, rng);
+    return {
+      abilityId: ab.id,
+      abilityName: ab.name,
+      economy: 'action',
+      targetId: best.targetId,
+      dir: best.dir,
+      targetName: `${best.enemiesHit} heroes`,
+      weight: w * noise,
+    };
+  }
+
+  return null;
+}
+
+function scoreCandidates(
+  unit: Unit,
+  economy: 'action' | 'bonus',
+  units: Unit[],
+  summons: Summon[],
+  rng: RngLike,
+): CandidateAction[] {
+  const candidates: CandidateAction[] = [];
+
+  for (const ab of unit.abilities) {
+    if (ab.economy !== economy) continue;
+    if (unit.vetoedThisTurn.includes(ab.id)) continue;
+    if (!hasResources(unit, ab)) continue;
+    if (unit.suppressMelee && ab.kind === 'weapon' && !ab.isRanged) continue;
+    if (unit.cursedLockMelee && ab.kind !== 'weapon') continue;
+
+    // Cannot cast Spiritual Weapon again while one is already active
+    if (ab.id === 'spiritual_weapon' && summons.some((s) => s.ownerId === unit.id)) {
+      continue;
+    }
+
+    const cand = scoreAbilityCandidate(unit, ab, units, rng);
+    if (cand && cand.weight > 0) {
+      candidates.push(cand);
+    }
+  }
+
+  // Active Spiritual Weapon bonus attack
+  if (economy === 'bonus') {
+    const activeSw = summons.find((s) => s.ownerId === unit.id);
+    if (activeSw) {
+      const enemies = getAllEnemies(unit, units);
+      if (enemies.length > 0) {
+        let bestEnemy = enemies[0];
+        let bestD = dist(activeSw.pos, bestEnemy.pos);
+        for (const e of enemies) {
+          const d = dist(activeSw.pos, e.pos);
+          if (d < bestD || e.hp < bestEnemy.hp * 0.5) {
+            bestD = d;
+            bestEnemy = e;
+          }
+        }
+        const noise = noiseFor(unit, rng);
+        candidates.push({
+          abilityId: 'spiritual_weapon_strike',
+          abilityName: 'Spiritual Mace Strike',
+          economy: 'bonus',
+          targetId: bestEnemy.id,
+          targetName: bestEnemy.name,
+          weight: 12 * noise,
+          isSummonAttack: true,
+          summonId: activeSw.id,
+        });
+      }
+    }
+
+    // Add "None" option for bonus actions at base 4
+    if (candidates.length > 0) {
+      candidates.push({
+        abilityId: 'bonus_none',
+        abilityName: 'Hold Bonus',
+        economy: 'bonus',
+        weight: 4 * noiseFor(unit, rng),
+        isNone: true,
+      });
+    }
+  }
+
+  return candidates;
+}
+
+export function chooseAction(
+  unit: Unit,
+  economy: 'action' | 'bonus',
+  units: Unit[],
+  summons: Summon[],
+  rng: RngLike,
+): AIDecisionResult {
+  const candidates = scoreCandidates(unit, economy, units, summons, rng);
+  if (candidates.length === 0) {
+    return { chosen: null, topOptions: [] };
+  }
+
+  const totalWeight = candidates.reduce((acc, c) => acc + c.weight, 0);
+  if (totalWeight <= 0) {
+    return { chosen: null, topOptions: [] };
+  }
+
+  const sorted = [...candidates].sort((a, b) => b.weight - a.weight);
+  const topOptions: AIOptionScore[] = sorted.slice(0, 3).map((c) => ({
+    abilityId: c.abilityId,
+    abilityName: c.abilityName,
+    targetId: c.targetId,
+    targetName: c.targetName,
+    weight: Number(c.weight.toFixed(2)),
+    pct: Math.round((c.weight / totalWeight) * 100),
   }));
+
+  // Roulette-wheel selection
+  let roll = rng.chance() * totalWeight;
+  let chosen = candidates[candidates.length - 1];
+  for (const c of candidates) {
+    roll -= c.weight;
+    if (roll <= 0) {
+      chosen = c;
+      break;
+    }
+  }
+
+  if (chosen.isNone) {
+    return { chosen: null, topOptions };
+  }
+  return { chosen, topOptions };
+}
+
+export function previewActionOdds(
+  unit: Unit,
+  units: Unit[],
+  summons: Summon[],
+): { action: AIOptionScore[]; bonus: AIOptionScore[] } {
+  const stubRng: RngLike = { chance: () => 0.5 };
+  const format = (economy: 'action' | 'bonus'): AIOptionScore[] => {
+    const cands = scoreCandidates(unit, economy, units, summons, stubRng);
+    const total = cands.reduce((acc, c) => acc + c.weight, 0);
+    if (total <= 0) return [];
+    return [...cands]
+      .sort((a, b) => b.weight - a.weight)
+      .map((c) => ({
+        abilityId: c.abilityId,
+        abilityName: c.abilityName,
+        targetId: c.targetId,
+        targetName: c.targetName,
+        weight: Number(c.weight.toFixed(2)),
+        pct: Math.round((c.weight / total) * 100),
+      }));
+  };
+  return {
+    action: format('action'),
+    bonus: format('bonus'),
+  };
+}
+
+export function predictInitialTarget(unit: Unit, units: Unit[]): string | null {
+  const heroes = units.filter((u) => u.team === 'hero' && isConscious(u));
+  if (heroes.length === 0) return null;
+
+  let nearest = heroes[0];
+  let nearestD = edgeDistance(unit, nearest);
+  for (const h of heroes) {
+    const d = edgeDistance(unit, h);
+    if (d < nearestD) {
+      nearestD = d;
+      nearest = h;
+    }
+  }
+
+  switch (unit.archetype) {
+    case 'sniper': {
+      let lowAc = heroes[0];
+      for (const h of heroes) {
+        if (h.ac < lowAc.ac) lowAc = h;
+      }
+      return lowAc.id;
+    }
+    case 'flanker': {
+      let prey = heroes[0];
+      let bestScore = Infinity;
+      for (const h of heroes) {
+        const score = h.ac * 3 + h.hp;
+        if (score < bestScore) {
+          bestScore = score;
+          prey = h;
+        }
+      }
+      return prey.id;
+    }
+    default:
+      return nearest.id;
+  }
+}
+
+export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
+  const enemies = getAllEnemies(unit, units);
+  if (enemies.length === 0) return { ...unit.pos };
+
+  // If unit has a pending action that is out of range, move directly toward its target/point
+  if (unit.pendingAction) {
+    if (unit.pendingAction.targetId) {
+      const tgt = units.find((u) => u.id === unit.pendingAction?.targetId);
+      if (tgt && isConscious(tgt)) {
+        // Opportunist flank offset when closing into melee
+        if (unit.trait === 'opportunist') {
+          const engager = units.find(
+            (u) => u.id !== unit.id && u.team === unit.team && isConscious(u) && edgeDistance(u, tgt) <= 6,
+          );
+          if (engager) {
+            const dx = tgt.pos.x - engager.pos.x;
+            const dy = tgt.pos.y - engager.pos.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const offset = tgt.radius + unit.radius + 1.5;
+            return {
+              x: clamp(tgt.pos.x + (dx / len) * offset, -56, 56),
+              y: clamp(tgt.pos.y + (dy / len) * offset, -27, 27),
+            };
+          }
+        }
+        return { ...tgt.pos };
+      }
+    }
+    if (unit.pendingAction.point) {
+      return { ...unit.pendingAction.point };
+    }
+  }
+
+  // Nearest conscious enemy
+  let nearest = enemies[0];
+  let nearestD = edgeDistance(unit, nearest);
+  for (const e of enemies) {
+    const d = edgeDistance(unit, e);
+    if (d < nearestD) {
+      nearestD = d;
+      nearest = e;
+    }
+  }
+
+  switch (unit.archetype) {
+    case 'frontliner': {
+      // Stalwart moves to peel for hurt allies if needed
+      const hurtAlly = findMostHurtAlly(unit, units);
+      if (hurtAlly && hurtAlly.hp < hurtAlly.maxHp * 0.65) {
+        const threat = findThreatToAlly(hurtAlly, enemies);
+        if (threat) return { ...threat.pos };
+      }
+      return { ...nearest.pos };
+    }
+    case 'bruiser':
+      return { ...nearest.pos };
+    case 'leader': {
+      let best = nearest;
+      let mostAllies = -1;
+      for (const e of enemies) {
+        const c = countAlliesEngaging(unit, e, units);
+        if (c > mostAllies) {
+          mostAllies = c;
+          best = e;
+        }
+      }
+      return { ...best.pos };
+    }
+    case 'boss':
+      return { ...nearest.pos };
+    case 'skirmisher': {
+      // Rogue: flank opposite an engaging ally around nearest/engaged enemy
+      let target = nearest;
+      for (const e of enemies) {
+        if (countAlliesEngaging(unit, e, units) > 0) {
+          target = e;
+          break;
+        }
+      }
+      const engager = units.find(
+        (u) => u.id !== unit.id && u.team === unit.team && isConscious(u) && edgeDistance(u, target) <= 6,
+      );
+      if (engager) {
+        const dx = target.pos.x - engager.pos.x;
+        const dy = target.pos.y - engager.pos.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const offset = target.radius + unit.radius + 1.5;
+        return {
+          x: clamp(target.pos.x + (dx / len) * offset, -56, 56),
+          y: clamp(target.pos.y + (dy / len) * offset, -27, 27),
+        };
+      }
+      return { ...target.pos };
+    }
+    case 'flanker': {
+      // Dire Wolves path along outer lanes (|y| ≈ 24) toward lowest AC/HP hero, then dive
+      let prey = enemies[0];
+      let preyScore = Infinity;
+      for (const e of enemies) {
+        const s = e.ac * 3 + e.hp;
+        if (s < preyScore) {
+          preyScore = s;
+          prey = e;
+        }
+      }
+      const laneY = unit.pos.y >= 0 ? 24 : -24;
+      if (unit.pos.x < prey.pos.x - 10 && Math.abs(unit.pos.y - prey.pos.y) > 8) {
+        return { x: clamp(prey.pos.x, -54, 54), y: laneY };
+      }
+      return { ...prey.pos };
+    }
+    case 'sniper': {
+      // Goblin Archer stays around x = -50 and >= 30 ft from nearest hero
+      if (nearestD < 30) {
+        const awayX = clamp(unit.pos.x - 14, -56, -10);
+        const awayY = clamp(unit.pos.y + (unit.pos.y >= nearest.pos.y ? 10 : -10), -26, 26);
+        return { x: awayX, y: awayY };
+      }
+      return { x: -50, y: clamp(unit.pos.y, -24, 24) };
+    }
+    case 'support': {
+      if (unit.team === 'hero') {
+        // Cleric holds ~16 ft behind frontliner
+        const fighter = units.find(
+          (u) => u.team === 'hero' && u.id !== unit.id && isConscious(u) && u.archetype === 'frontliner',
+        );
+        if (fighter) {
+          return {
+            x: clamp(fighter.pos.x + 16, 4, 54),
+            y: clamp(fighter.pos.y - 4, -25, 25),
+          };
+        }
+        return { x: clamp(nearest.pos.x + 24, -50, 54), y: unit.pos.y };
+      } else {
+        // Goblin Shaman holds 15 ft behind nearest friendly bruiser/leader
+        const frontline = units.find(
+          (u) =>
+            u.team === 'enemy' &&
+            u.id !== unit.id &&
+            isConscious(u) &&
+            (u.archetype === 'bruiser' || u.archetype === 'leader'),
+        );
+        if (frontline) {
+          return {
+            x: clamp(frontline.pos.x - 15, -55, -10),
+            y: clamp(frontline.pos.y, -24, 24),
+          };
+        }
+        return { x: -42, y: unit.pos.y };
+      }
+    }
+    case 'caster': {
+      // Wizard stays around x = 42, retreating if an enemy gets closer than 25 ft
+      if (nearestD < 25) {
+        return {
+          x: clamp(unit.pos.x + 16, 10, 55),
+          y: clamp(unit.pos.y + (unit.pos.y >= nearest.pos.y ? 10 : -10), -25, 25),
+        };
+      }
+      return { x: 42, y: clamp(unit.pos.y, -22, 22) };
+    }
+  }
 }

@@ -1,93 +1,42 @@
-# NAT 1 CHRONICLES (v3.0) — Technical Architecture & Roadmap
+# Nat 1 Chronicles — Development Roadmap
 
-## 8. Technical Architecture & File Tree
+## Milestone 1: Combat Sandbox Vertical Slice *(Done)*
+- [x] TypeScript + Vite + Three.js project with strict headless sim/render separation (`tsconfig.sim.json`)
+- [x] Headless 5e simulation (`src/sim/`): seeded dice/RNG, bounded accuracy, Action/Bonus/Reaction economy, Spell Slots, Concentration & Haste lethargy, Death Saves & anti-yo-yo Wounded stacks
+- [x] Real-time 2D-plane arena physics: edge-to-edge reach/range, circle separation & physical body-blocking, Zones of Control, Opportunity Attacks
+- [x] Weighted "Tabletop Brain" AI + Personality Traits/Flaws (*Stalwart*, *Glory Hound*, *Opportunist*, *Trigger-Happy*)
+- [x] 4 Level 3 Heroes: Fighter (*Bram*), Cleric (*Sister Hilde*), Rogue (*Vex*), Wizard (*Ozric*)
+- [x] Standard Skirmish (Goblin Warband) & Mini-Boss Test (Bugbear War-Chief + 2 Dire Wolves)
+- [x] Automated headless smoke test (`scripts/simSmoke.ts`), typecheck, and production build
 
-1. **Strict Headless Simulation (`src/sim/`):** Zero Three.js or DOM imports. All 5e math, d20 rolls, Action Timers, 2D coordinates, body-blocking physics, Weighted AI tables, Spell Slots, Concentration, Reactions, Boss Legendary Actions, Death Saves, and Sudden Death live here.
-2. **Typed Visual Event Queue:** Emits events (`INITIATIVE_ROLLED`, `CAST_WINDUP_START`, `SPELL_CAST`, `ATTACK_ROLLED`, `DAMAGE_DEALT`, `HEAL_APPLIED`, `CONCENTRATION_BROKEN`, `REACTION_TRIGGERED`, `LEGENDARY_ACTION`, `DEATH_SAVE_ROLLED`, `INSPIRATION_REROLL`) consumed by `src/render/`, `src/ui/`, and `src/audio/`.
-3. **HD-2D Renderer (`src/render/`):** Procedural pixel-art sprite sheets drawn onto offscreen `<canvas>` (`24×24` Heroes/Goblins, `32×32`–`40×40` Elites/Bosses), `THREE.NearestFilter`, `generateMipmaps = false`, upright `PlaneGeometry` with `MeshStandardMaterial` (`alphaTest: 0.5`), real cast shadows under flickering `PointLight` torches, 2-frame idle bob, lunge attack, raised-hands cast pose, hit flash, knocked-down Death Save pose, diegetic ground rings (team/class, spinning Concentration halo, lit Reaction diamond pip), AoE floor telegraphs, and generous invisible raycast hitboxes.
-4. **Procedural Retro Audio (`src/audio/audioManager.ts`):** Swappable Web Audio API synth SFX (dice clatter, sword hit, spell wind-up chime, Nat 20 impact, Nat 1 clunk, heal shimmer, concentration shatter, boss roar, UI cursor blips) wired to Settings volume/mute controls.
-5. **App Router & Persistence (`src/app/`):** Clean `stateMachine.ts` handling all 14 ScreenIds and `saveManager.ts` persisting Settings, Meta-Profile, and Run State to `localStorage`.
+## Milestone 1.5: HD-2D Retro Upgrade & Global App Shell *(Done)*
+- [x] Sync `docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`, and `implementation_plan.md`
+- [x] Sim upgrades: Alignment modifiers, `AI_BLUNDER` detection, `SUDDEN_DEATH` 75s stalemate fatigue, `BattleStatsTracker`, `previewActionOdds`, `predictInitialTarget`, formation presets, keyword glossary
+- [x] Core app infrastructure: `AppStateMachine` (14-screen router), `SaveManager` (`localStorage`), `WebAudioManager` (procedural retro SFX + fire ambient), centralized hotkey router, global keyword tooltips, toast system
+- [x] Dual UI CSS theme: Retro Navy (`#0d152a` + gold/ivory pixel bevel) & Tabletop Parchment (`#efe2c4` + sepia ink + wax seals) + live `--ui-scale`
+- [x] HD-2D Retro renderer: procedural pixel-art sprite sheets (`spriteFactory.ts`), `UnitView` with real cast shadows + ground class ring + spinning/shattering Concentration halo + Reaction diamond pip, `arenaDiorama`, `courtyardDiorama`, dust/ember particles, UnrealBloomPass
+- [x] Global shell & upgraded Combat Sandbox screens: `MAIN_MENU`, `STAGING` (formations, reach/touch/range rings, intent tethers, hero AI odds, bench drawer), `COMBAT` (boss strip w/ 50% notch, corner pixel Dice Tray, clickable wind-up bubbles + 1-4 hotkeys + ARMED Inspiration, `All/Rolls/AI` log filters), `POST_COMBAT` (Battle Stats table + Worst AI Blunder), `PAUSE_MODAL`, `SETTINGS_MODAL`, and milestone placeholders
+- [x] Verify typecheck, determinism & smoke tests, Vite build, and Browser QA
 
-```text
-docs/
-  GDD.md
-  UI_SPEC.md
-  ROADMAP.md
-src/
-  app/
-    stateMachine.ts
-    saveManager.ts
-    config.ts
-  audio/
-    audioManager.ts
-  sim/
-    types.ts
-    dice.ts
-    rules5e.ts
-    ai.ts
-    combatEngine.ts
-    characterGen.ts
-  data/
-    classes.ts
-    spells.ts
-    traits.ts
-    enemies.ts
-    encounters.ts
-    keywords.ts
-  render/
-    sceneManager.ts
-    spriteFactory.ts
-    arenaBuilder.ts
-    interactionController.ts
-    vfxManager.ts
-  ui/
-    uiRoot.ts
-    mainMenu.ts
-    hud.ts
-    stagingToolbar.ts
-    callouts.ts
-    diceTray.ts
-    combatLog.ts
-    inspector.ts
-    postCombat.ts
-    modals.ts
-    tooltips.ts
-    toasts.ts
-  main.ts
-```
+## Milestone 2: Character Sheet, Loot, Recruitment & Tavern Draft *(Done)*
+- [x] Main title theme (`public/assets/audio/music/title theme/first_light_particles.wav`) wired into `WebAudioManager` (`playMusic('title')`), looping on Main Menu, respecting Master/Music volume & Mute, graceful fallbacks for unloaded tracks
+- [x] Procedural `4d6 drop lowest` Adventurer Generator (`src/sim/characterGen.ts`): Races, Core 4 Classes (+ future class hooks), Backgrounds + perks, Proficiencies, Personality Traits/Flaws, Alignments, 3-segment Behavior Tendency Bar, and live AI odds
+- [x] Races (`src/data/races.ts`), Backgrounds (`src/data/backgrounds.ts`), and full Magic Items & Consumables catalog (`src/data/items.ts`) with Common/Uncommon/Rare/Cursed items
+- [x] Roster & Economy (`src/sim/economy.ts`): 4 Active + 2 Bench slots, pre-fight Bench swapping, Weapon/Armor/3 Attunement slots + shared Party Pack, proficiency warnings, zero-loss gear return on dismissal or combat death, 4-slot Consumable Belt usable in Staging
+- [x] HD-2D Tavern & Guild Waystation dioramas (`src/render/dioramas/tavernDiorama.ts`, `waystationDiorama.ts`)
+- [x] `TAVERN_DRAFT` screen: 6 Level 1 candidates, sprite spotlight & flourish on hover, Lock/Pin toggles, Rerolls, 4 Party slots, Embark flow
+- [x] `RECRUITMENT` screen: 4–5 contracts priced strictly by Level & Guild Tier, Guild Services, Pin/Reroll, Guild Tier upgrades, Guild Promotions (`Bronze → Silver → Gold` + Feat + AI trim + 1-of-3 Magic Item Draft), 50% Severance Refund, and full-roster dismiss prompt
+- [x] `ROSTER_DRAWER` (`I` overlay): aged parchment two-pane character sheet & equipment/pack manager with live Behavior Bar & Hover Dossiers
+- [x] Verify `tsc --noEmit`, `simtest`, Vite build, and Browser QA with zero console errors
 
----
+## Milestone 3: Campfire & Roster-Wide XP *(Pending)*
+- [ ] `CAMPFIRE` screen + Level-Up Desk (night campsite diorama, live-updating Behavior Bar & cast odds, Level-Up Points, Subclasses at Lvl 3, ASIs/Feats at 4/8/12, Prepared Spell pruning)
+- [ ] Short Rest + Camp Actions (*Prune AI*, *Tactical Briefing*, *Scout Ahead*) & Tactical Directives
+- [ ] Upgraded `POST_COMBAT` screen with banked Roster-Wide XP strip (`READY TO LEVEL` badges), Gold roll-up, loot drops, and 1-of-3 Magic Item Drafts
 
-## 9. Parallel Swarm Execution Plan (Milestone 1 Complete)
-
-* **Track A (Headless 5e Simulation & Data — `src/sim/`, `src/data/`):**
-  * Pure-TypeScript real-time 2D-plane 5e combat engine, d20 math, 6s Action Timers, body-blocking & reach/range collision, spatial AoEs (Cones/Lines/Circles with friendly fire), Concentration, Reactions, Death Saves, Wounded stacks, Sudden Death (75s), Alignment stat modifiers, and Weighted AI with exact probability inspection (`getActionProbabilities(unit)`).
-  * 4 Level 3 Heroes: Fighter (*Stalwart*, *Lawful Good*), Cleric (*Glory Hound*, *Chaotic Good*), Rogue (*Opportunist*, *True Neutral*), Wizard (*Trigger-Happy*, *Chaotic Neutral*).
-  * 2 Sandbox Encounters: Standard Skirmish (`goblin_warband`) and Mini-Boss Test (`bugbear_miniboss`).
-  * Unit tests verifying AI weight probabilities, Concentration breaks, DM Inspiration rerolls, Death Saves, zone clamping, and Boss mechanics.
-* **Track B (HD-2D Three.js Renderer & Bulletproof Drag Controls — `src/render/`):**
-  * `spriteFactory.ts`, `arenaBuilder.ts`, `interactionController.ts`, `vfxManager.ts`, `sceneManager.ts`.
-  * Generous invisible 3D hitboxes, `y=0` floor plane raycasting, pointer capture drag-and-drop with Right-Half clamping + separation, click-to-select + click-to-move fallback, Reach/Range rings, Enemy Intent Tethers, dynamic viewport safe-zone camera framing.
-* **Track C (App Shell, Retro UI, Audio & Polish — `src/app/`, `src/audio/`, `src/ui/`):**
-  * `pointer-events: none` wrapper discipline, `--ui-scale` (`80%–140%`), Web Audio synth SFX, `MAIN_MENU`, `SETTINGS_MODAL`, `PAUSE_MODAL`, Global Keyword Tooltips, Toasts, Staging & Combat Toolbars, Boss HP Strip, Bottom 4-Hero Retro HUD, clickable staggered 0.6s Cast Callout Bubbles, Corner Dice Tray, collapsed-by-default Combat Log (`Log [L]`, max 290px wide, `−` minimize), compact Inspector, Post-Combat modal.
-* **Track D (Independent Verifier — Build, Unit Tests & Interactive `/browser` QA):**
-  * `tsc --noEmit`, `vitest run`, `vite build`, and live Browser Preview validation of every check in Section 10.
-
----
-
-## 10. Mandatory Interactive Browser Verification Gate (Milestone 1)
-
-1. **Main Menu & Settings:** Live HD-2D backdrop renders cleanly; opening Settings and dragging the UI Scale slider visibly rescales UI elements and persists across reload; Audio Mute toggles cleanly.
-2. **Unobstructed Battlefield & Collapsed Log:** Entering Combat Sandbox shows all 4 heroes on the right and all 5 enemies on the left completely unobstructed between the Top Bar and Bottom HUD. The Combat Log starts **collapsed** to a small bottom-right pill, expands to at most 290px wide on click or `L`, and minimizes cleanly via its `−` button.
-3. **Working Drag-and-Drop & Click-to-Move:** Clicking and dragging a hero sprite across the right half of the arena visibly moves the sprite, projects Reach/Range ground rings during drag, clamps cleanly to the right half, and updates the hero's simulation coordinates. Clicking a hero and clicking an open right-half spot also moves them.
-4. **Hover Affordances:** Hovering an enemy displays their dotted Initial Target Intent Tether and stats; hovering a hero shows their AI Action Probability breakdown; Quick Formation Presets rearrange all 4 heroes immediately.
-5. **Live Combat, Cast Bubbles & DM Inspiration:** Clicking **Roll Initiative** (or pressing `Space`) triggers the Corner Dice Tray Initiative roll, starts real-time movement/combat with crisp pixel sprites and cast shadows, pops readable overhead 0.6s spell callout bubbles, and clicking a callout bubble (or pressing `1–4` / DM Inspiration) pauses briefly, rolls a veto die, and forces an AI reroll.
-6. **Controls, Boss Toggle & Post-Combat:** Speed buttons (`0.5x/1x/2x/3x`), `Space` Pause, `Esc` Pause Menu, Mini-Boss Encounter toggle (showing Boss HP strip + 1.2s red AoE telegraph), and the Post-Combat Victory/Defeat screen with collapsible Battle Stats + Play Again all function cleanly.
-
----
-
-## Future Milestones (Post-Milestone 1)
-
-* **Milestone 2 — Roguelike Loop & Map Progression:** Tavern Draft (`TAVERN_DRAFT`), 14-Node 3-Act Branching Map (`ACT_MAP`), Campfire Long/Short Rest & Level-Up Desk (`CAMPFIRE`), Dungeon Events (`EVENT`), Equipment/Attunement/Directives/Consumables (`ROSTER_DRAWER`), and Run Persistence.
-* **Milestone 3 — Recruitment, Waystations, Full 3-Act Content & Relics:** Recruitment Office (`RECRUITMENT`), Guild Tier Promotions, Full Act 1–3 Bestiary & Act Bosses, Boss Relic Draft (`RELIC_DRAFT`), and full class/subclass roster (Levels 1–12).
-* **Milestone 4 — Meta-Progression, Ascension & Polish:** Adventurer's Guild Hub (`GUILD_HUB`), Bestiary Monster Manual (`BESTIARY`), DM Challenge Tiers (Ascension 1–10), Run Summary (`RUN_SUMMARY`), and full audio/visual polish.
+## Milestone 4: Full 3-Act Roguelike Loop, Bosses & Relics *(Pending)*
+- [ ] `ACT_MAP` screen (55° parchment map desk, 14-row branching 3-Act dungeon map, Boss Medallion scouting)
+- [ ] `EVENT` screen (vignette + journal, Background auto-passes, d20 Skill checks via Corner Dice Tray)
+- [ ] `RELIC_DRAFT` screen (post-boss pedestal, 1-of-3 Party-Wide Boss Relics, Transition Waystation)
+- [ ] `GUILD_HUB`, `BESTIARY`, `RUN_SUMMARY` screens + full `Continue Run` save serialization
+- [ ] Full Act 1–3 Enemy Bestiary, Act Bosses, DM Challenge Tiers (Ascension 1–10), Guild Renown unlocks, and music/audio polish

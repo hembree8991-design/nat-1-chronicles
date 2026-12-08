@@ -1,278 +1,319 @@
-import { getPortraitDataUrl } from '../render/spriteFactory';
-import type { CombatStateSnapshot, SettingsState, UnitState } from '../sim/types';
+import { alignmentLabel } from '../data/alignments.ts';
+import { TRAITS } from '../data/traits.ts';
+import { getSpriteSet } from '../render/spriteFactory.ts';
+import type { CombatEngine } from '../sim/combatEngine.ts';
+import { effectiveAc } from '../sim/rules5e.ts';
+import type { StatusKind, Unit } from '../sim/types.ts';
 
-export interface HudCallbacks {
-  onToggleMute: () => void;
-  onOpenPauseMenu: () => void;
-  onRollInitiative: () => void;
-  onInspirationButton: () => void;
-  onSelectHero: (unitId: string) => void;
-  onInspectHero: (unitId: string) => void;
-  onDismissHint: () => void;
-  onUiClick: () => void;
+function statusToKeyword(kind: StatusKind): string | null {
+  switch (kind) {
+    case 'blessed':
+      return 'blessed';
+    case 'hasted':
+      return 'hasted';
+    case 'lethargic':
+      return 'lethargy';
+    case 'restrained':
+      return 'restrained';
+    case 'prone':
+      return 'prone';
+    case 'wounded':
+      return 'wounded';
+    default:
+      return null;
+  }
 }
 
-export class HudManager {
-  private layer: HTMLElement;
-  private topBar: HTMLElement;
-  private bottomHud: HTMLElement;
-  private hintPill: HTMLElement;
-  private callbacks: HudCallbacks;
-  private visible = false;
+interface HeroCardRefs {
+  card: HTMLElement;
+  acEl: HTMLElement;
+  hpFill: HTMLElement;
+  hpText: HTMLElement;
+  timerFill: HTMLElement;
+  subRow: HTMLElement;
+  lastSubSig: string;
+}
 
-  constructor(hudLayer: HTMLElement, callbacks: HudCallbacks) {
-    this.layer = hudLayer;
-    this.callbacks = callbacks;
+export class HudUI {
+  private readonly dock: HTMLElement;
+  private readonly partyBar: HTMLElement;
+  private readonly inspireBtn: HTMLButtonElement;
+  private readonly inspireLabel: HTMLSpanElement;
+  private readonly inspirePips: HTMLSpanElement;
 
-    this.topBar = document.createElement('div');
-    this.topBar.className = 'top-bar';
-    this.topBar.style.display = 'none';
+  private readonly cardMap = new Map<string, HeroCardRefs>();
+  private lastEngine: CombatEngine | null = null;
+  private lastInspCur = -1;
+  private lastInspMax = -1;
 
-    this.bottomHud = document.createElement('div');
-    this.bottomHud.className = 'bottom-hud';
-    this.bottomHud.style.display = 'none';
+  constructor(parent: HTMLElement, onInspireClick: () => void) {
+    this.dock = document.createElement('div');
+    this.dock.className = 'hud-dock';
 
-    this.hintPill = document.createElement('div');
-    this.hintPill.className = 'rpg-panel-soft hint-pill';
-    this.hintPill.style.display = 'none';
-    this.hintPill.innerHTML = `
-      <span>Drag heroes or click-to-place • Hover enemies for intent • <strong>Space</strong> to Roll Initiative</span>
-      <button type="button" class="hint-close" title="Dismiss hint">×</button>
-    `;
-    this.hintPill.querySelector('.hint-close')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.callbacks.onDismissHint();
+    this.inspireBtn = document.createElement('button');
+    this.inspireBtn.className = 'retro-btn';
+    this.inspireBtn.dataset.kw = 'dm_inspiration';
+    this.inspireLabel = document.createElement('span');
+    this.inspirePips = document.createElement('span');
+    this.inspirePips.className = 'inspire-pips';
+    this.inspirePips.style.marginLeft = '6px';
+    this.inspireBtn.append(this.inspireLabel, this.inspirePips);
+    this.inspireBtn.addEventListener('click', () => {
+      this.inspireBtn.blur();
+      onInspireClick();
     });
 
-    this.layer.append(this.topBar, this.bottomHud, this.hintPill);
+    this.partyBar = document.createElement('section');
+    this.partyBar.className = 'party-hud';
+
+    this.dock.append(this.inspireBtn, this.partyBar);
+    parent.appendChild(this.dock);
   }
 
-  setVisible(visible: boolean): void {
-    this.visible = visible;
-    this.topBar.style.display = visible ? 'block' : 'none';
-    this.bottomHud.style.display = visible ? 'flex' : 'none';
-    if (!visible) {
-      this.hintPill.style.display = 'none';
-    }
-  }
+  private buildCards(engine: CombatEngine): void {
+    this.partyBar.innerHTML = '';
+    this.cardMap.clear();
+    const heroes = engine.getHeroOrder();
 
-  render(
-    snapshot: CombatStateSnapshot,
-    settings: SettingsState,
-    options: {
-      selectedHeroId: string | null;
-      highlightingWindups: boolean;
-    },
-  ): void {
-    if (!this.visible) return;
-    this.renderTopBar(snapshot, settings);
-    this.renderBottomHud(snapshot, options.selectedHeroId, options.highlightingWindups);
+    heroes.forEach((h, idx) => {
+      const card = document.createElement('div');
+      card.className = 'hero-card retro-panel';
 
-    const showHint = snapshot.phase === 'staging' && !settings.hintDismissed;
-    this.hintPill.style.display = showHint ? 'inline-flex' : 'none';
-  }
+      const head = document.createElement('div');
+      head.className = 'hero-card-head';
 
-  private renderTopBar(snapshot: CombatStateSnapshot, settings: SettingsState): void {
-    const inspPips: string[] = [];
-    for (let i = 0; i < snapshot.maxInspirationCharges; i++) {
-      const active = i < snapshot.inspirationCharges;
-      inspPips.push(`<span class="insp-pip ${active ? '' : 'empty'}" title="DM Inspiration Charge">🎲</span>`);
-    }
+      const portraitWrap = document.createElement('div');
+      portraitWrap.className = 'hero-portrait-wrap';
+      const set = getSpriteSet(h.visualKind);
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = 32;
+      pCanvas.height = 32;
+      pCanvas.className = 'pixelated';
+      pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
 
-    const suddenDeathBadge =
-      snapshot.suddenDeathStacks > 0
-        ? `<span class="badge badge-threat kw-term" data-keyword="sudden_death">Sudden Death x${snapshot.suddenDeathStacks}</span>`
-        : '';
+      const hk = document.createElement('span');
+      hk.className = 'hero-hotkey-badge';
+      hk.textContent = `${idx + 1}`;
+      portraitWrap.append(pCanvas, hk);
 
-    this.topBar.innerHTML = `
-      <div class="top-bar-inner">
-        <div class="top-bar-section">
-          <span class="badge badge-sandbox">SANDBOX</span>
-          <span class="font-display" style="font-weight:700;color:#ffd97d;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-            ${this.escape(snapshot.encounterTitle)}
-          </span>
-          <span class="font-mono" style="font-size:11px;color:#cbd5e1;">
-            ${snapshot.phase === 'combat' ? `${snapshot.elapsedSeconds.toFixed(1)}s` : 'Staging'}
-          </span>
-          ${suddenDeathBadge}
-        </div>
+      const titleCol = document.createElement('div');
+      titleCol.className = 'hero-title-col';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'hero-name';
+      nameEl.textContent = h.name;
+      const metaEl = document.createElement('div');
+      metaEl.className = 'hero-meta';
 
-        <div class="top-bar-section">
-          <div class="inspiration-pips kw-term" data-keyword="dm_inspiration">
-            <span style="font-size:10.5px;color:#ffd97d;font-weight:700;">DM Insp</span>
-            ${inspPips.join('')}
-          </div>
-          <div class="placeholder-slots" title="Boss Relics & Consumable Belt unlock in M2/M3">
-            <span class="slot-chip kw-term" data-keyword="boss_relic">🏺</span>
-            <span class="slot-chip kw-term" data-keyword="consumable_belt">🧪</span>
-            <span class="slot-chip kw-term" data-keyword="consumable_belt">🧪</span>
-          </div>
-        </div>
+      const traitSpan = document.createElement('span');
+      traitSpan.dataset.kw = h.trait;
+      traitSpan.textContent = TRAITS[h.trait].name;
+      traitSpan.style.cursor = 'help';
 
-        <div class="top-bar-section">
-          <button type="button" class="rpg-btn" data-top-mute="1" title="Mute / Unmute Audio">
-            ${settings.muted ? '🔇 Muted' : '🔊 Audio'}
-          </button>
-          <button type="button" class="rpg-btn" data-top-menu="1" title="Pause / Settings (Esc)">
-            Menu [Esc]
-          </button>
-        </div>
-      </div>
-    `;
+      const dotSpan = document.createElement('span');
+      dotSpan.textContent = ' · ';
 
-    this.topBar.querySelector('[data-top-mute]')?.addEventListener('click', () => {
-      this.callbacks.onToggleMute();
-    });
-    this.topBar.querySelector('[data-top-menu]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.callbacks.onOpenPauseMenu();
-    });
-  }
+      const alignSpan = document.createElement('span');
+      alignSpan.dataset.kw = 'alignment';
+      alignSpan.textContent = alignmentLabel(h.alignment);
+      alignSpan.style.cursor = 'help';
 
-  private renderBottomHud(
-    snapshot: CombatStateSnapshot,
-    selectedHeroId: string | null,
-    highlightingWindups: boolean,
-  ): void {
-    const heroes = snapshot.units
-      .filter((u) => u.team === 'hero')
-      .sort((a, b) => a.slotIndex - b.slotIndex);
+      metaEl.append(traitSpan, dotSpan, alignSpan);
+      titleCol.append(nameEl, metaEl);
 
-    const windupHeroIds = new Set(
-      snapshot.activeWindups.filter((w) => w.team === 'hero').map((w) => w.unitId),
-    );
+      const acEl = document.createElement('span');
+      acEl.className = 'ac-badge';
+      head.append(portraitWrap, titleCol, acEl);
 
-    const cardsHtml = heroes
-      .map((hero) =>
-        this.renderHeroCard(
-          hero,
-          hero.id === selectedHeroId,
-          highlightingWindups && windupHeroIds.has(hero.id),
-        ),
-      )
-      .join('');
+      const hpRow = document.createElement('div');
+      hpRow.className = 'hp-row';
+      const hpTrack = document.createElement('div');
+      hpTrack.className = 'hp-track';
+      const hpFill = document.createElement('div');
+      hpFill.className = 'hp-fill';
+      hpTrack.appendChild(hpFill);
+      const hpText = document.createElement('span');
+      hpText.className = 'hp-text';
+      hpRow.append(hpTrack, hpText);
 
-    const isStaging = snapshot.phase === 'staging';
-    const inspDisabled = snapshot.phase !== 'combat' || snapshot.inspirationCharges <= 0;
+      const tTrack = document.createElement('div');
+      tTrack.className = 'timer-track';
+      const timerFill = document.createElement('div');
+      timerFill.className = 'timer-fill';
+      tTrack.appendChild(timerFill);
 
-    this.bottomHud.innerHTML = `
-      <div class="rpg-panel bottom-hud-inner">
-        <div class="party-strip">${cardsHtml}</div>
-        <div class="hud-actions-col">
-          ${
-            isStaging
-              ? `<button type="button" class="rpg-btn primary-gold roll-init-btn" data-roll-init="1">
-                  🎲 ROLL INITIATIVE [Space]
-                </button>`
-              : `<button type="button" class="rpg-btn ${highlightingWindups ? 'primary-gold' : ''}" data-dm-insp="1" ${inspDisabled ? 'disabled' : ''}>
-                  🎲 DM Inspiration (${snapshot.inspirationCharges})
-                </button>
-                <div style="font-size:10px;color:#cbd5e1;text-align:center;">
-                  Hotkeys <span class="font-mono" style="color:#ffd97d;">[1–4]</span> veto windup
-                </div>`
-          }
-        </div>
-      </div>
-    `;
+      const subRow = document.createElement('div');
+      subRow.className = 'hero-subrow';
 
-    this.bottomHud.querySelectorAll<HTMLElement>('[data-hero-id]').forEach((card) => {
-      const uid = card.dataset.heroId!;
-      card.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        if (snapshot.phase === 'staging') {
-          this.callbacks.onSelectHero(uid);
-        } else {
-          this.callbacks.onInspectHero(uid);
-        }
-      });
-      card.addEventListener('contextmenu', (ev) => {
-        ev.preventDefault();
-        this.callbacks.onUiClick();
-        this.callbacks.onInspectHero(uid);
+      card.append(head, hpRow, tTrack, subRow);
+      this.partyBar.appendChild(card);
+
+      this.cardMap.set(h.id, {
+        card,
+        acEl,
+        hpFill,
+        hpText,
+        timerFill,
+        subRow,
+        lastSubSig: '',
       });
     });
-
-    this.bottomHud.querySelector('[data-roll-init]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.callbacks.onRollInitiative();
-    });
-
-    this.bottomHud.querySelector('[data-dm-insp]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.callbacks.onInspirationButton();
-    });
   }
 
-  private renderHeroCard(hero: UnitState, selected: boolean, highlightWindup: boolean): string {
-    const portraitUrl = getPortraitDataUrl(hero.spriteKey);
-    const hpPct = Math.max(0, Math.min(100, (hero.hp / Math.max(1, hero.maxHp)) * 100));
-    const hpColor = hpPct > 50 ? 'var(--col-hp)' : hpPct > 25 ? 'var(--col-hp-mid)' : 'var(--col-hp-low)';
-    const timerPct = Math.max(
-      0,
-      Math.min(100, (hero.actionTimer / Math.max(0.1, hero.actionInterval)) * 100),
-    );
+  public sync(
+    engine: CombatEngine,
+    armed: boolean,
+    highlightUnitIds: Set<string>,
+  ): void {
+    if (this.lastEngine !== engine) {
+      this.lastEngine = engine;
+      this.buildCards(engine);
+      this.lastInspCur = -1;
+    }
 
-    const slotPips: string[] = [];
-    for (const [lvlStr, max] of Object.entries(hero.maxSpellSlots)) {
-      if (max <= 0) continue;
-      const lvl = Number(lvlStr);
-      const cur = hero.spellSlots[lvl] ?? 0;
-      for (let i = 0; i < max; i++) {
-        slotPips.push(`<span class="slot-pip ${i < cur ? '' : 'empty'}" title="Level ${lvl} Spell Slot"></span>`);
+    // DM Inspiration button state
+    this.inspireBtn.style.display = engine.phase === 'combat' ? 'inline-flex' : 'none';
+    const castingCount = engine.units.filter(
+      (u) => u.team === 'hero' && u.state === 'casting',
+    ).length;
+    const inspirable = engine.getInspirableUnit();
+
+    this.inspireBtn.disabled = engine.inspiration.cur <= 0;
+    this.inspireBtn.classList.toggle('inspire-ready', Boolean(inspirable));
+    this.inspireBtn.classList.toggle('active', armed && !inspirable);
+
+    if (castingCount > 1) {
+      this.inspireLabel.textContent = 'DM Inspiration (Pick Hero 1–4)';
+    } else if (inspirable) {
+      this.inspireLabel.textContent = `DM Inspiration (${inspirable.name})`;
+    } else if (armed) {
+      this.inspireLabel.textContent = 'DM Inspiration [ARMED]';
+    } else {
+      this.inspireLabel.textContent = 'DM Inspiration';
+    }
+
+    if (this.lastInspCur !== engine.inspiration.cur || this.lastInspMax !== engine.inspiration.max) {
+      this.lastInspCur = engine.inspiration.cur;
+      this.lastInspMax = engine.inspiration.max;
+      this.inspirePips.innerHTML = '';
+      for (let i = 0; i < engine.inspiration.max; i++) {
+        const pip = document.createElement('span');
+        pip.className = `inspire-pip ${i < engine.inspiration.cur ? 'filled' : ''}`;
+        this.inspirePips.appendChild(pip);
       }
     }
 
-    const cardCls = [
-      'hero-card',
-      selected ? 'selected' : '',
-      highlightWindup ? 'winding-highlight' : '',
-      hero.isDowned || hero.isDead ? 'downed' : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    for (const h of engine.getHeroOrder()) {
+      const refs = this.cardMap.get(h.id);
+      if (!refs) continue;
 
-    const concBadge = hero.concentratingOn
-      ? `<span class="conc-badge kw-term" data-keyword="concentration">${this.escape(hero.concentratingOn)}</span>`
-      : '';
+      refs.card.classList.toggle('downed', h.state === 'downed' || h.state === 'dead');
+      refs.card.classList.toggle('casting', h.state === 'casting');
+      refs.card.classList.toggle('inspire-target', highlightUnitIds.has(h.id));
 
-    const bottomSub = hero.isDead
-      ? `<div class="death-pips" style="color:#fca5a5;"><span>DEAD</span></div>`
-      : hero.isDowned
-        ? `<div class="death-pips">
-            <span style="color:#86efac;">✓ ${hero.deathSaveSuccesses}/3</span>
-            <span style="color:#fca5a5;">✗ ${hero.deathSaveFailures}/3</span>
-          </div>`
-        : `<div class="timer-bar-track" title="Action Timer"><div class="timer-bar-fill" style="width:${timerPct.toFixed(0)}%"></div></div>`;
+      refs.acEl.textContent = `AC ${effectiveAc(h)}`;
+      const frac = Math.max(0, h.hp / Math.max(1, h.maxHp));
+      refs.hpFill.style.width = `${frac * 100}%`;
+      refs.hpFill.classList.toggle('low', frac <= 0.25);
+      refs.hpText.textContent = `${h.hp}/${h.maxHp}`;
+      refs.hpText.style.color = frac <= 0.25 ? '#ff7b7b' : '#f7efd8';
+      refs.timerFill.style.width = `${Math.min(100, Math.max(0, h.timer * 100))}%`;
 
-    return `
-      <div class="${cardCls}" data-hero-id="${this.escape(hero.id)}">
-        <div class="hero-card-top">
-          <img class="hero-portrait" src="${portraitUrl}" alt="${this.escape(hero.name)}" />
-          <div class="hero-meta">
-            <div class="hero-name-row">
-              <span class="hero-name">${this.escape(hero.name)}</span>
-              <span class="hero-ac font-mono">AC ${hero.ac}</span>
-            </div>
-            <div class="hero-subline">
-              <span>${this.escape(hero.classId?.toUpperCase() ?? '')} [${hero.slotIndex + 1}]</span>
-              ${hero.woundedStacks > 0 ? `<span class="kw-term" data-keyword="wounded" style="color:#fca5a5;">W:${hero.woundedStacks}</span>` : ''}
-            </div>
-          </div>
-        </div>
-        <div class="hp-bar-wrap">
-          <div class="hp-bar-fill" style="width:${hpPct.toFixed(1)}%;background:${hpColor};"></div>
-          <div class="hp-bar-text font-mono">${hero.isDowned ? 'DOWNED 0 HP' : `${hero.hp} / ${hero.maxHp}`}</div>
-        </div>
-        <div class="hero-slots-row">
-          <div class="slot-pips">${slotPips.join('') || '<span style="color:#94a3b8;font-size:9px;">Martial</span>'}</div>
-          ${concBadge}
-        </div>
-        ${bottomSub}
-      </div>
-    `;
+      // Rebuild subrow only when signature changes (prevents tooltip flicker)
+      const slotSig = `${h.slots[1].cur}/${h.slots[2].cur}/${h.slots[3].cur}`;
+      const concSig = h.concentration?.spellName ?? '';
+      const stSig = h.statuses.map((s) => `${s.kind}:${s.stacks ?? 1}`).join(',');
+      const dsSig = `${h.state}:${h.deathSaves.s}:${h.deathSaves.f}`;
+      const sig = `${slotSig}|${concSig}|${stSig}|${dsSig}`;
+
+      if (sig !== refs.lastSubSig) {
+        refs.lastSubSig = sig;
+        this.renderSubRow(refs.subRow, h);
+      }
+    }
   }
 
-  private escape(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  private renderSubRow(sub: HTMLElement, h: Unit): void {
+    sub.innerHTML = '';
+    if (h.state === 'downed' || h.state === 'stable' || h.state === 'dead') {
+      const ds = document.createElement('div');
+      ds.className = 'death-saves';
+      ds.dataset.kw = 'death_saves';
+      if (h.state === 'dead') {
+        ds.textContent = 'DEAD';
+        ds.style.color = '#ff5757';
+      } else if (h.state === 'stable') {
+        ds.textContent = 'STABLE (0 HP)';
+        ds.style.color = '#4cd97b';
+      } else {
+        const sLbl = document.createElement('span');
+        sLbl.textContent = 'S';
+        const sPips = document.createElement('span');
+        sPips.className = 'ds-pips';
+        for (let i = 0; i < 3; i++) {
+          const p = document.createElement('span');
+          p.className = `ds-pip ${i < h.deathSaves.s ? 'succ' : ''}`;
+          sPips.appendChild(p);
+        }
+        const fLbl = document.createElement('span');
+        fLbl.textContent = 'F';
+        const fPips = document.createElement('span');
+        fPips.className = 'ds-pips';
+        for (let i = 0; i < 3; i++) {
+          const p = document.createElement('span');
+          p.className = `ds-pip ${i < h.deathSaves.f ? 'fail' : ''}`;
+          fPips.appendChild(p);
+        }
+        ds.append(sLbl, sPips, fLbl, fPips);
+      }
+      sub.appendChild(ds);
+      return;
+    }
+
+    for (const lvl of [1, 2, 3] as const) {
+      const pool = h.slots[lvl];
+      if (pool.max === 0) continue;
+      const sg = document.createElement('span');
+      sg.className = 'slot-group';
+      sg.dataset.kw = 'spell_slots';
+      sg.textContent = `L${lvl}:`;
+      for (let i = 0; i < pool.max; i++) {
+        const pip = document.createElement('span');
+        pip.className = `slot-pip ${i >= pool.cur ? 'empty' : ''}`;
+        sg.appendChild(pip);
+      }
+      sub.appendChild(sg);
+    }
+
+    if (h.concentration) {
+      const cb = document.createElement('span');
+      cb.className = 'conc-badge';
+      cb.dataset.kw = 'concentration';
+      cb.textContent = `CONC: ${h.concentration.spellName}`;
+      sub.appendChild(cb);
+    }
+
+    const seen = new Set<string>();
+    for (const st of h.statuses) {
+      if (seen.has(st.kind)) continue;
+      seen.add(st.kind);
+      const chip = document.createElement('span');
+      const warn =
+        st.kind === 'wounded' ||
+        st.kind === 'lethargic' ||
+        st.kind === 'restrained' ||
+        st.kind === 'prone';
+      chip.className = `status-chip ${warn ? 'warn' : ''}`;
+      const kw = statusToKeyword(st.kind);
+      if (kw) chip.dataset.kw = kw;
+      chip.textContent =
+        st.stacks && st.stacks > 1
+          ? `${st.kind.toUpperCase()} x${st.stacks}`
+          : st.kind.toUpperCase();
+      sub.appendChild(chip);
+    }
+  }
+
+  public dispose(): void {
+    this.dock.remove();
   }
 }

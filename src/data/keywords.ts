@@ -1,127 +1,124 @@
 export interface KeywordDef {
-  id: string;
-  term: string;
-  summary: string;
+  title: string;
+  body: string;
 }
 
 export const KEYWORDS: Record<string, KeywordDef> = {
   concentration: {
-    id: 'concentration',
-    term: 'Concentration',
-    summary:
-      'Active sustained spell. Taking damage triggers a CON save (DC max(10, floor(dmg/2))); casting a second Concentration spell shatters the first.',
+    title: 'Concentration',
+    body: 'A caster can maintain only 1 Concentration spell at a time. Taking damage triggers a CON save (DC max(10, dmg/2)). Casting another Concentration spell breaks the first immediately.',
   },
   advantage: {
-    id: 'advantage',
-    term: 'Advantage',
-    summary: 'Roll two d20s and keep the higher result. Cancels out with Disadvantage.',
+    title: 'Advantage',
+    body: 'Roll 2d20 and take the higher result. Cancels out if Disadvantage also applies.',
   },
   disadvantage: {
-    id: 'disadvantage',
-    term: 'Disadvantage',
-    summary: 'Roll two d20s and keep the lower result. Cancels out with Advantage.',
+    title: 'Disadvantage',
+    body: 'Roll 2d20 and take the lower result. Ranged attacks suffer Disadvantage when an enemy is within 5 ft.',
   },
   wounded: {
-    id: 'wounded',
-    term: 'Wounded',
-    summary:
-      'Applied when revived from 0 HP (-10% Max HP per stack until Long Rest) and skips the next Bonus Action.',
+    title: 'Wounded (Anti-Yo-Yo)',
+    body: 'Standing up from 0 HP inflicts 1 Wounded stack (-10% Max HP until Long Rest) and skips the hero’s next Bonus Action.',
   },
   reach: {
-    id: 'reach',
-    term: 'Reach',
-    summary:
-      'Maximum melee strike distance. Moving out of an enemy’s Reach provokes an Opportunity Attack.',
+    title: 'Weapon Reach',
+    body: 'Edge-to-edge melee distance (5 ft standard, 10 ft for long spears/morningstars). Determines body-blocking and Opportunity Attacks.',
   },
   opportunity_attack: {
-    id: 'opportunity_attack',
-    term: 'Opportunity Attack',
-    summary:
-      'Uses 1 Reaction Charge to make a free melee attack against an enemy slipping past melee Reach.',
+    title: 'Opportunity Attack',
+    body: 'Uses a unit’s Reaction to strike an enemy that walks out of its melee reach without Disengaging.',
   },
-  glory_hound: {
-    id: 'glory_hound',
-    term: 'Glory Hound',
-    summary:
-      'AI Personality Flaw: Doubles offense and finisher weights while halving healing priority, risking blunders.',
+  reaction: {
+    title: 'Reaction',
+    body: '1 charge refreshed every 6 seconds. Fires automatically for Opportunity Attacks, Shield, or Uncanny Dodge.',
   },
-  trigger_happy: {
-    id: 'trigger_happy',
-    term: 'Trigger-Happy',
-    summary:
-      'AI Personality Flaw: Burns top Spell Slots immediately and can shatter active Concentration or clip allies.',
+  bonus_action: {
+    title: 'Bonus Action',
+    body: 'Secondary turn action (e.g., Healing Word, Spiritual Weapon, Second Wind, Cunning Action).',
+  },
+  death_saves: {
+    title: 'Death Saving Throws',
+    body: 'At 0 HP, heroes roll d20 on timer cycles: 10+ succeeds, 1 = 2 fails, 20 revives at 1 HP. 3 fails = permanent death.',
   },
   legendary_resistance: {
-    id: 'legendary_resistance',
-    term: 'Legendary Resistance',
-    summary:
-      'Boss shield pips that automatically convert a failed Saving Throw against crowd control into a success.',
+    title: 'Legendary Resistance',
+    body: 'Bosses can spend a shield pip to automatically turn a failed saving throw into a success.',
   },
-  dm_inspiration: {
-    id: 'dm_inspiration',
-    term: 'DM Inspiration',
-    summary:
-      'Click a hero’s 0.6s cast callout (or press 1–4) to freeze time, roll a veto d20, and force an AI reroll.',
+  legendary_action: {
+    title: 'Legendary Action',
+    body: 'Off-cycle boss interjection executed every 12–15 seconds regardless of Action Timers.',
+  },
+  lethargy: {
+    title: 'Haste Lethargy',
+    body: 'When Haste ends early because Concentration breaks, the target loses its next turn and resets its Action Timer.',
+  },
+  restrained: {
+    title: 'Restrained',
+    body: 'Speed becomes 0, Action Timer freezes, attacks against the unit have Advantage, and its attacks have Disadvantage.',
+  },
+  prone: {
+    title: 'Prone',
+    body: 'Knocked down briefly: Action Timer freezes, melee attacks against it have Advantage, ranged attacks have Disadvantage.',
+  },
+  blessed: {
+    title: 'Blessed',
+    body: 'Adds +1d4 to all Attack Rolls and Saving Throws.',
+  },
+  hasted: {
+    title: 'Hasted',
+    body: '+2 AC, 2x movement speed, 1.5x Action Timer fill, Advantage on DEX saves, and +1 extra weapon attack per Action.',
   },
   sudden_death: {
-    id: 'sudden_death',
-    term: 'Sudden Death',
-    summary:
-      'Stalemate failsafe starting at 75s: +25% global damage and -25% healing, stacking every 10s.',
+    title: 'Sudden Death Fatigue',
+    body: 'Triggers at 75s (+1 stack every 10s): +25% global damage dealt and -25% healing received per stack.',
   },
-  sneak_attack: {
-    id: 'sneak_attack',
-    term: 'Sneak Attack',
-    summary:
-      'Rogue adds +2d6 bonus damage when attacking with Advantage or while an ally stands adjacent to the target.',
+  dm_inspiration: {
+    title: 'DM Inspiration',
+    body: 'Click a hero’s cast bubble, press 1–4, or click DM Inspiration to veto their current wind-up and force a local AI reroll.',
   },
-  shield: {
-    id: 'shield',
-    term: 'Shield',
-    summary:
-      '1st-level Reaction spell adding +5 AC until next round when an incoming attack would hit.',
+  initiative: {
+    title: 'd20 Initiative',
+    body: 'Rolled at second 0 (d20 + DEX mod). High rolls start with an almost-full Action Timer.',
   },
-  uncanny_dodge: {
-    id: 'uncanny_dodge',
-    term: 'Uncanny Dodge',
-    summary: 'Rogue Reaction that halves incoming attack damage once per round.',
+  spell_slots: {
+    title: 'Spell Slots',
+    body: 'Expended when leveled spells finish casting. Restored on Long Rest.',
   },
-  haste: {
-    id: 'haste',
-    term: 'Haste',
-    summary:
-      'Concentration buff granting faster Action Timers, +2 AC, and DEX save Advantage. Shattering it inflicts Lethargy.',
+  alignment: {
+    title: 'Alignment',
+    body: 'Tertiary stat modifier: Lawful (+1 Saves, tight variance), Chaotic (+1 Init, +1d6 Nat 20, Nat 1 loses Reaction), Good (+10% heal), Evil (+1 dmg <=50% HP), Neutral (+1 AC).',
   },
-  web: {
-    id: 'web',
-    term: 'Web',
-    summary:
-      'Concentration zone slowing enemies inside and restraining failed DEX saves, granting Advantage against them.',
-  },
+  // Personality Traits
   stalwart: {
-    id: 'stalwart',
-    term: 'Stalwart',
-    summary:
-      'AI Personality: Holds the frontline, intercepts flankers, and triggers Second Wind reliably when hurt.',
+    title: 'Trait: Stalwart',
+    body: 'Holds the frontline, doubles priority on peeling threats off hurt allies, and never retreats.',
+  },
+  glory_hound: {
+    title: 'Trait: Glory Hound',
+    body: 'Doubles offensive/finisher weights and halves healing/buff weights—may attack even when allies are critical!',
   },
   opportunist: {
-    id: 'opportunist',
-    term: 'Opportunist',
-    summary:
-      'AI Personality: Hunts flanked Sneak Attack targets and wounded enemies with high-crit finesse strikes.',
+    title: 'Trait: Opportunist',
+    body: '2.5x weight on targets flanked by allies or below 50% HP; repositions to flank behind enemies.',
   },
-  death_save: {
-    id: 'death_save',
-    term: 'Death Save',
-    summary:
-      'At 0 HP, units roll d20 each cycle: 10+ succeeds (3 stabilize), <10 fails (3 die), Nat 20 revives with 1 HP, Nat 1 adds 2 failures.',
+  trigger_happy: {
+    title: 'Trait: Trigger-Happy',
+    body: 'Burns high-level slots early, shrugs off friendly fire, and barely hesitates to drop Concentration.',
+  },
+  over_preparer: {
+    title: 'Trait: Over-Preparer',
+    body: 'Prioritizes buffs and setup spells even late in combat.',
+  },
+  self_preservationist: {
+    title: 'Trait: Self-Preservationist',
+    body: 'Prioritizes self-heals, Dodging, and defensive Reactions over helping allies.',
+  },
+  protector: {
+    title: 'Trait: Protector',
+    body: 'Strongly boosts healing and peel weights when allies fall below 40% HP.',
+  },
+  methodical: {
+    title: 'Trait: Methodical',
+    body: 'Heavily penalizes breaking active Concentration.',
   },
 };
-
-export function getKeywordDef(idOrTerm: string): KeywordDef | undefined {
-  const key = idOrTerm.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  if (KEYWORDS[key]) {
-    return KEYWORDS[key];
-  }
-  return Object.values(KEYWORDS).find((k) => k.term.toLowerCase() === idOrTerm.trim().toLowerCase());
-}

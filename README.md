@@ -18,7 +18,7 @@ npm run dev
 
 ```bash
 npm run typecheck
-npm test
+npm test        # runs headless 5e simulation, state machine & M2 economy smoke suite (npm run simtest)
 npm run build
 ```
 

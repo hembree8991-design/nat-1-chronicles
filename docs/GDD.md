@@ -1,107 +1,143 @@
-# NAT 1 CHRONICLES (v3.0) — Game Design Document (GDD)
+# Nat 1 Chronicles — Game Design Document (v2.1)
 
-## 1. High-Level Concept, Aesthetic & Non-Negotiable Rules
-
-* **Working Title:** *Nat 1 Chronicles* (defined in one config constant `GAME_TITLE` in `src/app/config.ts` for easy renaming).
-* **Core Hook:** A roguelike autobattler built on adapted **Dungeons & Dragons 5th Edition** rules combining:
-  1. **HD-2D Retro Presentation:** Crisp 16-bit *Final Fantasy*-inspired pixel-art sprites standing upright inside a real-time 3D lit Three.js dungeon diorama (fixed low-angle side camera at ~28° pitch, warm flickering torchlight, real cast shadows, atmospheric dust/embers, subtle spell bloom).
-  2. **Real-Time 2D-Plane Clash (*Slotbound*-Style Combat Only):** Free pre-fight 2D unit placement, physical body-blocking, weapon reach vs. spell range, and live simultaneous brawling. Do NOT include any slot-machine UI or slot-based recruitment.
-  3. **Autonomous "Tabletop Brain" AI (100% Offline, Zero Generative AI):** Once combat starts, the player has no manual unit commands. Characters act off **local weighted probability tables** and deterministic 5e rule checks skewed by Personality Traits and Flaws—creating tense, hilarious blunders (e.g., a Cleric casting *Spiritual Weapon* while the Fighter bleeds out at 2 HP). Zero LLMs, zero API keys, zero external network calls.
-  4. **Strategic Drafting, Pivoting & Attrition:** Inspired by *Storybook Brawl* (banking gold, reading power spikes, scouting cheap busted low-level recruits, zero-loss gear stripping) and *Slay the Spire* (3-Act branching map, Campfire Long Rest leveling, Boss Relics, and resource attrition).
-
-* **Alignment (Tertiary Stat Modifier Only):** Rolled per character as a lightweight sheet perk rather than a primary team-synergy system:
-  * **Lawful:** +1 Saving Throws and tighter AI decision variance.
-  * **Chaotic:** +1 Initiative and wider crit/damage variance.
-  * **Good:** +10% healing received or +1 Death Saving Throws.
-  * **Evil:** +1 bonus damage against targets under 50% HP.
-  * **Neutral:** +1 AC or resistance to alignment curses/events.
+> **Note:** Part 1 below is the authoritative v2.1 core design. Where the v2.0 Appendix differs (e.g., low-poly 3D miniatures vs. HD-2D pixel-art sprites, title placeholder, DM Inspiration UX & Corner Dice Tray, Alignment rules, and Sudden Death Fatigue), **v2.1 overrides the v2.0 Appendix**.
 
 ---
 
-## 3. Real-Time 2D-Plane 5e Combat & "Tabletop Brain" AI
+## Part 1 — Finalized Core Design (v2.1, Authoritative)
 
-### A. Initiative, 6-Second Round Timers & Spatial Movement
+### 1. CORE CONCEPT & AESTHETIC
+- Title Placeholder: "Nat 1 Chronicles" (configurable in one constant).
+- Aesthetic: Strictly HD-2D Retro (16-bit Final Fantasy-inspired pixel-art sprites standing upright inside a real-time 3D lit Three.js dungeon diorama with warm flickering torchlight, real cast shadows, atmospheric dust/embers, subtle spell bloom, and a fixed low-angle side camera ~28 deg pitch).
+- Dual UI Theme:
+  - Combat HUD & Top Bar: Classic retro navy-blue (#0d152a at 92% opacity) with crisp 2px pixel-beveled gold/ivory borders (#d8b46a / #f7efd8) and pixelated rendering.
+  - Non-Combat Sheets, Shops, Events & Map: Aged tabletop parchment (#efe2c4) with sepia ink (#241911), wax seals for rarity/tier, gold highlights for 16+ stats, crimson highlights for <=8 stats.
+  - Typography: Pixel-fantasy serif for Screen Titles/Act Banners/Boss Names; crisp high-contrast pixel/monospace sans-serif for all numbers (HP, AC, Gold, d20 rolls, Spell Slots, Timers).
+- Zero Generative AI: All character decision-making runs 100% locally offline via deterministic 5e rule checks and weighted probability tables. Zero LLMs, zero external API calls.
 
-* **d20 Initiative Seeding:** At second 0, every unit rolls visible `d20 + DEX` (plus Feats/Background/Alignment bonuses). Higher rolls seed fuller starting **Action Timers** (acting first); low rolls start near empty—preserving tabletop variance where a Rogue can roll low and act late.
-* **Live Action Timers:** Each unit runs an individual 3–6 second Action Timer (modified by DEX, *Haste*, *Slow*). When full, the unit rolls its local **Weighted Decision Table** for its 5e Action + Bonus Action.
+### 2. REAL-TIME 2D-PLANE 5e COMBAT & AI
+- Pre-Fight Staging: Free 2D drag-and-drop placement on the right half of the arena; enemies staged on the left. Shows translucent ground reach/range rings while dragging (Melee amber, Touch green, Ranged/Spell cyan) and dotted Enemy Initial Target Intent Tethers on enemy hover.
+- Real-Time Execution: Visible d20 + DEX Initiative seeds starting Action Timers (~3-6s cycles). Characters physically move, body-block frontlines, respect weapon reach vs spell range, cast real spatial AoEs (Cones, Lines, Circles with friendly-fire risk on reckless casters), and spend 1 Reaction Charge per cycle (Opportunity Attack, Shield, Uncanny Dodge, Counterspell).
+- Weighted "Tabletop Brain" AI: Local weighted decision tables skewed by Personality Traits/Flaws (Glory Hound, Over-Preparer, Trigger-Happy, Self-Preservationist, Protector, Methodical). Strict 5e Concentration tracking (casting a second Concentration spell breaks the first). Visible Death Saving Throws (3 fails = permanent run death unless Revivify + 300gp Diamond or Temple Revival; standing up from 0 HP adds 1 Wounded stack [-10% Max HP until Long Rest] and skips next Bonus Action).
+- Combat Stalemate Failsafe: If any fight exceeds 75 seconds, trigger "Sudden Death Fatigue" (+25% global damage, -25% healing stacking every 10s).
+- Alignment (Tertiary Rolled Stat Modifier Only): Lawful (+1 Saves, tighter AI variance), Chaotic (+1 Initiative, wider crit variance), Good (+10% healing received or +1 Death Saves), Evil (+1 damage vs targets under 50% HP), Neutral (+1 AC or curse resistance).
+- DM Inspiration UX: 1-3 charges per Act. Triggered either by clicking directly on a hero's 0.6s overhead cast callout bubble, pressing hero hotkey 1-4 during wind-up, or clicking the bottom DM Inspiration button (which auto-pauses and highlights active wind-ups). Plays a 0.4s freeze-frame + Corner Dice Tray d20 roll and forces an immediate local AI reroll.
+
+### 3. PROGRESSION, RECRUITMENT, BESTIARY & REWARDS (FULL 3-ACT SCOPE)
+- 3-Act Branching Map (12-15 nodes per Act, Party Levels 1-12):
+  - Act 1 (Shattered Borderlands, Lvls 1-4): Goblins, Dire Wolves, Bandits, Orcs, Hobgoblins | Elites: Bugbear War-Chief, Owlbear Matriarch, Hobgoblin Iron Shadow | Bosses: Klarg the Siege-Lord, Blighted Treant, Ogre Magi Warlock.
+  - Act 2 (Sunken Catacombs, Lvls 5-8): Skeletons, Zombies, Ghasts, Necromancers, Wraiths, Drow, Web Spiders | Elites: Minotaur Skeleton, Mind Flayer Arcanist, Vampire Spawn Twins | Bosses: Arch-Necromancer Malakor, Spectator Tyrant, Drider Matriarch.
+  - Act 3 (Obsidian Spire, Lvls 9-12): Cult Fanatics, Hell Hounds, Shield Guardians, Salamanders, Shadow Assassins, Iron Golems, Wyrmlings | Elites: Oathbreaker Death Knight, Twin Fire Giants, Elder Beholder | Bosses: Ignis Rex (Young Red Dragon), Lich Sovereign, Abyssal Balor Avatar.
+  - Boss Mechanics: 1.2s red floor AoE telegraphs, off-cycle Legendary Actions (12-15s timer), visible Legendary Resistance shield pips (1-3), Phase 2 shift at 50% HP.
+- Roster-Wide XP & Campfire Long Rests: Every fight awards flat XP to all 4 Active + 2 Bench heroes (no post-combat spell drafting). Banked levels cash in only on Long Rest (Campfire or paid Town Inn), awarding Level-Up Points for Spells, Subclasses (Lvl 3), Features, ASIs/Feats (Lvls 4/8/12), and Prepared Spell pruning. Campfire Short Rest option spends Hit Dice + 1 Camp Action (Prune AI, Slot Tactical Directive, or Scout Ahead).
+- Recruitment Office (Guaranteed Mid-Act & Post-Boss Waystations + Optional Outpost Nodes): 4-5 procedurally rolled 4d6 Mercenary Contracts priced strictly by Level and Guild Tier (never stat quality) + 2-3 Guild Services + Paid Inn Long Rest + conditional Temple Revival. Supports Reroll, Pin/Lock, Early Guild Tier Upgrades (Tiers 1-5), 50% Gold Severance Refund with automatic zero-loss gear stripping, and Guild Promotions (hiring a duplicate grants Bronze->Silver->Gold, a free Feat, AI trim, and 1-of-3 Magic Item Treasure Draft). If hiring with 4 Active + 2 Bench full, prompt to pick a hero to dismiss.
+- Act Completion Rewards: 1-of-3 Party-Wide Boss Relic Draft (Tome of the Tactician, Crown of the Guildmaster, Hourglass of Quickening, Cursed Idol of Slaughter, Aegis of the Archmage, Philosopher's Satchel), Rare/Very Rare Magic Item chest, 30-45 Gold, free Full Long Rest, Guild Tier bump, DM Inspiration refill, and Transition Waystation.
+- Equipment & Consumables: Weapon, Armor, 3 Attunement slots, 1-3 Tactical Directive slots (proficiency-gated with clear warnings), plus a 4-slot Party Consumable Belt usable during Staging. Dead heroes automatically return all gear to the Party Pack post-combat.
+- Horizontal Meta-Progression: Guild Renown unlocks Classes/Subclasses, Magic Items, Boss Relics, Tavern Perks, Adventure Modules, Bestiary entries, and DM Challenge Tiers (Ascension 1-10). Zero permanent vertical stat creep.
+
+---
+
+## Implementation Decisions (v2.1)
+
+- **Alignment Mechanics:** Each hero carries a `LawAxis` (`lawful | neutral | chaotic`) and `MoralAxis` (`good | neutral | evil`).
+  - *Lawful:* `+1` to all Saving Throws; tighter AI noise range (`0.85–1.15`).
+  - *Chaotic:* `+1` Initiative; wider AI noise range (`0.60–1.40`); Nat 20 crits deal `+1d6` bonus damage; Nat 1 attack fumbles forfeit the unit's Reaction for the cycle.
+  - *Good:* `+10%` healing received (rounded up).
+  - *Evil:* `+1` bonus damage against targets at `<= 50% HP`.
+  - *Neutral:* `+1 AC` (applied once even for True Neutral).
+  - Sandbox Heroes: Bram (*Lawful Good*), Sister Hilde (*Neutral Good*), Vex (*Chaotic Neutral*), Ozric (*Chaotic Evil*). Enemies use `alignment: null`.
+- **AI Blunder Detection:** The simulation emits `AI_BLUNDER` events with severity `1–4` whenever a hero:
+  1. Chooses a non-healing action while having an affordable heal and an ally is downed (severity `3`) or `< 25% HP` (severity `2`),
+  2. Breaks their own active Concentration by casting another Concentration spell (`Haste` drop severity `3`, others severity `1`), or
+  3. Hits allies with friendly-fire *Fireball* (severity `2`, `+2` if an ally is downed).
+- **App Router Split:** Numbered screens #12 and #13 from `docs/UI_SPEC.md` map cleanly to `ScreenId` (`GUILD_HUB`, `BESTIARY`) and `OverlayId` (`ROSTER_DRAWER`, `PAUSE_MODAL`, `SETTINGS_MODAL`).
+- **Offline Typography & Title Audio:** Zero external font CDNs; title display uses `'Palatino Linotype', 'Book Antiqua', Georgia, serif` (small-caps, hard shadow) and numeric/HUD elements use `Consolas, 'Cascadia Mono', 'Courier New', monospace`. Main Menu plays the looping title theme `public/assets/audio/music/title theme/first_light_particles.wav` via `WebAudioManager` with graceful fallbacks for unloaded tracks.
+
+---
+
+## Appendix — v2.0 Detailed Specification
+
+## 1. High-Level Concept & Core Hook
+
+A roguelike autobattler built on adapted **Dungeons & Dragons 5th Edition** rules, combining four core pillars:
+
+1. **Classic Retro RPG Presentation:** Side-by-side party combat (4 heroes on the right, enemies on the left) with crisp retro HUD panels (HP, AC, Spell Slots, Concentration, Death Saves) and visible tabletop math.
+2. **Real-Time 2D-Plane Clash (*Slotbound*-Style Combat):** Free pre-fight 2D unit placement, physical body-blocking, weapon reach vs. spell range, and live simultaneous brawling (using *only* this combat style—no slot machine UI or slot-based recruitment).
+3. **Autonomous "Tabletop Brain" AI:** Once combat begins, the player cannot manually input commands. Characters act autonomously from **Weighted 5e Decision Tables** skewed by Personality Traits and Flaws—creating tense, hilarious emergent moments (e.g., a Cleric casting *Spiritual Weapon* while the Fighter is dying at 2 HP).
+4. **Strategic Drafting, Pivoting & Attrition:** Inspired by *Storybook Brawl* (reading power spikes, banking gold, pivoting into high-roll recruits) and *Slay the Spire* (3-Act branching dungeon map, Campfire checkpoints, Boss Relics, and resource attrition).
+
+---
+
+## 2. Combat Engine Specification (Real-Time 2D-Plane 5e Clash)
+
+### A. Pre-Fight Staging Phase
+
+* **Free 2D Placement:** Drag and drop your 4 active heroes anywhere on the right half of a flat 2D battle arena facing enemies staged on the left.
+* **Spatial Tactics:** Positioning directly controls tank interception, lane coverage, body-blocking against enemy divers, and melee/reach/ranged spacing.
+* **Bench, Consumables & Gear Prep:** Swap heroes in/out of the 2-slot Camp Bench, equip/trade Magic Items, drink pre-combat Potions, and inspect enemy silhouettes (or full enemy rosters/weights depending on party **Perception**) before pressing **Roll Initiative**.
+
+### B. Live 6-Second Round Timers & d20 Initiative
+
+* **d20 Initiative Seeding:** At second 0, every unit rolls visible `d20 + DEX` (plus Feats/Background bonuses). High rolls start with an almost-full **Action Timer** (acting immediately); low rolls start near empty—preserving tabletop variance where a high-DEX Rogue can roll a 2 and act late.
+* **Action Timer Cycles:** Each unit operates on an individual live Action Timer (~3–6 seconds, modified by Dexterity, *Haste*, or *Slow*). When full, the unit executes a turn using its 5e **Action** and **Bonus Action**.
 * **Movement, Reach & Physical AoE:**
-  * Melee fighters physically advance and body-block enemy frontliners; reach weapons poke behind tanks; archers and casters hold distance or kite.
-  * Spells obey real physical distances (*Cure Wounds* requires moving to Touch range; *Healing Word* casts at range) and spatial AoE shapes (Cones, Lines, Circles) with friendly-fire risk on reckless casters.
-* **Automated Reactions:** Every unit has **1 Reaction Charge** refreshing each round cycle (~6s). Triggers automatically based on battlefield state and AI weights: *Opportunity Attack* (enemy slips past melee reach), *Shield* (+5 AC flash on incoming hit), *Uncanny Dodge* (halve hit damage), *Counterspell* (interrupt nearby enemy wind-up).
+  * Melee fighters march to close distance and physically block advancing enemies; polearm/reach fighters strike behind tanks; ranged archers and casters hold distance or kite.
+  * Spells and attacks use true physical ranges (*Cure Wounds* requires moving into Touch range; *Healing Word* casts at 60 ft) and real spatial AoE geometry (Cones, Lines, Circles) with friendly-fire risk on reckless casters.
+* **Automated Reactions:** Each unit holds **1 Reaction Charge** that refreshes every round cycle (~6 seconds). Reactions trigger automatically based on battlefield events and AI weights (*Opportunity Attack* when an enemy slips past a frontline tank, *Shield*, *Uncanny Dodge*, *Counterspell*).
 
-### B. Weighted Local AI, Personality Flaws & Concentration
+### C. "Tabletop Brain" Weighted AI System
 
-* **Weighted Decision Tables:** Every prepared spell, cantrip, weapon attack, and class feature has a dynamic priority weight adjusted by HP thresholds, range, Spell Slots, and Personality Quirks:
-  * *Glory Hound:* Doubles high-damage/finisher weights; halves support/healing weights.
-  * *Over-Preparer:* Prioritizes buffs/setup spells even when enemies are nearly dead.
-  * *Trigger-Happy:* Burns highest-level spell slots immediately against weak foes.
-  * *Self-Preservationist:* Prioritizes self-heals, Dodging, or defensive Reactions over allies.
+* **Weighted Decision Tables:** Every prepared spell, cantrip, weapon attack, and class feature carries a dynamic priority weight. On each Action Timer cycle, the AI rolls probabilistically against its weights—never guaranteeing optimal play.
+* **Personality Traits & Flaws:** Every character spawns with quirks that skew weights:
+  * *Glory Hound:* Doubles weight of high-damage attacks/finishers; halves support/healing weights.
+  * *Over-Preparer:* Prioritizes buffs and setup spells even late in a fight.
+  * *Trigger-Happy:* Burns highest-level spell slots on Turn 1 against weak targets.
+  * *Self-Preservationist:* Prioritizes self-heals, Dodging, or defensive Reactions over helping allies.
   * *Protector:* Strongly boosts healing/peel weights when allies drop below 40% HP.
-  * *Methodical:* Heavily penalizes casting a second Concentration spell while concentrating.
-* **Strict 5e Concentration:** Casting a new Concentration spell immediately shatters active Concentration (e.g., Wizard breaks *Haste* to cast *Web*, inflicting Haste lethargy). Taking damage triggers a Constitution Saving Throw (`DC = max(10, floor(damage / 2))`).
-* **Death Saving Throws & Anti-Yo-Yo Recovery:** Units at 0 HP collapse onto the dungeon floor and roll visible Death Saves on their timer cycles (3 successes = stabilize; 3 failures = permanent death unless revived via *Revivify* + 300gp Diamond or Temple Revival). Standing up from 0 HP skips their next Bonus Action and applies 1 *Wounded* stack (`-10%` Max HP until Long Rest).
-* **Stalemate Failsafe:** At 75 seconds elapsed, trigger **Sudden Death Fatigue** (+25% global damage, -25% healing stacking every 10s) so fights never soft-lock.
+  * *Methodical:* Heavily penalizes breaking active Concentration.
+* **Concentration Disasters:** Strict 5e Concentration tracking—casting a second Concentration spell immediately drops the first (e.g., Wizard casts *Haste* on Fighter, then rolls *Web* next cycle, inflicting Haste lethargy).
+* **Death Saving Throws & Defeat:** Units hitting 0 HP drop and roll visible Death Saves on their timer cycles. Three failures mean permanent death for the run unless revived via *Revivify* (+ 300gp Diamond) or a Temple node. If all 4 active heroes fall to 0 HP simultaneously, the party wipes and the run ends.
 
-### C. Cast Wind-Ups, DM Inspiration & Corner Dice Tray
+### D. Combat Readability & Player Interaction
 
-* **0.6s Cast Wind-Ups:** Spells and major features display a glowing floor cast circle and a color-coded **Overhead Callout Bubble** (`CLERIC: SPIRITUAL WEAPON!`, Heal = emerald, Offense = crimson, Buff = gold, Control = violet) with a shrinking progress bar.
-* **DM Inspiration Veto (1–3 Charges per Act):**
-  * Click directly on a hero's active 0.6s cast callout bubble, press hero hotkey `1–4` during their wind-up, OR click the bottom **DM Inspiration** button (which pauses combat and highlights all active wind-ups to choose from).
-  * Triggers a 0.4s golden freeze-frame, rolls a dramatic d20 in the **Corner Dice Tray**, cancels the queued action, and forces an immediate reroll on that hero's local AI table (excluding the vetoed choice if alternatives exist).
-* **Selective Corner Dice Tray (Bottom-Left):** Translucent mini dice tray appearing cleanly for 1.5s strictly for **Opening Initiative**, **Death Saving Throws**, **Boss Saves**, and **DM Inspiration Vetoes**, then fading out cleanly.
-
----
-
-## 4. Pragmatic D&D 5e Adaptation Guidelines
-
-* **Keep & Spotlight:** d20 Initiative, Bounded Accuracy (no bloated thousands-of-HP scaling), AC & Saving Throws, Advantage/Disadvantage, Nat 20/Nat 1 drama, Action/Bonus/Reaction economy, Spell Slots, Concentration, Damage Types/Resistances/Immunities, Level 1–12 progression.
-* **Adapt Heavily:**
-  * Standardize in-combat spell durations to 1–3 cycles or End of Combat; convert long buffs (*Mage Armor*, *Aid*, *Goodberry*) into automatic post-Campfire passives.
-  * Cap hard crowd control (*Hold Person*, *Hypnotic Pattern*) to 1–2 cycles or break-on-damage.
-  * Keep non-combat utility spells (*Identify*, *Pass Without Trace*, *Knock*) off combat AI tables; convert into Map/Event/Shop perks.
-  * Lock multi-choice spells (*Polymorph*, *Chromatic Orb*) to 1–2 crisp presets.
-  * Balance Spell Slots for 2–4 intense fights per Campfire so Short-Rest and Long-Rest classes both shine.
-* **Cut Outright:** Tile grids, Vancian verbal/somatic/material tracking (except 300gp Diamonds for *Revivify*), encumbrance, ammo, rations, lighting/darkvision math, grapple/shove sub-rules, DM-fiat illusions (*Minor Illusion*, *Wish*).
+* **Spell Cast Wind-Ups (0.5–0.8s):** Spells and major features trigger a brief glowing cast bar and an **overhead callout bubble** (e.g., `CLERIC: SPIRITUAL WEAPON!`, `PALADIN: SMITE LVL 2!`, `NAT 20!`) with clear audio/visual cues so bad AI decisions are immediately legible.
+* **DM Inspiration (Sole Mid-Combat Control):** Players hold 1–3 Inspiration charges per Act. Triggering DM Inspiration during a hero's cast wind-up briefly freezes combat and forces that hero to **reroll their AI decision** (vetoing a disaster without letting the player manually pick the spell).
+* **Controls & HUD:**
+  * Speed toggles: `0.5x / 1x / 2x` plus `Spacebar` tactical pause (for inspecting buffs, Concentration, and the combat log).
+  * Floating combat text (`HIT`, `MISS`, `CRIT!`, `SAVED!`, damage numbers) over sprites.
+  * Classic retro bottom-screen Party HUD showing HP, AC, Spell Slots by level, Action Timer gauge, active Concentration icon, and Death Save markers.
+  * Collapsible detailed d20 Combat Log showing exact roll breakdowns (`14 + 5 = 19 vs AC 18`).
 
 ---
 
-## 5. Enemy Archetypes, 3-Act High-Fantasy Bestiary & Boss Mechanics
+## 3. D&D 5e Adaptation Guidelines (Spirit Over 1-to-1 Simulation)
 
-### Enemy AI Archetypes
-
-* **Frontline Bruisers:** March directly toward nearest hero and body-block.
-* **Backline Snipers:** Hold max range on left edge; target lowest-AC hero or active concentrating casters.
-* **Flankers / Divers:** Fast units or teleporters skirting outer lanes to assassinate backline healers/mages.
-* **Support Shamans / Cultists:** Buff (*Bless*, *Shield of Faith*), heal, or summon behind bruisers.
-* **Area Controllers:** Drop persistent hazard zones (*Web*, *Grease*, *Cloudkill*) or telegraphed AoEs.
-
-### 3-Act Bestiary
-
-* **Act 1 — The Shattered Borderlands (Lvls 1–4):** Goblin Bruisers, Goblin Archers, Goblin Shamans, Kobold Slingers, Dire Wolves, Bandit Cutthroats, Orc Raiders, Hobgoblin Soldiers.
-  * *Elites:* Bugbear War-Chief (telegraphed cleave + minions), Owlbear Matriarch (frontline breaker), Hobgoblin Iron Shadow (teleporting backline diver).
-  * *Act Bosses (1 per run, visible on Map):* Klarg the Siege-Lord, The Blighted Treant (roots + Vulnerable to Fire), Ogre Magi Warlock (backline dive + *Cone of Cold*).
-* **Act 2 — The Sunken Catacombs (Lvls 5–8):** Skeleton Archers, Zombie Hulks, Ghasts (Paralysis touch), Cult Necromancers, Wraiths (non-magical resistance), Drow Skirmishers, Giant Web Spiders, Gargoyles.
-  * *Elites:* Minotaur Skeleton & Bone Archers, Mind Flayer Arcanist (WIS-save Mind Blast cone), Vampire Spawn Twins (Radiant-halted regen).
-  * *Act Bosses:* Arch-Necromancer Malakor, The Spectator Tyrant (random Eye Rays + Anti-Magic lane), Drider Matriarch (*Web* zones + poison volleys).
-* **Act 3 — The Obsidian Spire (Lvls 9–12):** Cult Fanatics, Hell Hounds, Shield Guardians, Salamander Spearmen (Reach + fire aura), Shadow Assassins, Iron Golems (Magic Resistance), Red Dragon Wyrmlings.
-  * *Elites:* Oathbreaker Death Knight (Hellfire Orb), Twin Fire Giants, Elder Beholder.
-  * *Act Bosses:* Ignis Rex (Young Red Dragon — Fire Breath cones, Wing Attack knockback, magma pools), The Lich Sovereign (*Counterspell*, *Finger of Death*), Abyssal Balor Avatar (fire aura + whip pull).
-
-### Boss Set-Piece Mechanics
-
-* **Telegraphed AoEs (1.2s Wind-Up):** Pulsing red floor cones/lines/circles before impact.
-* **Legendary Actions:** Dedicated timer bar firing extra off-cycle moves every 12–15s with gold callout banners.
-* **Legendary Resistance (1–3 Shield Pips):** Visible pips under Boss HP bar converting failed hard-CC saves into successes.
-* **Phase 2 Enrage (50% HP Notch):** Distinct mid-fight shift marked clearly on the Boss HP bar.
+* **Keep & Spotlight:** d20 Initiative, Bounded Accuracy, AC & Saving Throws, Advantage/Disadvantage, Nat 20/Nat 1 drama, Action/Bonus/Reaction economy, Spell Slots, Concentration, Damage Types/Resistances/Immunities, and Level 1–12 Tier 1–3 progression.
+* **Adapt Heavily:** Short standardized spell durations; long-duration buffs converted to Campfire passives; hard CC capped to 1–2 cycles; non-combat utility spells converted to passive Map/Event/Economy perks; multi-choice spells locked into crisp presets; 2–4 dangerous fights per Campfire; Anti-Yo-Yo Healing (`Wounded` stacks + skipped Bonus Action).
+* **Cut Outright:** Grid tiles, Vancian component juggling (except 300gp Diamonds), encumbrance, ammo, rations, lighting/darkvision math, grapple/shove sub-rules, and DM-fiat illusions.
 
 ---
 
-## 6. Roguelike Loop, Recruitment Office, Campfire, Loot & Meta-Progression
+## 4. Enemy Roster, Tactical Archetypes & 3-Act Boss Design
 
-* **3-Act Branching Map (14 Nodes/Act):** Standard Combat, Elite Combat (guaranteed Magic Item), Treasure Chest, Optional Outpost/Town (parallel to Elites), Campfire, Dungeon Events (`?` with Background auto-passes and automated d20 skill checks), Guaranteed Mid-Act Waystation (Node 6), Guaranteed Pre-Boss Campfire (Node 13), Act Boss (Node 14).
-* **Roster-Wide XP & Campfire Long Rests:** Every fight awards flat XP across all **4 Active + 2 Bench** heroes (5e exponential XP curve naturally accelerates cheap low-level recruits). Zero post-combat spell drafting. Banked levels cash in only on **Long Rest** (Campfires or paid Town Inns), granting **Level-Up Points** for Spells, Subclasses (Lvl 3), Features, ASIs/Feats (Lvls 4/8/12), and Prepared Spell pruning. **Short Rest + Camp Action** spends Hit Dice + 1 Camp Action (*Prune AI*, *Tactical Briefing*, or *Scout Ahead*).
-* **Recruitment Office (Waystations & Outposts):** Mixed board of 4–5 procedurally rolled (`4d6 drop lowest`) Mercenary Contracts priced **strictly by Level and Guild Tier** (never stat roll quality) + 2–3 Guild Services (Training Manuals, Spell Tomes, AI Re-education, Consumables) + Paid Inn Long Rest + conditional Temple Revival. Supports Reroll, Pin/Lock, Early Guild Tier Upgrades (Tiers 1–5), 50% Gold Severance Refund with automatic zero-loss gear stripping, and **Guild Promotions** (hiring a duplicate upgrades Bronze → Silver → Gold, grants a free Feat, trims AI clutter, and triggers a 1-of-3 Magic Item Draft). Hiring with all 6 roster slots full prompts to dismiss 1 hero cleanly.
-* **Background Passives:** *Noble* (cheaper rerolls/contracts), *Criminal* (+20% Gold, auto-disarm traps), *Sage* (free Campfire AI prune), *Soldier* (+2 Party Initiative), *Outlander* (+25% Hit Dice healing), *Acolyte* (half-price revivals + stronger heal-downed weights), *Charlatan* (reveals extra shop slot).
-* **Equipment, Attunement & Consumables:** Weapon, Armor, **3 Attunement Slots**, **1–3 Tactical Directive Slots** (*Triage*, *Hold Focus*, *Boss Killer*)—proficiency-gated with clear warnings—plus a **4-Slot Consumable Belt** usable during Staging. Dead heroes return all gear to the Party Pack post-combat.
-* **Act Completion Rewards:** 1-of-3 Party-Wide **Boss Relic Draft** (*Tome of the Tactician*, *Crown of the Guildmaster*, *Hourglass of Quickening*, *Cursed Idol of Slaughter*, *Aegis of the Archmage*, *Philosopher's Satchel*), Rare/Very Rare Magic Item chest, 30–45 Gold, free Full Long Rest, Guild Tier advancement, DM Inspiration refill, and Transition Waystation.
-* **Horizontal Meta-Progression:** Guild Renown unlocks remaining Classes/Subclasses, Magic Items, Boss Relics, Tavern Perks, Adventure Modules, Bestiary entries, and stackable **DM Challenge Tiers (Ascension 1–10)**. Zero vertical stat creep.
+### A. Enemy Tactical AI Archetypes
+
+* **Frontline Bruisers**, **Backline Snipers**, **Flankers / Divers**, **Support Shamans / Cultists**, and **Area Controllers & Hazards**.
+
+### B. 3-Act High-Fantasy Bestiary
+
+| Act & Theme | Party Levels | Standard Encounter Pool | Elite Encounters (Guaranteed Magic Item) | Act Boss Pool (1 Selected Per Run, Visible on Map) |
+| --- | --- | --- | --- | --- |
+| **Act 1: The Shattered Borderlands** | Levels 1–4 | Goblin Bruisers, Goblin Archers, Goblin Shamans, Kobold Slingers, Dire Wolves, Bandit Cutthroats, Orc Raiders, Hobgoblin Soldiers | **Bugbear War-Chief**, **Owlbear Matriarch**, **Hobgoblin Iron Shadow** | **Klarg the Siege-Lord**, **The Blighted Treant**, **Ogre Magi Warlock** |
+| **Act 2: The Sunken Catacombs** | Levels 5–8 | Skeleton Archers, Zombie Hulks, Ghasts, Cult Necromancers, Wraiths, Drow Skirmishers, Giant Web Spiders, Gargoyles | **Minotaur Skeleton & Bone Archers**, **Mind Flayer Arcanist**, **Vampire Spawn Twins** | **Arch-Necromancer Malakor**, **The Spectator Tyrant**, **Drider Matriarch** |
+| **Act 3: The Obsidian Spire** | Levels 9–12 | Cult Fanatics, Hell Hounds, Shield Guardians, Salamander Spearmen, Shadow Assassins, Iron Golems, Red Dragon Wyrmlings | **Oathbreaker Death Knight**, **Twin Fire Giants**, **Elder Beholder** | **Ignis Rex, Young Red Dragon**, **The Lich Sovereign**, **Abyssal Balor Avatar** |
+
+### C. Boss Mechanics
+
+* **Telegraphed Signature Abilities (1.2s Wind-Up)**, **Legendary Actions (12–15s off-cycle)**, **Legendary Resistance (1–3 charges)**, and **Phase 2 Enrage (50% HP)**.
+
+---
+
+## 5–8. Progression, Economy, Recruitment & Meta-Progression
+
+Detailed in Part 1 above and delivered across Milestones 2–4 in `docs/ROADMAP.md`.

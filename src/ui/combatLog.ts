@@ -1,324 +1,280 @@
-import type { CombatEvent } from '../sim/types';
+import type { SimEvent } from '../sim/types.ts';
 
-type LogFilter = 'all' | 'rolls' | 'ai';
+export type LogFilter = 'all' | 'rolls' | 'ai';
 
 interface LogEntry {
   text: string;
-  filterTag: 'rolls' | 'ai' | 'other';
-  styleClass: string;
+  cls: string;
+  tags: Array<'rolls' | 'ai'>;
 }
 
-export class CombatLog {
-  private layer: HTMLElement;
-  private pillBtn: HTMLButtonElement;
-  private drawer: HTMLElement;
-  private entriesEl: HTMLElement;
-  private unreadBadge: HTMLElement;
-  private scrollNotice: HTMLButtonElement;
-  private open = false;
+export class CombatLogUI {
+  private readonly dock: HTMLElement;
+  private readonly toggleBtn: HTMLButtonElement;
+  private readonly panel: HTMLElement;
+  private readonly list: HTMLElement;
+  private readonly tabBtns = new Map<LogFilter, HTMLButtonElement>();
+
+  private collapsed = false;
   private filter: LogFilter = 'all';
   private entries: LogEntry[] = [];
-  private unreadCount = 0;
-  private autoScroll = true;
-  private visible = false;
-  private onUiClick?: () => void;
+  private readonly maxEntries = 300;
+  public exactRolls = true;
 
-  constructor(hudLayer: HTMLElement, onUiClick?: () => void) {
-    this.layer = hudLayer;
-    this.onUiClick = onUiClick;
+  constructor(parent: HTMLElement) {
+    this.dock = document.createElement('aside');
+    this.dock.className = 'log-dock';
 
-    // Collapsed pill (default state)
-    this.pillBtn = document.createElement('button');
-    this.pillBtn.type = 'button';
-    this.pillBtn.className = 'rpg-panel rpg-btn log-pill';
-    this.pillBtn.innerHTML = `<span>Log [L]</span><span class="log-unread" style="display:none;">0</span>`;
-    this.unreadBadge = this.pillBtn.querySelector('.log-unread') as HTMLElement;
-    this.pillBtn.addEventListener('click', () => {
-      this.onUiClick?.();
-      this.setOpen(true);
+    this.toggleBtn = document.createElement('button');
+    this.toggleBtn.className = 'retro-btn';
+    this.toggleBtn.textContent = 'Hide Log (L)';
+    this.toggleBtn.addEventListener('click', () => {
+      this.toggleBtn.blur();
+      this.toggle();
     });
+    this.dock.appendChild(this.toggleBtn);
 
-    // Expanded drawer (max 290px wide, max 42vh tall)
-    this.drawer = document.createElement('div');
-    this.drawer.className = 'rpg-panel log-drawer';
-    this.drawer.style.display = 'none';
+    this.panel = document.createElement('div');
+    this.panel.className = 'combat-log-panel retro-panel';
 
-    const header = document.createElement('div');
-    header.className = 'log-header';
-    header.innerHTML = `<span style="font-weight:700;color:#ffd97d;font-size:12px;">Combat Log [L]</span>`;
-
-    const minBtn = document.createElement('button');
-    minBtn.type = 'button';
-    minBtn.className = 'rpg-btn';
-    minBtn.style.padding = '1px 7px';
-    minBtn.title = 'Minimize Combat Log';
-    minBtn.textContent = '−';
-    minBtn.addEventListener('click', () => {
-      this.onUiClick?.();
-      this.setOpen(false);
-    });
-    header.appendChild(minBtn);
+    const hdr = document.createElement('div');
+    hdr.className = 'combat-log-header';
+    const title = document.createElement('span');
+    title.className = 'title-font';
+    title.textContent = 'Combat Log';
 
     const tabs = document.createElement('div');
     tabs.className = 'log-tabs';
-    const tabDefs: Array<{ id: LogFilter; label: string }> = [
-      { id: 'all', label: 'All' },
-      { id: 'rolls', label: 'Rolls' },
-      { id: 'ai', label: 'AI' },
-    ];
-    for (const t of tabDefs) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = t.id === this.filter ? 'rpg-btn active' : 'rpg-btn';
-      btn.style.padding = '1px 8px';
-      btn.style.fontSize = '10.5px';
-      btn.dataset.filter = t.id;
-      btn.textContent = t.label;
-      btn.addEventListener('click', () => {
-        this.onUiClick?.();
-        this.setFilter(t.id);
+    for (const f of ['all', 'rolls', 'ai'] as LogFilter[]) {
+      const b = document.createElement('button');
+      b.className = `log-tab ${f === 'all' ? 'active' : ''}`;
+      b.textContent = f.toUpperCase();
+      b.addEventListener('click', () => {
+        b.blur();
+        this.setFilter(f);
       });
-      tabs.appendChild(btn);
+      this.tabBtns.set(f, b);
+      tabs.appendChild(b);
     }
+    hdr.append(title, tabs);
+    this.panel.appendChild(hdr);
 
-    this.entriesEl = document.createElement('div');
-    this.entriesEl.className = 'log-entries';
-    this.entriesEl.addEventListener('scroll', () => {
-      const distFromBottom =
-        this.entriesEl.scrollHeight - this.entriesEl.scrollTop - this.entriesEl.clientHeight;
-      this.autoScroll = distFromBottom <= 14;
-      this.scrollNotice.style.display = this.autoScroll ? 'none' : 'block';
-    });
+    this.list = document.createElement('div');
+    this.list.className = 'combat-log-list';
+    this.panel.appendChild(this.list);
 
-    this.scrollNotice = document.createElement('button');
-    this.scrollNotice.type = 'button';
-    this.scrollNotice.className = 'rpg-btn';
-    this.scrollNotice.style.display = 'none';
-    this.scrollNotice.style.margin = '2px 8px 5px';
-    this.scrollNotice.style.fontSize = '10px';
-    this.scrollNotice.textContent = '↓ Resume auto-scroll';
-    this.scrollNotice.addEventListener('click', () => {
-      this.autoScroll = true;
-      this.scrollNotice.style.display = 'none';
-      this.entriesEl.scrollTop = this.entriesEl.scrollHeight;
-    });
-
-    this.drawer.append(header, tabs, this.entriesEl, this.scrollNotice);
-    this.layer.append(this.pillBtn, this.drawer);
-    this.setVisible(false);
+    this.dock.appendChild(this.panel);
+    parent.appendChild(this.dock);
   }
 
-  setVisible(visible: boolean): void {
-    this.visible = visible;
-    this.syncVisibility();
-  }
-
-  setOpen(open: boolean): void {
-    this.open = open;
-    if (open) {
-      this.unreadCount = 0;
-      this.updateUnreadBadge();
+  public setFilter(f: LogFilter): void {
+    this.filter = f;
+    for (const [key, btn] of this.tabBtns) {
+      btn.classList.toggle('active', key === f);
     }
-    this.syncVisibility();
-    if (open && this.autoScroll) {
-      this.entriesEl.scrollTop = this.entriesEl.scrollHeight;
-    }
+    this.rerender();
   }
 
-  toggle(): void {
-    this.setOpen(!this.open);
+  public toggle(): void {
+    this.collapsed = !this.collapsed;
+    this.panel.classList.toggle('collapsed', this.collapsed);
+    this.toggleBtn.textContent = this.collapsed ? 'Show Log (L)' : 'Hide Log (L)';
   }
 
-  isOpen(): boolean {
-    return this.open;
-  }
-
-  clear(): void {
+  public clear(): void {
     this.entries = [];
-    this.unreadCount = 0;
-    this.autoScroll = true;
-    this.scrollNotice.style.display = 'none';
-    this.updateUnreadBadge();
-    this.renderEntries();
+    this.list.innerHTML = '';
   }
 
-  private setFilter(filter: LogFilter): void {
-    this.filter = filter;
-    const buttons = this.drawer.querySelectorAll<HTMLButtonElement>('.log-tabs button');
-    buttons.forEach((b) => {
-      b.classList.toggle('active', b.dataset.filter === filter);
-    });
-    this.renderEntries();
+  private matchesFilter(entry: LogEntry): boolean {
+    if (this.filter === 'all') return true;
+    return entry.tags.includes(this.filter);
   }
 
-  private syncVisibility(): void {
-    if (!this.visible) {
-      this.pillBtn.style.display = 'none';
-      this.drawer.style.display = 'none';
-      return;
-    }
-    this.pillBtn.style.display = this.open ? 'none' : 'inline-flex';
-    this.drawer.style.display = this.open ? 'flex' : 'none';
-  }
-
-  consumeEvents(events: CombatEvent[]): void {
-    if (events.length === 0) return;
-    let added = false;
-
-    for (const ev of events) {
-      const formatted = this.formatEvent(ev);
-      if (!formatted) continue;
-      this.entries.push(formatted);
-      if (this.entries.length > 180) {
-        this.entries.shift();
+  private rerender(): void {
+    this.list.innerHTML = '';
+    for (const e of this.entries) {
+      if (this.matchesFilter(e)) {
+        this.appendDomLine(e);
       }
-      if (!this.open) {
-        this.unreadCount++;
-      }
-      added = true;
     }
+    this.list.scrollTop = this.list.scrollHeight;
+  }
 
-    if (added) {
-      this.updateUnreadBadge();
-      this.renderEntries();
+  private appendDomLine(entry: LogEntry): void {
+    const line = document.createElement('div');
+    line.className = `log-line ${entry.cls}`;
+    line.textContent = entry.text;
+    this.list.appendChild(line);
+  }
+
+  public addEntry(text: string, cls: string, tags: Array<'rolls' | 'ai'> = []): void {
+    const entry: LogEntry = { text, cls, tags };
+    this.entries.push(entry);
+    if (this.entries.length > this.maxEntries) {
+      this.entries.shift();
+      if (this.list.children.length >= this.maxEntries) {
+        this.list.firstElementChild?.remove();
+      }
+    }
+    if (this.matchesFilter(entry)) {
+      this.appendDomLine(entry);
+      this.list.scrollTop = this.list.scrollHeight;
     }
   }
 
-  private formatEvent(ev: CombatEvent): LogEntry | null {
-    const t = ev.timestamp.toFixed(1) + 's';
+  public handleEvent(ev: SimEvent): void {
+    const ts = `[${ev.t.toFixed(1)}s] `;
     switch (ev.type) {
-      case 'INITIATIVE_ROLLED': {
-        const order = [...ev.rolls]
-          .sort((a, b) => b.total - a.total)
-          .slice(0, 4)
-          .map((r) => `${r.unitName.split(' ')[0]} ${r.total}`)
-          .join(', ');
-        return { text: `[${t}] Initiative: ${order}…`, filterTag: 'rolls', styleClass: 'cat-roll' };
+      case 'INITIATIVE_ROLLED':
+        this.addEntry(
+          this.exactRolls
+            ? `${ts}INIT ${ev.unitName}: d20(${ev.roll})+${ev.bonus} = ${ev.total} (Timer ${Math.round(ev.startTimer * 100)}%)`
+            : `${ts}INIT ${ev.unitName}: ${ev.total}`,
+          'ai',
+          ['rolls'],
+        );
+        break;
+      case 'AI_DECISION': {
+        const opts = ev.topOptions.map((o) => `${o.abilityName} ${o.pct}%`).join(' | ');
+        this.addEntry(`${ts}AI ${ev.unitName}: ${opts}`, 'ai', ['ai']);
+        break;
       }
-      case 'CAST_WINDUP_START':
-        return {
-          text: `[${t}] ${ev.windup.unitName} winds up ${ev.windup.actionName}`,
-          filterTag: 'ai',
-          styleClass: 'cat-ai',
-        };
-      case 'SPELL_CAST':
-        return {
-          text: `[${t}] ${ev.unitName} casts ${ev.actionName}`,
-          filterTag: 'ai',
-          styleClass: 'cat-ai',
-        };
+      case 'AI_BLUNDER':
+        this.addEntry(`${ts}BLUNDER: ${ev.text}`, 'blunder', ['ai']);
+        break;
       case 'ATTACK_ROLLED': {
-        const mod = ev.modifier >= 0 ? `+${ev.modifier}` : `${ev.modifier}`;
-        const tag = ev.isCrit ? 'CRIT!' : ev.isNatOne ? 'NAT 1!' : ev.hit ? 'HIT' : 'MISS';
-        const cls = ev.isCrit ? 'cat-crit' : ev.isNatOne ? 'cat-nat1' : 'cat-roll';
-        return {
-          text: `[${t}] ${ev.attackerName} vs ${ev.targetName} (${ev.actionName}): d20(${ev.d20})${mod}=${ev.total} vs AC ${ev.targetAc} → ${tag}`,
-          filterTag: 'rolls',
-          styleClass: cls,
-        };
+        const resLabel =
+          ev.result === 'crit'
+            ? 'CRIT!'
+            : ev.result === 'nat1'
+              ? 'NAT 1 MISS'
+              : ev.result === 'hit'
+                ? 'HIT'
+                : 'MISS';
+        if (this.exactRolls) {
+          const rollStr =
+            ev.rolls.length > 1 ? `d20(${ev.rolls.join(',')})→${ev.kept}` : `d20(${ev.kept})`;
+          const blessStr = ev.blessBonus > 0 ? `+1d4(${ev.blessBonus})` : '';
+          const advTag = ev.advState !== 'normal' ? ` [${ev.advState.toUpperCase()}]` : '';
+          this.addEntry(
+            `${ts}${ev.attackerName} → ${ev.targetName} (${ev.weaponName})${advTag}: ${rollStr}+${ev.bonus}${blessStr} = ${ev.total} vs AC ${ev.ac} — ${resLabel}`,
+            ev.result === 'crit' ? 'crit' : 'attack',
+            ['rolls'],
+          );
+        } else {
+          this.addEntry(
+            `${ts}${ev.attackerName} ${resLabel.toLowerCase()} ${ev.targetName} (${ev.weaponName})`,
+            ev.result === 'crit' ? 'crit' : 'attack',
+            ['rolls'],
+          );
+        }
+        break;
       }
-      case 'DAMAGE_DEALT':
-        return {
-          text: `[${t}] ${ev.targetName} takes ${ev.amount} ${ev.damageType}${ev.isFriendlyFire ? ' (FRIENDLY FIRE)' : ''}`,
-          filterTag: 'other',
-          styleClass: ev.isCrit ? 'cat-crit' : '',
-        };
-      case 'HEAL_APPLIED':
-        return {
-          text: `[${t}] ${ev.sourceName} heals ${ev.targetName} for +${ev.amount} HP`,
-          filterTag: 'other',
-          styleClass: '',
-        };
+      case 'SAVE_ROLLED': {
+        if (this.exactRolls) {
+          const blessStr = ev.blessBonus > 0 ? `+1d4(${ev.blessBonus})` : '';
+          this.addEntry(
+            `${ts}${ev.unitName} ${ev.ability.toUpperCase()} save (${ev.sourceName}): ${ev.roll}+${ev.bonus}${blessStr} = ${ev.total} vs DC ${ev.dc} — ${ev.success ? 'SUCCESS' : 'FAIL'}`,
+            ev.success ? 'attack' : 'danger',
+            ['rolls'],
+          );
+        } else {
+          this.addEntry(
+            `${ts}${ev.unitName} ${ev.success ? 'saves' : 'fails'} vs ${ev.sourceName}`,
+            ev.success ? 'attack' : 'danger',
+            ['rolls'],
+          );
+        }
+        break;
+      }
+      case 'DAMAGE_DEALT': {
+        const note = ev.extraNote ? ` [${ev.extraNote}]` : '';
+        this.addEntry(
+          `${ts}  ↳ ${ev.targetName} takes ${ev.amount} ${ev.damageType} damage${note}`,
+          ev.isCrit ? 'crit' : 'danger',
+        );
+        break;
+      }
+      case 'HEALED':
+        this.addEntry(
+          `${ts}${ev.sourceName} heals ${ev.targetName} (${ev.spellName}) for +${ev.amount} HP`,
+          'heal',
+        );
+        break;
+      case 'CONCENTRATION_STARTED':
+        this.addEntry(`${ts}${ev.unitName} begins Concentrating on ${ev.spellName}`, 'ai', ['ai']);
+        break;
       case 'CONCENTRATION_BROKEN':
-        return {
-          text: `[${t}] ${ev.unitName} loses Concentration on ${ev.spellName} (${ev.reason})`,
-          filterTag: 'rolls',
-          styleClass: 'cat-nat1',
-        };
+        this.addEntry(
+          `${ts}CONCENTRATION BROKEN: ${ev.unitName} lost ${ev.spellName} (${ev.reason})`,
+          'danger',
+          ['ai'],
+        );
+        break;
       case 'REACTION_TRIGGERED':
-        return {
-          text: `[${t}] Reaction: ${ev.unitName} uses ${ev.reactionName} (${ev.detail})`,
-          filterTag: 'ai',
-          styleClass: 'cat-ai',
-        };
+        this.addEntry(
+          `${ts}REACTION: ${ev.unitName} uses ${ev.reactionName} (${ev.triggerDesc})`,
+          'inspire',
+        );
+        break;
       case 'INSPIRATION_REROLL':
-        return {
-          text: `[${t}] DM Veto on ${ev.unitName}: ${ev.vetoedActionName} → ${ev.newActionName} (d20=${ev.d20})`,
-          filterTag: 'ai',
-          styleClass: 'cat-crit',
-        };
-      case 'AI_BLUNDER_RECORDED':
-        return {
-          text: `[${t}] AI Blunder (${ev.blunder.unitName}): ${ev.blunder.summary}`,
-          filterTag: 'ai',
-          styleClass: 'cat-nat1',
-        };
-      case 'DEATH_SAVE_ROLLED':
-        return {
-          text: `[${t}] ${ev.unitName} Death Save: d20(${ev.d20})=${ev.total} → ${ev.success ? 'Success' : 'Failure'} (${ev.successes}/${ev.failures})`,
-          filterTag: 'rolls',
-          styleClass: ev.success ? 'cat-roll' : 'cat-nat1',
-        };
-      case 'BOSS_PHASE_CHANGE':
-        return {
-          text: `[${t}] ${ev.unitName} enters PHASE 2 ENRAGE!`,
-          filterTag: 'other',
-          styleClass: 'cat-nat1',
-        };
-      case 'BOSS_LEGENDARY_RESISTANCE':
-        return {
-          text: `[${t}] ${ev.unitName} spends Legendary Resistance vs ${ev.spellName}!`,
-          filterTag: 'rolls',
-          styleClass: 'cat-ai',
-        };
+        this.addEntry(
+          `${ts}DM INSPIRATION! (d20=${ev.roll}) ${ev.unitName} vetoed ${ev.vetoedName} → rerolled ${ev.newName} (${ev.chargesLeft} left)`,
+          'inspire',
+          ['ai', 'rolls'],
+        );
+        break;
+      case 'SUDDEN_DEATH':
+        this.addEntry(
+          `${ts}SUDDEN DEATH FATIGUE x${ev.stacks}! (Damage ${Math.round(ev.damageMult * 100)}%, Healing ${Math.round(ev.healMult * 100)}%)`,
+          'boss',
+        );
+        break;
       case 'LEGENDARY_ACTION':
-        return {
-          text: `[${t}] Legendary Action: ${ev.unitName} uses ${ev.actionName}`,
-          filterTag: 'ai',
-          styleClass: 'cat-ai',
-        };
-      case 'SUDDEN_DEATH_TICK':
-        return {
-          text: `[${t}] Sudden Death x${ev.stacks}: +${ev.bonusDamagePct}% dmg, -${ev.healingReductionPct}% heal`,
-          filterTag: 'other',
-          styleClass: 'cat-nat1',
-        };
-      case 'COMBAT_ENDED':
-        return {
-          text: `[${t}] Combat ended: ${ev.outcome.toUpperCase()}`,
-          filterTag: 'other',
-          styleClass: ev.outcome === 'victory' ? 'cat-crit' : 'cat-nat1',
-        };
-      default:
-        return null;
+        this.addEntry(
+          `${ts}LEGENDARY ACTION — ${ev.unitName}: ${ev.actionName} (${ev.detail})`,
+          'boss',
+        );
+        break;
+      case 'LEGENDARY_RESISTANCE':
+        this.addEntry(
+          `${ts}LEGENDARY RESISTANCE — ${ev.unitName} resists ${ev.sourceName} (${ev.remaining} left)`,
+          'boss',
+        );
+        break;
+      case 'PHASE_CHANGE':
+        this.addEntry(`${ts}BOSS PHASE: ${ev.unitName} enters ${ev.phaseName}!`, 'boss');
+        break;
+      case 'DEATH_SAVE_ROLLED':
+        this.addEntry(
+          `${ts}DEATH SAVE ${ev.unitName}: d20(${ev.roll}) → ${ev.outcome.toUpperCase()} (${ev.successes}S / ${ev.failures}F)`,
+          ev.outcome === 'nat20' ? 'heal' : 'danger',
+          ['rolls'],
+        );
+        break;
+      case 'UNIT_DOWNED':
+        this.addEntry(`${ts}${ev.unitName} falls unconscious (0 HP)!`, 'danger');
+        break;
+      case 'UNIT_REVIVED':
+        this.addEntry(
+          `${ts}${ev.unitName} rises at ${ev.hp} HP (Wounded x${ev.woundedStacks})!`,
+          'heal',
+        );
+        break;
+      case 'UNIT_DIED':
+        this.addEntry(`${ts}${ev.unitName} has been slain!`, 'danger');
+        break;
+      case 'COMBAT_END':
+        this.addEntry(
+          `${ts}=== COMBAT ENDED: ${ev.result.toUpperCase()} in ${ev.duration.toFixed(1)}s ===`,
+          ev.result === 'victory' ? 'inspire' : 'danger',
+        );
+        break;
     }
   }
 
-  private updateUnreadBadge(): void {
-    if (this.unreadCount > 0 && !this.open) {
-      this.unreadBadge.textContent = String(Math.min(99, this.unreadCount));
-      this.unreadBadge.style.display = 'inline-block';
-    } else {
-      this.unreadBadge.style.display = 'none';
-    }
-  }
-
-  private renderEntries(): void {
-    const filtered =
-      this.filter === 'all'
-        ? this.entries
-        : this.entries.filter((e) => e.filterTag === this.filter);
-
-    this.entriesEl.innerHTML = filtered
-      .map((e) => `<div class="log-entry ${e.styleClass}">${this.escape(e.text)}</div>`)
-      .join('');
-
-    if (this.autoScroll) {
-      this.entriesEl.scrollTop = this.entriesEl.scrollHeight;
-    }
-  }
-
-  private escape(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  public dispose(): void {
+    this.dock.remove();
   }
 }

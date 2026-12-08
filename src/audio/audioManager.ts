@@ -1,197 +1,350 @@
-import type { ActionCategory, SettingsState } from '../sim/types';
+export type SfxId =
+  | 'dice'
+  | 'sword'
+  | 'miss'
+  | 'spell'
+  | 'nat20'
+  | 'nat1'
+  | 'heal'
+  | 'shatter'
+  | 'blip'
+  | 'confirm'
+  | 'boss';
 
-export class AudioManager {
+export type AudioChannel = 'master' | 'sfx' | 'music' | 'ambient';
+export type MusicTrackId = 'title' | 'tavern' | 'combat' | 'waystation' | 'none';
+
+const MUSIC_TRACK_URLS: Record<MusicTrackId, string | null> = {
+  title: encodeURI('./assets/audio/music/title theme/first_light_particles.wav'),
+  tavern: null,
+  combat: null,
+  waystation: null,
+  none: null,
+};
+
+export interface MusicState {
+  track: MusicTrackId;
+  playing: boolean;
+  src: string | null;
+}
+
+export interface IAudioManager {
+  play(id: SfxId, opts?: { volume?: number }): void;
+  setVolume(channel: AudioChannel, v: number): void;
+  setMuted(muted: boolean): void;
+  unlock(): void;
+  startAmbient(kind: 'fire' | 'none'): void;
+  playMusic(track: MusicTrackId): void;
+  getMusicState(): MusicState;
+}
+
+export class NullAudioManager implements IAudioManager {
+  play(): void {}
+  setVolume(): void {}
+  setMuted(): void {}
+  unlock(): void {}
+  startAmbient(): void {}
+  playMusic(): void {}
+  getMusicState(): MusicState {
+    return { track: 'none', playing: false, src: null };
+  }
+}
+
+export class WebAudioManager implements IAudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
-  private settings: SettingsState;
+  private musicGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
 
-  constructor(settings: SettingsState) {
-    this.settings = { ...settings };
-  }
+  private volumes: Record<AudioChannel, number> = {
+    master: 0.8,
+    sfx: 0.8,
+    music: 0.5,
+    ambient: 0.5,
+  };
+  private muted = false;
+  private lastPlayed = new Map<SfxId, number>();
+  private ambientTimer: number | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private desiredAmbient: 'fire' | 'none' = 'none';
+  private noiseBuffer: AudioBuffer | null = null;
+  private musicTrack: MusicTrackId = 'none';
+  private musicEl: HTMLAudioElement | null = null;
+  private pendingMusicPlay = false;
 
-  applySettings(settings: SettingsState): void {
-    this.settings = { ...settings };
-    if (!this.ctx || !this.masterGain || !this.sfxGain) return;
-    const now = this.ctx.currentTime;
-    const master = settings.muted ? 0 : settings.masterVolume;
-    this.masterGain.gain.setTargetAtTime(master, now, 0.015);
-    this.sfxGain.gain.setTargetAtTime(settings.sfxVolume, now, 0.015);
-  }
-
-  private ensureContext(): AudioContext | null {
-    if (this.settings.muted || this.settings.masterVolume <= 0 || this.settings.sfxVolume <= 0) {
-      return null;
-    }
-    if (typeof window === 'undefined') return null;
+  public unlock(): void {
     if (!this.ctx) {
-      const Ctor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctor) return null;
-      this.ctx = new Ctor();
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
+      this.musicGain = this.ctx.createGain();
+      this.ambientGain = this.ctx.createGain();
+
       this.sfxGain.connect(this.masterGain);
+      this.musicGain.connect(this.masterGain);
+      this.ambientGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
-      this.applySettings(this.settings);
+
+      this.applyGains();
+      this.noiseBuffer = this.buildNoiseBuffer(this.ctx);
+      if (this.desiredAmbient === 'fire') {
+        this.beginFireLoop();
+      }
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
+      void this.ctx.resume();
     }
-    return this.ctx;
+    if (this.pendingMusicPlay && this.musicEl && MUSIC_TRACK_URLS[this.musicTrack]) {
+      this.pendingMusicPlay = false;
+      this.tryPlayMusicElement();
+    }
   }
 
-  private tone(
+  public setVolume(channel: AudioChannel, v: number): void {
+    this.volumes[channel] = Math.max(0, Math.min(1, v));
+    this.applyGains();
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applyGains();
+  }
+
+  private applyGains(): void {
+    if (this.musicEl) {
+      this.musicEl.volume = this.muted ? 0 : this.volumes.master * this.volumes.music;
+    }
+    if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain || !this.ambientGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volumes.master, now, 0.02);
+    this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, now, 0.02);
+    this.musicGain.gain.setTargetAtTime(this.volumes.music, now, 0.02);
+    this.ambientGain.gain.setTargetAtTime(this.volumes.ambient, now, 0.02);
+  }
+
+  public playMusic(track: MusicTrackId): void {
+    const url = MUSIC_TRACK_URLS[track];
+    if (this.musicTrack === track && this.musicEl && !this.musicEl.paused) {
+      return;
+    }
+    this.musicTrack = track;
+    if (!url) {
+      this.pendingMusicPlay = false;
+      if (this.musicEl) {
+        this.musicEl.pause();
+        this.musicEl.currentTime = 0;
+      }
+      return;
+    }
+    if (!this.musicEl) {
+      this.musicEl = new Audio();
+      this.musicEl.loop = true;
+      this.musicEl.preload = 'auto';
+    }
+    if (this.musicEl.getAttribute('data-track') !== track) {
+      this.musicEl.src = url;
+      this.musicEl.setAttribute('data-track', track);
+      this.musicEl.currentTime = 0;
+    }
+    this.musicEl.volume = this.muted ? 0 : this.volumes.master * this.volumes.music;
+    this.tryPlayMusicElement();
+  }
+
+  private tryPlayMusicElement(): void {
+    if (!this.musicEl) return;
+    const p = this.musicEl.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        // Browser autoplay blocked before user gesture; retry in unlock()
+        this.pendingMusicPlay = true;
+      });
+    }
+  }
+
+  public getMusicState(): MusicState {
+    const src = MUSIC_TRACK_URLS[this.musicTrack];
+    const playing = Boolean(this.musicEl && !this.musicEl.paused && src);
+    return { track: this.musicTrack, playing, src };
+  }
+
+  private buildNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buf;
+  }
+
+  public startAmbient(kind: 'fire' | 'none'): void {
+    this.desiredAmbient = kind;
+    this.stopAmbientNodes();
+    if (kind === 'fire' && this.ctx) {
+      this.beginFireLoop();
+    }
+  }
+
+  private stopAmbientNodes(): void {
+    if (this.ambientSource) {
+      try {
+        this.ambientSource.stop();
+      } catch {
+        // ignore
+      }
+      this.ambientSource.disconnect();
+      this.ambientSource = null;
+    }
+    if (this.ambientTimer !== null) {
+      window.clearInterval(this.ambientTimer);
+      this.ambientTimer = null;
+    }
+  }
+
+  private beginFireLoop(): void {
+    if (!this.ctx || !this.ambientGain || !this.noiseBuffer) return;
+    this.stopAmbientNodes();
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 340;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.08;
+
+    src.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.ambientGain);
+    src.start();
+    this.ambientSource = src;
+
+    this.ambientTimer = window.setInterval(() => {
+      if (!this.ctx || !this.ambientGain || !this.noiseBuffer || this.muted || this.ctx.state !== 'running') {
+        return;
+      }
+      if (Math.random() < 0.55) {
+        this.playNoiseTick(this.ctx.currentTime, 0.025, 1800 + Math.random() * 1600, 0.06, this.ambientGain);
+      }
+    }, 260);
+  }
+
+  public play(id: SfxId, opts?: { volume?: number }): void {
+    const nowMs = performance.now();
+    const prev = this.lastPlayed.get(id) ?? 0;
+    if (nowMs - prev < 60) return;
+    this.lastPlayed.set(id, nowMs);
+
+    if (!this.ctx || !this.sfxGain || this.muted || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const vol = opts?.volume ?? 1;
+
+    switch (id) {
+      case 'blip':
+        this.playTone(t, 880, 880, 0.05, 'square', 0.07 * vol);
+        break;
+      case 'confirm':
+        this.playTone(t, 660, 660, 0.06, 'square', 0.08 * vol);
+        this.playTone(t + 0.06, 990, 990, 0.09, 'square', 0.08 * vol);
+        break;
+      case 'dice': {
+        for (let i = 0; i < 6; i++) {
+          this.playNoiseTick(t + i * 0.058, 0.03, 950 + i * 160, 0.14 * vol, this.sfxGain);
+        }
+        break;
+      }
+      case 'sword':
+        this.playNoiseTick(t, 0.08, 1200, 0.2 * vol, this.sfxGain);
+        this.playTone(t, 120, 65, 0.11, 'square', 0.16 * vol);
+        break;
+      case 'miss':
+        this.playNoiseTick(t, 0.12, 600, 0.12 * vol, this.sfxGain);
+        break;
+      case 'spell': {
+        const notes = [440, 554, 659, 880];
+        notes.forEach((f, i) => this.playTone(t + i * 0.045, f, f * 1.03, 0.1, 'triangle', 0.12 * vol));
+        break;
+      }
+      case 'nat20': {
+        this.playTone(t, 110, 85, 0.25, 'sine', 0.25 * vol);
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.playTone(t + i * 0.03, f, f, 0.35, 'triangle', 0.14 * vol);
+        });
+        break;
+      }
+      case 'nat1':
+        this.playTone(t, 320, 150, 0.22, 'square', 0.14 * vol);
+        this.playTone(t + 0.16, 130, 80, 0.2, 'sawtooth', 0.14 * vol);
+        break;
+      case 'heal':
+        this.playTone(t, 523, 880, 0.28, 'sine', 0.14 * vol);
+        this.playTone(t + 0.06, 659, 1046, 0.25, 'triangle', 0.1 * vol);
+        break;
+      case 'shatter': {
+        for (let i = 0; i < 5; i++) {
+          this.playNoiseTick(t + i * 0.035, 0.045, 3200 - i * 480, 0.18 * vol, this.sfxGain);
+        }
+        break;
+      }
+      case 'boss':
+        this.playTone(t, 140, 55, 0.42, 'sawtooth', 0.22 * vol);
+        this.playNoiseTick(t, 0.25, 420, 0.22 * vol, this.sfxGain);
+        break;
+    }
+  }
+
+  private playTone(
+    start: number,
     freqStart: number,
     freqEnd: number,
-    duration: number,
+    dur: number,
     type: OscillatorType,
-    volume: number,
-    delay = 0,
+    peakGain: number,
   ): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-
-    const t0 = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    if (!this.ctx || !this.sfxGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(40, freqStart), t0);
+    osc.frequency.setValueAtTime(freqStart, start);
     if (freqEnd !== freqStart) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), start + dur);
     }
-
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(volume, t0 + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start(t0);
-    osc.stop(t0 + duration + 0.02);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peakGain, start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
   }
 
-  private noiseBurst(duration: number, filterFreq: number, volume: number, delay = 0): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-
-    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
-    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
-    }
-
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-
-    const filter = ctx.createBiquadFilter();
+  private playNoiseTick(
+    start: number,
+    dur: number,
+    freq: number,
+    peakGain: number,
+    dest: AudioNode,
+  ): void {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = filterFreq;
-    filter.Q.value = 1.4;
-
-    const gain = ctx.createGain();
-    const t0 = ctx.currentTime + delay;
-    gain.gain.setValueAtTime(volume, t0);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-
+    filter.frequency.value = freq;
+    filter.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(peakGain, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxGain);
-    src.start(t0);
-  }
-
-  playUiClick(): void {
-    this.tone(660, 880, 0.055, 'square', 0.08);
-  }
-
-  playDiceRoll(): void {
-    const clicks = [420, 540, 480, 620, 510];
-    clicks.forEach((f, idx) => {
-      this.tone(f, f * 0.85, 0.04, 'triangle', 0.11, idx * 0.045);
-    });
-  }
-
-  playHit(isCrit = false): void {
-    if (isCrit) {
-      this.playCrit();
-      return;
-    }
-    this.noiseBurst(0.09, 900, 0.22);
-    this.tone(180, 75, 0.11, 'triangle', 0.18);
-  }
-
-  playCrit(): void {
-    this.noiseBurst(0.14, 1500, 0.26);
-    this.tone(240, 90, 0.14, 'sawtooth', 0.16);
-    this.tone(523.25, 523.25, 0.1, 'square', 0.12, 0.03);
-    this.tone(783.99, 1046.5, 0.2, 'square', 0.14, 0.08);
-  }
-
-  playNatOne(): void {
-    this.tone(310, 220, 0.14, 'sawtooth', 0.14, 0);
-    this.tone(210, 115, 0.28, 'sawtooth', 0.15, 0.12);
-  }
-
-  playCastWindup(): void {
-    this.tone(392, 523.25, 0.12, 'sine', 0.09, 0);
-    this.tone(523.25, 659.25, 0.15, 'triangle', 0.08, 0.07);
-  }
-
-  playSpell(category: ActionCategory = 'offense'): void {
-    if (category === 'heal') {
-      this.playHeal();
-      return;
-    }
-    if (category === 'buff') {
-      this.tone(440, 660, 0.16, 'triangle', 0.11, 0);
-      this.tone(660, 880, 0.18, 'sine', 0.11, 0.07);
-      return;
-    }
-    if (category === 'control') {
-      this.tone(320, 180, 0.22, 'sine', 0.12, 0);
-      this.tone(480, 240, 0.22, 'triangle', 0.09, 0.05);
-      return;
-    }
-    this.noiseBurst(0.18, 1200, 0.2);
-    this.tone(460, 140, 0.22, 'sawtooth', 0.12);
-  }
-
-  playHeal(): void {
-    this.tone(523.25, 523.25, 0.14, 'sine', 0.11, 0);
-    this.tone(659.25, 659.25, 0.14, 'sine', 0.11, 0.06);
-    this.tone(783.99, 1046.5, 0.22, 'triangle', 0.11, 0.12);
-  }
-
-  playConcentrationBreak(): void {
-    this.noiseBurst(0.16, 2600, 0.2);
-    this.tone(920, 340, 0.16, 'square', 0.11, 0);
-    this.tone(640, 190, 0.2, 'sawtooth', 0.1, 0.06);
-  }
-
-  playBossRoar(): void {
-    this.noiseBurst(0.35, 360, 0.24);
-    this.tone(130, 58, 0.42, 'sawtooth', 0.18, 0);
-    this.tone(95, 48, 0.42, 'square', 0.11, 0.04);
-  }
-
-  playInspirationVeto(): void {
-    this.tone(587.33, 880, 0.14, 'triangle', 0.14, 0);
-    this.tone(880, 1174.66, 0.24, 'sine', 0.15, 0.08);
-  }
-
-  playVictory(): void {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, idx) => {
-      this.tone(n, n, idx === 3 ? 0.34 : 0.12, 'square', 0.11, idx * 0.1);
-    });
-  }
-
-  playDefeat(): void {
-    const notes = [349.23, 311.13, 277.18, 220];
-    notes.forEach((n, idx) => {
-      this.tone(n, n * 0.96, idx === 3 ? 0.38 : 0.16, 'triangle', 0.13, idx * 0.14);
-    });
+    filter.connect(g);
+    g.connect(dest);
+    src.start(start);
+    src.stop(start + dur + 0.02);
   }
 }

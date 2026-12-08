@@ -1,863 +1,551 @@
 import * as THREE from 'three';
-import type {
-  ActionCategory,
-  ActiveCastWindup,
-  ActiveZone,
-  CombatEvent,
-  CombatStateSnapshot,
-  UnitState,
-  Vec2,
-} from '../sim/types';
-import type { SpriteFrame } from './spriteFactory';
+import type { CombatEngine } from '../sim/combatEngine.ts';
+import type { SimEvent, Unit } from '../sim/types.ts';
+import { getSpriteSet } from './spriteFactory.ts';
+import { UnitView } from './unitView.ts';
 
-export interface UnitDiegeticVisuals {
+interface ProjectileVfx {
+  mesh: THREE.Object3D;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  age: number;
+  duration: number;
+  kind: string;
+  aoeRadius?: number;
+}
+
+interface BurstVfx {
+  mesh: THREE.Mesh;
+  age: number;
+  duration: number;
+  startScale: number;
+  endScale: number;
+  rise?: number;
+}
+
+interface TelegraphVfx {
+  id: string;
   group: THREE.Group;
-  teamRing: THREE.Mesh;
-  concentrationGroup: THREE.Group;
-  reactionPip: THREE.Mesh;
-  windupRing: THREE.Mesh;
-  hpBarBg: THREE.Mesh;
-  hpBarFill: THREE.Mesh;
-  dispose: () => void;
-}
-
-interface UnitAnimTracker {
-  lungeTimer: number;
-  lungeDirX: number;
-  lungeDirZ: number;
-  castTimer: number;
-  hurtTimer: number;
-}
-
-interface ActiveParticle {
-  mesh: THREE.Mesh;
-  vx: number;
-  vy: number;
-  vz: number;
-  age: number;
-  maxAge: number;
-  gravity: number;
-}
-
-interface ActiveProjectile {
-  mesh: THREE.Mesh;
-  start: THREE.Vector3;
-  end: THREE.Vector3;
-  arcHeight: number;
-  age: number;
-  duration: number;
-  impactColor: number;
-  aoeRadius: number;
-}
-
-interface ActiveShockwave {
-  mesh: THREE.Mesh;
-  age: number;
-  duration: number;
-  maxScale: number;
-}
-
-const CATEGORY_COLORS: Record<ActionCategory, number> = {
-  heal: 0x10b981,
-  offense: 0xef4444,
-  buff: 0xfacc15,
-  control: 0xa855f7,
-  defense: 0x38bdf8,
-};
-
-const CLASS_RING_COLORS: Record<string, number> = {
-  fighter: 0xdc2626,
-  cleric: 0xfacc15,
-  rogue: 0x10b981,
-  wizard: 0x38bdf8,
-};
-
-function createWebDecalTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
-
-  const cx = size / 2;
-  const cy = size / 2;
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
-  ctx.lineWidth = 2;
-
-  // Radial strands
-  const spokes = 10;
-  for (let i = 0; i < spokes; i++) {
-    const a = (i / spokes) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(a) * (size * 0.46), cy + Math.sin(a) * (size * 0.46));
-    ctx.stroke();
-  }
-
-  // Concentric web rings
-  for (const frac of [0.16, 0.28, 0.4, 0.46]) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, size * frac, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function createUnitDiegeticVisuals(unit: UnitState): UnitDiegeticVisuals {
-  const group = new THREE.Group();
-  const disposables: Array<{ dispose: () => void }> = [];
-
-  const radiusScale = unit.isBoss ? 1.45 : 1.0;
-
-  // 1. Class/Team ground ring
-  const ringColor =
-    unit.team === 'hero'
-      ? CLASS_RING_COLORS[unit.classId ?? 'fighter'] ?? 0x38bdf8
-      : unit.isBoss
-        ? 0xf59e0b
-        : 0xb91c1c;
-
-  const teamGeo = new THREE.RingGeometry(0.42 * radiusScale, 0.5 * radiusScale, 28);
-  const teamMat = new THREE.MeshBasicMaterial({
-    color: ringColor,
-    transparent: true,
-    opacity: 0.72,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const teamRing = new THREE.Mesh(teamGeo, teamMat);
-  teamRing.rotation.x = -Math.PI / 2;
-  teamRing.position.y = 0.015;
-  group.add(teamRing);
-  disposables.push(teamGeo, teamMat);
-
-  // 2. Spinning Concentration Halo (emerald/gold segmented ring + orbiting pips)
-  const concentrationGroup = new THREE.Group();
-  concentrationGroup.position.y = 0.036;
-  concentrationGroup.visible = false;
-
-  const concRingGeo = new THREE.RingGeometry(0.56 * radiusScale, 0.65 * radiusScale, 24, 1, 0, Math.PI * 1.45);
-  const concRingMat = new THREE.MeshBasicMaterial({
-    color: 0x34d399,
-    transparent: true,
-    opacity: 0.9,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const concArc1 = new THREE.Mesh(concRingGeo, concRingMat);
-  concArc1.rotation.x = -Math.PI / 2;
-
-  const concGoldMat = new THREE.MeshBasicMaterial({
-    color: 0xfacc15,
-    transparent: true,
-    opacity: 0.9,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const concArc2 = new THREE.Mesh(concRingGeo, concGoldMat);
-  concArc2.rotation.x = -Math.PI / 2;
-  concArc2.rotation.z = Math.PI;
-
-  const pipGeo = new THREE.OctahedronGeometry(0.08, 0);
-  const pip1 = new THREE.Mesh(pipGeo, concGoldMat);
-  pip1.position.set(0.62 * radiusScale, 0.14, 0);
-  const pip2 = new THREE.Mesh(pipGeo, concRingMat);
-  pip2.position.set(-0.62 * radiusScale, 0.14, 0);
-
-  concentrationGroup.add(concArc1, concArc2, pip1, pip2);
-  group.add(concentrationGroup);
-  disposables.push(concRingGeo, concRingMat, concGoldMat, pipGeo);
-
-  // 3. Lit Reaction diamond pip floating beside base
-  const reactGeo = new THREE.OctahedronGeometry(0.1, 0);
-  const reactMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.95,
-  });
-  const reactionPip = new THREE.Mesh(reactGeo, reactMat);
-  reactionPip.position.set(unit.team === 'hero' ? -0.52 : 0.52, 0.28, 0.25);
-  group.add(reactionPip);
-  disposables.push(reactGeo, reactMat);
-
-  // 4. Cast wind-up floor circle
-  const windGeo = new THREE.RingGeometry(0.68 * radiusScale, 0.78 * radiusScale, 32);
-  const windMat = new THREE.MeshBasicMaterial({
-    color: 0xfacc15,
-    transparent: true,
-    opacity: 0.85,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const windupRing = new THREE.Mesh(windGeo, windMat);
-  windupRing.rotation.x = -Math.PI / 2;
-  windupRing.position.y = 0.032;
-  windupRing.visible = false;
-  group.add(windupRing);
-  disposables.push(windGeo, windMat);
-
-  // 5. Crisp diegetic sprite HP bar just beneath/above sprite head
-  const barWidth = unit.isBoss ? 1.5 : 0.92;
-  const barY = unit.isBoss ? 2.28 : 1.56;
-  const hpBgGeo = new THREE.PlaneGeometry(barWidth + 0.06, 0.11);
-  const hpBgMat = new THREE.MeshBasicMaterial({
-    color: 0x090d16,
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const hpBarBg = new THREE.Mesh(hpBgGeo, hpBgMat);
-  hpBarBg.position.set(0, barY, 0);
-
-  const hpFillGeo = new THREE.PlaneGeometry(barWidth, 0.065);
-  const hpFillMat = new THREE.MeshBasicMaterial({
-    color: unit.team === 'hero' ? 0x22c55e : 0xef4444,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const hpBarFill = new THREE.Mesh(hpFillGeo, hpFillMat);
-  hpBarFill.position.set(0, barY, 0.01);
-  group.add(hpBarBg, hpBarFill);
-  disposables.push(hpBgGeo, hpBgMat, hpFillGeo, hpFillMat);
-
-  return {
-    group,
-    teamRing,
-    concentrationGroup,
-    reactionPip,
-    windupRing,
-    hpBarBg,
-    hpBarFill,
-    dispose: () => {
-      for (const d of disposables) {
-        d.dispose();
-      }
-    },
-  };
+  fillMesh: THREE.Mesh;
+  startAt: number;
+  resolveAt: number;
+  radius: number;
+  angleRad: number;
 }
 
 export class VfxManager {
-  private readonly scene: THREE.Scene;
-  private readonly vfxGroup = new THREE.Group();
-  private readonly telegraphGroup = new THREE.Group();
-  private readonly zoneGroup = new THREE.Group();
+  public readonly unitViews = new Map<string, UnitView>();
+  public readonly unitGroups = new Map<string, THREE.Group>();
 
-  private readonly unitAnims = new Map<string, UnitAnimTracker>();
-  private readonly particles: ActiveParticle[] = [];
-  private readonly projectiles: ActiveProjectile[] = [];
-  private readonly shockwaves: ActiveShockwave[] = [];
-  private readonly zoneMeshes = new Map<string, THREE.Mesh>();
-  private readonly telegraphMeshes: THREE.Object3D[] = [];
+  private readonly webMeshes = new Map<string, THREE.Group>();
+  private readonly summonMeshes = new Map<string, THREE.Mesh>();
+  private readonly telegraphs = new Map<string, TelegraphVfx>();
+  private readonly projectiles: ProjectileVfx[] = [];
+  private readonly bursts: BurstVfx[] = [];
 
-  private readonly sharedParticleGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
-  private readonly sharedProjGeo = new THREE.SphereGeometry(0.14, 8, 8);
-  private readonly sharedRingGeo = new THREE.RingGeometry(0.75, 1.0, 28);
-  private readonly webTexture: THREE.CanvasTexture;
+  private stagingGroup: THREE.Group | null = null;
+  private tetherGroup: THREE.Group | null = null;
+  private celebrate = false;
+  private elapsed = 0;
 
-  private shakeTimer = 0;
-  private shakeIntensity = 0;
-  private screenShakeEnabled = true;
+  constructor(private readonly scene: THREE.Scene) {}
 
-  constructor(scene: THREE.Scene) {
-    this.scene = scene;
-    this.webTexture = createWebDecalTexture();
-    this.scene.add(this.zoneGroup, this.telegraphGroup, this.vfxGroup);
+  public setCelebrate(active: boolean): void {
+    this.celebrate = active;
   }
 
-  public setScreenShakeEnabled(enabled: boolean): void {
-    this.screenShakeEnabled = enabled;
-    if (!enabled) {
-      this.shakeTimer = 0;
-      this.shakeIntensity = 0;
-    }
-  }
+  public syncUnits(engine: CombatEngine, dt: number): void {
+    this.elapsed += dt;
+    const isStaging = engine.phase === 'staging';
 
-  public clearTransient(): void {
-    this.unitAnims.clear();
-    for (const p of this.particles) {
-      this.vfxGroup.remove(p.mesh);
-      (p.mesh.material as THREE.Material).dispose();
+    for (const u of engine.units) {
+      let view = this.unitViews.get(u.id);
+      if (!view) {
+        view = new UnitView(this.scene, u);
+        this.unitViews.set(u.id, view);
+        this.unitGroups.set(u.id, view.group);
+      }
+      view.sync(u, dt, isStaging, this.celebrate);
     }
-    this.particles.length = 0;
 
-    for (const pr of this.projectiles) {
-      this.vfxGroup.remove(pr.mesh);
-      (pr.mesh.material as THREE.Material).dispose();
-    }
-    this.projectiles.length = 0;
-
-    for (const sw of this.shockwaves) {
-      this.vfxGroup.remove(sw.mesh);
-      (sw.mesh.material as THREE.Material).dispose();
-    }
-    this.shockwaves.length = 0;
-
-    this.clearTelegraphs();
-    for (const mesh of this.zoneMeshes.values()) {
-      this.zoneGroup.remove(mesh);
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
-    }
-    this.zoneMeshes.clear();
-    this.shakeTimer = 0;
-  }
-
-  private clearTelegraphs(): void {
-    for (const obj of this.telegraphMeshes) {
-      this.telegraphGroup.remove(obj);
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        (obj.material as THREE.Material).dispose();
+    // Web zones
+    const zoneIds = new Set(engine.zones.map((z) => z.id));
+    for (const [id, mesh] of this.webMeshes) {
+      if (!zoneIds.has(id)) {
+        this.disposeObject(mesh);
+        this.scene.remove(mesh);
+        this.webMeshes.delete(id);
       }
     }
-    this.telegraphMeshes.length = 0;
-  }
-
-  private getOrCreateAnim(unitId: string): UnitAnimTracker {
-    let t = this.unitAnims.get(unitId);
-    if (!t) {
-      t = { lungeTimer: 0, lungeDirX: 0, lungeDirZ: 0, castTimer: 0, hurtTimer: 0 };
-      this.unitAnims.set(unitId, t);
-    }
-    return t;
-  }
-
-  public consumeEvents(events: CombatEvent[], snapshot: CombatStateSnapshot): void {
-    const unitsById = new Map(snapshot.units.map((u) => [u.id, u]));
-
-    for (const ev of events) {
-      switch (ev.type) {
-        case 'ATTACK_ROLLED': {
-          const attacker = unitsById.get(ev.attackerId);
-          const target = unitsById.get(ev.targetId);
-          if (attacker && target) {
-            const dx = target.pos.x - attacker.pos.x;
-            const dz = target.pos.z - attacker.pos.z;
-            const len = Math.max(0.01, Math.hypot(dx, dz));
-            const anim = this.getOrCreateAnim(attacker.id);
-            anim.lungeTimer = 0.22;
-            anim.lungeDirX = dx / len;
-            anim.lungeDirZ = dz / len;
-          }
-          break;
+    for (const z of engine.zones) {
+      if (!this.webMeshes.has(z.id)) {
+        const g = new THREE.Group();
+        const disc = new THREE.Mesh(
+          new THREE.CircleGeometry(z.radius, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0xe2e8f0,
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide,
+          }),
+        );
+        disc.rotation.x = -Math.PI / 2;
+        g.add(disc);
+        for (let k = 0; k < 6; k++) {
+          const line = new THREE.Mesh(
+            new THREE.PlaneGeometry(z.radius * 2, 0.22),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+          );
+          line.rotation.x = -Math.PI / 2;
+          line.rotation.z = (k * Math.PI) / 3;
+          line.position.y = 0.02;
+          g.add(line);
         }
-
-        case 'SPELL_CAST': {
-          const caster = unitsById.get(ev.unitId);
-          if (caster) {
-            const anim = this.getOrCreateAnim(caster.id);
-            anim.castTimer = 0.28;
-            const color = CATEGORY_COLORS[ev.category] ?? 0x38bdf8;
-            const dist = Math.hypot(ev.targetPos.x - caster.pos.x, ev.targetPos.z - caster.pos.z);
-
-            if (dist > 1.7 || ev.aoeShape !== 'none') {
-              this.spawnProjectile(
-                caster.pos,
-                ev.targetPos,
-                color,
-                ev.aoeShape !== 'none' ? ev.aoeRadius : 0.4
-              );
-            } else {
-              this.spawnBurst(ev.targetPos.x, 0.7, ev.targetPos.z, color, 8, 2.5);
-            }
-          }
-          break;
-        }
-
-        case 'DAMAGE_DEALT': {
-          const anim = this.getOrCreateAnim(ev.targetId);
-          anim.hurtTimer = 0.24;
-          const color = ev.isCrit ? 0xfacc15 : ev.damageType === 'fire' ? 0xf97316 : 0xef4444;
-          this.spawnBurst(ev.pos.x, 0.75, ev.pos.z, color, ev.isCrit ? 16 : 8, ev.isCrit ? 3.8 : 2.4);
-          if (ev.isCrit || ev.amount >= 14) {
-            this.triggerShake(ev.isCrit ? 0.16 : 0.09, ev.isCrit ? 0.25 : 0.16);
-          }
-          break;
-        }
-
-        case 'HEAL_APPLIED': {
-          this.spawnHealShimmer(ev.pos.x, ev.pos.z, 12);
-          break;
-        }
-
-        case 'CONCENTRATION_BROKEN': {
-          this.spawnBurst(ev.pos.x, 0.65, ev.pos.z, 0x34d399, 14, 3.4);
-          this.spawnBurst(ev.pos.x, 0.75, ev.pos.z, 0xfacc15, 8, 2.8);
-          this.spawnShockwave(ev.pos.x, ev.pos.z, 0x34d399, 1.35);
-          break;
-        }
-
-        case 'BOSS_PHASE_CHANGE': {
-          this.spawnShockwave(ev.pos.x, ev.pos.z, 0xef4444, 3.6);
-          this.spawnBurst(ev.pos.x, 1.0, ev.pos.z, 0xf97316, 22, 4.5);
-          this.triggerShake(0.24, 0.35);
-          break;
-        }
-
-        case 'LEGENDARY_ACTION': {
-          this.spawnShockwave(ev.pos.x, ev.pos.z, 0xf59e0b, 2.2);
-          this.triggerShake(0.12, 0.2);
-          break;
-        }
-
-        case 'INSPIRATION_REROLL': {
-          this.spawnBurst(ev.pos.x, 0.9, ev.pos.z, 0xfde047, 14, 3.0);
-          this.spawnShockwave(ev.pos.x, ev.pos.z, 0xfacc15, 1.4);
-          break;
-        }
-
-        case 'UNIT_DOWNED': {
-          this.spawnBurst(ev.pos.x, 0.5, ev.pos.z, 0x991b1b, 10, 2.2);
-          break;
-        }
-
-        default:
-          break;
+        g.position.set(z.pos.x, 0.09, z.pos.y);
+        this.scene.add(g);
+        this.webMeshes.set(z.id, g);
       }
     }
-  }
 
-  public triggerShake(intensity: number, duration: number): void {
-    if (!this.screenShakeEnabled) return;
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
-    this.shakeTimer = Math.max(this.shakeTimer, duration);
-  }
-
-  public getCameraShakeOffset(elapsedSeconds: number): THREE.Vector3 {
-    if (!this.screenShakeEnabled || this.shakeTimer <= 0) {
-      return new THREE.Vector3(0, 0, 0);
-    }
-    const amp = this.shakeIntensity * Math.min(1, this.shakeTimer * 4);
-    return new THREE.Vector3(
-      Math.sin(elapsedSeconds * 55) * amp,
-      Math.cos(elapsedSeconds * 48) * amp * 0.6,
-      0
-    );
-  }
-
-  private spawnProjectile(from: Vec2, to: Vec2, color: number, aoeRadius: number): void {
-    const mat = new THREE.MeshBasicMaterial({ color });
-    const mesh = new THREE.Mesh(this.sharedProjGeo, mat);
-    const start = new THREE.Vector3(from.x, 0.85, from.z);
-    const end = new THREE.Vector3(to.x, 0.55, to.z);
-    mesh.position.copy(start);
-    this.vfxGroup.add(mesh);
-    this.projectiles.push({
-      mesh,
-      start,
-      end,
-      arcHeight: 0.7 + start.distanceTo(end) * 0.12,
-      age: 0,
-      duration: 0.24,
-      impactColor: color,
-      aoeRadius,
-    });
-  }
-
-  private spawnBurst(
-    x: number,
-    y: number,
-    z: number,
-    color: number,
-    count: number,
-    speed: number
-  ): void {
-    for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 1,
-      });
-      const mesh = new THREE.Mesh(this.sharedParticleGeo, mat);
-      mesh.position.set(x, y, z);
-      this.vfxGroup.add(mesh);
-
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-      const spd = speed * (0.45 + Math.random() * 0.7);
-      this.particles.push({
-        mesh,
-        vx: Math.cos(angle) * spd,
-        vy: 1.2 + Math.random() * 2.4,
-        vz: Math.sin(angle) * spd,
-        age: 0,
-        maxAge: 0.38 + Math.random() * 0.25,
-        gravity: 7.5,
-      });
-    }
-  }
-
-  private spawnHealShimmer(x: number, z: number, count: number): void {
-    for (let i = 0; i < count; i++) {
-      const color = i % 2 === 0 ? 0x34d399 : 0xfef08a;
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.95,
-      });
-      const mesh = new THREE.Mesh(this.sharedParticleGeo, mat);
-      const ang = (i / count) * Math.PI * 2;
-      mesh.position.set(x + Math.cos(ang) * 0.35, 0.2 + Math.random() * 0.4, z + Math.sin(ang) * 0.35);
-      this.vfxGroup.add(mesh);
-      this.particles.push({
-        mesh,
-        vx: Math.cos(ang) * 0.25,
-        vy: 1.6 + Math.random() * 0.9,
-        vz: Math.sin(ang) * 0.25,
-        age: 0,
-        maxAge: 0.65,
-        gravity: -0.5,
-      });
-    }
-  }
-
-  private spawnShockwave(x: number, z: number, color: number, maxScale: number): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(this.sharedRingGeo, mat);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.04, z);
-    mesh.scale.setScalar(0.2);
-    this.vfxGroup.add(mesh);
-    this.shockwaves.push({
-      mesh,
-      age: 0,
-      duration: 0.36,
-      maxScale,
-    });
-  }
-
-  public update(
-    dtRealSeconds: number,
-    elapsedSeconds: number,
-    snapshot: CombatStateSnapshot,
-    diegeticsMap: Map<string, UnitDiegeticVisuals>
-  ): void {
-    if (this.shakeTimer > 0) {
-      this.shakeTimer = Math.max(0, this.shakeTimer - dtRealSeconds);
-    }
-
-    // Update anim timers
-    for (const anim of this.unitAnims.values()) {
-      if (anim.lungeTimer > 0) anim.lungeTimer = Math.max(0, anim.lungeTimer - dtRealSeconds);
-      if (anim.castTimer > 0) anim.castTimer = Math.max(0, anim.castTimer - dtRealSeconds);
-      if (anim.hurtTimer > 0) anim.hurtTimer = Math.max(0, anim.hurtTimer - dtRealSeconds);
-    }
-
-    // Update particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i]!;
-      p.age += dtRealSeconds;
-      if (p.age >= p.maxAge) {
-        this.vfxGroup.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.particles.splice(i, 1);
-        continue;
+    // Spiritual Weapon 16x16 sprite plane
+    const summonIds = new Set(engine.summons.map((s) => s.id));
+    for (const [id, mesh] of this.summonMeshes) {
+      if (!summonIds.has(id)) {
+        this.disposeObject(mesh);
+        this.scene.remove(mesh);
+        this.summonMeshes.delete(id);
       }
-      p.vy -= p.gravity * dtRealSeconds;
-      p.mesh.position.x += p.vx * dtRealSeconds;
-      p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * dtRealSeconds);
-      p.mesh.position.z += p.vz * dtRealSeconds;
-      const t = 1 - p.age / p.maxAge;
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = t;
-      p.mesh.scale.setScalar(0.5 + t * 0.7);
+    }
+    for (const s of engine.summons) {
+      let mesh = this.summonMeshes.get(s.id);
+      if (!mesh) {
+        const set = getSpriteSet('spiritual_weapon');
+        const geo = new THREE.PlaneGeometry(set.w * 0.32, set.h * 0.32);
+        const mat = new THREE.MeshBasicMaterial({
+          map: set.frames.left.idle0,
+          transparent: true,
+          alphaTest: 0.4,
+          side: THREE.DoubleSide,
+        });
+        mesh = new THREE.Mesh(geo, mat);
+        this.scene.add(mesh);
+        this.summonMeshes.set(s.id, mesh);
+      }
+      mesh.position.x = THREE.MathUtils.lerp(mesh.position.x, s.pos.x, Math.min(1, dt * 10));
+      mesh.position.z = THREE.MathUtils.lerp(mesh.position.z, s.pos.y, Math.min(1, dt * 10));
+      mesh.position.y = 3.2 + Math.sin(this.elapsed * 5.5) * 0.55;
     }
 
-    // Update projectiles
+    // Telegraphs
+    const tgIds = new Set(engine.telegraphs.map((t) => t.id));
+    for (const [id, tg] of this.telegraphs) {
+      if (!tgIds.has(id)) {
+        this.disposeObject(tg.group);
+        this.scene.remove(tg.group);
+        this.telegraphs.delete(id);
+      }
+    }
+    for (const tg of this.telegraphs.values()) {
+      const progress = THREE.MathUtils.clamp(
+        (engine.time - tg.startAt) / Math.max(0.1, tg.resolveAt - tg.startAt),
+        0.02,
+        1,
+      );
+      tg.fillMesh.scale.set(progress, progress, 1);
+    }
+
+    // Projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const pr = this.projectiles[i]!;
-      pr.age += dtRealSeconds;
-      const t = Math.min(1, pr.age / pr.duration);
-      pr.mesh.position.lerpVectors(pr.start, pr.end, t);
-      pr.mesh.position.y += Math.sin(t * Math.PI) * pr.arcHeight;
-      if (t >= 1) {
-        this.spawnBurst(pr.end.x, 0.3, pr.end.z, pr.impactColor, 10, 2.8);
-        if (pr.aoeRadius > 0.6) {
-          this.spawnShockwave(pr.end.x, pr.end.z, pr.impactColor, pr.aoeRadius);
+      const p = this.projectiles[i];
+      p.age += dt;
+      const frac = Math.min(1, p.age / p.duration);
+      p.mesh.position.lerpVectors(p.from, p.to, frac);
+      p.mesh.position.y += Math.sin(frac * Math.PI) * (p.kind === 'fireball' ? 4.5 : 1.5);
+      if (frac >= 1) {
+        if (p.kind === 'fireball') {
+          this.spawnFireballExplosion(p.to, p.aoeRadius ?? 15);
         }
-        this.vfxGroup.remove(pr.mesh);
-        (pr.mesh.material as THREE.Material).dispose();
+        this.disposeObject(p.mesh);
+        this.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);
       }
     }
 
-    // Update shockwaves
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
-      const sw = this.shockwaves[i]!;
-      sw.age += dtRealSeconds;
-      const t = Math.min(1, sw.age / sw.duration);
-      sw.mesh.scale.setScalar(0.2 + t * sw.maxScale);
-      (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85;
-      if (t >= 1) {
-        this.vfxGroup.remove(sw.mesh);
-        (sw.mesh.material as THREE.Material).dispose();
-        this.shockwaves.splice(i, 1);
+    // Bursts
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const b = this.bursts[i];
+      b.age += dt;
+      const frac = Math.min(1, b.age / b.duration);
+      const scale = THREE.MathUtils.lerp(b.startScale, b.endScale, frac);
+      b.mesh.scale.setScalar(scale);
+      if (b.rise) {
+        b.mesh.position.y += b.rise * dt;
+      }
+      const m = b.mesh.material as THREE.MeshBasicMaterial;
+      m.opacity = (1 - frac) * 0.78;
+      if (frac >= 1) {
+        this.disposeObject(b.mesh);
+        this.scene.remove(b.mesh);
+        this.bursts.splice(i, 1);
       }
     }
-
-    // Update per-unit diegetic rings, concentration halos, reaction pips, HP bars
-    const windupByUnit = new Map<string, ActiveCastWindup>();
-    for (const w of snapshot.activeWindups) {
-      windupByUnit.set(w.unitId, w);
-    }
-
-    for (const unit of snapshot.units) {
-      const dv = diegeticsMap.get(unit.id);
-      if (!dv) continue;
-
-      const alive = !unit.isDead;
-      dv.group.visible = alive;
-      if (!alive) continue;
-
-      // Concentration spinning halo
-      if (unit.concentratingOn && !unit.isDowned) {
-        dv.concentrationGroup.visible = true;
-        dv.concentrationGroup.rotation.y = elapsedSeconds * 2.6;
-      } else {
-        dv.concentrationGroup.visible = false;
-      }
-
-      // Reaction diamond pip
-      dv.reactionPip.visible = unit.reactionAvailable && !unit.isDowned;
-      if (dv.reactionPip.visible) {
-        dv.reactionPip.rotation.y = elapsedSeconds * 3.0;
-        dv.reactionPip.position.y = 0.28 + Math.sin(elapsedSeconds * 4.2) * 0.05;
-      }
-
-      // Windup ring
-      const windup = windupByUnit.get(unit.id);
-      if (windup && !unit.isDowned) {
-        dv.windupRing.visible = true;
-        const wMat = dv.windupRing.material as THREE.MeshBasicMaterial;
-        wMat.color.setHex(CATEGORY_COLORS[windup.category] ?? 0xfacc15);
-        const progress = windup.totalSeconds > 0 ? windup.elapsedSeconds / windup.totalSeconds : 0;
-        const pulse = 1 + Math.sin(elapsedSeconds * 16) * 0.05;
-        dv.windupRing.scale.setScalar((0.88 + progress * 0.22) * pulse);
-      } else {
-        dv.windupRing.visible = false;
-      }
-
-      // Diegetic sprite HP bar
-      const showHp = snapshot.phase === 'combat' && !unit.isDowned;
-      dv.hpBarBg.visible = showHp;
-      dv.hpBarFill.visible = showHp;
-      if (showHp) {
-        const pct = Math.max(0.001, Math.min(1, unit.hp / Math.max(1, unit.maxHp)));
-        const fullW = unit.isBoss ? 1.5 : 0.92;
-        dv.hpBarFill.scale.x = pct;
-        dv.hpBarFill.position.x = -fullW * 0.5 * (1 - pct);
-      }
-    }
-
-    // Sync Boss & AoE Telegraphs
-    this.syncTelegraphs(elapsedSeconds, snapshot);
-
-    // Sync Persistent Zones (e.g. Web)
-    this.syncZones(elapsedSeconds, snapshot.activeZones);
   }
 
-  private syncTelegraphs(elapsedSeconds: number, snapshot: CombatStateSnapshot): void {
-    this.clearTelegraphs();
-    const unitsById = new Map(snapshot.units.map((u) => [u.id, u]));
+  public onConcentrationBroken(unitId: string): void {
+    this.unitViews.get(unitId)?.shatterConcentration();
+  }
 
-    for (const w of snapshot.activeWindups) {
-      if (!w.isBossTelegraph && w.aoeShape === 'none') continue;
-      if (w.aoeShape === 'none') continue;
+  public handleEvent(ev: SimEvent): void {
+    switch (ev.type) {
+      case 'ATTACK_ROLLED': {
+        this.unitViews.get(ev.attackerId)?.triggerAttack();
+        break;
+      }
+      case 'DAMAGE_DEALT': {
+        this.unitViews.get(ev.targetId)?.triggerHit();
+        break;
+      }
+      case 'CONCENTRATION_BROKEN': {
+        this.onConcentrationBroken(ev.unitId);
+        break;
+      }
+      case 'HEALED': {
+        const view = this.unitViews.get(ev.targetId);
+        if (view) {
+          for (let i = 0; i < 4; i++) {
+            const sparkle = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.6, 0.6),
+              new THREE.MeshBasicMaterial({ color: 0x4cd97b, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+            );
+            sparkle.position.set(
+              view.group.position.x + (Math.random() - 0.5) * 2.5,
+              1.0 + i * 0.4,
+              view.group.position.z + (Math.random() - 0.5) * 2.5,
+            );
+            this.scene.add(sparkle);
+            this.bursts.push({
+              mesh: sparkle,
+              age: 0,
+              duration: 0.75,
+              startScale: 1,
+              endScale: 0.25,
+              rise: 3.5,
+            });
+          }
+        }
+        break;
+      }
+      case 'PROJECTILE': {
+        const from = new THREE.Vector3(ev.from.x, 2.5, ev.from.y);
+        const to = new THREE.Vector3(ev.to.x, ev.kind === 'fireball' ? 0.5 : 2.2, ev.to.y);
 
-      const caster = unitsById.get(w.unitId);
-      const progress = w.totalSeconds > 0 ? Math.min(1, w.elapsedSeconds / w.totalSeconds) : 0;
-      const pulse = 0.45 + 0.35 * Math.sin(elapsedSeconds * 18);
-      const color = w.isBossTelegraph || w.team === 'enemy' ? 0xef4444 : CATEGORY_COLORS[w.category];
+        if (ev.kind === 'sacred_flame') {
+          const pillar = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.4, 1.4, 16, 10),
+            new THREE.MeshBasicMaterial({ color: 0xffe47a, transparent: true, opacity: 0.8 }),
+          );
+          pillar.position.set(ev.to.x, 8, ev.to.y);
+          this.scene.add(pillar);
+          this.bursts.push({ mesh: pillar, age: 0, duration: 0.5, startScale: 1, endScale: 0.3 });
+          break;
+        }
 
-      if (w.aoeShape === 'circle') {
-        const radius = Math.max(0.5, w.aoeRadius);
-        const fillGeo = new THREE.CircleGeometry(radius * Math.max(0.15, progress), 32);
-        const fillMat = new THREE.MeshBasicMaterial({
-          color,
-          transparent: true,
-          opacity: 0.25 + pulse * 0.2,
-          side: THREE.DoubleSide,
-          depthWrite: false,
+        let mesh: THREE.Mesh;
+        if (ev.kind === 'fireball') {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.95, 8, 6),
+            new THREE.MeshBasicMaterial({ color: 0xff7b29 }),
+          );
+        } else if (ev.kind === 'firebolt') {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.55, 6, 5),
+            new THREE.MeshBasicMaterial({ color: 0xffa94d }),
+          );
+        } else {
+          mesh = new THREE.Mesh(
+            new THREE.ConeGeometry(0.22, 1.4, 4),
+            new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
+          );
+          mesh.rotation.z = -Math.PI / 2;
+        }
+        mesh.position.copy(from);
+        this.scene.add(mesh);
+        this.projectiles.push({
+          mesh,
+          from,
+          to,
+          age: 0,
+          duration: ev.kind === 'fireball' ? 0.35 : 0.24,
+          kind: ev.kind,
+          aoeRadius: ev.aoeRadius,
         });
-        const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+        break;
+      }
+      case 'TELEGRAPH_START': {
+        const tg = ev.telegraph;
+        const group = new THREE.Group();
+        const angleRad = (tg.angleDeg * Math.PI) / 180;
+        const half = angleRad / 2;
+
+        const outlineMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(tg.radius, 24, -half, angleRad),
+          new THREE.MeshBasicMaterial({
+            color: 0xff3b3b,
+            transparent: true,
+            opacity: 0.26,
+            side: THREE.DoubleSide,
+          }),
+        );
+        outlineMesh.rotation.x = -Math.PI / 2;
+
+        const fillMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(tg.radius, 24, -half, angleRad),
+          new THREE.MeshBasicMaterial({
+            color: 0xff1e1e,
+            transparent: true,
+            opacity: 0.52,
+            side: THREE.DoubleSide,
+          }),
+        );
         fillMesh.rotation.x = -Math.PI / 2;
-        fillMesh.position.set(w.targetPos.x, 0.025, w.targetPos.z);
+        fillMesh.position.y = 0.02;
+        fillMesh.scale.set(0.05, 0.05, 1);
 
-        const edgeGeo = new THREE.RingGeometry(radius - 0.08, radius, 36);
-        const edgeMat = new THREE.MeshBasicMaterial({
+        group.add(outlineMesh, fillMesh);
+        group.position.set(tg.origin.x, 0.1, tg.origin.y);
+        group.rotation.y = -Math.atan2(tg.dir.y, tg.dir.x);
+        this.scene.add(group);
+
+        this.telegraphs.set(tg.id, {
+          id: tg.id,
+          group,
+          fillMesh,
+          startAt: tg.startAt,
+          resolveAt: tg.resolveAt,
+          radius: tg.radius,
+          angleRad,
+        });
+        break;
+      }
+      case 'TELEGRAPH_RESOLVE': {
+        const tg = this.telegraphs.get(ev.telegraphId);
+        if (tg) {
+          const flash = new THREE.Mesh(
+            new THREE.CircleGeometry(tg.radius, 20, -tg.angleRad / 2, tg.angleRad),
+            new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+          );
+          flash.rotation.x = -Math.PI / 2;
+          flash.position.copy(tg.group.position);
+          flash.rotation.y = tg.group.rotation.y;
+          this.scene.add(flash);
+          this.bursts.push({ mesh: flash, age: 0, duration: 0.3, startScale: 1, endScale: 1.08 });
+
+          this.disposeObject(tg.group);
+          this.scene.remove(tg.group);
+          this.telegraphs.delete(ev.telegraphId);
+        }
+        break;
+      }
+    }
+  }
+
+  private spawnFireballExplosion(at: THREE.Vector3, radius: number): void {
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff6b21, transparent: true, opacity: 0.82 }),
+    );
+    sphere.position.set(at.x, 1.0, at.z);
+    this.scene.add(sphere);
+    this.bursts.push({
+      mesh: sphere,
+      age: 0,
+      duration: 0.45,
+      startScale: 1,
+      endScale: radius * 0.75,
+    });
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.88, radius, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(at.x, 0.14, at.z);
+    this.scene.add(ring);
+    this.bursts.push({
+      mesh: ring,
+      age: 0,
+      duration: 0.55,
+      startScale: 0.4,
+      endScale: 1.05,
+    });
+  }
+
+  public showStagingRings(unit: Unit | null): void {
+    if (this.stagingGroup) {
+      this.disposeObject(this.stagingGroup);
+      this.scene.remove(this.stagingGroup);
+      this.stagingGroup = null;
+    }
+    if (!unit) return;
+
+    const g = new THREE.Group();
+    g.position.set(unit.pos.x, 0.08, unit.pos.y);
+
+    const maxReach = Math.max(5, ...unit.abilities.map((a) => a.reachFt));
+    const maxRange = Math.max(maxReach, ...unit.abilities.map((a) => a.rangeFt));
+    const hasTouchHeal = unit.abilities.some((a) => a.targeting === 'ally' && a.rangeFt <= 5);
+
+    const addBand = (r: number, color: number, fillOpacity = 0) => {
+      const band = new THREE.Mesh(
+        new THREE.RingGeometry(Math.max(0.5, r - 0.6), r, 48),
+        new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.42,
           side: THREE.DoubleSide,
-          depthWrite: false,
-        });
-        const edgeMesh = new THREE.Mesh(edgeGeo, edgeMat);
-        edgeMesh.rotation.x = -Math.PI / 2;
-        edgeMesh.position.set(w.targetPos.x, 0.028, w.targetPos.z);
+        }),
+      );
+      band.rotation.x = -Math.PI / 2;
+      g.add(band);
 
-        this.telegraphGroup.add(fillMesh, edgeMesh);
-        this.telegraphMeshes.push(fillMesh, edgeMesh);
-      } else if (w.aoeShape === 'cone' && caster) {
-        const radius = Math.max(0.8, w.aoeRadius);
-        const angleRad = THREE.MathUtils.degToRad(w.aoeAngleDeg || 85);
-        const dirAngle = Math.atan2(w.targetPos.z - caster.pos.z, w.targetPos.x - caster.pos.x);
-
-        const outerGeo = new THREE.CircleGeometry(radius, 24, -angleRad * 0.5, angleRad);
-        const outerMat = new THREE.MeshBasicMaterial({
-          color,
-          transparent: true,
-          opacity: 0.28 + pulse * 0.22,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        });
-        const outerCone = new THREE.Mesh(outerGeo, outerMat);
-        outerCone.rotation.x = -Math.PI / 2;
-        outerCone.rotation.z = -dirAngle;
-        outerCone.position.set(caster.pos.x, 0.026, caster.pos.z);
-
-        const innerGeo = new THREE.CircleGeometry(
-          radius * Math.max(0.15, progress),
-          24,
-          -angleRad * 0.5,
-          angleRad
+      if (fillOpacity > 0) {
+        const fill = new THREE.Mesh(
+          new THREE.CircleGeometry(r, 48),
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity: fillOpacity,
+            side: THREE.DoubleSide,
+          }),
         );
-        const innerMat = new THREE.MeshBasicMaterial({
-          color: 0xfca5a5,
-          transparent: true,
-          opacity: 0.38,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        });
-        const innerCone = new THREE.Mesh(innerGeo, innerMat);
-        innerCone.rotation.x = -Math.PI / 2;
-        innerCone.rotation.z = -dirAngle;
-        innerCone.position.set(caster.pos.x, 0.028, caster.pos.z);
-
-        this.telegraphGroup.add(outerCone, innerCone);
-        this.telegraphMeshes.push(outerCone, innerCone);
-      } else if (w.aoeShape === 'line' && caster) {
-        const len = Math.max(1.2, w.aoeRadius);
-        const width = 0.9;
-        const dirAngle = Math.atan2(w.targetPos.z - caster.pos.z, w.targetPos.x - caster.pos.x);
-        const lineGeo = new THREE.PlaneGeometry(len, width);
-        const lineMat = new THREE.MeshBasicMaterial({
-          color,
-          transparent: true,
-          opacity: 0.34 + pulse * 0.2,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        });
-        const lineMesh = new THREE.Mesh(lineGeo, lineMat);
-        lineMesh.rotation.x = -Math.PI / 2;
-        lineMesh.rotation.z = -dirAngle;
-        lineMesh.position.set(
-          caster.pos.x + Math.cos(dirAngle) * len * 0.5,
-          0.026,
-          caster.pos.z + Math.sin(dirAngle) * len * 0.5
-        );
-        this.telegraphGroup.add(lineMesh);
-        this.telegraphMeshes.push(lineMesh);
+        fill.rotation.x = -Math.PI / 2;
+        fill.position.y = -0.01;
+        g.add(fill);
       }
+    };
+
+    // Melee amber ring
+    addBand(unit.radius + maxReach, 0xf59e0b, 0.06);
+
+    // Touch green ring (slightly inside amber if unit has <= 5ft ally spell)
+    if (hasTouchHeal) {
+      addBand(unit.radius + 4.7, 0x22c55e, 0);
     }
+
+    // Ranged/Spell cyan ring
+    if (maxRange > maxReach) {
+      addBand(unit.radius + maxRange, 0x22d3ee, 0.03);
+    }
+
+    this.scene.add(g);
+    this.stagingGroup = g;
   }
 
-  private syncZones(elapsedSeconds: number, zones: ActiveZone[]): void {
-    const activeIds = new Set(zones.map((z) => z.id));
-
-    for (const [id, mesh] of this.zoneMeshes.entries()) {
-      if (!activeIds.has(id)) {
-        this.zoneGroup.remove(mesh);
-        mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
-        this.zoneMeshes.delete(id);
-      }
+  public showIntentTether(enemy: Unit | null, targetHero: Unit | null): void {
+    if (this.tetherGroup) {
+      this.disposeObject(this.tetherGroup);
+      this.scene.remove(this.tetherGroup);
+      this.tetherGroup = null;
     }
+    if (!enemy || !targetHero) return;
 
-    for (const zone of zones) {
-      let mesh = this.zoneMeshes.get(zone.id);
-      if (!mesh) {
-        const geo = new THREE.CircleGeometry(zone.radius, 28);
-        const mat =
-          zone.kind === 'web'
-            ? new THREE.MeshBasicMaterial({
-                map: this.webTexture,
-                transparent: true,
-                opacity: 0.78,
-                side: THREE.DoubleSide,
-                depthWrite: false,
-              })
-            : new THREE.MeshBasicMaterial({
-                color: 0xf97316,
-                transparent: true,
-                opacity: 0.35,
-                side: THREE.DoubleSide,
-                depthWrite: false,
-              });
-        mesh = new THREE.Mesh(geo, mat);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(zone.center.x, 0.019, zone.center.z);
-        this.zoneGroup.add(mesh);
-        this.zoneMeshes.set(zone.id, mesh);
-      }
-      mesh.rotation.z = zone.kind === 'web' ? Math.sin(elapsedSeconds * 0.5) * 0.04 : elapsedSeconds * 0.8;
-    }
+    const g = new THREE.Group();
+    const pts = [
+      new THREE.Vector3(enemy.pos.x, 0.35, enemy.pos.y),
+      new THREE.Vector3(targetHero.pos.x, 0.35, targetHero.pos.y),
+    ];
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.Line(
+      geo,
+      new THREE.LineDashedMaterial({
+        color: 0xff4747,
+        dashSize: 2.0,
+        gapSize: 1.2,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+    line.computeLineDistances();
+    g.add(line);
+
+    const marker = new THREE.Mesh(
+      new THREE.RingGeometry(targetHero.radius * 1.15, targetHero.radius * 1.45, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4747,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      }),
+    );
+    marker.rotation.x = -Math.PI / 2;
+    marker.position.set(targetHero.pos.x, 0.12, targetHero.pos.y);
+    g.add(marker);
+
+    this.scene.add(g);
+    this.tetherGroup = g;
   }
 
-  /** Computes per-unit frame and local animation offset. */
-  public getUnitPose(
-    unit: UnitState,
-    elapsedSeconds: number,
-    isCasting: boolean,
-    slotSeed: number
-  ): { frame: SpriteFrame; offsetX: number; offsetY: number; offsetZ: number } {
-    if (unit.isDowned || unit.isDead) {
-      return { frame: 'downed', offsetX: 0, offsetY: -0.05, offsetZ: 0 };
-    }
-
-    const anim = this.unitAnims.get(unit.id);
-    if (anim && anim.hurtTimer > 0) {
-      const jitter = Math.sin(elapsedSeconds * 55) * 0.06;
-      return { frame: 'hurt', offsetX: -unit.facing * 0.1 + jitter, offsetY: 0.04, offsetZ: 0 };
-    }
-    if (anim && anim.lungeTimer > 0) {
-      const t = Math.sin((anim.lungeTimer / 0.22) * Math.PI);
-      return {
-        frame: 'attack',
-        offsetX: anim.lungeDirX * 0.28 * t,
-        offsetY: 0.05 * t,
-        offsetZ: anim.lungeDirZ * 0.28 * t,
-      };
-    }
-    if (isCasting || (anim && anim.castTimer > 0)) {
-      return {
-        frame: 'cast',
-        offsetX: 0,
-        offsetY: Math.sin(elapsedSeconds * 12) * 0.03,
-        offsetZ: 0,
-      };
-    }
-
-    const bobFrame: SpriteFrame = Math.floor(elapsedSeconds * 2.4 + slotSeed) % 2 === 0 ? 'idle1' : 'idle2';
-    return { frame: bobFrame, offsetX: 0, offsetY: 0, offsetZ: 0 };
+  public getUnitScreenAnchor(unitId: string): THREE.Vector3 | null {
+    const view = this.unitViews.get(unitId);
+    if (!view) return null;
+    return new THREE.Vector3(
+      view.group.position.x,
+      view.height + 0.6,
+      view.group.position.z,
+    );
   }
 
-  public dispose(): void {
-    this.clearTransient();
-    this.sharedParticleGeo.dispose();
-    this.sharedProjGeo.dispose();
-    this.sharedRingGeo.dispose();
-    this.webTexture.dispose();
+  public clearAll(): void {
+    this.celebrate = false;
+    this.showStagingRings(null);
+    this.showIntentTether(null, null);
+
+    for (const v of this.unitViews.values()) {
+      v.dispose();
+    }
+    this.unitViews.clear();
+    this.unitGroups.clear();
+
+    for (const w of this.webMeshes.values()) {
+      this.disposeObject(w);
+      this.scene.remove(w);
+    }
+    this.webMeshes.clear();
+
+    for (const s of this.summonMeshes.values()) {
+      this.disposeObject(s);
+      this.scene.remove(s);
+    }
+    this.summonMeshes.clear();
+
+    for (const tg of this.telegraphs.values()) {
+      this.disposeObject(tg.group);
+      this.scene.remove(tg.group);
+    }
+    this.telegraphs.clear();
+
+    for (const p of this.projectiles) {
+      this.disposeObject(p.mesh);
+      this.scene.remove(p.mesh);
+    }
+    this.projectiles.length = 0;
+
+    for (const b of this.bursts) {
+      this.disposeObject(b.mesh);
+      this.scene.remove(b.mesh);
+    }
+    this.bursts.length = 0;
+  }
+
+  private disposeObject(obj: THREE.Object3D): void {
+    obj.traverse((child) => {
+      const m = child as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (Array.isArray(m.material)) {
+        m.material.forEach((mat) => mat.dispose());
+      } else if (m.material) {
+        m.material.dispose();
+      }
+    });
   }
 }

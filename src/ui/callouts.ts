@@ -1,255 +1,245 @@
-import type {
-  ActiveCastWindup,
-  CombatEvent,
-  CombatStateSnapshot,
-  SettingsState,
-  Vec2,
-} from '../sim/types';
+import type { SceneManager } from '../render/sceneManager.ts';
+import type { VfxManager } from '../render/vfxManager.ts';
+import type { CalloutStyle, SimEvent, Team } from '../sim/types.ts';
 
-export type WorldToScreenFn = (pos: { x: number; y: number; z: number }) => {
-  x: number;
-  y: number;
-  visible: boolean;
-};
-
-interface FloatingPopup {
-  id: number;
-  text: string;
-  cssClass: string;
-  worldPos: Vec2;
-  offsetX: number;
-  offsetY: number;
+interface BubbleItem {
+  el: HTMLElement;
+  unitId: string;
   age: number;
   duration: number;
-  el: HTMLElement;
+  isWindup: boolean;
 }
 
-export class CalloutManager {
-  private layer: HTMLElement;
-  private bubbleNodes = new Map<string, HTMLElement>();
-  private popups: FloatingPopup[] = [];
-  private nextPopupId = 1;
-  private worldToScreen: WorldToScreenFn;
-  private onVetoHero: (unitId: string) => void;
-  private settings: SettingsState;
+interface FloaterItem {
+  el: HTMLElement;
+  unitId: string;
+  age: number;
+  duration: number;
+  offsetX: number;
+}
+
+export class CalloutsUI {
+  private readonly legendBanner: HTMLElement;
+  private readonly goldFlash: HTMLElement;
+  private readonly damageFlash: HTMLElement;
+  private bannerTimer = 0;
+  private dmgFlashTimer = 0;
+  private bubbles: BubbleItem[] = [];
+  private floaters: FloaterItem[] = [];
+  public showFloatingNumbers = true;
 
   constructor(
-    calloutLayer: HTMLElement,
-    worldToScreen: WorldToScreenFn,
-    onVetoHero: (unitId: string) => void,
-    settings: SettingsState,
+    private readonly worldOverlay: HTMLElement,
+    private readonly sceneManager: SceneManager,
+    private readonly vfx: VfxManager,
+    private readonly onInspireUnit: (unitId: string) => void,
   ) {
-    this.layer = calloutLayer;
-    this.worldToScreen = worldToScreen;
-    this.onVetoHero = onVetoHero;
-    this.settings = { ...settings };
+    this.goldFlash = document.createElement('div');
+    this.goldFlash.className = 'gold-flash';
+
+    this.damageFlash = document.createElement('div');
+    this.damageFlash.className = 'damage-flash';
+
+    this.legendBanner = document.createElement('div');
+    this.legendBanner.className = 'legendary-banner';
+
+    this.worldOverlay.append(this.goldFlash, this.damageFlash, this.legendBanner);
   }
 
-  applySettings(settings: SettingsState): void {
-    this.settings = { ...settings };
+  public triggerGoldFlash(active: boolean): void {
+    this.goldFlash.classList.toggle('active', active);
   }
 
-  clear(): void {
-    for (const el of this.bubbleNodes.values()) {
-      el.remove();
+  public triggerDamageFlash(): void {
+    this.damageFlash.classList.add('active');
+    this.dmgFlashTimer = 0.28;
+  }
+
+  public setInspireTargets(unitIds: Set<string>): void {
+    for (const b of this.bubbles) {
+      b.el.classList.toggle('inspire-target', b.isWindup && unitIds.has(b.unitId));
     }
-    this.bubbleNodes.clear();
-
-    for (const p of this.popups) {
-      p.el.remove();
-    }
-    this.popups = [];
   }
 
-  consumeEvents(events: CombatEvent[]): void {
-    for (const ev of events) {
-      if (ev.type === 'ATTACK_ROLLED' && this.settings.showDiceMath) {
-        const mod = ev.modifier >= 0 ? `+${ev.modifier}` : `${ev.modifier}`;
-        if (ev.isCrit) {
-          this.spawnPopup(`CRIT! d20(20)${mod}`, 'crit', { x: 0, z: 0 }, ev.targetId);
-        } else if (ev.isNatOne) {
-          this.spawnPopup(`NAT 1!`, 'nat1', { x: 0, z: 0 }, ev.attackerId);
-        } else if (!ev.hit) {
-          this.spawnPopup(`MISS (${ev.d20}${mod})`, 'info', { x: 0, z: 0 }, ev.targetId);
+  public handleEvent(ev: SimEvent): void {
+    if (ev.type === 'CALLOUT') {
+      if (ev.isBanner) {
+        this.showBanner(ev.text);
+        return;
+      }
+      if (ev.unitId) {
+        if (ev.isWindup || ev.style === 'gold' || ev.style === 'crit' || ev.style === 'danger') {
+          this.spawnBubble(ev.unitId, ev.team, ev.text, ev.style, Boolean(ev.isWindup));
+        } else if (this.showFloatingNumbers) {
+          this.spawnFloater(ev.unitId, ev.text, '#cfe3ff');
         }
-      } else if (ev.type === 'DAMAGE_DEALT' && this.settings.showFloatingNumbers) {
-        const txt = ev.isCrit ? `-${ev.amount}!` : `-${ev.amount}`;
-        this.spawnPopup(txt, ev.isCrit ? 'crit' : 'damage', ev.pos);
-      } else if (ev.type === 'HEAL_APPLIED' && this.settings.showFloatingNumbers) {
-        this.spawnPopup(`+${ev.amount}`, 'heal', ev.pos);
-      } else if (ev.type === 'CONCENTRATION_BROKEN') {
-        this.spawnPopup(`Conc Broken!`, 'nat1', ev.pos);
-      } else if (ev.type === 'REACTION_TRIGGERED') {
-        this.spawnPopup(`${ev.reactionName}!`, 'info', ev.pos);
-      } else if (ev.type === 'INSPIRATION_REROLL') {
-        this.spawnPopup(`VETO! d20(${ev.d20})`, 'crit', ev.pos);
-      } else if (ev.type === 'BOSS_LEGENDARY_RESISTANCE') {
-        this.spawnPopup(`LEGENDARY RESIST!`, 'crit', ev.pos);
       }
+    } else if (ev.type === 'CAST_WINDUP_CANCELLED') {
+      this.removeWindupBubble(ev.unitId);
+    } else if (ev.type === 'ATTACK_ROLLED' && this.showFloatingNumbers) {
+      if (ev.result === 'miss' || ev.result === 'nat1') {
+        this.spawnFloater(ev.targetId, ev.result === 'nat1' ? 'NAT 1! MISS' : 'MISS', '#b0bfd9');
+      }
+    } else if (ev.type === 'DAMAGE_DEALT' && this.showFloatingNumbers) {
+      const label = ev.isCrit ? `CRIT! -${ev.amount}` : `-${ev.amount}`;
+      const color = ev.isCrit ? '#ffe47a' : '#ff6b6b';
+      this.spawnFloater(ev.targetId, label, color);
+    } else if (ev.type === 'HEALED' && this.showFloatingNumbers) {
+      this.spawnFloater(ev.targetId, `+${ev.amount}`, '#4cd97b');
     }
   }
 
-  private pendingUnitPopups = new Map<string, Array<{ text: string; cssClass: string }>>();
-
-  private spawnPopup(text: string, cssClass: string, pos: Vec2, unitIdForPos?: string): void {
-    if (unitIdForPos) {
-      const queue = this.pendingUnitPopups.get(unitIdForPos) ?? [];
-      queue.push({ text, cssClass });
-      this.pendingUnitPopups.set(unitIdForPos, queue);
-      return;
-    }
-    this.createPopupEntity(text, cssClass, pos);
+  public showBanner(text: string): void {
+    this.legendBanner.textContent = text;
+    this.legendBanner.classList.add('visible');
+    this.bannerTimer = 2.6;
   }
 
-  private createPopupEntity(text: string, cssClass: string, pos: Vec2): void {
-    // Anti-overlap stagger: count nearby active popups
-    let nearby = 0;
-    for (const p of this.popups) {
-      const dx = p.worldPos.x - pos.x;
-      const dz = p.worldPos.z - pos.z;
-      if (dx * dx + dz * dz < 1.8 && p.age < 0.6) {
-        nearby++;
-      }
+  private spawnBubble(
+    unitId: string,
+    team: Team | undefined,
+    text: string,
+    style: CalloutStyle,
+    isWindup: boolean,
+  ): void {
+    if (isWindup) {
+      this.removeWindupBubble(unitId);
     }
-
     const el = document.createElement('div');
-    el.className = `floating-popup ${cssClass}`;
+    el.className = 'callout-bubble';
+    if (team === 'enemy') el.classList.add('enemy');
+    if (style === 'gold') el.classList.add('gold');
+    if (style === 'crit') el.classList.add('crit');
+    if (isWindup && team === 'hero') {
+      el.classList.add('hero-windup');
+      el.title = 'Click to veto with DM Inspiration';
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.onInspireUnit(unitId);
+      });
+    }
     el.textContent = text;
-    this.layer.appendChild(el);
-
-    const staggerSide = nearby % 2 === 0 ? 1 : -1;
-    this.popups.push({
-      id: this.nextPopupId++,
-      text,
-      cssClass,
-      worldPos: { ...pos },
-      offsetX: nearby === 0 ? 0 : staggerSide * Math.min(28, nearby * 12),
-      offsetY: -nearby * 18,
-      age: 0,
-      duration: 1.05,
+    this.worldOverlay.appendChild(el);
+    this.bubbles.push({
       el,
+      unitId,
+      age: 0,
+      duration: isWindup ? 1.15 : 1.35,
+      isWindup,
     });
   }
 
-  update(dtRealSeconds: number, snapshot: CombatStateSnapshot, inspirationHighlightAll: boolean): void {
-    // Flush queued unit-targeted popups using current unit coordinates
-    if (this.pendingUnitPopups.size > 0) {
-      for (const [uid, items] of this.pendingUnitPopups.entries()) {
-        const unit = snapshot.units.find((u) => u.id === uid);
-        if (unit) {
-          for (const item of items) {
-            this.createPopupEntity(item.text, item.cssClass, unit.pos);
-          }
-        }
+  private removeWindupBubble(unitId: string): void {
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      if (this.bubbles[i].unitId === unitId && this.bubbles[i].isWindup) {
+        this.bubbles[i].el.remove();
+        this.bubbles.splice(i, 1);
       }
-      this.pendingUnitPopups.clear();
-    }
-
-    // 1. Update overhead cast callout bubbles with anti-overlap stagger
-    const activeIds = new Set<string>();
-    const windups = snapshot.activeWindups;
-
-    // Sort left-to-right so stagger stays deterministic
-    const projected: Array<{ w: ActiveCastWindup; sx: number; sy: number }> = [];
-    for (const w of windups) {
-      const unit = snapshot.units.find((u) => u.id === w.unitId);
-      const pos = unit ? unit.pos : w.targetPos;
-      const scr = this.worldToScreen({ x: pos.x, y: 1.55, z: pos.z });
-      if (!scr.visible) continue;
-      projected.push({ w, sx: scr.x, sy: scr.y });
-    }
-    projected.sort((a, b) => a.sx - b.sx);
-
-    const placed: Array<{ x: number; y: number }> = [];
-    for (const item of projected) {
-      const { w } = item;
-      activeIds.add(w.unitId);
-      let sx = item.sx;
-      let sy = item.sy;
-
-      // Vertical & horizontal stagger against already-placed bubbles
-      for (const prev of placed) {
-        if (Math.abs(sx - prev.x) < 130 && Math.abs(sy - prev.y) < 34) {
-          sy = prev.y - 38;
-        }
-      }
-      sx = Math.min(window.innerWidth - 95, Math.max(95, sx));
-      sy = Math.max(66, sy);
-      placed.push({ x: sx, y: sy });
-
-      let el = this.bubbleNodes.get(w.unitId);
-      if (!el) {
-        el = document.createElement('div');
-        const isHero = w.team === 'hero';
-        el.className = `callout-bubble cat-${w.category}${isHero ? ' hero-clickable' : ''}`;
-        if (isHero) {
-          el.title = 'Click or press hotkey to veto with DM Inspiration';
-          el.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            this.onVetoHero(w.unitId);
-          });
-        }
-        this.layer.appendChild(el);
-        this.bubbleNodes.set(w.unitId, el);
-      }
-
-      const pctRemaining = Math.max(0, Math.min(1, 1 - w.elapsedSeconds / Math.max(0.05, w.totalSeconds)));
-      const hotkeyBadge =
-        w.team === 'hero' && w.slotIndex >= 0
-          ? `<span class="callout-hotkey">${w.slotIndex + 1}</span>`
-          : w.isLegendary
-            ? `<span class="callout-hotkey" style="border-color:#fca5a5;color:#fecaca;">LEGENDARY</span>`
-            : '';
-
-      const shortName = w.unitName.split(' ')[0]?.toUpperCase() ?? w.unitName.toUpperCase();
-      el.innerHTML = `
-        <div class="callout-text">
-          <span>${this.escape(shortName)}: ${this.escape(w.actionName)}</span>
-          ${hotkeyBadge}
-        </div>
-        <div class="callout-bar"><div class="callout-bar-fill" style="width:${Math.round(pctRemaining * 100)}%"></div></div>
-      `;
-
-      el.style.left = `${Math.round(sx)}px`;
-      el.style.top = `${Math.round(sy)}px`;
-      if (inspirationHighlightAll && w.team === 'hero') {
-        el.style.boxShadow = '0 0 18px rgba(253, 224, 71, 0.95)';
-      } else {
-        el.style.boxShadow = '';
-      }
-    }
-
-    for (const [uid, el] of this.bubbleNodes.entries()) {
-      if (!activeIds.has(uid)) {
-        el.remove();
-        this.bubbleNodes.delete(uid);
-      }
-    }
-
-    // 2. Update floating popups
-    for (let i = this.popups.length - 1; i >= 0; i--) {
-      const p = this.popups[i]!;
-      p.age += dtRealSeconds;
-      if (p.age >= p.duration) {
-        p.el.remove();
-        this.popups.splice(i, 1);
-        continue;
-      }
-      const scr = this.worldToScreen({ x: p.worldPos.x, y: 1.15, z: p.worldPos.z });
-      if (!scr.visible) {
-        p.el.style.display = 'none';
-        continue;
-      }
-      const t = p.age / p.duration;
-      const rise = t * 34;
-      p.el.style.display = 'block';
-      p.el.style.left = `${Math.round(scr.x + p.offsetX)}px`;
-      p.el.style.top = `${Math.round(scr.y + p.offsetY - rise)}px`;
-      p.el.style.opacity = t > 0.65 ? String(Math.max(0, 1 - (t - 0.65) / 0.35)) : '1';
     }
   }
 
-  private escape(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  private spawnFloater(unitId: string, text: string, color: string): void {
+    const el = document.createElement('div');
+    el.className = 'floater-text';
+    el.style.color = color;
+    el.textContent = text;
+    this.worldOverlay.appendChild(el);
+    this.floaters.push({
+      el,
+      unitId,
+      age: 0,
+      duration: 1.15,
+      offsetX: (Math.random() - 0.5) * 16,
+    });
+  }
+
+  public update(realDt: number, paused = false): void {
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= realDt;
+      if (this.bannerTimer <= 0) {
+        this.legendBanner.classList.remove('visible');
+      }
+    }
+    if (this.dmgFlashTimer > 0) {
+      this.dmgFlashTimer -= realDt;
+      if (this.dmgFlashTimer <= 0) {
+        this.damageFlash.classList.remove('active');
+      }
+    }
+
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      const b = this.bubbles[i];
+      if (!(paused && b.isWindup)) {
+        b.age += realDt;
+      }
+      if (b.age >= b.duration) {
+        b.el.remove();
+        this.bubbles.splice(i, 1);
+        continue;
+      }
+      const anchor = this.vfx.getUnitScreenAnchor(b.unitId);
+      if (!anchor) {
+        b.el.style.display = 'none';
+        continue;
+      }
+      const pos = this.sceneManager.worldToScreen(anchor);
+      if (!pos.visible) {
+        b.el.style.display = 'none';
+        continue;
+      }
+      b.el.style.display = 'block';
+      b.el.style.left = `${pos.x}px`;
+      b.el.style.top = `${pos.y - 6}px`;
+      b.el.style.opacity =
+        paused && b.isWindup
+          ? '1'
+          : b.age > b.duration - 0.25
+            ? `${(b.duration - b.age) / 0.25}`
+            : '1';
+    }
+
+    for (let i = this.floaters.length - 1; i >= 0; i--) {
+      const f = this.floaters[i];
+      f.age += realDt;
+      if (f.age >= f.duration) {
+        f.el.remove();
+        this.floaters.splice(i, 1);
+        continue;
+      }
+      const anchor = this.vfx.getUnitScreenAnchor(f.unitId);
+      if (!anchor) {
+        f.el.style.display = 'none';
+        continue;
+      }
+      const pos = this.sceneManager.worldToScreen(anchor);
+      if (!pos.visible) {
+        f.el.style.display = 'none';
+        continue;
+      }
+      const rise = (f.age / f.duration) * 32;
+      f.el.style.display = 'block';
+      f.el.style.left = `${pos.x + f.offsetX}px`;
+      f.el.style.top = `${pos.y - 16 - rise}px`;
+      f.el.style.opacity = f.age > f.duration - 0.35 ? `${(f.duration - f.age) / 0.35}` : '1';
+    }
+  }
+
+  public clearAll(): void {
+    this.bannerTimer = 0;
+    this.dmgFlashTimer = 0;
+    this.legendBanner.classList.remove('visible');
+    this.goldFlash.classList.remove('active');
+    this.damageFlash.classList.remove('active');
+    for (const b of this.bubbles) b.el.remove();
+    for (const f of this.floaters) f.el.remove();
+    this.bubbles = [];
+    this.floaters = [];
+  }
+
+  public dispose(): void {
+    this.clearAll();
+    this.goldFlash.remove();
+    this.damageFlash.remove();
+    this.legendBanner.remove();
   }
 }

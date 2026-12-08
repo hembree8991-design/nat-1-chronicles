@@ -1,56 +1,107 @@
-import type { TraitDef, TraitId } from '../sim/types';
+import type { AbilityTag, TraitId } from '../sim/types.ts';
+
+export interface TraitDef {
+  id: TraitId;
+  name: string;
+  summary: string;
+  tagMultipliers: Partial<Record<AbilityTag, number>>;
+  ignoreSlotConservation?: boolean;
+  concDropPenalty?: number;
+  friendlyFireFloor?: number;
+  friendlyFireSlope?: number;
+  highSlotEarlyMult?: number;
+  highSlotLateMult?: number;
+  peelMult?: number;
+  allyEngagedOrLowHpMult?: number;
+  neverRetreat?: boolean;
+  lowAllyHealBoost?: number;
+}
 
 export const TRAITS: Record<TraitId, TraitDef> = {
   stalwart: {
     id: 'stalwart',
     name: 'Stalwart',
-    summary: 'Holds the front line steadfastly and triggers Second Wind reliably when wounded.',
-    flawNote: 'Rarely retreats or swaps targets even when flanked.',
+    summary: 'Holds the line, peels threats off wounded allies, and never retreats.',
+    tagMultipliers: {
+      peel: 2.0,
+      defensive: 1.2,
+    },
+    peelMult: 2.0,
+    neverRetreat: true,
   },
   glory_hound: {
     id: 'glory_hound',
     name: 'Glory Hound',
-    summary: 'Doubles offense and finisher weights while halving healing and support priority.',
-    flawNote: 'Frequently casts Spiritual Weapon or Sacred Flame even while allies bleed out.',
+    summary: 'Doubles offensive/finisher weights and halves healing/buff weights for glory.',
+    tagMultipliers: {
+      damage: 2.0,
+      finisher: 2.0,
+      heal: 0.5,
+      buff: 0.5,
+      summon: 1.5,
+    },
   },
   opportunist: {
     id: 'opportunist',
     name: 'Opportunist',
-    summary: 'Prioritizes flanked Sneak Attack targets and wounded foes.',
-    flawNote: 'Overcommits to exposed targets when Uncanny Dodge is already spent.',
+    summary: 'Hunts flanked or wounded prey and repositions to strike from behind.',
+    tagMultipliers: {
+      finisher: 1.4,
+    },
+    allyEngagedOrLowHpMult: 2.5,
   },
   trigger_happy: {
     id: 'trigger_happy',
     name: 'Trigger-Happy',
-    summary: 'Burns high-level Fireball and Web slots aggressively at the first opportunity.',
-    flawNote: 'Ignores active Concentration and friendly-fire overlap when casting.',
+    summary: 'Burns high-level slots early, shrugs off friendly fire, and may break Concentration.',
+    tagMultipliers: {},
+    ignoreSlotConservation: true,
+    highSlotEarlyMult: 2.5,
+    highSlotLateMult: 1.5,
+    concDropPenalty: 0.9,
+    friendlyFireFloor: 0.25,
+    friendlyFireSlope: 0.25,
   },
   over_preparer: {
     id: 'over_preparer',
     name: 'Over-Preparer',
-    summary: 'Prioritizes buffs and setup spells before engaging.',
-    flawNote: 'Wastes turns buffing even when enemies are nearly defeated.',
+    summary: 'Prioritizes buffs and setup spells even late in combat.',
+    tagMultipliers: {
+      buff: 2.0,
+      defensive: 1.4,
+    },
   },
   self_preservationist: {
     id: 'self_preservationist',
     name: 'Self-Preservationist',
-    summary: 'Strongly favors self-healing and defensive options when damaged.',
-    flawNote: 'Neglects injured teammates to protect personal HP.',
+    summary: 'Prioritizes self-heals, Dodging, and defensive Reactions over helping allies.',
+    tagMultipliers: {
+      defensive: 2.0,
+    },
   },
   protector: {
     id: 'protector',
     name: 'Protector',
-    summary: 'Heavily boosts healing and protective spells when allies drop below 40% HP.',
-    flawNote: 'Passes up lethal finishers to top off minor scratches.',
+    summary: 'Strongly boosts healing and peel weights when allies fall below 40% HP.',
+    tagMultipliers: {
+      heal: 1.5,
+      peel: 1.6,
+    },
+    lowAllyHealBoost: 2.0,
   },
   methodical: {
     id: 'methodical',
     name: 'Methodical',
-    summary: 'Strongly avoids breaking an active Concentration spell.',
-    flawNote: 'Slow to adapt when battlefield positioning changes.',
+    summary: 'Heavily penalizes breaking active Concentration.',
+    tagMultipliers: {
+      control: 1.2,
+    },
+    concDropPenalty: 0.05,
+  },
+  none: {
+    id: 'none',
+    name: 'Disciplined',
+    summary: 'Standard tactical decision weights.',
+    tagMultipliers: {},
   },
 };
-
-export function getTraitDef(id: TraitId): TraitDef {
-  return TRAITS[id];
-}
