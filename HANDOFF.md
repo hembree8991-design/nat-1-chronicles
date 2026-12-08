@@ -10,11 +10,11 @@
 | :--- | :--- |
 | **Working Title** | *Nat 1 Chronicles* (`GAME_TITLE` in `src/app/config.ts`) |
 | **Tech Stack** | TypeScript, Vite 6, Three.js, Vitest, Web Audio API |
-| **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(initial `main` branch staged for publish via GitHub plugin)* |
-| **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(auto-deployed on push to `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 1 — Core 5e Combat Sandbox** *(code complete, CI checks passing, live GitHub Pages deployment & browser verification pending)* |
+| **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository live, `main` pushed)* |
+| **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(live, Source = GitHub Actions via `.github/workflows/deploy.yml`)* |
+| **Current Milestone** | **Milestone 1 — Core 5e Combat Sandbox** *(live on GitHub Pages, initial load verified; interactive gameplay checklist QA pending)* |
 | **Build & Test Status** | `npm run typecheck` (0 errors), `npm test` (13/13 passed), `npm run build` (passed) |
-| **Live Browser QA Status** | **Pending** — to be verified against the deployed GitHub Pages site once published |
+| **Live Browser QA Status** | **Initial Load Verified** — live URL loads HTTP 200 with Three.js HD-2D scene, Main Menu UI, and 0 console/network errors; full interactive gameplay checklist pending |
 | **Last Updated** | 2026-12-07 |
 
 ---
@@ -48,6 +48,12 @@ Full design and UI specifications live in the repository:
 
 ## 4. Project History & Changelog
 
+### 2026-12-07 — GitHub Repository Published & GitHub Pages Live
+- **Repository & Branch Push:** Created public repository `hembree8991-design/nat-1-chronicles` and pushed `main` (`60b08ea`) via authenticated `gh` CLI.
+- **GitHub Pages Enabled:** Configured GitHub Pages with **Source = GitHub Actions** (`build_type: workflow`), serving at `https://hembree8991-design.github.io/nat-1-chronicles/`.
+- **Deployment Workflow Verified:** `.github/workflows/deploy.yml` run `47976628200` succeeded (`build` job: `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, artifact upload; `deploy` job: Pages deployment).
+- **Live Site Smoke Check:** Verified `https://hembree8991-design.github.io/nat-1-chronicles/` loads cleanly (HTTP `200`, all JS/CSS assets `200`, HD-2D Three.js canvas + Main Menu UI rendered, `0` console/page errors).
+
 ### 2026-12-07 — Initial Build, Milestone 1 Combat Sandbox & GitHub Pages Pipeline
 - **Specifications Persisted:** Authored `docs/GDD.md`, `docs/UI_SPEC.md`, and `docs/ROADMAP.md`, plus shared constants (`src/app/config.ts`) and TypeScript contracts (`src/sim/types.ts`).
 - **5e Simulation & Data (`src/sim/`, `src/data/`, `tests/`):** Implemented seedable d20/dice engine, 5e rules & Alignment perks, weighted Tabletop Brain AI (`getActionProbabilities`), spatial AoEs/body-blocking/reach/reactions/Concentration/Death Saves/Wounded stacks/75s Sudden Death, 4 Level 3 heroes (Fighter *Stalwart*, Cleric *Glory Hound*, Rogue *Opportunist*, Wizard *Trigger-Happy*), 2 Sandbox encounters (`goblin_warband`, `bugbear_miniboss` w/ Phase 2, 1.2s Cone Cleave, 12s Legendary Action, 1 Legendary Resistance), and `keywords.ts`. All **13/13** unit tests pass in `tests/combatEngine.test.ts`.
@@ -67,7 +73,7 @@ Full design and UI specifications live in the repository:
 - [x] Unit Tests (`13/13` passing in `tests/combatEngine.test.ts`)
 - [x] TypeScript Typecheck & Vite Production Build (`dist/` verified)
 - [x] GitHub Pages CI/CD Workflow (`.github/workflows/deploy.yml`) & `HANDOFF.md`
-- [ ] **GitHub Publish & Pages Deployment:** Create/push `hembree8991-design/nat-1-chronicles` (`main` branch) via GitHub plugin, enable **GitHub Pages (Source: GitHub Actions)**, and confirm live deploy at `https://hembree8991-design.github.io/nat-1-chronicles/`.
+- [x] **GitHub Publish & Pages Deployment:** Created/pushed `hembree8991-design/nat-1-chronicles` (`main` branch), enabled **GitHub Pages (Source: GitHub Actions)**, and confirmed live deploy + clean load at `https://hembree8991-design.github.io/nat-1-chronicles/`.
 - [ ] **Live Site Browser Verification (on deployed GitHub Pages URL):**
   - [ ] Main Menu HD-2D backdrop, Settings UI Scale persistence across reload, Audio Mute toggle
   - [ ] Unobstructed battlefield safe-zones (Top Bar <=48px, Bottom HUD <=155px), collapsed Combat Log pill (`Log [L]`), expand <=290px & minimize (`−`)
@@ -81,12 +87,9 @@ Full design and UI specifications live in the repository:
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **Publish & Deploy to GitHub Pages (via GitHub Plugin):**
-   - Create public repo `hembree8991-design/nat-1-chronicles` and push `main`.
-   - Enable GitHub Pages with **Source: GitHub Actions** so `.github/workflows/deploy.yml` runs `typecheck`, `test`, `build`, and deploys `./dist`.
-   - Verify the live site at `https://hembree8991-design.github.io/nat-1-chronicles/` loads cleanly with zero console errors.
-2. **Verify Live Site Interactive Gameplay:**
-   - Walk through the Live Site Browser Verification checklist above directly against the deployed GitHub Pages URL, fix any visual/control issues via commits to `main`, and update Section 1 & Section 5 here.
+1. **Verify Live Site Interactive Gameplay (or Advance to Milestone 2):**
+   - GitHub repository creation, `main` push, GitHub Pages (`Source = GitHub Actions`), and live initial-load verification are complete.
+   - Next decision: walk through the 6-item **Live Site Browser Verification** gameplay checklist in Section 5 against `https://hembree8991-design.github.io/nat-1-chronicles/` (fixing any visual/control issues via commits to `main`), or proceed directly to **Milestone 2**.
 
 ### Upcoming Feature Milestones
 - **Milestone 2 — Roguelike Loop & Map Progression:** `TAVERN_DRAFT` (4d6 rolled recruits at tavern tables), `ACT_MAP` (14-node branching map), `CAMPFIRE` (Long/Short Rest, Level-Up Desk, Prune AI / Tactical Briefing / Scout Ahead), `EVENT` (`?` skill checks & Background auto-passes), `ROSTER_DRAWER` (`I` equipment/attunement/directives/consumables), and browser-persisted Run state.
