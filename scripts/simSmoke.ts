@@ -6,6 +6,7 @@ import {
 } from '../src/data/blessings.ts';
 import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
 import {
+  CONSUMABLES_BY_ID,
   ITEMS_BY_ID,
   pickUnweightedRandomGear,
   rollStsGearBatch,
@@ -273,8 +274,9 @@ if (wizSheet.proficiencyWarnings.length === 0) {
   throw new Error('Expected proficiencyWarnings in effective sheet');
 }
 
-// Consumable belt test
-const consRes = useConsumable(run, 2, run.activeParty[0].id, m2Rng); // Oil of Sharpness
+// Consumable belt test (runs now start with zero consumables, so load one explicitly for unit test)
+run.consumableBelt[0] = { ...CONSUMABLES_BY_ID.oil_sharpness };
+const consRes = useConsumable(run, 0, run.activeParty[0].id, m2Rng);
 if (!consRes.ok || !run.activeParty[0].stagedBuffs.includes('oil_sharpness')) {
   throw new Error('Consumable belt failed to apply stagedBuff');
 }
@@ -515,6 +517,20 @@ console.log(`All 45 Act 1–3 '?' Events (15 per Act) verified!`);
   }
   if (starter.some((h) => h.isLegendary)) {
     throw new Error('Starter party must exclude Legendary Recruits');
+  }
+  if (
+    starter.some(
+      (h) =>
+        !h.equipment.weapon ||
+        h.equipment.weapon.isMagicWeapon ||
+        h.quickBelt.some((c) => c !== null),
+    )
+  ) {
+    throw new Error('Starter heroes must start with basic mundane (+0) gear and zero potions');
+  }
+  const freshRun = createRunFromDraft(9911, starter, wRng, 'run', 'normal');
+  if (freshRun.partyPack.length !== 0 || freshRun.consumableBelt.some((c) => c !== null)) {
+    throw new Error('New run must start with empty Party Pack (no +1 gear) and empty Consumable Pouch (no potions)');
   }
   const legHero = generateLegendaryHero(wRng, 6);
   if (!legHero.isLegendary || !legHero.epithet || !legHero.bonusFeat || !legHero.campFeats.includes(legHero.bonusFeat)) {

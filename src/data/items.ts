@@ -59,6 +59,187 @@ export interface GearItemDef {
   bonuses: GearBonuses;
 }
 
+/**
+ * Mundane (+0, non-magical) starting weapons and armor equipped on fresh heroes.
+ * Kept separate from ITEMS so loot drops & Town Outfitter shelves always offer magic upgrades.
+ */
+export const BASIC_STARTER_ITEMS: Record<string, GearItemDef> = {
+  basic_longsword: {
+    id: 'basic_longsword',
+    name: 'Iron Longsword',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical martial sword (+0).',
+    bonuses: {},
+  },
+  basic_greataxe: {
+    id: 'basic_greataxe',
+    name: 'Iron Greataxe',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical heavy martial axe (+0).',
+    bonuses: {},
+  },
+  basic_longbow: {
+    id: 'basic_longbow',
+    name: 'Hunting Longbow',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical martial bow (+0).',
+    bonuses: {},
+  },
+  basic_mace: {
+    id: 'basic_mace',
+    name: 'Iron Mace',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical simple mace (+0).',
+    bonuses: {},
+  },
+  basic_shortsword: {
+    id: 'basic_shortsword',
+    name: 'Steel Shortsword',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical finesse blade (+0).',
+    bonuses: {},
+  },
+  basic_rapier: {
+    id: 'basic_rapier',
+    name: "Traveler's Rapier",
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical dueling blade (+0).',
+    bonuses: {},
+  },
+  basic_dagger: {
+    id: 'basic_dagger',
+    name: 'Pact Dagger',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical simple dagger (+0).',
+    bonuses: {},
+  },
+  basic_quarterstaff: {
+    id: 'basic_quarterstaff',
+    name: 'Oak Quarterstaff',
+    slot: 'weapon',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: false,
+    summary: 'Basic non-magical wooden staff (+0).',
+    bonuses: {},
+  },
+  basic_chain_mail: {
+    id: 'basic_chain_mail',
+    name: 'Chain Mail',
+    slot: 'armor',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 6,
+    proficiencyReq: 'heavy_armor',
+    summary: 'Basic Heavy Armor: Flat AC 16 (no DEX bonus).',
+    bonuses: { baseAc: 16, maxDexBonus: 0 },
+  },
+  basic_scale_mail: {
+    id: 'basic_scale_mail',
+    name: 'Scale Mail',
+    slot: 'armor',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 6,
+    proficiencyReq: 'medium_armor',
+    summary: 'Basic Medium Armor: AC 14 + DEX (max +2).',
+    bonuses: { baseAc: 14, maxDexBonus: 2 },
+  },
+  basic_hide_armor: {
+    id: 'basic_hide_armor',
+    name: 'Hide Armor',
+    slot: 'armor',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'medium_armor',
+    summary: 'Basic Medium Armor: AC 12 + DEX (max +2).',
+    bonuses: { baseAc: 12, maxDexBonus: 2 },
+  },
+  basic_leather_armor: {
+    id: 'basic_leather_armor',
+    name: 'Leather Armor',
+    slot: 'armor',
+    rarity: 'common',
+    requiresAttunement: false,
+    costGold: 4,
+    proficiencyReq: 'light_armor',
+    summary: 'Basic Light Armor: AC 11 + DEX modifier.',
+    bonuses: { baseAc: 11 },
+  },
+};
+
+export function getBasicStarterEquipment(classId: string): {
+  weapon: GearItemDef | null;
+  armor: GearItemDef | null;
+  attunement: Array<GearItemDef | null>;
+} {
+  const clone = (key?: string): GearItemDef | null =>
+    key && BASIC_STARTER_ITEMS[key] ? { ...BASIC_STARTER_ITEMS[key] } : null;
+
+  switch (classId) {
+    case 'fighter':
+    case 'paladin':
+      return { weapon: clone('basic_longsword'), armor: clone('basic_chain_mail'), attunement: [null, null, null] };
+    case 'barbarian':
+      return { weapon: clone('basic_greataxe'), armor: null, attunement: [null, null, null] };
+    case 'cleric':
+      return { weapon: clone('basic_mace'), armor: clone('basic_scale_mail'), attunement: [null, null, null] };
+    case 'druid':
+      return { weapon: clone('basic_quarterstaff'), armor: clone('basic_hide_armor'), attunement: [null, null, null] };
+    case 'ranger':
+      return { weapon: clone('basic_longbow'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+    case 'rogue':
+      return { weapon: clone('basic_shortsword'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+    case 'bard':
+      return { weapon: clone('basic_rapier'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+    case 'warlock':
+      return { weapon: clone('basic_dagger'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+    case 'monk':
+    case 'wizard':
+    case 'sorcerer':
+    default:
+      return { weapon: clone('basic_quarterstaff'), armor: null, attunement: [null, null, null] };
+  }
+}
+
 export const ITEMS: GearItemDef[] = [
   // Common / Outfitter +1 Simple & Martial Weapons, Armor, Shields & Foci
   {

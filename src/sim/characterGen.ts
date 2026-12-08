@@ -3,6 +3,7 @@ import type { BlessingId } from '../data/blessings.ts';
 import { HERO_TEMPLATES } from '../data/classes.ts';
 import {
   CONSUMABLES_BY_ID,
+  getBasicStarterEquipment,
   type ConsumableDef,
   type GearItemDef,
   type ProficiencyId,
@@ -1101,11 +1102,7 @@ export function generateHero(
     baseAc,
     speedFt: race.speedFt + (classId === 'monk' ? 10 : classId === 'barbarian' && level >= 5 ? 10 : 0),
     preparedSpellIds,
-    equipment: {
-      weapon: null,
-      armor: null,
-      attunement: [null, null, null],
-    },
+    equipment: getBasicStarterEquipment(classId),
     quickBelt: opts.starterBelt
       ? [{ ...CONSUMABLES_BY_ID.potion_healing }, null]
       : [null, null],
@@ -1144,7 +1141,7 @@ export function generateLegendaryHero(
     forcedBackground: tpl.background,
     forcedTrait: tpl.trait,
     forcedSubclass: tpl.subclassName,
-    starterBelt: true,
+    starterBelt: false,
   });
 
   h.isLegendary = true;
@@ -1167,9 +1164,8 @@ export function generateLegendaryHero(
 
 /**
  * Draws 4 DISTINCT classes across ALL 12 D&D 5e classes at Level 3 with procedural
- * 4d6-drop-lowest stats, Open Wildcard Subclass rolls (Unbound / Matching / Cross-Class),
- * valid starting proficiencies/spells, and 1 Potion of Healing on each hero's Quick-Belt.
- * Excludes Legendary Recruits.
+ * 4d6-drop-lowest stats, Open Wildcard Subclass rolls, basic mundane (+0) starting gear,
+ * and zero starting potions. Excludes Legendary Recruits.
  */
 export function createStarterLevel3Party(rng: SeededRng): HeroCharacter[] {
   const shuffled = [...ALL_CLASS_IDS];
@@ -1183,7 +1179,7 @@ export function createStarterLevel3Party(rng: SeededRng): HeroCharacter[] {
       level: 3,
       classId,
       idPrefix: 'starter',
-      starterBelt: true,
+      starterBelt: false,
     }),
   );
 }
@@ -1220,8 +1216,7 @@ export function createLevel12EndlessParty(rng: SeededRng): HeroCharacter[] {
 }
 
 /**
- * One-time free pre-Fight-1 Class & Subclass swap (supports swapping Base Class across all 12 classes
- * and/or swapping Subclass to Unbound (null), Standard Matching, or any Cross-Class Wildcard!).
+ * One-time free pre-Fight-1 Class & Subclass swap (unlocked via Tymora's Wild Re-Roll boon).
  */
 export function swapStarterClassAndSubclass(
   hero: HeroCharacter,
@@ -1256,6 +1251,16 @@ export function swapStarterClassAndSubclass(
     profs.add('shields');
   }
   hero.proficiencies = Array.from(profs);
+
+  if (classChanged) {
+    const freshGear = getBasicStarterEquipment(newClassId);
+    if (!hero.equipment.weapon || hero.equipment.weapon.id.startsWith('basic_')) {
+      hero.equipment.weapon = freshGear.weapon;
+    }
+    if (!hero.equipment.armor || hero.equipment.armor.id.startsWith('basic_')) {
+      hero.equipment.armor = freshGear.armor;
+    }
+  }
 
   if (spec.hasFightingStyle && !hero.fightingStyle) {
     hero.fightingStyle = FIGHTING_STYLES[0].id;
@@ -2597,12 +2602,8 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
       baseAc: tpl.ac - (tpl.alignment.law === 'neutral' || tpl.alignment.moral === 'neutral' ? 1 : 0),
       speedFt: tpl.speedFt,
       preparedSpellIds: tpl.abilities.filter((a) => a.kind === 'spell').map((a) => a.id),
-      equipment: {
-        weapon: null,
-        armor: null,
-        attunement: [null, null, null],
-      },
-      quickBelt: [{ ...CONSUMABLES_BY_ID.potion_healing }, null],
+      equipment: getBasicStarterEquipment(classId),
+      quickBelt: [null, null],
       currentSlots: getSlotsForClassLevel(classId, 3, sub),
       classCharges: getDefaultClassCharges(classId, 3, sub, tpl.stats.cha),
       woundedStacks: 0,

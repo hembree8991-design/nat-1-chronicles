@@ -175,12 +175,10 @@ export function getPartyBackgroundFlags(party: HeroCharacter[]): {
 export function createRunFromDraft(
   seed: number,
   draftedHeroes: HeroCharacter[],
-  rng: SeededRng,
+  _rng: SeededRng,
   mode: 'run' | 'sandbox' | 'endless' = 'run',
   difficulty: DifficultyId = DEFAULT_DIFFICULTY,
 ): RunState {
-  // Starter pack rolls Common/Uncommon gear across all 12 classes (0% Floor-0 Legendaries)
-  const starterGear = rollStsGearBatch(rng, 'starter', 3, STS_INITIAL_RARE_OFFSET).items;
   return {
     mode,
     difficulty,
@@ -206,13 +204,8 @@ export function createRunFromDraft(
     firstCombatStarted: false,
     activeParty: draftedHeroes.slice(0, 4),
     bench: [],
-    partyPack: starterGear,
-    consumableBelt: [
-      { ...CONSUMABLES_BY_ID.potion_healing },
-      { ...CONSUMABLES_BY_ID.potion_healing },
-      { ...CONSUMABLES_BY_ID.oil_sharpness },
-      null,
-    ],
+    partyPack: [],
+    consumableBelt: [null, null, null, null],
     waystation: null,
     pinnedContracts: [],
   };
