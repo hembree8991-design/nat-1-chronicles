@@ -23,6 +23,7 @@ export type MusicChannelId =
   | 'music:title'
   | 'music:map'
   | 'music:combat'
+  | 'music:elite'
   | 'music:boss'
   | 'music:camp_town'
   | 'music:event'
@@ -36,6 +37,7 @@ export type MusicTrackId =
   | 'title'
   | 'map'
   | 'combat'
+  | 'elite'
   | 'boss'
   | 'camp_town'
   | 'campfire'
@@ -56,6 +58,7 @@ export interface PinnedMusicMap {
   title: string;
   map: string;
   combat: string;
+  elite: string;
   boss: string;
   campTown: string;
   event: string;
@@ -98,6 +101,7 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'overworld theme': 'music:map',
   'exploration': 'music:map',
   'exploration theme': 'music:map',
+  'act 1 normal': 'music:combat',
   'battle theme': 'music:combat',
   'battle music': 'music:combat',
   'combat theme': 'music:combat',
@@ -106,6 +110,12 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'fight music': 'music:combat',
   'encounter music': 'music:combat',
   'encounter theme': 'music:combat',
+  'act 1 elite': 'music:elite',
+  'elite theme': 'music:elite',
+  'elite music': 'music:elite',
+  'elite battle': 'music:elite',
+  'elite fight': 'music:elite',
+  'act 1 boss': 'music:boss',
   'boss theme': 'music:boss',
   'boss music': 'music:boss',
   'boss battle': 'music:boss',
@@ -129,8 +139,9 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'defeat': 'music:defeat',
 };
 
-/** Temporary mute list for uploaded SFX clips not yet synced to strike frames. */
+/** Temporary mute list for untimed SFX clips and overridden legacy tracks. */
 const DISABLED_AUDIO_STEMS = new Set([
+  'imminent threat beat a loop',
   'swing',
   'swing2',
   'swing3',
@@ -210,6 +221,9 @@ export function toMusicChannel(track: MusicTrackId): MusicChannelId | null {
     case 'combat':
     case 'music:combat':
       return 'music:combat';
+    case 'elite':
+    case 'music:elite':
+      return 'music:elite';
     case 'boss':
     case 'music:boss':
       return 'music:boss';
@@ -575,6 +589,7 @@ const PINNED_KEY_TO_CHANNEL: Array<[keyof PinnedMusicMap, MusicChannelId]> = [
   ['title', 'music:title'],
   ['map', 'music:map'],
   ['combat', 'music:combat'],
+  ['elite', 'music:elite'],
   ['boss', 'music:boss'],
   ['campTown', 'music:camp_town'],
   ['event', 'music:event'],
@@ -750,6 +765,7 @@ export function buildAudioRouting(
     'music:title': [],
     'music:map': [],
     'music:combat': [],
+    'music:elite': [],
     'music:boss': [],
     'music:camp_town': [],
     'music:event': [],
@@ -902,7 +918,10 @@ export function buildAudioRouting(
     });
   }
 
-  // Dedicated Boss falls back to Combat music; Altar/NPC shrine falls back to Event music when no dedicated track exists.
+  // Dedicated Elite/Boss fall back to Combat music; Altar/NPC shrine falls back to Event music when no dedicated track exists.
+  if (music['music:elite'].length === 0 && music['music:combat'].length > 0) {
+    music['music:elite'].push(...music['music:combat']);
+  }
   if (music['music:boss'].length === 0 && music['music:combat'].length > 0) {
     music['music:boss'].push(...music['music:combat']);
   }

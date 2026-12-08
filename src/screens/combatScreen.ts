@@ -151,7 +151,7 @@ export class CombatScreen implements Screen {
 
     this.sceneManager.setDiorama('arena');
     this.audio.startAmbient('fire');
-    this.audio.playMusic(this.currentEncounter === 'miniboss' ? 'music:boss' : 'music:combat');
+    this.audio.playMusic(this.getEncounterMusic());
     this.speed = this.getSettings().gameplay.defaultSpeed || 1;
 
     this.vfx = new VfxManager(this.sceneManager.scene);
@@ -420,12 +420,19 @@ export class CombatScreen implements Screen {
     this.postCombat?.hide();
     this.sceneManager.setStagingVisual(true);
     this.vfx?.syncUnits(this.engine, 0.016);
+    this.audio.playMusic(this.getEncounterMusic());
 
     if (this.router.machine.current !== 'STAGING') {
       this.router.goTo('STAGING');
     } else {
       this.changeSubState('STAGING');
     }
+  }
+
+  private getEncounterMusic(): 'music:boss' | 'music:elite' | 'music:combat' {
+    if (this.currentEncounter === 'miniboss') return 'music:boss';
+    if (this.currentEncounter === 'elite_pack') return 'music:elite';
+    return 'music:combat';
   }
 
   public retry(): void {
@@ -441,7 +448,7 @@ export class CombatScreen implements Screen {
     this.vfx?.showStagingRings(null);
     this.vfx?.showIntentTether(null, null);
     this.sceneManager.setStagingVisual(false);
-    this.audio.playMusic(this.currentEncounter === 'miniboss' ? 'music:boss' : 'music:combat');
+    this.audio.playMusic(this.getEncounterMusic());
     this.engine.startCombat();
     this.processSimEvents();
     this.router.goTo('COMBAT');

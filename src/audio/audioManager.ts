@@ -22,8 +22,9 @@ import {
 export const PINNED_MUSIC: PinnedMusicMap = {
   title: '/assets/audio/music/title theme/first_light_particles.wav',
   map: '/assets/audio/music/map',
-  combat: '/assets/audio/music/act 1|/assets/audio/music/act_1',
-  boss: '/assets/audio/music/boss',
+  combat: '/assets/audio/music/act 1/act_1_normal.ogg',
+  elite: '/assets/audio/music/act 1/act_1_elite.ogg',
+  boss: '/assets/audio/music/act 1/act_1_boss.mp3',
   campTown: '/assets/audio/music/camp_town',
   event: '/assets/audio/music/event',
   npc: '/assets/audio/music/npc|/assets/audio/music/event',
@@ -144,11 +145,12 @@ export class WebAudioManager implements IAudioManager {
     const channelPriority: MusicChannelId[] = [
       'music:camp_town',
       'music:combat',
+      'music:boss',
       'music:event',
       'music:defeat',
+      'music:elite',
       'music:map',
       'music:victory',
-      'music:boss',
       'music:npc',
       'music:title',
     ];
