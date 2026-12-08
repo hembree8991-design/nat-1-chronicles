@@ -476,7 +476,7 @@ export class BlessingScreen implements Screen {
               <span style="min-width:26px; text-align:center; font-size:14px;">${base}</span>
               <button type="button" class="plaque-btn" data-stat-inc="${k}" ${!canPlus ? 'disabled' : ''} style="padding:2px 8px; min-width:28px;">+</button>
             </div>
-            <span style="font-size:11px; opacity:0.85;">${racial > 0 ? `+${racial} race` : '—'}</span>
+            <span style="font-size:11px;">${racial > 0 ? `+${racial} race` : '—'}</span>
             <strong style="font-size:14px;">${total} (${m})</strong>
           </div>
         `;
@@ -485,7 +485,7 @@ export class BlessingScreen implements Screen {
       const spellPickerHtml =
         eligibleSpells.length > 0
           ? `
-            <div style="margin-top:10px; border-top:1px dashed rgba(30,25,18,0.35); padding-top:8px;">
+            <div style="margin-top:10px; border-top:1.5px solid #000000; padding-top:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <strong style="font-size:12.5px;">Prepared Spells (Pick up to 5)</strong>
                 <span style="font-size:11.5px;">${state.preparedSpellIds.length} / 5 selected</span>
@@ -496,7 +496,7 @@ export class BlessingScreen implements Screen {
                     const sp = SPELLS[sid];
                     const checked = state.preparedSpellIds.includes(sid);
                     return `
-                      <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding:4px 7px; border:1px solid rgba(30,25,18,0.28); border-radius:4px; background:${checked ? 'rgba(138,94,30,0.14)' : 'rgba(255,255,255,0.4)'}; cursor:pointer;">
+                      <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding:4px 7px; border:1.5px solid #000000; border-radius:4px; background:${checked ? 'rgba(138,94,30,0.16)' : 'rgba(255,252,246,0.8)'}; cursor:pointer;">
                         <input type="checkbox" data-av-spell="${sid}" ${checked ? 'checked' : ''} />
                         <span>${sp.name} <small>(${sp.slotLevel === 0 ? 'Cantrip' : `L${sp.slotLevel}`})</small></span>
                       </label>
@@ -509,7 +509,7 @@ export class BlessingScreen implements Screen {
           : '';
 
       modal.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:2px solid rgba(30,25,18,0.35); padding-bottom:10px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:2px solid #000000; padding-bottom:10px; margin-bottom:12px;">
           <div>
             <div class="ribbon-banner" style="display:inline-block; margin-bottom:4px;">👁 AO, THE INCARNATE OVERGOD · MORTAL AVATAR</div>
             <h2 class="title-font" style="margin:2px 0; font-size:21px;">Forge Your Custom D&amp;D 5e Avatar Sheet (Level ${partyLevel})</h2>
@@ -521,7 +521,7 @@ export class BlessingScreen implements Screen {
           <button type="button" class="plaque-btn" id="av-close" style="padding:5px 10px;">✕ Back</button>
         </div>
 
-        <div style="background:rgba(138,94,30,0.12); border:1px solid rgba(138,94,30,0.4); border-radius:6px; padding:8px 10px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
+        <div style="background:rgba(138,94,30,0.12); border:1.5px solid #000000; border-radius:6px; padding:8px 10px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
           <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13px;">
             <span><strong>HP:</strong> ${previewSheet.maxHp}</span>
             <span><strong>AC:</strong> ${previewSheet.ac}</span>
@@ -541,7 +541,7 @@ export class BlessingScreen implements Screen {
             </label>
             <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
               <strong>2. Avatar Name</strong>
-              <input id="av-name" type="text" maxlength="28" value="${state.name.replace(/"/g, '&quot;')}" style="padding:6px 8px; border:1px solid rgba(30,25,18,0.45); border-radius:4px; background:rgba(255,255,255,0.75); font-size:13px;" />
+              <input id="av-name" type="text" maxlength="28" value="${state.name.replace(/"/g, '&quot;')}" style="padding:6px 8px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,255,255,0.88); font-size:13px;" />
             </label>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
               <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
@@ -604,14 +604,14 @@ export class BlessingScreen implements Screen {
             <div style="display:flex; flex-direction:column; gap:5px;">
               ${statRowsHtml}
             </div>
-            <div style="font-size:11.5px; opacity:0.88;">
+            <div style="font-size:11.5px;">
               Recommended class priority: <strong>${getClassStatPriority({ classId: state.classId, subclassName: state.subclassName, fightingStyle: state.fightingStyle, stats: state.baseStats }).slice(0, 3).map((s) => STAT_LABELS[s]).join(' > ')}</strong>
             </div>
             ${spellPickerHtml}
           </div>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-top:2px solid rgba(30,25,18,0.35); padding-top:12px; margin-top:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-top:2px solid #000000; padding-top:12px; margin-top:14px;">
           <div style="font-size:12px; color:#7a1818;">
             <strong>Tithe Reminder:</strong> You will earn <strong>0 Gold</strong> from your first 2 battles after descending.
           </div>

@@ -4279,104 +4279,7 @@ td {
   text-decoration: none !important;
 }
 
-/* Strip EVERY straight digital border / line / outline across the entire UI */
-.parchment,
-.retro-panel,
-.fantasy-wood-frame,
-.parchment-card,
-.pause-panel,
-.candidate-card,
-.tarot-boon-card,
-.blessing-card,
-.folio-panel-box,
-.event-choice-btn,
-.event-result-box,
-.event-interactive-panel,
-.ledger-tally-box,
-.blunder-box,
-.summary-stats-bar,
-.summary-hero-card,
-.summary-blessing-pill,
-.camp-roster-chip,
-.bestiary-entry,
-.service-card,
-.inv-section-box,
-.belt-square-card,
-.diff-meta-box,
-.kw-tooltip,
-.retro-toast,
-.dossier-card,
-.tutorial-guide-card,
-.combat-log-panel,
-.combat-controls,
-.staging-top-bar,
-.bench-bottom-tray,
-.bench-hero-card,
-.bench-card-empty,
-.top-bar,
-.dice-tray,
-.stats-table,
-.stats-table th,
-.stats-table td,
-.paper-sheet-tab,
-.paper-back-sheet,
-.roster-book.paper-character-sheet.paper-front-sheet,
-.paper-items-header,
-.paper-top-nav,
-.paper-blessings-line,
-.paper-header-grid,
-.paper-name-block,
-.paper-meta-cell,
-.paper-stat-line,
-.paper-vital-line,
-.paper-equip-line,
-.paper-tactic-line,
-.paper-ruled-block,
-.paper-dots,
-.paper-swap-strip,
-.paper-inline-select,
-.paper-warning-note,
-.tut-head,
-.menu-diff-section,
-.setting-row,
-.combat-log-header,
-.bench-tray-header,
-.ev-roll-line,
-.slot-engraving-lbl,
-.scene-art-hero,
-.event-art-frame,
-.post-boss-banner,
-.stance-toggle-group,
-.tarot-stat-callout,
-.pact-boon-block,
-.pact-price-block,
-.tarot-sigil-medallion,
-.cand-portrait,
-.hero-portrait-wrap,
-.draft-slot-pill,
-.roster-mini-card,
-.empty-socket,
-.belt-slot-btn,
-.blessing-hud-pill,
-.badge-pill,
-.wax-seal,
-.ribbon-banner,
-.sub-badge,
-.ev-tag,
-.ev-effect-chip,
-.prof-badge-ok,
-.prof-badge-warn,
-.retro-btn,
-.plaque-btn,
-.wax-diff-btn,
-.bias-pill,
-.tut-nav-btn,
-.tut-mini-btn,
-.log-tab,
-.retro-select {
-  border: none !important;
-  outline: none !important;
-}
+/* Borders & ink rules are enforced in pure #000000 black in the final #ui block below */
 
 /* Remove dotted digital tooltip underline; replace with subtle soft paper highlight on hover */
 .has-tip,
@@ -5337,19 +5240,22 @@ input[type='checkbox'] {
 }
 
 /* ======================================================================
-   CRISP BLACK INK & USER TEXT-COLOR SHADER OVERHAUL (#ui ID-specificity)
+   PURE BLACK INK & SOLID BLACK BORDERS OVERHAUL (#ui ID-specificity)
+   Default text color is pure #000000 black everywhere (no grey text option).
+   All buttons, bubbles, cards, panels, modals, inputs & dividers use crisp
+   solid #000000 black lines.
    ====================================================================== */
 
 :root {
   --ui-ink: #000000;
-  --ink: var(--ui-ink);
-  --ink-muted: var(--ui-ink);
-  --charcoal: var(--ui-ink);
-  --charcoal-deep: var(--ui-ink);
-  --charcoal-soft: var(--ui-ink);
-  --crimson: #9b0f0f;
-  --stat-gold: #7a4400;
-  --gold-bright: #7a4400;
+  --ink: #000000;
+  --ink-muted: #000000;
+  --charcoal: #000000;
+  --charcoal-deep: #000000;
+  --charcoal-soft: #000000;
+  --crimson: #8a0a0a;
+  --stat-gold: #000000;
+  --gold-bright: #000000;
   --font-title: 'Cinzel', Georgia, serif;
   --font-num: 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -5360,16 +5266,14 @@ body {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
   font-size: 14px;
   font-weight: 600;
-  color: var(--ui-ink, #000000);
-  -webkit-font-smoothing: antialiased;
+  color: #000000;
+  -webkit-font-smoothing: auto;
 }
 
-/* Nuclear ID-level guarantee: EVERY element inside #ui inherits the user's chosen ink color
-   (default pure #000000 black) so ZERO legacy dark-theme #b7c6e6 / var(--ivory) / bright-grey
-   class selectors can ever bleed through! */
+/* Absolute pure #000000 black ink guarantee across every UI element */
 #ui,
 #ui * {
-  color: var(--ui-ink, #000000) !important;
+  color: #000000 !important;
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
   -webkit-text-stroke: 0 !important;
   text-shadow: none !important;
@@ -5391,7 +5295,7 @@ body {
   letter-spacing: 0.01em;
 }
 
-/* Full opacity on all text notes/labels (never washed-out grey) */
+/* Full opacity on all text, labels, notes, chips & entries (never grey/washed-out) */
 #ui .paper-field-lbl,
 #ui .paper-tab-sub,
 #ui .paper-empty-note,
@@ -5407,7 +5311,11 @@ body {
 #ui .tavern-diff-summary,
 #ui .dossier-sub,
 #ui .hero-meta,
-#ui .slot-group {
+#ui .slot-group,
+#ui .bestiary-entry.unseen,
+#ui .inv-square-empty,
+#ui .map-node,
+#ui .map-node.visited {
   opacity: 1 !important;
   font-weight: 600 !important;
 }
@@ -5425,81 +5333,115 @@ body {
 #ui .pencil-word:hover,
 #ui .paper-stat-line:hover .pencil-text,
 #ui .paper-vital-line:hover .pencil-text,
-#ui .paper-meta-val:hover,
-#ui .title-pencil-item:hover,
-#ui .title-pencil-item.selected {
+#ui .paper-meta-val:hover {
   text-decoration: underline;
 }
 
-/* Semantic accent inks (higher specificity than #ui *): red, green, amber, blue ONLY where meaningful */
-#ui .pencil-accent-red,
-#ui .paper-action-link,
-#ui .paper-warning-note,
-#ui .tut-tag,
-#ui .kw-title,
-#ui .tarot-patron-label,
-#ui .pact-price-block,
-#ui .pact-price-block *,
-#ui .pact-label-crimson,
-#ui .title-pencil-item.is-primary,
-#ui .roll-init-cta,
-#ui .map-rank-label.boss-rank,
-#ui .map-hero-chip.fallen,
-#ui .stat-low,
+/* Keep semantic accents ONLY in combat log lines & danger/heal callouts; all menu/UI text stays pure black */
 #ui .log-line.danger,
 #ui .log-line.blunder,
 #ui .log-line.boss,
-#ui .wax-seal.crimson {
-  color: #9b0f0f !important;
+#ui .map-hero-chip.fallen {
+  color: #8a0a0a !important;
   font-weight: 700 !important;
 }
 
-#ui .pencil-accent-green,
-#ui .belt-slot-btn.filled,
-#ui .log-line.heal,
-#ui .event-result-box.passed strong,
-#ui .wax-seal.emerald,
-#ui .prof-badge-ok {
-  color: #0d6b2d !important;
+#ui .log-line.heal {
+  color: #0b5e26 !important;
   font-weight: 700 !important;
 }
 
-#ui .pencil-accent-gold,
-#ui .pencil-legendary,
-#ui .pencil-legendary .pencil-text,
-#ui .paper-hero-epithet,
-#ui .pact-label-gold,
-#ui .stat-high,
-#ui .map-rank-label.camp-rank,
 #ui .log-line.crit,
-#ui .log-line.inspire,
-#ui .legendary-loot-pill {
-  color: #7a4400 !important;
+#ui .log-line.inspire {
+  color: #6b3b00 !important;
   font-weight: 700 !important;
 }
 
 #ui .log-line.ai {
-  color: #163d8f !important;
-  font-weight: 600 !important;
+  color: #103278 !important;
+  font-weight: 700 !important;
 }
 
-/* Crisp buttons, tabs, badges & selects */
+/* ======================================================================
+   SOLID BLACK BORDERS ON ALL BUTTONS, BUBBLES, PILLS, CARDS & DIVIDERS
+   ====================================================================== */
+
+/* All Buttons (Main Menu, Town, Combat, Modals, Settings, Roster) */
 #ui .retro-btn,
 #ui .plaque-btn,
 #ui .tut-nav-btn,
 #ui .tut-mini-btn,
-#ui .bias-pill,
 #ui .log-tab,
 #ui .wax-diff-btn,
 #ui .paper-tab-link,
 #ui .paper-hero-tab,
-#ui .retro-select,
-#ui .paper-inline-select,
-#ui .filter-select,
+#ui .paper-action-link,
 #ui .empty-socket,
-#ui .belt-slot-btn {
+#ui .belt-slot-btn,
+#ui .stance-pill,
+#ui .roll-init-cta {
+  color: #000000 !important;
+  font-size: 13px !important;
+  line-height: 1.25 !important;
   font-weight: 700 !important;
-  background: rgba(0, 0, 0, 0.08) !important;
+  padding: 5px 11px !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 7px !important;
+  background: rgba(255, 252, 246, 0.82) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+#ui .top-bar .retro-btn {
+  font-size: 12.5px !important;
+  padding: 3px 9px !important;
+}
+
+#ui .wax-diff-btn {
+  font-size: 14px !important;
+  padding: 5px 14px !important;
+  border-radius: 999px !important;
+}
+
+#ui .roll-init-cta {
+  font-size: 17px !important;
+  padding: 8px 22px !important;
+  border-width: 2px !important;
+}
+
+/* Main Menu action buttons: crisp solid black borders & jet black text */
+#ui .title-pencil-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px !important;
+  margin: 2px 0;
+  font-size: 17px !important;
+  line-height: 1.25 !important;
+  color: #000000 !important;
+  background: rgba(255, 252, 246, 0.78) !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 8px !important;
+  text-decoration: none !important;
+}
+
+#ui .title-pencil-item.is-primary {
+  font-size: 19px !important;
+  background: rgba(255, 243, 224, 0.92) !important;
+  border: 2px solid #000000 !important;
+}
+
+#ui .title-pencil-item:hover,
+#ui .title-pencil-item.selected {
+  background: rgba(0, 0, 0, 0.14) !important;
+  border: 2px solid #000000 !important;
+  text-decoration: none !important;
+}
+
+#ui .title-pencil-item .menu-cursor {
+  color: #000000 !important;
+  font-weight: 800 !important;
 }
 
 #ui .retro-btn:hover:not(:disabled),
@@ -5507,39 +5449,58 @@ body {
 #ui .tut-nav-btn:hover:not(:disabled),
 #ui .bias-pill:hover:not(:disabled),
 #ui .log-tab:hover:not(:disabled),
-#ui .wax-diff-btn:hover {
-  background: rgba(0, 0, 0, 0.16) !important;
+#ui .wax-diff-btn:hover:not(:disabled),
+#ui .paper-tab-link:hover,
+#ui .paper-hero-tab:hover,
+#ui .paper-action-link:hover:not(:disabled),
+#ui .stance-pill:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.14) !important;
+  border-color: #000000 !important;
 }
 
+/* Disabled controls stay pure black ink (NEVER faded grey) with dashed black border */
 #ui .retro-btn:disabled,
 #ui .plaque-btn:disabled,
-#ui .paper-action-link:disabled {
-  opacity: 0.55 !important;
+#ui .paper-action-link:disabled,
+#ui .event-choice-btn:disabled,
+#ui .menu-item:disabled {
+  opacity: 1 !important;
+  color: #000000 !important;
+  background: rgba(0, 0, 0, 0.06) !important;
+  border: 1.5px dashed #000000 !important;
+  cursor: not-allowed !important;
 }
 
 #ui .retro-btn.primary,
 #ui .plaque-btn.plaque-primary,
 #ui .tut-nav-btn.primary {
-  background: rgba(155, 15, 15, 0.14) !important;
-  color: #8a0a0a !important;
-  border: 1px solid rgba(155, 15, 15, 0.4) !important;
+  background: rgba(180, 120, 40, 0.22) !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
 }
 
 #ui .retro-btn.primary:hover:not(:disabled),
 #ui .plaque-btn.plaque-primary:hover:not(:disabled),
 #ui .tut-nav-btn.primary:hover:not(:disabled) {
-  background: rgba(155, 15, 15, 0.24) !important;
-  color: #6b0606 !important;
+  background: rgba(180, 120, 40, 0.36) !important;
+  color: #000000 !important;
 }
 
 #ui .retro-btn.active,
 #ui .plaque-btn.selected,
 #ui .bias-pill.active,
-#ui .log-tab.active {
-  background: rgba(0, 0, 0, 0.18) !important;
-  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.45) !important;
+#ui .log-tab.active,
+#ui .wax-diff-btn.active,
+#ui .paper-tab-link.active,
+#ui .paper-hero-tab.active,
+#ui .stance-pill.active {
+  background: rgba(0, 0, 0, 0.2) !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+  box-shadow: inset 0 0 0 1px #000000 !important;
 }
 
+/* All Bubbles, Wax Seals, Pills & Badges: pure black border + pure black text */
 #ui .wax-seal,
 #ui .ribbon-banner,
 #ui .badge-pill,
@@ -5549,56 +5510,152 @@ body {
 #ui .blessing-hud-pill,
 #ui .prof-badge-ok,
 #ui .prof-badge-warn,
-#ui .summary-blessing-pill {
-  background: rgba(0, 0, 0, 0.1) !important;
+#ui .summary-blessing-pill,
+#ui .draft-slot-pill,
+#ui .legendary-loot-pill {
+  color: #000000 !important;
+  font-size: 11.5px !important;
+  line-height: 1.2 !important;
   font-weight: 700 !important;
+  padding: 2px 8px !important;
+  background: rgba(255, 252, 246, 0.86) !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
 }
 
-#ui .wax-seal.crimson {
-  background: rgba(155, 15, 15, 0.14) !important;
+#ui .wax-seal.gold,
+#ui .badge-pill.gold-badge,
+#ui .legendary-loot-pill {
+  background: rgba(235, 185, 65, 0.34) !important;
+}
+
+#ui .wax-seal.crimson,
+#ui .prof-badge-warn {
+  background: rgba(200, 45, 45, 0.2) !important;
 }
 
 #ui .wax-seal.emerald,
 #ui .prof-badge-ok {
-  background: rgba(13, 107, 45, 0.14) !important;
+  background: rgba(34, 155, 78, 0.22) !important;
 }
 
-/* Keep crisp bright white text ONLY on dark photographic hero banners & combat arena overheads */
-#ui .scene-art-hero .title-font,
-#ui .scene-art-hero .scene-art-caption,
-#ui .scene-art-hero .scene-art-caption div,
-#ui .scene-art-hero .scene-art-caption h1,
-#ui .event-art-footer .title-font,
-#ui .event-art-footer div,
-#ui .post-boss-banner .title-font {
-  color: #ffffff !important;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.95) !important;
-}
-
-#ui .scene-art-hero .plaque-btn,
-#ui .scene-art-hero .wax-seal,
-#ui .event-art-footer .wax-seal {
-  background: rgba(255, 250, 244, 0.96) !important;
-  color: var(--ui-ink, #000000) !important;
-  text-shadow: none !important;
-}
-
-#ui .scene-art-hero .plaque-btn.plaque-primary {
-  background: rgba(255, 250, 244, 0.98) !important;
-  color: #8a0a0a !important;
-  text-shadow: none !important;
-}
-
-.oh-name-row,
-.oh-bar-val {
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif !important;
-  font-size: 12px !important;
+/* Inputs & Selects: crisp black borders & pure black text */
+#ui .retro-select,
+#ui .paper-inline-select,
+#ui .filter-select,
+#ui .avatar-text-input,
+#ui input[type='text'],
+#ui select {
+  color: #000000 !important;
+  font-size: 12.5px !important;
   font-weight: 700 !important;
-  color: #ffffff !important;
-  text-shadow: 0 1px 3px #000000, 0 0 2px #000000 !important;
+  padding: 4px 8px !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.9) !important;
 }
 
-/* Clean tinted containers on paper so ink reads effortlessly */
+#ui input[type='range'],
+#ui input[type='checkbox'] {
+  accent-color: #000000 !important;
+}
+
+/* Cards, Panels, Boxes, Modals, Tooltips & Containers: crisp solid black borders */
+#ui .parchment,
+#ui .parchment-card,
+#ui .retro-panel,
+#ui .fantasy-wood-frame,
+#ui .pause-panel,
+#ui .tarot-boon-card,
+#ui .blessing-card,
+#ui .campfire-desk,
+#ui .campfire-side,
+#ui .camp-town-tabs,
+#ui .folio-panel-box,
+#ui .event-choice-btn,
+#ui .event-result-box,
+#ui .event-interactive-panel,
+#ui .ledger-tally-box,
+#ui .blunder-box,
+#ui .summary-stats-bar,
+#ui .summary-hero-card,
+#ui .camp-roster-chip,
+#ui .bestiary-entry,
+#ui .service-card,
+#ui .diff-meta-box,
+#ui .tarot-stat-callout,
+#ui .pact-boon-block,
+#ui .pact-price-block,
+#ui .bench-hero-card,
+#ui .bench-card-empty,
+#ui .roster-mini-card,
+#ui .kw-tooltip,
+#ui .retro-toast,
+#ui .dossier-card,
+#ui .tutorial-guide-card,
+#ui .combat-log-panel,
+#ui .combat-controls,
+#ui .staging-top-bar,
+#ui .bench-bottom-tray,
+#ui .dice-tray,
+#ui .inv-section-box,
+#ui .belt-square-card,
+#ui .stance-toggle-group,
+#ui .cand-portrait,
+#ui .hero-portrait-wrap,
+#ui .tarot-sigil-medallion,
+#ui .behavior-bar,
+#ui .paper-sheet-tab,
+#ui .paper-back-sheet,
+#ui .roster-book.paper-character-sheet.paper-front-sheet,
+#ui .avatar-stat-row {
+  border: 1.5px solid #000000 !important;
+}
+
+#ui .parchment-card,
+#ui .pause-panel,
+#ui .kw-tooltip,
+#ui .retro-toast,
+#ui .tutorial-guide-card {
+  border: 2px solid #000000 !important;
+}
+
+#ui .main-menu-paper-page {
+  border: none !important;
+}
+
+#ui .top-bar {
+  border: none !important;
+  border-bottom: 2px solid #000000 !important;
+}
+
+#ui .map-node {
+  border: 2px solid #000000 !important;
+}
+
+/* Crisp black dividers & ruled lines */
+#ui .setting-row,
+#ui .tut-head,
+#ui .combat-log-header,
+#ui .bench-tray-header,
+#ui .paper-section-hdr,
+#ui .paper-top-nav,
+#ui .paper-items-header,
+#ui .paper-blessings-line,
+#ui .paper-ruled-block,
+#ui .paper-stat-line,
+#ui .paper-vital-line,
+#ui .paper-equip-line,
+#ui .paper-tactic-line,
+#ui .paper-meta-cell,
+#ui .stats-table th,
+#ui .stats-table td {
+  border-bottom: 1px solid #000000 !important;
+}
+
+/* Clean tinted sub-containers on paper so pure black ink & black borders pop */
 #ui .parchment .parchment,
 #ui .fantasy-wood-frame .parchment,
 #ui .folio-panel-box,
@@ -5620,7 +5677,147 @@ body {
 #ui .bench-card-empty,
 #ui .roster-mini-card,
 #ui .draft-slot-pill {
-  background-color: rgba(0, 0, 0, 0.055) !important;
+  background-color: rgba(255, 252, 246, 0.72) !important;
+}
+
+/* ======================================================================
+   TOWN HERO LEVEL-UP CARDS & CANDIDATE CARDS (ZERO OVERFLOW GUARANTEE)
+   ====================================================================== */
+
+#ui .camp-hero-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+#ui .camp-tavern-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+#ui .candidate-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1.5px solid #000000 !important;
+  border-radius: 8px !important;
+  padding: 10px 11px !important;
+  gap: 6px !important;
+  background-color: rgba(255, 252, 246, 0.84) !important;
+}
+
+#ui .cand-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+#ui .candidate-card .retro-btn,
+#ui .candidate-card .wax-seal {
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  padding: 3px 8px !important;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+#ui .candidate-card .sub-badge {
+  font-size: 10.5px !important;
+  line-height: 1.2 !important;
+  padding: 2px 6px !important;
+  max-width: 100%;
+}
+
+#ui .camp-roster-chip .retro-btn {
+  font-size: 11px !important;
+  padding: 3px 7px !important;
+}
+
+#ui .ai-bias-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin-top: 4px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+#ui .ai-bias-lbl {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#ui .ai-bias-group {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+#ui .bias-pill {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  font-weight: 700 !important;
+  padding: 4px 4px !important;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #000000 !important;
+  background: rgba(255, 252, 246, 0.9) !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+
+/* Keep crisp bright white text ONLY on dark photographic hero banners & combat arena overheads */
+#ui .scene-art-hero .title-font,
+#ui .scene-art-hero .scene-art-caption,
+#ui .scene-art-hero .scene-art-caption div,
+#ui .scene-art-hero .scene-art-caption h1,
+#ui .event-art-footer .title-font,
+#ui .event-art-footer div,
+#ui .post-boss-banner .title-font {
+  color: #ffffff !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.95) !important;
+}
+
+#ui .scene-art-hero .plaque-btn,
+#ui .scene-art-hero .wax-seal,
+#ui .event-art-footer .wax-seal {
+  background: rgba(255, 252, 246, 0.96) !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+  text-shadow: none !important;
+}
+
+#ui .scene-art-hero .plaque-btn.plaque-primary {
+  background: rgba(255, 244, 224, 0.98) !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+  text-shadow: none !important;
+}
+
+.oh-name-row,
+.oh-bar-val {
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px #000000, 0 0 2px #000000 !important;
 }
 
 /* Custom Mortal Avatar D&D Character Sheet Builder Modal */
@@ -5646,7 +5843,7 @@ body {
   gap: 6px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(255, 252, 246, 0.78);
 }
 
 .avatar-stat-controls {
@@ -5665,20 +5862,11 @@ body {
   font-size: 15px !important;
 }
 
-.avatar-text-input {
-  width: 100%;
-  padding: 5px 10px;
-  border: 1px solid rgba(0, 0, 0, 0.35);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.85);
-  font-size: 14px;
-  font-weight: 700;
+.avatar-text-input:focus {
+  outline: 2px solid #000000 !important;
+  background: #ffffff !important;
 }
 
-.avatar-text-input:focus {
-  outline: 2px solid var(--ui-ink, #000000);
-  background: #ffffff;
-}
 
 
 

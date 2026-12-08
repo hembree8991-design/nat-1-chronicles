@@ -16,7 +16,6 @@ export interface Settings {
     uiScale: number;
     screenShake: boolean;
     damageFlash: boolean;
-    textColor: string;
   };
   gameplay: {
     difficulty: DifficultyId;
@@ -75,7 +74,6 @@ export function createDefaultSettings(): Settings {
       uiScale: 1.0,
       screenShake: true,
       damageFlash: true,
-      textColor: '#000000',
     },
     gameplay: {
       difficulty: DEFAULT_DIFFICULTY,
@@ -98,10 +96,6 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function sanitizeHexColor(v: unknown, fallback: string): string {
-  return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : fallback;
-}
-
 export class SaveManager {
   public loadSettings(): Settings {
     const def = createDefaultSettings();
@@ -115,10 +109,9 @@ export class SaveManager {
       const merged: Settings = {
         audio: { ...def.audio, ...(parsed.audio ?? {}) },
         display: {
-          ...def.display,
-          ...(parsed.display ?? {}),
           uiScale: clamp(Number(parsed.display?.uiScale ?? def.display.uiScale), 0.8, 1.4),
-          textColor: sanitizeHexColor(parsed.display?.textColor, def.display.textColor),
+          screenShake: parsed.display?.screenShake ?? def.display.screenShake,
+          damageFlash: parsed.display?.damageFlash ?? def.display.damageFlash,
         },
         gameplay: {
           ...def.gameplay,

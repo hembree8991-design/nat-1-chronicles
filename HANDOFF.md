@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 7 — 34 Starting Gods (inc. Ao's Mortal Avatar Custom Sheet), 90 Events (30/Act), 9 Act 1–3 Arenas, Expanded Enemy Variety, Smart 5e Auto Level-Up, Flat 15% Shop Legendary Chance & Pure Black Ink Typography** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 7 34-god, Ao Avatar + 2-fight gold tithe, 15% shop legendary rate, auto level-up, 90 events, and 17+ Act 1 encounter invariants); `npm run build` (`84 modules`); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
+| **Current Milestone** | **Milestone 7.2 — Pure Black Ink Only (`#000000`, No Grey Text Option), Solid Black Borders on All Buttons/Bubbles/Cards/Dividers & Town Hero Level-Up Card Overflow Fix** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean bundle); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -35,7 +35,7 @@ Every contributor or session working on this repository in the cloud environment
 
 Full design and UI specifications live in the repository:
 - [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses, Smart 5e Auto Level-Up, 34 Starting Gods (22 Standard + 12 Sacrificial including Ao's custom Mortal Avatar Sheet), Named Legendary Recruits (flat 15% Town Tavern chance) & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 90 non-repeating `?` events (30/Act), 9 Act 1–3 arenas, expanded enemy/encounter decks, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Pure crisp black ink (`#000000`, `Cinzel` + `Inter`) on `character_sheet.jpg` across every menu (scrapping faint pencil text while keeping semantic red/green/amber/blue accents), full-screen antique rolled scroll map (`map.png`), 9 Act 1–3 combat arenas, Guided Tutorial coach, Ao's Mortal Avatar 5e Character Sheet Creator modal, Smart Auto Level-Up UI controls, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Pure crisp black ink (`#000000`, `Cinzel` + `Inter`, zero grey text or ink-shade options) with crisp solid `#000000` black borders across all buttons, bubbles, cards, panels, modals, inputs, and dividers on `character_sheet.jpg`, full-screen antique rolled scroll map (`map.png`), 9 Act 1–3 combat arenas, Guided Tutorial coach, Ao's Mortal Avatar 5e Character Sheet Creator modal, Smart Auto Level-Up UI controls, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–7 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
@@ -51,6 +51,17 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 7.2: Pure Black Ink Only (No Grey Text), Solid Black Borders on All Buttons/Bubbles/Cards & Town Hero Level-Up Card Overflow Fix (`main`)
+- **Removed Grey Text / Ink Shader Option Entirely (`src/screens/settingsModal.ts`, `src/app/saveManager.ts`, `src/main.ts`, `src/style.css`):**
+  - Permanently removed the Display Settings Text Color / Ink Shade picker and slider and deleted `display.textColor` from `SaveManager` so saved localStorage settings can never produce grey text.
+  - Hardcoded pure `#000000 !important` black ink across `#ui, #ui *` and all CSS ink variables (`--ui-ink`, `--ink`, `--ink-muted`, `--charcoal`, `--charcoal-deep`, `--charcoal-soft`), disabled `-webkit-font-smoothing: antialiased` (which thinned Inter into grey on light paper), and replaced dimmed `opacity` on disabled buttons/labels/notes with full `opacity: 1 !important` pure black ink (using dashed `#000000` borders for disabled controls).
+- **Restored Crisp Solid Black (`#000000`) Borders & Lines Across Main Menu, Town & All Screens (`src/style.css`, `src/screens/campfireScreen.ts`, `src/screens/blessingScreen.ts`):**
+  - Removed the legacy Milestone 6.2 blanket `border: none !important; outline: none !important;` override that had stripped borders from buttons, pills, bubbles, cards, modals, selects, and dividers.
+  - Added crisp solid `#000000` black borders (`1.5px–2px solid #000000 !important`) on every button (including Main Menu `.title-pencil-item`, `.wax-diff-btn`, `.paper-action-link`, and Town `.plaque-btn` / `.retro-btn` / `.bias-pill`), bubble/badge/wax seal (`.wax-seal`, `.sub-badge`, `.ribbon-banner`, `.badge-pill`, `.prof-badge-ok/warn`, `.draft-slot-pill`), card, panel, modal, select, input, map node, and horizontal section divider.
+- **Fixed Town Hero Level-Up Card Overflow (`src/screens/campfireScreen.ts`, `src/style.css`):**
+  - Replaced bloated `18px !important` Caveat-era button/pill sizing with balanced `Inter` sizing (`13px` general buttons, `11px` compact card buttons/badges).
+  - Refactored the hero card AI Bias controls (`Aggressive` / `Balanced` / `Protective`) into a dedicated `.ai-bias-row` + 3-column equal-width `.ai-bias-group` grid (`repeat(3, minmax(0, 1fr))`) with `min-width: 0; overflow: hidden;` on `.candidate-card` so buttons and bubbles never float off the right side of the card or collide with adjacent cards.
 
 ### 2026-12-08 — Milestone 7: Pure Black Ink UI, 9 Act 1–3 Arenas, 34 Starting Gods (inc. Ao's Mortal Avatar Sheet), 90 Events, Smart 5e Auto Level-Up, Flat 15% Shop Legendary Chance & Expanded Enemy Variety (`main`)
 - **Pure Black Ink & Live Text Color / Ink Shade Control (`index.html`, `src/style.css`, `src/app/saveManager.ts`, `src/screens/settingsModal.ts`, `src/main.ts`):**
@@ -281,9 +292,10 @@ Full design and UI specifications live in the repository:
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] **Milestone 6.2 — Universal Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only**
 - [x] **Milestone 7 — Pure Black Ink (`#000000`) Typography, 9 Act 1–3 Combat Arenas (`public/assets/sprites/arenas/`), 34 Starting Gods (inc. Ao's Mortal Avatar Custom Sheet + 2-Fight Gold Tithe), 90 Non-Repeating Events (30/Act), Smart 5e Auto Level-Up, Flat 15% Shop Legendary Recruit Rate & Expanded Enemy/Encounter Variety**
+- [x] **Milestone 7.2 — Pure Black Ink Only (`#000000`, Removed Grey Text / Ink Shader Option), Solid Black Borders on All Buttons/Bubbles/Cards/Dividers Across Main Menu & Town, and Town Hero Level-Up Card AI Bias Overflow Fix**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, decoupling check (`0` violations), and zero `assets/` CSS URL check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 7 (pure black ink legibility across menus/sheets, all 9 Act 1–3 arenas, Ao's Mortal Avatar Character Sheet Builder & 2-fight 0 Gold Tithe, 34 starting gods + Pantheon cycling, Smart Auto Level-Up, flat 15% Legendary Tavern rate, 90 events, and Act 1–3 enemy variety) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 7.2 (pure `#000000` black text & crisp solid black button/bubble/card borders on Main Menu & Town, zero overflow on Town hero level-up cards' Aggressive/Balanced/Protective buttons, plus Milestone 7 arenas, gods, events & auto level-up) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -291,9 +303,9 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify crisp solid black ink legibility (`#000000` with semantic red/green/amber/blue accents) across Title Menu, `[I]` Character Sheets, Map, Camp/Town, Event modals, and Combat HUD.
-   - Verify all 9 Act 1–3 arenas (existing procedural dungeon for Act 1 easy/openers + 8 new illustrated arenas across Acts 1–3 and Endless Mode) align cleanly under units with shadows and staging overlays.
-   - Try out **Ao, The Incarnate Overgod** (custom 5e Mortal Avatar sheet + 2-fight Gold forfeit), Smart **Auto Level-Up** (on Rest toggle & Folio button), the flat 15% Town Tavern Legendary recruit rate, and the expanded 34-god Pantheon & 90-event pool — and flag any gods or events to prune/tune.
+   - Verify pure `#000000` black text (no grey text or ink-shade slider) and crisp solid `#000000` black borders on all buttons, bubbles, badges, cards, modals, and dividers across Main Menu, Town, `[I]` Character Sheets, Map, Event modals, and Combat HUD.
+   - Verify Town hero level-up cards keep the `Aggressive` / `Balanced` / `Protective` AI Bias buttons and header action buttons cleanly contained inside each card with zero overflow into adjacent cards.
+   - Verify all 9 Act 1–3 arenas, **Ao, The Incarnate Overgod** custom 5e Mortal Avatar sheet, Smart **Auto Level-Up**, flat 15% Town Tavern Legendary rate, and expanded 34-god Pantheon & 90-event pool.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Prune/rebalance any newly added gods or events based on player playtesting feedback.
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).

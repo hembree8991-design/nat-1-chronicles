@@ -356,13 +356,13 @@ export class CampfireScreen implements Screen {
     const desk = document.createElement('div');
     desk.className = 'campfire-desk parchment';
     desk.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px; border-bottom:1px dashed rgba(30,25,18,0.28);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px; border-bottom:1.5px solid #000000;">
         <div>
           <div class="title-font" style="font-size:22px;">Party Chronicle &amp; Level-Up Desk</div>
-          <div style="font-size:13.5px; color:var(--ink-muted);">Take a Long Rest to earn +1 Level on active heroes, or use <strong>Auto Level-Up</strong> to pick optimal 5e stats, feats &amp; spells automatically.</div>
+          <div style="font-size:13.5px; color:#000000;">Take a Long Rest to earn +1 Level on active heroes, or use <strong>Auto Level-Up</strong> to pick optimal 5e stats, feats &amp; spells automatically.</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <label style="display:flex; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; padding:4px 8px; border:1px solid rgba(30,25,18,0.35); border-radius:4px; background:rgba(255,255,255,0.45);">
+          <label style="display:flex; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; padding:4px 8px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,252,246,0.8);">
             <input type="checkbox" id="cf-auto-lvl-toggle" ${autoEnabled ? 'checked' : ''} />
             <span>Auto-Level on Rest</span>
           </label>
@@ -415,9 +415,9 @@ export class CampfireScreen implements Screen {
         <div class="cand-head">
           <div class="cand-portrait" data-p></div>
           <div style="flex:1; min-width:0;">
-            <div class="title-font" style="font-size:13.5px;">${h.isLegendary ? '👑 ' : ''}${h.name} · ${getHeroClassSummary(h)}</div>
+            <div class="title-font" style="font-size:13.5px; word-break:break-word;">${h.isLegendary ? '👑 ' : ''}${h.name} · ${getHeroClassSummary(h)}</div>
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">
-              <span style="font-size:10px; color:var(--ink-muted);">${h.raceName}</span>
+              <span style="font-size:10.5px;">${h.raceName}</span>
               ${this.renderSubclassPill(h)}
             </div>
           </div>
@@ -426,11 +426,11 @@ export class CampfireScreen implements Screen {
               ? `<button type="button" class="wax-seal gold level-up-glow-btn" data-lvlup>★ LEVEL UP!</button>`
               : hasDrafts
                 ? `<button type="button" class="wax-seal emerald level-up-glow-btn" data-folio>OPEN FOLIO</button>`
-                : `<button type="button" class="retro-btn parchment-btn" data-folio style="font-size:10px; padding:3px 7px;">Folio / AI</button>`
+                : `<button type="button" class="retro-btn parchment-btn" data-folio>Folio / AI</button>`
           }
         </div>
-        ${h.isLegendary && h.epithet ? `<div style="font-size:9.5px; font-weight:700; color:#6d4400;">${h.epithet}${h.bonusFeat ? ` · ★ ${h.bonusFeat}` : ''}</div>` : ''}
-        <div style="font-size:10.5px;">
+        ${h.isLegendary && h.epithet ? `<div style="font-size:10px; font-weight:700;">${h.epithet}${h.bonusFeat ? ` · ★ ${h.bonusFeat}` : ''}</div>` : ''}
+        <div style="font-size:11px;">
           <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>Prof:</strong> +${sheet.profBonus} · <strong>DC:</strong> ${sheet.spellSaveDc}
         </div>
         <div class="stat-grid-6">
@@ -441,8 +441,8 @@ export class CampfireScreen implements Screen {
           ${this.statBadge('WIS', sheet.stats.wis)}
           ${this.statBadge('CHA', sheet.stats.cha)}
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:3px;">
-          <span style="font-size:9.5px; font-weight:700; text-transform:uppercase; color:var(--ink-muted);">AI Bias:</span>
+        <div class="ai-bias-row">
+          <span class="ai-bias-lbl">AI Bias:</span>
           <div class="ai-bias-group">
             ${(['aggressive', 'balanced', 'protective'] as AiBias[])
               .map(
@@ -515,7 +515,7 @@ export class CampfireScreen implements Screen {
 
     const autoSummaryHtml =
       this.autoLevelSummaries.length > 0
-        ? `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed rgba(30,25,18,0.3);">
+        ? `<div style="margin-top:8px; padding-top:6px; border-top:1.5px solid #000000;">
             <div style="font-size:13px; font-weight:700; margin-bottom:4px;">⚡ Auto Level-Up Picks</div>
             ${this.autoLevelSummaries
               .map(
