@@ -1,3 +1,9 @@
+import {
+  DEFAULT_DIFFICULTY,
+  isDifficultyId,
+  type DifficultyId,
+} from '../sim/difficulty.ts';
+
 export interface Settings {
   audio: {
     master: number;
@@ -12,6 +18,7 @@ export interface Settings {
     damageFlash: boolean;
   };
   gameplay: {
+    difficulty: DifficultyId;
     defaultSpeed: number;
     autoPause: {
       heroDowned: boolean;
@@ -66,6 +73,7 @@ export function createDefaultSettings(): Settings {
       damageFlash: true,
     },
     gameplay: {
+      difficulty: DEFAULT_DIFFICULTY,
       defaultSpeed: 1,
       autoPause: {
         heroDowned: false,
@@ -91,6 +99,9 @@ export class SaveManager {
       const raw = localStorage.getItem(KEYS.settings);
       if (!raw) return def;
       const parsed = JSON.parse(raw) as Partial<Settings>;
+      const difficulty = isDifficultyId(parsed.gameplay?.difficulty)
+        ? parsed.gameplay!.difficulty
+        : def.gameplay.difficulty;
       const merged: Settings = {
         audio: { ...def.audio, ...(parsed.audio ?? {}) },
         display: {
@@ -101,6 +112,7 @@ export class SaveManager {
         gameplay: {
           ...def.gameplay,
           ...(parsed.gameplay ?? {}),
+          difficulty,
           autoPause: {
             ...def.gameplay.autoPause,
             ...(parsed.gameplay?.autoPause ?? {}),

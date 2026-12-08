@@ -14,9 +14,9 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 2 — Character Sheet, Loot, Recruitment & Tavern Draft** *(pushed to `main`, verified)* |
-| **Build & Test Status** | `npm ci` (`exit 0`), `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing), `npm run build` (`72 modules`, built in `1.74s`), decoupling check (`0` violations) |
-| **Live Browser QA Status** | **Milestone 2 E2E Verified** (`0` console/page errors across Main Menu + `first_light_particles.wav` title music, Settings volume/mute, Tavern Draft at `1280x800`, Roster Drawer, Consumable Belt, Recruitment Waystation, Bench Swap, and `2x` hands-off Combat); GitHub Pages smoke check next |
+| **Current Milestone** | **Milestone 2 + Wave 1 Rebalance & Difficulty Modes (Story / Normal / Hard / Hell)** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing — Wave 1 Story Lvl 1 `100.0%` win rate), `npm run build` (`73 modules`, built cleanly), decoupling check (`0` violations) |
+| **Live Browser QA Status** | **Functional QA delegated to user on live GitHub Pages** (`https://hembree8991-design.github.io/nat-1-chronicles/`) after `main` deploy; Milestone 2 core E2E previously verified (`0` console errors) |
 | **Last Updated** | 2026-12-07 |
 
 ---
@@ -34,7 +34,7 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, Tabletop Brain AI, Alignment perks, 3-Act bestiary, Boss mechanics, Economy & Promotion rules, Roguelike loop.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, Tabletop Brain AI, Alignment perks, 3-Act bestiary, Boss mechanics, Economy & Promotion rules, Difficulty Modes, Wave 1 tuning, Roguelike loop.
 - [docs/UI_SPEC.md](docs/UI_SPEC.md) — Dual HD-2D aesthetic, Pointer-Events Layering Law, Viewport Safe-Zone Budget, 14-screen UI bible, hotkeys.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–4 progress checklist and deliverables.
 
@@ -49,6 +49,20 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-07 — Wave 1 Rebalance & 4 Selectable Difficulty Modes (`main`)
+- **Difficulty Modes (`src/sim/difficulty.ts`, `combatEngine.ts`, `economy.ts`, `saveManager.ts`):** Added four selectable difficulty modes — **Story** (default), **Normal**, **Hard**, and **Hell** — persisted in active `RunState`, `Settings`, and documented in `docs/GDD.md`:
+  - **Story (Default):** `0.70x` enemy HP, `0.65x` enemy damage, `-2` enemy attack/DC penalty, `1.15x` slower enemy action timers, `+20%` hero HP cushion, `1.25x` Gold/XP gain.
+  - **Normal:** `1.00x` enemy HP/damage/timers, `+0` attack/DC mod, standard Gold/XP.
+  - **Hard:** `1.25x` enemy HP, `1.20x` enemy damage, `+1` enemy attack/DC bonus, `0.90x` faster enemy timers, `1.20x` Gold gain.
+  - **Hell:** `1.50x` enemy HP, `1.40x` enemy damage, `+2` enemy attack/DC bonus, `0.80x` faster enemy timers, `1.35x` Gold gain.
+- **Wave 1 Opener Rebalance (`src/data/enemies.ts`, `src/data/encounters.ts`, `src/screens/combatScreen.ts`):** Added `wave1` (*Wave 1: Borderland Scouts*) as the default New Run opening battle against 3 light enemies — 2× `Goblin Scout` (`11` base HP, `AC 12`, `+3`, `1d4+1` piercing) and 1× `Goblin Slinger` (`9` base HP, `AC 11`, `+3`, `1d4+1` bludgeoning) — cleanly spaced at `x: -16, y: ±10` and `x: -34, y: 0`.
+- **UI & Live Sync (`tavernDraftScreen.ts`, `settingsModal.ts`, `mainMenuScreen.ts`, `topBar.ts`, `postCombatModal.ts`, `main.ts`, `style.css`):** Added interactive Difficulty selectors in Tavern Draft and Settings → Gameplay (with live modifier summaries), active difficulty pill on Main Menu (`New Run`), Top Bar, and Post-Combat modal (alongside `+Gold` and `+XP` spoils), and live Staging refresh when switching difficulty.
+- **Verification (`nat-1-chronicles` on `main`):**
+  - `npm run typecheck`: `0` errors (`tsconfig.json` & `tsconfig.sim.json`).
+  - `npm test`: passed (`Wave 1` Story Lvl 1 party `100.0%` win rate across `100` runs; strict Story/Normal/Hard/Hell HP, timer, Atk/DC, Hero HP cushion, and Gold/XP assertions passing; `Skirmish` Normal `77.5%`, `Mini-Boss` Normal `46.5%`).
+  - `npm run build`: `exit 0` (`73 modules`).
+  - Decoupling check (`src/sim/`, `src/data/`): `0` DOM/Three.js references.
 
 ### 2026-12-07 — Cloud-Only Environment & Strict `main`-Only Git Policy (`main`)
 - **Cloud-Only Workflow:** Transitioned project operations to a strictly cloud-only environment — removed all local workstation, Windows CLI (`C:\Program Files\GitHub CLI\gh.exe`), and local-only setup assumptions from `HANDOFF.md`.
@@ -87,17 +101,18 @@ Full design and UI specifications live in the repository:
 - [x] HD-2D Retro Dioramas & Pixel Sprites (`arena`, `courtyard`, `tavern`, `waystation`)
 - [x] Title Theme Music (`public/assets/audio/music/title theme/first_light_particles.wav`) integrated & verified
 - [x] Milestone 2 CharacterGen, Races, Backgrounds, Items/Consumables, Roster/Bench, Tavern Draft, Recruitment Waystation & Roster Drawer (`I`)
-- [x] `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, and E2E Browser QA (`0` console errors)
-- [x] **Pushed Milestone 2 directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **Smoke-check deployed GitHub Pages URL (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [x] Wave 1 gentle opener (`wave1`: 3 light enemies) & 4 Difficulty Modes (`Story` default, `Normal`, `Hard`, `Hell`) wired into `src/sim/`, Tavern Draft, Settings, Top Bar, Post-Combat, and `docs/GDD.md`
+- [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
+- [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
+- [ ] **User functional testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **Smoke-Test Deployed GitHub Pages Site:**
-   - Confirm `.github/workflows/deploy.yml` completes cleanly in GitHub Actions and smoke-check `https://hembree8991-design.github.io/nat-1-chronicles/` (specifically verifying relative title WAV loading and `1280x800` Tavern Draft -> Combat flow).
+1. **User Live Testing on GitHub Pages:**
+   - User tests Story vs. Normal/Hard/Hell difficulty modes, Wave 1 victory, and Milestone 2 progression (Waystation recruitment, promotions, gear, bench swap) directly on `https://hembree8991-design.github.io/nat-1-chronicles/`.
 2. **Proceed to Milestone 3 — Campfire & Roster-Wide XP (`docs/ROADMAP.md`):**
    - Implement `CAMPFIRE` screen + Level-Up Desk (night campsite diorama, live Behavior Bar & cast odds, Level-Up Points, Subclasses at Lvl 3, ASIs/Feats at 4/8/12, Prepared Spell pruning).
    - Implement Short Rest + Camp Actions (*Prune AI*, *Tactical Briefing*, *Scout Ahead*) & Tactical Directives.

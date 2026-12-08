@@ -17,6 +17,7 @@ import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
 import { createDefaultSandboxHeroes } from './sim/characterGen.ts';
 import type { CombatEngine } from './sim/combatEngine.ts';
 import { SeededRng } from './sim/dice.ts';
+import type { DifficultyId } from './sim/difficulty.ts';
 import { createRunFromDraft, type RunState } from './sim/economy.ts';
 import type { EncounterId } from './sim/types.ts';
 import { ToastUI } from './ui/toast.ts';
@@ -36,7 +37,27 @@ const sceneManager = new SceneManager(appEl);
 const toast = new ToastUI(uiRoot);
 new TooltipUI(uiRoot);
 
+const machine = new AppStateMachine('MAIN_MENU');
+const router = new Router(machine);
+
+let runState: RunState = createRunFromDraft(
+  1337,
+  createDefaultSandboxHeroes(),
+  new SeededRng(1337),
+  'sandbox',
+  settings.gameplay.difficulty,
+);
+const getRunState = () => runState;
+const setRunState = (next: RunState) => {
+  runState = next;
+};
+
+let combatScreenRef: CombatScreen | null = null;
+let tavernDraftScreenRef: TavernDraftScreen | null = null;
+let recruitmentScreenRef: RecruitmentScreen | null = null;
+
 function applySettings(next: Settings): void {
+  const diffChanged = runState.difficulty !== next.gameplay.difficulty;
   settings = next;
   document.documentElement.style.setProperty('--ui-scale', `${next.display.uiScale}`);
   audio.setVolume('master', next.audio.master);
@@ -44,6 +65,29 @@ function applySettings(next: Settings): void {
   audio.setVolume('music', next.audio.music);
   audio.setVolume('ambient', next.audio.ambient);
   audio.setMuted(next.audio.muted);
+
+  if (diffChanged) {
+    runState.difficulty = next.gameplay.difficulty;
+    if (machine.current === 'TAVERN_DRAFT') {
+      tavernDraftScreenRef?.syncDifficulty(next.gameplay.difficulty);
+    } else if (machine.current === 'STAGING') {
+      combatScreenRef?.refreshFromRunState();
+    } else if (machine.current === 'RECRUITMENT') {
+      recruitmentScreenRef?.render();
+    }
+  }
+}
+
+function selectDifficulty(d: DifficultyId): void {
+  const next: Settings = {
+    ...settings,
+    gameplay: {
+      ...settings.gameplay,
+      difficulty: d,
+    },
+  };
+  applySettings(next);
+  saveManager.saveSettings(next);
 }
 
 applySettings(settings);
@@ -54,20 +98,6 @@ const unlockOnce = () => {
 };
 window.addEventListener('pointerdown', unlockOnce, { once: true });
 window.addEventListener('keydown', unlockOnce, { once: true });
-
-const machine = new AppStateMachine('MAIN_MENU');
-const router = new Router(machine);
-
-let runState: RunState = createRunFromDraft(
-  1337,
-  createDefaultSandboxHeroes(),
-  new SeededRng(1337),
-  'sandbox',
-);
-const getRunState = () => runState;
-const setRunState = (next: RunState) => {
-  runState = next;
-};
 
 const mainMenuScreen = new MainMenuScreen(
   uiRoot,
@@ -86,7 +116,10 @@ const tavernDraftScreen = new TavernDraftScreen(
   audio,
   toast,
   setRunState,
+  () => settings,
+  selectDifficulty,
 );
+tavernDraftScreenRef = tavernDraftScreen;
 
 const recruitmentScreen = new RecruitmentScreen(
   uiRoot,
@@ -96,6 +129,7 @@ const recruitmentScreen = new RecruitmentScreen(
   toast,
   getRunState,
 );
+recruitmentScreenRef = recruitmentScreen;
 
 const combatScreen = new CombatScreen(
   uiRoot,
@@ -109,6 +143,7 @@ const combatScreen = new CombatScreen(
   getRunState,
   setRunState,
 );
+combatScreenRef = combatScreen;
 
 const rosterDrawerOverlay = new RosterDrawerOverlay(
   uiRoot,
@@ -190,6 +225,7 @@ declare global {
       start: () => void;
       reset: (seed?: number) => void;
       setEncounter: (id: EncounterId) => void;
+      setDifficulty: (d: DifficultyId) => void;
       inspire: (unitId?: string) => boolean;
       setSpeed: (s: number) => void;
     };
@@ -211,6 +247,7 @@ window.__game = {
   start: () => combatScreen.startCombat(),
   reset: (seed?: number) => combatScreen.reset(seed),
   setEncounter: (id: EncounterId) => combatScreen.setEncounter(id),
+  setDifficulty: (d: DifficultyId) => selectDifficulty(d),
   inspire: (unitId?: string) => combatScreen.triggerInspiration(unitId),
   setSpeed: (s: number) => combatScreen.setSpeed(s),
 };

@@ -1,4 +1,5 @@
 import type { BattleStatsTracker, UnitBattleStats } from '../sim/battleStats.ts';
+import { DIFFICULTIES, type DifficultyId } from '../sim/difficulty.ts';
 
 export interface PostCombatCallbacks {
   onFightAgain: () => void;
@@ -60,24 +61,34 @@ export class PostCombatModalUI {
     result: 'victory' | 'defeat',
     duration: number,
     tracker: BattleStatsTracker,
-    lootSummary?: { goldEarned: number; strippedFallenCount: number; droppedItemName?: string } | null,
+    lootSummary?: {
+      goldEarned: number;
+      xpEarned: number;
+      strippedFallenCount: number;
+      droppedItemName?: string;
+    } | null,
+    difficulty: DifficultyId = 'story',
   ): void {
     const mvp = tracker.mvp();
     const blunder = tracker.worstBlunder();
     const heroRows = tracker.rows('hero');
     const enemyRows = tracker.rows('enemy');
+    const diffCfg = DIFFICULTIES[difficulty];
 
     const titleText = result === 'victory' ? 'VICTORY!' : 'PARTY WIPED';
     const titleColor = result === 'victory' ? '#3a1f0d' : 'var(--crimson)';
 
     const lootLine = lootSummary
-      ? `<strong>Spoils:</strong> +${lootSummary.goldEarned} Gold${lootSummary.droppedItemName ? ` · Found ${lootSummary.droppedItemName}` : ''}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
+      ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} XP${lootSummary.droppedItemName ? ` · Found ${lootSummary.droppedItemName}` : ''}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
       : 'Roster synced to Party Pack.';
 
     this.card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <h2 class="title-font" style="color:${titleColor};">${titleText}</h2>
-        <span class="wax-seal">${duration.toFixed(1)}s</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="badge-pill diff-pill diff-${difficulty}">${diffCfg.shortLabel}</span>
+          <span class="wax-seal">${duration.toFixed(1)}s</span>
+        </div>
       </div>
       <div style="font-size:12px; margin-bottom:8px;">
         <strong>Run MVP:</strong> ${mvp ? `${mvp.name} (${mvp.damageDealt} Dmg · ${mvp.healingDone} Heal · ${mvp.mitigated} Mit)` : '—'}

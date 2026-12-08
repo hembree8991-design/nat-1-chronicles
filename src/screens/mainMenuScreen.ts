@@ -5,6 +5,7 @@ import type { Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import { DIFFICULTIES, formatDifficultySummary } from '../sim/difficulty.ts';
 
 interface MenuItemDef {
   id: string;
@@ -19,8 +20,9 @@ export class MainMenuScreen implements Screen {
   private creditsModal: HTMLElement | null = null;
   private itemBtns: HTMLButtonElement[] = [];
   private items: MenuItemDef[] = [];
-  private selectedIndex = 2; // Default highlight on Combat Sandbox
+  private selectedIndex = 1; // Default highlight on New Run
   private muteBtn: HTMLButtonElement | null = null;
+  private diffBadge: HTMLElement | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -98,6 +100,7 @@ export class MainMenuScreen implements Screen {
     ];
 
     this.itemBtns = [];
+    this.diffBadge = null;
     this.items.forEach((item, idx) => {
       const btn = document.createElement('button');
       btn.className = 'menu-item';
@@ -112,6 +115,13 @@ export class MainMenuScreen implements Screen {
       lbl.textContent = item.label;
 
       btn.append(cursor, lbl);
+
+      if (item.id === 'new_run') {
+        const badge = document.createElement('span');
+        badge.className = 'badge-pill menu-diff-badge';
+        btn.appendChild(badge);
+        this.diffBadge = badge;
+      }
 
       btn.addEventListener('mouseenter', () => {
         if (!item.disabled && this.selectedIndex !== idx) {
@@ -155,9 +165,19 @@ export class MainMenuScreen implements Screen {
 
     this.uiRoot.appendChild(root);
     this.root = root;
-    this.selectedIndex = 2;
+    this.selectedIndex = 1;
     this.syncSelection();
     this.syncMuteBtn();
+    this.syncDifficultyBadge();
+  }
+
+  private syncDifficultyBadge(): void {
+    if (!this.diffBadge) return;
+    const d = this.getSettings().gameplay.difficulty;
+    const cfg = DIFFICULTIES[d];
+    this.diffBadge.textContent = cfg.shortLabel;
+    this.diffBadge.className = `badge-pill menu-diff-badge diff-pill diff-${d}`;
+    this.diffBadge.dataset.tip = `${cfg.label} Mode: ${formatDifficultySummary(d)}`;
   }
 
   private syncMuteBtn(): void {
@@ -252,6 +272,7 @@ export class MainMenuScreen implements Screen {
 
   public update(): void {
     this.syncMuteBtn();
+    this.syncDifficultyBadge();
   }
 
   public exit(): void {
@@ -261,5 +282,6 @@ export class MainMenuScreen implements Screen {
     this.root = null;
     this.itemBtns = [];
     this.muteBtn = null;
+    this.diffBadge = null;
   }
 }

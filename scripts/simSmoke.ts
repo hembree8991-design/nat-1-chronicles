@@ -11,6 +11,7 @@ import {
 import { CombatEngine } from '../src/sim/combatEngine.ts';
 import { SeededRng } from '../src/sim/dice.ts';
 import {
+  applyPostCombatSync,
   calculateHireCost,
   createRunFromDraft,
   dismissHero,
@@ -284,7 +285,7 @@ if (!dis.ok || dis.strippedCount < 1 || run.partyPack.length !== packBefore + di
 
 // Run a combat with custom HeroCharacter[] converted to Combat Units
 const customUnits = run.activeParty.map((h, i) => heroToCombatUnit(h, { x: 15 + i * 7, y: (i - 1.5) * 8 }, 0));
-const customEngine = new CombatEngine('skirmish', 7777, customUnits);
+const customEngine = new CombatEngine('wave1', 7777, customUnits, run.difficulty);
 customEngine.startCombat();
 let customSteps = 0;
 while (customEngine.phase === 'combat' && customSteps < 240 * 30) {
@@ -295,3 +296,91 @@ if (customEngine.phase === 'combat') {
   throw new Error('Custom drafted party combat failed to terminate');
 }
 console.log('Milestone 2 CharacterGen, Loot, Bench, Promotion & Economy checks passed!');
+
+// Wave 1 & Difficulty Mode checks (Story, Normal, Hard, Hell)
+assertDeterminism('wave1', 12345);
+if (run.difficulty !== 'story') {
+  throw new Error(`Expected default run difficulty to be 'story', got ${run.difficulty}`);
+}
+
+const storyEng = new CombatEngine('wave1', 555, customUnits, 'story');
+const normalEng = new CombatEngine('wave1', 555, customUnits, 'normal');
+const hardEng = new CombatEngine('wave1', 555, customUnits, 'hard');
+const hellEng = new CombatEngine('wave1', 555, customUnits, 'hell');
+
+const storyHero = storyEng.units.find((u) => u.team === 'hero')!;
+const normalHero = normalEng.units.find((u) => u.team === 'hero')!;
+if (storyHero.maxHp <= normalHero.maxHp) {
+  throw new Error(`Story mode should grant +20% hero HP cushion (${storyHero.maxHp} vs ${normalHero.maxHp})`);
+}
+const storyEnemy = storyEng.units.find((u) => u.team === 'enemy')!;
+const normalEnemy = normalEng.units.find((u) => u.team === 'enemy')!;
+const hardEnemy = hardEng.units.find((u) => u.team === 'enemy')!;
+const hellEnemy = hellEng.units.find((u) => u.team === 'enemy')!;
+if (!(storyEnemy.maxHp < normalEnemy.maxHp && normalEnemy.maxHp < hardEnemy.maxHp && hardEnemy.maxHp < hellEnemy.maxHp)) {
+  throw new Error('Enemy HP should strictly scale Story < Normal < Hard < Hell');
+}
+if (!(storyEnemy.basePeriod > normalEnemy.basePeriod && normalEnemy.basePeriod > hardEnemy.basePeriod && hardEnemy.basePeriod > hellEnemy.basePeriod)) {
+  throw new Error('Enemy timer period should strictly scale Story > Normal > Hard > Hell');
+}
+if (
+  (storyEnemy.abilities[0].attackBonus ?? 0) !== (normalEnemy.abilities[0].attackBonus ?? 0) - 2 ||
+  (hardEnemy.abilities[0].attackBonus ?? 0) !== (normalEnemy.abilities[0].attackBonus ?? 0) + 1 ||
+  (hellEnemy.abilities[0].attackBonus ?? 0) !== (normalEnemy.abilities[0].attackBonus ?? 0) + 2
+) {
+  throw new Error('Enemy attack bonus modifiers did not match -2 / 0 / +1 / +2');
+}
+
+// Verify Wave 1 Story win rate >= 90% with 100 fresh Level 1 parties
+let wave1StoryWins = 0;
+const wave1Runs = 100;
+for (let i = 0; i < wave1Runs; i++) {
+  const rng = new SeededRng(30000 + i * 29);
+  const lvl1Party = [
+    generateHero(rng, { level: 1, classId: 'fighter' }),
+    generateHero(rng, { level: 1, classId: 'cleric' }),
+    generateHero(rng, { level: 1, classId: 'rogue' }),
+    generateHero(rng, { level: 1, classId: 'wizard' }),
+  ];
+  const slots = [
+    { x: 14, y: -6 },
+    { x: 34, y: -6 },
+    { x: 14, y: 8 },
+    { x: 40, y: 8 },
+  ];
+  const units = lvl1Party.map((h, idx) => heroToCombatUnit(h, slots[idx], 0));
+  const eng = new CombatEngine('wave1', 40000 + i * 13, units, 'story');
+  eng.startCombat();
+  let s = 0;
+  while (eng.phase === 'combat' && s < 240 * 30) {
+    eng.step(1 / 30);
+    s++;
+  }
+  if (eng.phase === 'victory') wave1StoryWins++;
+}
+const wave1WinPct = (wave1StoryWins / wave1Runs) * 100;
+console.log(`Wave 1 (Lvl 1 Party, Story Mode): ${wave1WinPct.toFixed(1)}% (${wave1StoryWins}/${wave1Runs})`);
+if (wave1WinPct < 90) {
+  throw new Error(`Wave 1 Story win rate below 90%: ${wave1WinPct.toFixed(1)}%`);
+}
+
+// Verify Gold & XP reward multipliers across all 4 difficulties
+const rewardCheck = (d: 'story' | 'normal' | 'hard' | 'hell') => {
+  const rRng = new SeededRng(8888);
+  const party = [generateHero(rRng, { level: 1, classId: 'fighter' })];
+  party[0].background = 'soldier'; // avoid Criminal +20% variance
+  const testRun = createRunFromDraft(8888, party, rRng, 'run', d);
+  const testUnits = [heroToCombatUnit(party[0], { x: 14, y: 0 }, 0)];
+  return applyPostCombatSync(testRun, testUnits, true, new SeededRng(4242), 'wave1');
+};
+const rStory = rewardCheck('story');
+const rNormal = rewardCheck('normal');
+const rHard = rewardCheck('hard');
+const rHell = rewardCheck('hell');
+if (!(rStory.xpEarned > rNormal.xpEarned && rHard.xpEarned === rNormal.xpEarned && rHell.xpEarned === rNormal.xpEarned)) {
+  throw new Error(`XP multiplier mismatch: ${JSON.stringify({ rStory, rNormal, rHard, rHell })}`);
+}
+if (!(rStory.goldEarned > rNormal.goldEarned && rHard.goldEarned > rNormal.goldEarned && rHell.goldEarned >= rHard.goldEarned)) {
+  throw new Error(`Gold multiplier mismatch: ${JSON.stringify({ rStory, rNormal, rHard, rHell })}`);
+}
+console.log('Difficulty Modes (Story/Normal/Hard/Hell) & Wave 1 balance checks passed!');

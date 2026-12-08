@@ -1,5 +1,6 @@
 import { ENCOUNTERS } from '../data/encounters.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
+import { DIFFICULTIES, formatDifficultySummary } from '../sim/difficulty.ts';
 import type { RunState } from '../sim/economy.ts';
 import type { ToastUI } from './toast.ts';
 
@@ -142,7 +143,9 @@ export class TopBarUI {
   public sync(engine: CombatEngine, run?: RunState): void {
     const enc = ENCOUNTERS[engine.encounterId];
     const modeLabel = run?.mode === 'run' ? `Act ${run.act} · Fight ${run.nodeIndex}` : 'Combat Sandbox';
-    this.locEl.textContent = `${modeLabel} · ${enc.id === 'skirmish' ? 'Skirmish' : 'Mini-Boss'}`;
+    const encShort =
+      enc.id === 'wave1' ? 'Wave 1' : enc.id === 'skirmish' ? 'Skirmish' : 'Mini-Boss';
+    this.locEl.textContent = `${modeLabel} · ${encShort}`;
 
     if (run) {
       this.syncRun(run, engine.phase === 'staging', false);
@@ -156,7 +159,11 @@ export class TopBarUI {
     if (updateLoc) {
       this.locEl.textContent = `Waystation · Act ${run.act} · Guild Shop`;
     }
-    this.tierBadge.textContent = run.mode === 'sandbox' ? 'SANDBOX' : 'DM TIER 0';
+    const diffCfg = DIFFICULTIES[run.difficulty];
+    this.tierBadge.textContent =
+      run.mode === 'sandbox' ? `${diffCfg.shortLabel} · SANDBOX` : diffCfg.shortLabel;
+    this.tierBadge.className = `badge-pill diff-pill diff-${run.difficulty}`;
+    this.tierBadge.dataset.tip = `${diffCfg.label} Mode: ${formatDifficultySummary(run.difficulty)}`;
     this.goldBadge.textContent = `${run.gold} G`;
     this.guildBadge.textContent = `GUILD T${run.guildTier}`;
 

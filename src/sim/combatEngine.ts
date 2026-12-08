@@ -4,6 +4,11 @@ import { ENEMY_TEMPLATES } from '../data/enemies.ts';
 import { chooseAction, computeDesiredPoint, type CandidateAction } from './ai.ts';
 import { SeededRng } from './dice.ts';
 import {
+  DIFFICULTIES,
+  type DifficultyConfig,
+  type DifficultyId,
+} from './difficulty.ts';
+import {
   clamp,
   dist,
   edgeDistance,
@@ -40,6 +45,8 @@ function uid(prefix: string): string {
 export class CombatEngine {
   public readonly encounterId: EncounterId;
   public readonly seed: number;
+  public readonly difficulty: DifficultyId;
+  public readonly difficultyConfig: DifficultyConfig;
   public readonly rng: SeededRng;
 
   public phase: 'staging' | 'combat' | 'victory' | 'defeat' = 'staging';
@@ -57,9 +64,16 @@ export class CombatEngine {
   private unitInWeb = new Set<string>();
   private heroOrderIds: string[] = [];
 
-  constructor(encounterId: EncounterId, seed: number, customHeroUnits?: Unit[]) {
+  constructor(
+    encounterId: EncounterId,
+    seed: number,
+    customHeroUnits?: Unit[],
+    difficulty: DifficultyId = 'normal',
+  ) {
     this.encounterId = encounterId;
     this.seed = seed;
+    this.difficulty = difficulty;
+    this.difficultyConfig = DIFFICULTIES[difficulty];
     this.rng = new SeededRng(seed);
     this.initUnits(customHeroUnits);
   }
@@ -67,11 +81,19 @@ export class CombatEngine {
   private initUnits(customHeroUnits?: Unit[]): void {
     this.units = [];
     this.heroOrderIds = [];
+    const dc = this.difficultyConfig;
+
     if (customHeroUnits && customHeroUnits.length > 0) {
       for (const hu of customHeroUnits) {
         this.heroOrderIds.push(hu.id);
+        const scaledMaxHp = Math.max(1, Math.round(hu.maxHp * dc.heroHpMult));
+        const hpCushion = scaledMaxHp - hu.maxHp;
+        const scaledHp = clamp(hu.hp + hpCushion, 1, scaledMaxHp);
         this.units.push({
           ...hu,
+          maxHp: scaledMaxHp,
+          baseMaxHp: scaledMaxHp,
+          hp: scaledHp,
           stats: { ...hu.stats },
           saveProfs: [...hu.saveProfs],
           pos: { ...hu.pos },
@@ -96,6 +118,7 @@ export class CombatEngine {
         this.heroOrderIds.push(h.id);
         const dexMod = mod(h.stats.dex);
         const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6);
+        const scaledMaxHp = Math.max(1, Math.round(h.maxHp * dc.heroHpMult));
         this.units.push({
           id: h.id,
           name: h.name,
@@ -107,9 +130,9 @@ export class CombatEngine {
           stats: { ...h.stats },
           saveProfs: [...h.saveProfs],
           prof: h.prof,
-          maxHp: h.maxHp,
-          baseMaxHp: h.maxHp,
-          hp: h.maxHp,
+          maxHp: scaledMaxHp,
+          baseMaxHp: scaledMaxHp,
+          hp: scaledMaxHp,
           ac: h.ac,
           speedFt: h.speedFt,
           radius: h.radius,
@@ -156,7 +179,15 @@ export class CombatEngine {
     enc.enemies.forEach((spawn, idx) => {
       const tpl = ENEMY_TEMPLATES[spawn.templateId];
       const dexMod = mod(tpl.stats.dex);
-      const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6);
+      const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6) * dc.enemyTimerPeriodMult;
+      const scaledMaxHp = Math.max(1, Math.round(tpl.maxHp * dc.enemyHpMult));
+      const scaledAbilities = tpl.abilities.map((a) => ({
+        ...a,
+        attackBonus:
+          a.attackBonus !== undefined ? a.attackBonus + dc.enemyAttackDcMod : undefined,
+        saveDc:
+          a.saveDc !== undefined ? Math.max(5, a.saveDc + dc.enemyAttackDcMod) : undefined,
+      }));
       this.units.push({
         id: `enemy_${idx}_${tpl.templateId}`,
         name: spawn.label ?? tpl.name,
@@ -168,9 +199,9 @@ export class CombatEngine {
         stats: { ...tpl.stats },
         saveProfs: [...tpl.saveProfs],
         prof: tpl.prof,
-        maxHp: tpl.maxHp,
-        baseMaxHp: tpl.maxHp,
-        hp: tpl.maxHp,
+        maxHp: scaledMaxHp,
+        baseMaxHp: scaledMaxHp,
+        hp: scaledMaxHp,
         ac: tpl.ac,
         speedFt: tpl.speedFt,
         radius: tpl.radius,
@@ -190,7 +221,7 @@ export class CombatEngine {
         deathSaves: { s: 0, f: 0 },
         trait: tpl.trait,
         alignment: null,
-        abilities: tpl.abilities.map((a) => ({ ...a })),
+        abilities: scaledAbilities,
         perFightUses: {},
         abilityLastTurn: {},
         turnsTaken: 0,
@@ -210,14 +241,20 @@ export class CombatEngine {
               resist: tpl.legendaryResist ?? 1,
               maxResist: tpl.legendaryResist ?? 1,
               actionTimer: 0,
-              actionPeriod: tpl.legendaryPeriod ?? 13,
+              actionPeriod: (tpl.legendaryPeriod ?? 13) * dc.enemyTimerPeriodMult,
               phase2Triggered: false,
             }
           : undefined,
         initBonus: 0,
         initRoll: null,
-        spellAttackBonus: tpl.spellAttackBonus,
-        spellSaveDc: tpl.spellSaveDc,
+        spellAttackBonus:
+          tpl.spellAttackBonus !== undefined
+            ? tpl.spellAttackBonus + dc.enemyAttackDcMod
+            : undefined,
+        spellSaveDc:
+          tpl.spellSaveDc !== undefined
+            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod)
+            : undefined,
       });
     });
   }
@@ -1613,6 +1650,9 @@ export class CombatEngine {
     extraNote?: string,
   ): void {
     if (target.state === 'dead') return;
+    if (source.team === 'enemy' && amount > 0 && this.difficultyConfig.enemyDamageMult !== 1) {
+      amount = Math.max(1, Math.round(amount * this.difficultyConfig.enemyDamageMult));
+    }
     if (target.resistances?.includes(damageType) && amount > 0) {
       amount = Math.floor(amount / 2);
     }

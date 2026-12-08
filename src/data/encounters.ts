@@ -1,6 +1,16 @@
 import type { EncounterDef, EncounterId } from '../sim/types.ts';
 
 export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
+  wave1: {
+    id: 'wave1',
+    name: 'Wave 1: Borderland Scouts',
+    subtitle: '4v3 Gentle Opener — 2 Goblin Scouts & 1 Goblin Slinger',
+    enemies: [
+      { templateId: 'goblin_scout', pos: { x: -16, y: 10 }, label: 'Goblin Scout A' },
+      { templateId: 'goblin_scout', pos: { x: -16, y: -10 }, label: 'Goblin Scout B' },
+      { templateId: 'goblin_slinger', pos: { x: -34, y: 0 }, label: 'Goblin Slinger' },
+    ],
+  },
   skirmish: {
     id: 'skirmish',
     name: 'Standard Skirmish: Goblin Warband',

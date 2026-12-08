@@ -52,6 +52,12 @@
   3. Hits allies with friendly-fire *Fireball* (severity `2`, `+2` if an ally is downed).
 - **App Router Split:** Numbered screens #12 and #13 from `docs/UI_SPEC.md` map cleanly to `ScreenId` (`GUILD_HUB`, `BESTIARY`) and `OverlayId` (`ROSTER_DRAWER`, `PAUSE_MODAL`, `SETTINGS_MODAL`).
 - **Offline Typography & Title Audio:** Zero external font CDNs; title display uses `'Palatino Linotype', 'Book Antiqua', Georgia, serif` (small-caps, hard shadow) and numeric/HUD elements use `Consolas, 'Cascadia Mono', 'Courier New', monospace`. Main Menu plays the looping title theme `public/assets/audio/music/title theme/first_light_particles.wav` via `WebAudioManager` with graceful fallbacks for unloaded tracks.
+- **Difficulty Modes (Persisted in Active `RunState` & Settings; Defaults to `Story`):** Selectable from New Run / Tavern Draft (`TAVERN_DRAFT`) and Settings (`SETTINGS_MODAL` → Gameplay) via `src/sim/difficulty.ts`:
+  - **Story (Default):** `0.70x` enemy HP, `0.65x` enemy damage, `-2` enemy attack/DC penalty, `1.15x` slower enemy action timers, `+20%` hero HP cushion, and `1.25x` Gold/XP gain (tuned for `~90–95%+` Wave 1 win rate so Milestone 2 progression can be reliably tested).
+  - **Normal:** `1.00x` enemy HP, `1.00x` enemy damage, `+0` attack/DC mod, `1.00x` enemy action timers, `1.00x` hero HP, and standard Gold/XP (`1.00x`).
+  - **Hard:** `1.25x` enemy HP, `1.20x` enemy damage, `+1` enemy attack/DC bonus, `0.90x` faster enemy action timers, `1.00x` hero HP, and `1.20x` Gold gain (`1.00x` XP).
+  - **Hell:** `1.50x` enemy HP, `1.40x` enemy damage, `+2` enemy attack/DC bonus, `0.80x` faster enemy action timers, `1.00x` hero HP, and `1.35x` Gold gain (`1.00x` XP).
+- **Wave 1 Opener (`wave1` — Borderland Scouts):** New Runs from Tavern Draft open on Wave 1 against 3 light enemies — 2× `Goblin Scout` (`11` base HP, `AC 12`, `+3` to hit, `1d4+1` piercing) and 1× `Goblin Slinger` (`9` base HP, `AC 11`, `+3` to hit, `1d4+1` bludgeoning) — staged with clean spacing (`x: -16, y: ±10` and `x: -34, y: 0`) so fresh Level 1 parties reliably clear Wave 1 on Story mode while feeling clear escalation on Hard and Hell.
 
 ---
 

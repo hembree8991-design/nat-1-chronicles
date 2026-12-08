@@ -1,6 +1,11 @@
 import type { Overlay, Router } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
+import {
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
+  formatDifficultySummary,
+} from '../sim/difficulty.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
 type SettingsTab = 'audio' | 'display' | 'gameplay';
@@ -158,6 +163,51 @@ export class SettingsModalOverlay implements Overlay {
         this.commit(s);
       });
     } else {
+      const diffBlock = document.createElement('div');
+      diffBlock.className = 'setting-row';
+      diffBlock.style.flexDirection = 'column';
+      diffBlock.style.alignItems = 'stretch';
+      diffBlock.style.gap = '6px';
+
+      const diffTop = document.createElement('div');
+      diffTop.style.display = 'flex';
+      diffTop.style.alignItems = 'center';
+      diffTop.style.justifyContent = 'space-between';
+      diffTop.style.gap = '8px';
+
+      const diffLbl = document.createElement('span');
+      diffLbl.innerHTML = '<strong>Difficulty Mode</strong>';
+
+      const diffGroup = document.createElement('div');
+      diffGroup.className = 'diff-btn-group';
+      for (const did of DIFFICULTY_ORDER) {
+        const cfg = DIFFICULTIES[did];
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `retro-btn diff-choice diff-${did} ${s.gameplay.difficulty === did ? 'active' : 'parchment-btn'}`;
+        b.textContent = cfg.label;
+        b.dataset.diff = did;
+        b.addEventListener('click', () => {
+          s.gameplay.difficulty = did;
+          this.audio.play('blip');
+          this.commit(s);
+          this.toast.show(`Difficulty set to ${cfg.label} (${formatDifficultySummary(did)})`);
+          this.render();
+        });
+        diffGroup.appendChild(b);
+      }
+      diffTop.append(diffLbl, diffGroup);
+
+      const diffMeta = document.createElement('div');
+      diffMeta.className = 'diff-meta-box';
+      diffMeta.innerHTML = `
+        <div style="font-weight:700;">${DIFFICULTIES[s.gameplay.difficulty].tagline}</div>
+        <div style="color:var(--ink-muted); margin-top:2px;">${formatDifficultySummary(s.gameplay.difficulty)}</div>
+      `;
+
+      diffBlock.append(diffTop, diffMeta);
+      body.appendChild(diffBlock);
+
       const spdRow = document.createElement('div');
       spdRow.className = 'setting-row';
       spdRow.innerHTML = `<span>Default Combat Speed</span><select class="retro-select"><option value="0.5">0.5x</option><option value="1">1x</option><option value="2">2x</option></select>`;

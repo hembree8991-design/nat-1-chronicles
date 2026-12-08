@@ -37,7 +37,7 @@ import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
 export class CombatScreen implements Screen {
-  private currentEncounter: EncounterId = 'skirmish';
+  private currentEncounter: EncounterId = 'wave1';
   private currentSeed = Math.floor(10000 + Math.random() * 89999);
   private engine: CombatEngine;
   private stats = new BattleStatsTracker();
@@ -68,6 +68,7 @@ export class CombatScreen implements Screen {
   private activeSubState: ScreenId = 'STAGING';
   private lastPostCombatSummary: {
     goldEarned: number;
+    xpEarned: number;
     strippedFallenCount: number;
     droppedItemName?: string;
   } | null = null;
@@ -86,10 +87,12 @@ export class CombatScreen implements Screen {
     private readonly getRunState: () => RunState,
     private readonly setRunState: (run: RunState) => void,
   ) {
+    const initialRun = this.getRunState();
     this.engine = new CombatEngine(
       this.currentEncounter,
       this.currentSeed,
-      this.buildCustomHeroUnits(this.getRunState()),
+      this.buildCustomHeroUnits(initialRun),
+      initialRun.difficulty,
     );
     this.stats.seedUnits(this.engine.units);
   }
@@ -128,8 +131,19 @@ export class CombatScreen implements Screen {
 
   public enter(id: ScreenId, params?: Record<string, unknown>): void {
     if (params?.sandbox === true) {
+      this.currentEncounter = 'skirmish';
       const rng = new SeededRng(this.currentSeed);
-      this.setRunState(createRunFromDraft(this.currentSeed, createDefaultSandboxHeroes(), rng, 'sandbox'));
+      this.setRunState(
+        createRunFromDraft(
+          this.currentSeed,
+          createDefaultSandboxHeroes(),
+          rng,
+          'sandbox',
+          this.getSettings().gameplay.difficulty,
+        ),
+      );
+    } else if (params?.newRun === true) {
+      this.currentEncounter = 'wave1';
     }
 
     this.sceneManager.setDiorama('arena');
@@ -199,7 +213,13 @@ export class CombatScreen implements Screen {
     if (id === 'POST_COMBAT') {
       const res = this.engine.phase === 'victory' ? 'victory' : 'defeat';
       this.vfx?.setCelebrate(res === 'victory');
-      this.postCombat?.show(res, this.engine.time, this.stats, this.lastPostCombatSummary);
+      this.postCombat?.show(
+        res,
+        this.engine.time,
+        this.stats,
+        this.lastPostCombatSummary,
+        this.engine.difficulty,
+      );
     } else {
       this.vfx?.setCelebrate(false);
       this.postCombat?.hide();
@@ -223,6 +243,7 @@ export class CombatScreen implements Screen {
       this.currentEncounter,
       this.currentSeed,
       this.buildCustomHeroUnits(run, preserved),
+      run.difficulty,
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -258,6 +279,7 @@ export class CombatScreen implements Screen {
       this.currentEncounter,
       this.currentSeed,
       this.buildCustomHeroUnits(run, preserved),
+      run.difficulty,
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -358,6 +380,7 @@ export class CombatScreen implements Screen {
       this.currentEncounter,
       this.currentSeed,
       this.buildCustomHeroUnits(run),
+      run.difficulty,
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -600,6 +623,7 @@ export class CombatScreen implements Screen {
           this.engine.units,
           this.engine.phase === 'victory',
           this.engine.rng,
+          this.engine.encounterId,
         );
         this.postCombatTimer = 1.2;
         break;

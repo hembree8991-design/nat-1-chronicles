@@ -14,7 +14,12 @@ import {
   type PromotionTier,
 } from './characterGen.ts';
 import { SeededRng } from './dice.ts';
-import type { Unit } from './types.ts';
+import {
+  DEFAULT_DIFFICULTY,
+  getDifficultyConfig,
+  type DifficultyId,
+} from './difficulty.ts';
+import type { EncounterId, Unit } from './types.ts';
 
 export interface MercenaryContract {
   id: string;
@@ -43,6 +48,7 @@ export interface WaystationState {
 
 export interface RunState {
   mode: 'run' | 'sandbox';
+  difficulty: DifficultyId;
   seed: number;
   act: 1 | 2 | 3;
   nodeIndex: number;
@@ -116,10 +122,12 @@ export function createRunFromDraft(
   draftedHeroes: HeroCharacter[],
   rng: SeededRng,
   mode: 'run' | 'sandbox' = 'run',
+  difficulty: DifficultyId = DEFAULT_DIFFICULTY,
 ): RunState {
   const starterGear = pickRandomGear(rng, ['common', 'uncommon'], 3);
   return {
     mode,
+    difficulty,
     seed,
     act: 1,
     nodeIndex: 1,
@@ -589,7 +597,8 @@ export function applyPostCombatSync(
   combatUnits: Unit[],
   victory: boolean,
   rng: SeededRng,
-): { goldEarned: number; strippedFallenCount: number; droppedItemName?: string } {
+  encounterId: EncounterId = 'wave1',
+): { goldEarned: number; xpEarned: number; strippedFallenCount: number; droppedItemName?: string } {
   let strippedFallenCount = 0;
 
   for (const unit of combatUnits) {
@@ -611,14 +620,28 @@ export function applyPostCombatSync(
   }
 
   let goldEarned = 0;
+  let xpEarned = 0;
   let droppedItemName: string | undefined;
 
   if (victory) {
     run.encountersWon += 1;
+    run.nodeIndex += 1;
+    const diff = getDifficultyConfig(run.difficulty);
     const flags = getPartyBackgroundFlags(run.activeParty);
-    const baseGold = 8 + Math.floor(rng.chance() * 5);
-    goldEarned = Math.round(baseGold * (flags.hasCriminal ? 1.2 : 1));
+    const baseGold =
+      encounterId === 'miniboss'
+        ? 16 + Math.floor(rng.chance() * 6)
+        : encounterId === 'skirmish'
+          ? 10 + Math.floor(rng.chance() * 5)
+          : 8 + Math.floor(rng.chance() * 5);
+    goldEarned = Math.round(baseGold * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult);
     run.gold += goldEarned;
+
+    const baseXp = encounterId === 'miniboss' ? 180 : encounterId === 'skirmish' ? 120 : 80;
+    xpEarned = Math.round(baseXp * diff.xpMult);
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (h.alive) h.xp += xpEarned;
+    }
 
     // Small loot drop: consumable into free belt slot or Common item into Party Pack
     const emptyBelt = run.consumableBelt.findIndex((c) => c === null);
@@ -635,5 +658,5 @@ export function applyPostCombatSync(
     }
   }
 
-  return { goldEarned, strippedFallenCount, droppedItemName };
+  return { goldEarned, xpEarned, strippedFallenCount, droppedItemName };
 }

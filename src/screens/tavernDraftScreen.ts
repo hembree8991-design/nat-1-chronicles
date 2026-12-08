@@ -2,6 +2,7 @@ import { alignmentLabel } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Router, Screen } from '../app/router.ts';
+import type { Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
@@ -15,6 +16,13 @@ import {
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
+import {
+  DEFAULT_DIFFICULTY,
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
+  formatDifficultySummary,
+  type DifficultyId,
+} from '../sim/difficulty.ts';
 import { createRunFromDraft, getPartyBackgroundFlags, type RunState } from '../sim/economy.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
@@ -31,6 +39,7 @@ export class TavernDraftScreen implements Screen {
   private rng = new SeededRng(Date.now());
   private seed = 1000;
   private inspectHero: HeroCharacter | null = null;
+  private selectedDifficulty: DifficultyId = DEFAULT_DIFFICULTY;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -39,7 +48,14 @@ export class TavernDraftScreen implements Screen {
     private readonly audio: IAudioManager,
     private readonly toast: ToastUI,
     private readonly setRunState: (run: RunState) => void,
+    private readonly getSettings: () => Settings,
+    private readonly onSelectDifficulty: (d: DifficultyId) => void,
   ) {}
+
+  public syncDifficulty(d: DifficultyId): void {
+    this.selectedDifficulty = d;
+    if (this.root) this.render();
+  }
 
   public enter(_id: ScreenId): void {
     this.seed = Math.floor(10000 + Math.random() * 89999);
@@ -48,6 +64,7 @@ export class TavernDraftScreen implements Screen {
     this.draftedIds = [];
     this.candidates = [];
     this.inspectHero = null;
+    this.selectedDifficulty = this.getSettings().gameplay.difficulty ?? DEFAULT_DIFFICULTY;
 
     this.sceneManager.setDiorama('tavern');
     this.audio.startAmbient('fire');
@@ -109,10 +126,10 @@ export class TavernDraftScreen implements Screen {
       .filter((h): h is HeroCharacter => Boolean(h));
     if (drafted.length < 4) return;
 
-    const run = createRunFromDraft(this.seed, drafted, this.rng, 'run');
+    const run = createRunFromDraft(this.seed, drafted, this.rng, 'run', this.selectedDifficulty);
     this.setRunState(run);
     this.audio.play('confirm');
-    this.router.goTo('STAGING');
+    this.router.goTo('STAGING', { newRun: true });
   }
 
   private statBadge(label: string, val: number): string {
@@ -132,20 +149,42 @@ export class TavernDraftScreen implements Screen {
 
     this.root.innerHTML = '';
 
-    // Top Strip
+    // Top Strip with Integrated Difficulty Selector
     const top = document.createElement('div');
     top.className = 'tavern-top-bar retro-panel';
+    const diffBtnsHtml = DIFFICULTY_ORDER.map((did) => {
+      const cfg = DIFFICULTIES[did];
+      const active = this.selectedDifficulty === did;
+      return `<button type="button" class="retro-btn diff-choice diff-${did} ${active ? 'active' : ''}" data-diff="${did}" data-tip="${cfg.tagline} (${formatDifficultySummary(did)})">${cfg.label}</button>`;
+    }).join('');
     top.innerHTML = `
-      <div style="display:flex; align-items:center; gap:10px;">
-        <span class="title-font" style="font-size:16px; color:var(--gold-bright);">The Wayfarer's Tavern — Party Draft</span>
-        <span class="badge-pill">Module: Act 1 (Shattered Borderlands)</span>
-        <span class="badge-pill">DM Tier 0</span>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Wayfarer's Tavern — Draft</span>
+        <span class="badge-pill">Act 1 · Wave 1</span>
       </div>
-      <div style="display:flex; align-items:center; gap:8px;">
-        <span class="badge-pill">Rerolls Left: ${this.rerollsLeft}/2</span>
-        <button type="button" id="tav-back" class="retro-btn">Back to Menu</button>
+      <div class="tavern-diff-bar">
+        <span style="font-size:10px; color:var(--gold-bright); font-weight:700; text-transform:uppercase;">Difficulty:</span>
+        <div class="diff-btn-group">${diffBtnsHtml}</div>
+        <span class="tavern-diff-summary" title="${formatDifficultySummary(this.selectedDifficulty)}">${formatDifficultySummary(this.selectedDifficulty)}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span class="badge-pill">Rerolls: ${this.rerollsLeft}/2</span>
+        <button type="button" id="tav-settings" class="retro-btn" title="Open Settings">Settings</button>
+        <button type="button" id="tav-back" class="retro-btn">Menu</button>
       </div>
     `;
+    top.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.diff as DifficultyId;
+        this.selectedDifficulty = next;
+        this.audio.play('blip');
+        this.onSelectDifficulty(next);
+        this.render();
+      });
+    });
+    top.querySelector('#tav-settings')?.addEventListener('click', () => {
+      this.router.openOverlay('SETTINGS_MODAL');
+    });
     top.querySelector('#tav-back')?.addEventListener('click', () => this.router.goTo('MAIN_MENU'));
     this.root.appendChild(top);
 

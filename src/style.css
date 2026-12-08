@@ -1533,3 +1533,107 @@ body {
   border-color: #fff3a1;
   background: #5c4007;
 }
+
+/* Difficulty Selector & Badges (Story / Normal / Hard / Hell) */
+.menu-diff-badge {
+  margin-left: auto;
+  font-size: 9px;
+  padding: 1px 6px;
+}
+
+.tavern-top-bar {
+  flex-wrap: wrap;
+}
+
+.tavern-diff-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tavern-diff-summary {
+  font-size: 9.5px;
+  color: #cbd5f0;
+  white-space: nowrap;
+}
+
+.diff-btn-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.diff-choice {
+  padding: 3px 7px;
+  font-size: 10px;
+}
+
+.diff-choice.active.diff-story {
+  background: linear-gradient(180deg, #256f42 0%, #143f25 100%);
+  border-color: #82e8a8;
+  color: #ecfff3;
+}
+
+.diff-choice.active.diff-normal {
+  background: linear-gradient(180deg, #2f4b85 0%, #182a4f 100%);
+  border-color: #93c5fd;
+  color: #eff6ff;
+}
+
+.diff-choice.active.diff-hard {
+  background: linear-gradient(180deg, #8c5a14 0%, #4d2f06 100%);
+  border-color: #fbbf24;
+  color: #fff8db;
+}
+
+.diff-choice.active.diff-hell {
+  background: linear-gradient(180deg, #8f1d1d 0%, #4c0b0b 100%);
+  border-color: #fca5a5;
+  color: #ffecec;
+}
+
+.diff-pill.diff-story {
+  border-color: #4cd97b;
+  color: #82f0a6;
+}
+
+.diff-pill.diff-normal {
+  border-color: #93c5fd;
+  color: #dbeafe;
+}
+
+.diff-pill.diff-hard {
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+
+.diff-pill.diff-hell {
+  border-color: #ef4444;
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.55);
+}
+
+.parchment .diff-pill.diff-story {
+  background: #143f25;
+}
+
+.parchment .diff-pill.diff-normal {
+  background: #182a4f;
+}
+
+.parchment .diff-pill.diff-hard {
+  background: #4d2f06;
+}
+
+.parchment .diff-pill.diff-hell {
+  background: #5c0c0c;
+}
+
+.diff-meta-box {
+  padding: 5px 8px;
+  border: 1px dashed #6b4e33;
+  background: rgba(36, 25, 17, 0.06);
+  font-size: 10px;
+  line-height: 1.35;
+}
+

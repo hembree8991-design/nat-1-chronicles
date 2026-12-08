@@ -561,7 +561,7 @@ export type SimEvent =
       duration: number;
     };
 
-export type EncounterId = 'skirmish' | 'miniboss';
+export type EncounterId = 'wave1' | 'skirmish' | 'miniboss';
 
 export interface EncounterDef {
   id: EncounterId;
