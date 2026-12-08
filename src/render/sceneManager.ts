@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { createArenaDiorama, type ArenaDiorama } from './dioramas/arenaDiorama.ts';
+import { createArenaDiorama, type ArenaDiorama, type ArenaThemeId } from './dioramas/arenaDiorama.ts';
 import { createCourtyardDiorama, type CourtyardDiorama } from './dioramas/courtyardDiorama.ts';
 import { createTavernDiorama, type TavernDiorama } from './dioramas/tavernDiorama.ts';
 import { createWaystationDiorama, type WaystationDiorama } from './dioramas/waystationDiorama.ts';
@@ -23,6 +23,7 @@ export class SceneManager {
   private readonly lookTarget = new THREE.Vector3(0, 0, 2);
 
   private activeDioramaKind: DioramaKind | null = null;
+  private activeArenaTheme: ArenaThemeId = 'act1_classic';
   private arena: ArenaDiorama | null = null;
   private courtyard: CourtyardDiorama | null = null;
   private tavern: TavernDiorama | null = null;
@@ -83,15 +84,36 @@ export class SceneManager {
     this.scene.add(dir);
   }
 
-  public setDiorama(kind: DioramaKind): void {
-    if (this.activeDioramaKind === kind) return;
+  public setArenaTheme(theme: ArenaThemeId): void {
+    if (this.activeDioramaKind === 'arena' && this.activeArenaTheme === theme && this.arena) {
+      return;
+    }
+    this.activeArenaTheme = theme;
+    if (this.activeDioramaKind === 'arena') {
+      this.clearDiorama();
+      this.arena = createArenaDiorama(theme);
+      this.scene.background = this.arena.background;
+      this.scene.fog = new THREE.FogExp2(this.arena.background.getHex(), this.arena.fogDensity);
+      this.scene.add(this.arena.group);
+    }
+  }
+
+  public setDiorama(kind: DioramaKind, arenaTheme?: ArenaThemeId): void {
+    const nextTheme = arenaTheme ?? this.activeArenaTheme;
+    if (
+      this.activeDioramaKind === kind &&
+      (kind !== 'arena' || (this.activeArenaTheme === nextTheme && this.arena))
+    ) {
+      return;
+    }
     this.clearDiorama();
     this.activeDioramaKind = kind;
+    if (arenaTheme) this.activeArenaTheme = arenaTheme;
 
     if (kind === 'arena') {
-      this.scene.background = new THREE.Color(0x0b0f1c);
-      this.scene.fog = new THREE.FogExp2(0x0b0f1c, 0.0036);
-      this.arena = createArenaDiorama();
+      this.arena = createArenaDiorama(this.activeArenaTheme);
+      this.scene.background = this.arena.background;
+      this.scene.fog = new THREE.FogExp2(this.arena.background.getHex(), this.arena.fogDensity);
       this.scene.add(this.arena.group);
     } else if (kind === 'courtyard') {
       this.courtyard = createCourtyardDiorama();

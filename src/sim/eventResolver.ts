@@ -10,9 +10,12 @@ import {
 } from '../data/items.ts';
 import { SPELLS } from '../data/spells.ts';
 import {
+  CAMP_FEAT_POOL,
   CLASS_SPECS,
   computeEffectiveSheet,
   generateLegendaryHero,
+  getDefaultClassCharges,
+  getSlotsForClassLevel,
   isHeroCaster,
   type HeroCharacter,
 } from './characterGen.ts';
@@ -477,6 +480,77 @@ export function resolveDungeonEventChoice(
     for (const cid of spec.grantConsumableIds) {
       const msg = grantConsumableToRun(run, cid);
       if (msg) effects.push(msg);
+    }
+  }
+
+  if (spec.refillSlotsAll) {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (!h.alive) continue;
+      h.currentSlots = getSlotsForClassLevel(h.classId, h.level, h.subclassName, run.blessings);
+      h.classCharges = getDefaultClassCharges(h.classId, h.level, h.subclassName, h.stats.cha, run.blessings);
+    }
+    effects.push('All Spell Slots & Class Charges Fully Restored');
+  }
+
+  if (spec.statBoostRandomHero) {
+    const living = run.activeParty.filter((h) => h.alive);
+    if (living.length > 0) {
+      const target = living[Math.floor(rng.chance() * living.length)];
+      const statKey: AbilityScore =
+        spec.statBoostRandomHero.stat === 'primary'
+          ? CLASS_SPECS[target.classId].primaryStat
+          : spec.statBoostRandomHero.stat;
+      const before = target.stats[statKey];
+      target.stats[statKey] = Math.max(3, Math.min(20, before + spec.statBoostRandomHero.delta));
+      const sheet = computeEffectiveSheet(target, run.blessings);
+      target.maxHp = sheet.maxHp;
+      target.currentHp = Math.min(target.maxHp, target.currentHp + Math.max(0, target.maxHp - sheet.maxHp));
+      const sign = spec.statBoostRandomHero.delta >= 0 ? '+' : '';
+      effects.push(`${target.name}: ${sign}${spec.statBoostRandomHero.delta} ${statKey.toUpperCase()} (${before} → ${target.stats[statKey]})`);
+    }
+  }
+
+  if (spec.grantRandomFeatOneHero) {
+    const living = run.activeParty.filter((h) => h.alive);
+    if (living.length > 0) {
+      const target = living[Math.floor(rng.chance() * living.length)];
+      const avail = CAMP_FEAT_POOL.filter((f) => !target.campFeats.includes(f.id));
+      if (avail.length > 0) {
+        const picked = avail[Math.floor(rng.chance() * avail.length)];
+        target.campFeats.push(picked.id);
+        const sheet = computeEffectiveSheet(target, run.blessings);
+        target.maxHp = sheet.maxHp;
+        target.currentHp = Math.min(target.maxHp, target.currentHp + (picked.id === 'Tough' ? target.level * 2 : 0));
+        effects.push(`${target.name} mastered Bonus Feat: ${picked.label}!`);
+      } else {
+        run.gold += 25;
+        effects.push('+25 Gold (all Feats mastered)');
+      }
+    }
+  }
+
+  if (spec.upgradeRandomPackItem) {
+    const upgradableIdx = run.partyPack.findIndex((it) => it.rarity !== 'legendary');
+    if (upgradableIdx >= 0) {
+      const oldIt = run.partyPack[upgradableIdx];
+      const nextR = getNextHigherRarity(oldIt.rarity);
+      const replacement = pickRandomGear(
+        rng,
+        [nextR],
+        1,
+        [oldIt.id, ...run.partyPack.map((i) => i.id)],
+      )[0];
+      if (replacement) {
+        run.partyPack[upgradableIdx] = replacement;
+        droppedItem = replacement;
+        effects.push(`Reforged ${oldIt.name} → ${replacement.name} (${replacement.rarity.toUpperCase()})`);
+      } else {
+        run.gold += 20;
+        effects.push('+20 Gold (relic already peak tier)');
+      }
+    } else {
+      run.gold += 20;
+      effects.push('+20 Gold (no upgradable item in Pack)');
     }
   }
 

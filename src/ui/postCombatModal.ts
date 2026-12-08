@@ -73,6 +73,8 @@ export class PostCombatModalUI {
       strippedFallenCount: number;
       droppedItemName?: string;
       droppedItem?: GearItemDef;
+      goldForfeitedByAvatar?: boolean;
+      goldForfeitRemaining?: number;
     } | null,
     difficulty: DifficultyId = 'story',
     ctx?: {
@@ -113,8 +115,12 @@ export class PostCombatModalUI {
         : ` · Found ${lootSummary.droppedItemName}`
       : '';
 
+    const goldPart = lootSummary?.goldForfeitedByAvatar
+      ? `0 Gold <em>(Avatar Tithe${(lootSummary.goldForfeitRemaining ?? 0) > 0 ? ` — ${lootSummary.goldForfeitRemaining} fight left` : ' — fulfilled!'})</em>`
+      : `+${lootSummary?.goldEarned ?? 0} Gold`;
+
     const lootLine = lootSummary
-      ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
+      ? `<strong>Spoils (${diffCfg.label}):</strong> ${goldPart} · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
       : 'Roster synced to Party Pack.';
 
     const legCalloutHtml =

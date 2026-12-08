@@ -304,7 +304,7 @@ export class RecruitmentScreen implements Screen {
           <strong>${hero.name}</strong>
           <span style="color:var(--gold-bright);">${zone}</span>
         </div>
-        <div style="color:#b7c6e6;">L${hero.level} ${hero.classId.toUpperCase()} · ${hero.alive ? `${hero.currentHp}/${hero.maxHp}` : 'FALLEN'}</div>
+        <div style="color:var(--ink-muted);">L${hero.level} ${hero.classId.toUpperCase()} · ${hero.alive ? `${hero.currentHp}/${hero.maxHp}` : 'FALLEN'}</div>
         <button type="button" class="retro-btn" style="padding:2px 5px; font-size:9px;" ${allRoster.length <= 1 ? 'disabled' : ''}>
           Dismiss (+${refund}G)
         </button>

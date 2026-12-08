@@ -101,6 +101,8 @@ export interface RunState {
   firstCombatStarted: boolean;
   isTutorial?: boolean;
   tymoraFreeSwapUsed?: boolean;
+  /** Number of combat victories whose Gold reward is forfeited (Ao's Mortal Avatar pact = 2). */
+  goldForfeitFightsRemaining?: number;
   endless?: EndlessState;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
@@ -111,6 +113,9 @@ export interface RunState {
   waystation: WaystationState | null;
   pinnedContracts: MercenaryContract[];
 }
+
+/** Flat probability of seeing a Legendary Recruit per shop open or shop reroll (15%). */
+export const SHOP_LEGENDARY_RECRUIT_CHANCE = 0.15;
 
 export interface HireOutcome {
   ok: boolean;
@@ -129,7 +134,7 @@ export const ENDLESS_HAZARDS: Array<{ name: string; desc: string }> = [
 let nextEconId = 1;
 
 /**
- * Pricing scales strictly by Level (with Noble discount if active),
+ * Pricing scales strictly by Level (with Noble discount / Tiamat surcharge if active),
  * NEVER by stat rolls, spell cleanliness, or trait synergy.
  */
 export function calculateHireCost(
@@ -137,9 +142,10 @@ export function calculateHireCost(
   _guildTier = 1,
   hasNoble = false,
   isLegendary = false,
+  priceMult = 1,
 ): number {
   const base = (6 + level * 3) * (isLegendary ? 1.45 : 1);
-  return Math.max(4, Math.round(base * (hasNoble ? 0.85 : 1)));
+  return Math.max(4, Math.round(base * (hasNoble ? 0.85 : 1) * priceMult));
 }
 
 export function calculateSeveranceRefund(hero: HeroCharacter): number {
@@ -285,11 +291,31 @@ export function getEndlessWaveMeta(wave: number, seed: number): {
 } {
   const isBoss = wave % 5 === 0;
   const isElite = !isBoss && wave % 3 === 0;
+  const bossPool: EncounterId[] = ['act3_boss', 'act2_boss', 'miniboss'];
+  const elitePool: EncounterId[] = [
+    'act3_elite',
+    'act3_elite_titans',
+    'act2_elite',
+    'act2_elite_golem',
+    'act1_elite_ogre',
+    'act1_elite_gnoll_pack',
+  ];
+  const stdPool: EncounterId[] = [
+    'endless_wave',
+    'act3_skirmish',
+    'act3_infernal_vanguard',
+    'act3_astral_raiders',
+    'act2_skirmish',
+    'act2_cult_coven',
+    'act2_mire_stalkers',
+    'act1_orc_raiders',
+  ];
+  const idx = Math.abs(wave + seed);
   const encounterId: EncounterId = isBoss
-    ? 'act3_boss'
+    ? bossPool[Math.floor(wave / 5 + seed) % bossPool.length]
     : isElite
-      ? 'act3_elite'
-      : 'endless_wave';
+      ? elitePool[idx % elitePool.length]
+      : stdPool[idx % stdPool.length];
   if (isBoss) {
     const hz = ENDLESS_HAZARDS[(wave / 5 + seed) % ENDLESS_HAZARDS.length];
     return { isElite, isBoss, encounterId, hazardName: hz.name, hazardDesc: hz.desc };
@@ -311,12 +337,25 @@ export function grantBlessing(
     run.blessings.push(blessingId);
   }
 
-  if (blessingId === 'blessing_fortune' || blessingId === 'tymora_wild_reroll' || blessingId === 'asc_domain_aegis') {
+  if (
+    blessingId === 'blessing_fortune' ||
+    blessingId === 'tymora_wild_reroll' ||
+    blessingId === 'asc_domain_aegis' ||
+    blessingId === 'sune_rapturous_aura'
+  ) {
     run.inspiration.max += 1;
     run.inspiration.cur = Math.min(run.inspiration.max, run.inspiration.cur + 1);
   }
   if (blessingId === 'tymora_wild_reroll') {
     rerollPartyTymora([...run.activeParty, ...run.bench], rng);
+  }
+  if (blessingId === 'gond_clockwork_arsenal') {
+    run.gold += 35;
+    const rareItem = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id), 'rare')[0];
+    if (rareItem) run.partyPack.push(rareItem);
+  }
+  if (blessingId === 'ao_mortal_avatar') {
+    run.goldForfeitFightsRemaining = 2;
   }
   if (blessingId === 'asmodeus_infernal_ledger' || blessingId === 'asc_pact_treasury') {
     run.gold += blessingId === 'asc_pact_treasury' ? 80 : 65;
@@ -393,6 +432,32 @@ export function grantBlessing(
     h.maxHp = sheet.maxHp;
     h.currentHp = Math.min(h.currentHp, h.maxHp);
   }
+}
+
+/**
+ * Replaces the chosen starting party member with the player's custom-built Mortal Avatar
+ * (Ao's Mortal Avatar pact). Any equipped items on the departing companion are returned safely to Party Pack.
+ */
+export function installMortalAvatar(
+  run: RunState,
+  dismissHeroId: string,
+  avatarHero: HeroCharacter,
+): { ok: boolean; dismissedName?: string } {
+  const idx = run.activeParty.findIndex((h) => h.id === dismissHeroId);
+  if (idx < 0) {
+    if (run.activeParty.length > 0) {
+      const removed = run.activeParty[0];
+      stripAllGear(removed, run.partyPack);
+      run.activeParty[0] = avatarHero;
+      return { ok: true, dismissedName: removed.name };
+    }
+    run.activeParty.push(avatarHero);
+    return { ok: true };
+  }
+  const removed = run.activeParty[idx];
+  stripAllGear(removed, run.partyPack);
+  run.activeParty[idx] = avatarHero;
+  return { ok: true, dismissedName: removed.name };
 }
 
 export function advanceToNextAct(run: RunState): boolean {
@@ -793,18 +858,22 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     .map((h) => h.legendaryTemplateId)
     .filter((id): id is string => Boolean(id));
 
-  let spawnedLegend = contracts.some((c) => c.hero.isLegendary);
-  const legendChance = run.act >= 3 ? 0.35 : run.act === 2 ? 0.28 : 0.22;
+  const tiamatPriceMult = run.blessings.includes('tiamat_five_heads') ? 1.5 : 1;
+  const alreadyHasLegend = contracts.some((c) => c.hero.isLegendary);
+  const openSlots = Math.max(0, targetCount - contracts.length);
+  const willSpawnLegend =
+    !alreadyHasLegend && openSlots > 0 && rng.chance() < SHOP_LEGENDARY_RECRUIT_CHANCE;
+  const legendSlotOffset = willSpawnLegend ? Math.floor(rng.chance() * openSlots) : -1;
 
+  let slotOffset = 0;
   while (contracts.length < targetCount) {
-    const rollLegend = !spawnedLegend && rng.chance() < legendChance;
-    const costGold = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend);
+    const rollLegend = slotOffset === legendSlotOffset;
+    const costGold = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
     const hero = rollLegend
       ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, costGold)
       : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: costGold });
-    if (rollLegend) {
-      spawnedLegend = true;
-      if (hero.legendaryTemplateId) ownedLegendIds.push(hero.legendaryTemplateId);
+    if (rollLegend && hero.legendaryTemplateId) {
+      ownedLegendIds.push(hero.legendaryTemplateId);
     }
     if (run.blessings.includes('asmodeus_infernal_ledger') || run.blessings.includes('asc_pact_treasury')) {
       while (hero.equipment.attunement.length < 4) hero.equipment.attunement.push(null);
@@ -816,6 +885,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
       costGold,
       pinned: false,
     });
+    slotOffset++;
   }
   run.pinnedContracts = [];
 
@@ -837,7 +907,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
       kind: 'gear_crate',
       name: gear.name,
       description: `${gear.rarity.toUpperCase()} ${gear.slot.toUpperCase()}: ${gear.summary}`,
-      costGold: gear.costGold,
+      costGold: Math.max(1, Math.round(gear.costGold * tiamatPriceMult)),
       purchased: false,
       itemId: gear.id,
     });
@@ -851,7 +921,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
       kind: 'consumable',
       name: potOffer.name,
       description: potOffer.summary,
-      costGold: potOffer.costGold,
+      costGold: Math.max(1, Math.round(potOffer.costGold * tiamatPriceMult)),
       purchased: false,
       consumableId: potOffer.id,
     });
@@ -859,7 +929,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
 
   const hasDead = [...run.activeParty, ...run.bench].some((h) => !h.alive);
   if (hasDead) {
-    const reviveCost = flags.hasAcolyte ? 15 : 20;
+    const reviveCost = Math.round((flags.hasAcolyte ? 15 : 20) * tiamatPriceMult);
     services.push({
       id: `srv_revive_${nextEconId++}`,
       kind: 'temple_revive',
@@ -933,17 +1003,25 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
   const ownedLegendIds = [...run.activeParty, ...run.bench, ...pinned.map((c) => c.hero)]
     .map((h) => h.legendaryTemplateId)
     .filter((id): id is string => Boolean(id));
-  let spawnedLegend = pinned.some((c) => c.hero.isLegendary);
+  const tiamatPriceMult = run.blessings.includes('tiamat_five_heads') ? 1.5 : 1;
+  const alreadyHasLegend = pinned.some((c) => c.hero.isLegendary);
+  const openSlots = Math.max(0, targetCount - next.length);
+  const willSpawnLegend =
+    !alreadyHasLegend && openSlots > 0 && rng.chance() < SHOP_LEGENDARY_RECRUIT_CHANCE;
+  const legendSlotOffset = willSpawnLegend ? Math.floor(rng.chance() * openSlots) : -1;
 
+  let slotOffset = 0;
   while (next.length < targetCount) {
-    const rollLegend = !spawnedLegend && rng.chance() < 0.25;
-    const hireCost = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend);
+    const rollLegend = slotOffset === legendSlotOffset;
+    const hireCost = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
     const hero = rollLegend
       ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, hireCost)
       : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: hireCost });
-    if (rollLegend) {
-      spawnedLegend = true;
-      if (hero.legendaryTemplateId) ownedLegendIds.push(hero.legendaryTemplateId);
+    if (rollLegend && hero.legendaryTemplateId) {
+      ownedLegendIds.push(hero.legendaryTemplateId);
+    }
+    if (run.blessings.includes('asmodeus_infernal_ledger') || run.blessings.includes('asc_pact_treasury')) {
+      while (hero.equipment.attunement.length < 4) hero.equipment.attunement.push(null);
     }
     next.push({
       id: `ctr_${nextEconId++}`,
@@ -952,6 +1030,7 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
       costGold: hireCost,
       pinned: false,
     });
+    slotOffset++;
   }
 
   run.waystation.contracts = next;
@@ -1134,6 +1213,8 @@ export function applyPostCombatSync(
   strippedFallenCount: number;
   droppedItemName?: string;
   droppedItem?: GearItemDef;
+  goldForfeitedByAvatar?: boolean;
+  goldForfeitRemaining?: number;
 } {
   run.firstCombatStarted = true;
   let strippedFallenCount = 0;
@@ -1182,6 +1263,7 @@ export function applyPostCombatSync(
   let xpEarned = 0;
   let droppedItemName: string | undefined;
   let droppedItem: GearItemDef | undefined;
+  let goldForfeitedByAvatar = false;
 
   if (victory) {
     run.encountersWon += 1;
@@ -1192,25 +1274,43 @@ export function applyPostCombatSync(
 
     const diff = getDifficultyConfig(run.difficulty);
     const flags = getPartyBackgroundFlags(run.activeParty);
-    const fortuneMult = run.blessings.includes('blessing_fortune') ? 1.25 : 1;
+    const fortuneMult =
+      (run.blessings.includes('blessing_fortune') ? 1.25 : 1) *
+      (run.blessings.includes('waukeen_gilded_tide') ? 1.45 : 1);
     const isBoss =
       encounterId === 'miniboss' || encounterId === 'act2_boss' || encounterId === 'act3_boss';
     const isElite =
-      encounterId === 'elite_pack' || encounterId === 'act2_elite' || encounterId === 'act3_elite';
+      encounterId === 'elite_pack' ||
+      encounterId === 'act1_elite_ogre' ||
+      encounterId === 'act1_elite_gnoll_pack' ||
+      encounterId === 'act2_elite' ||
+      encounterId === 'act2_elite_golem' ||
+      encounterId === 'act3_elite' ||
+      encounterId === 'act3_elite_titans';
+    const isOpener =
+      encounterId === 'wave1' ||
+      encounterId === 'wave2' ||
+      encounterId.startsWith('act1_opener_');
 
     const actGoldMult = 1 + (run.act - 1) * 0.25;
     const baseGold = isBoss
       ? 22 + Math.floor(rng.chance() * 8)
       : isElite
         ? 14 + Math.floor(rng.chance() * 5)
-        : encounterId === 'wave1' || encounterId === 'wave2'
+        : isOpener
           ? 7 + Math.floor(rng.chance() * 4)
           : 9 + Math.floor(rng.chance() * 4);
 
-    goldEarned = Math.round(
-      baseGold * actGoldMult * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult * fortuneMult,
-    );
-    run.gold += goldEarned;
+    if ((run.goldForfeitFightsRemaining ?? 0) > 0) {
+      run.goldForfeitFightsRemaining = Math.max(0, (run.goldForfeitFightsRemaining ?? 0) - 1);
+      goldEarned = 0;
+      goldForfeitedByAvatar = true;
+    } else {
+      goldEarned = Math.round(
+        baseGold * actGoldMult * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult * fortuneMult,
+      );
+      run.gold += goldEarned;
+    }
 
     const baseXp = isBoss ? 220 : isElite ? 160 : 120;
     xpEarned = Math.round(baseXp * diff.xpMult);
@@ -1276,7 +1376,15 @@ export function applyPostCombatSync(
     run.gold = Math.max(0, run.gold - tithe);
   }
 
-  return { goldEarned, xpEarned, strippedFallenCount, droppedItemName, droppedItem };
+  return {
+    goldEarned,
+    xpEarned,
+    strippedFallenCount,
+    droppedItemName,
+    droppedItem,
+    goldForfeitedByAvatar,
+    goldForfeitRemaining: run.goldForfeitFightsRemaining ?? 0,
+  };
 }
 
 export { pickRandomGear };

@@ -96,6 +96,7 @@ export function computeAttackAdvantage(
   if (hasStatus(target, 'restrained')) adv = true;
   if (hasStatus(target, 'stunned')) adv = true;
   if (hasStatus(attacker, 'invisible')) adv = true;
+  if (attacker.team === 'hero' && target.justiceMarked) adv = true;
   if (hasStatus(target, 'prone')) {
     if (!isRanged) adv = true;
     else dis = true;

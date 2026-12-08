@@ -58,7 +58,17 @@ export type VisualKind =
   | 'goblin_shaman'
   | 'hobgoblin_captain'
   | 'bugbear_warchief'
-  | 'dire_wolf';
+  | 'dire_wolf'
+  | 'skeleton_warrior'
+  | 'skeleton_archer'
+  | 'orc_berserker'
+  | 'giant_spider'
+  | 'bandit_raider'
+  | 'cultist_mage'
+  | 'gnoll_hunter'
+  | 'undead_knight'
+  | 'stone_golem'
+  | 'fiend_warden';
 
 export type TraitId =
   | 'stalwart'
@@ -295,6 +305,11 @@ export interface Unit {
   timeSlipUsed?: boolean;
   firstStrikeSurgeUsed?: boolean;
   bastionReflectUsedThisCycle?: boolean;
+  lathanderRebirthUsed?: boolean;
+  kelemvorDeathSaveUsed?: boolean;
+  baneKillStacks?: number;
+  tiamatCycleIdx?: number;
+  justiceMarked?: boolean;
 }
 
 export interface Summon {
@@ -640,15 +655,39 @@ export type EncounterId =
   | 'skirmish'
   | 'elite_pack'
   | 'miniboss'
+  // Expanded Act 1 Variety
+  | 'act1_opener_kobolds'
+  | 'act1_opener_bandits'
+  | 'act1_opener_spiders'
+  | 'act1_opener_undead'
+  | 'act1_opener_gnolls'
+  | 'act1_orc_raiders'
+  | 'act1_bandit_company'
+  | 'act1_spider_brood'
+  | 'act1_barrow_undead'
+  | 'act1_elite_ogre'
+  | 'act1_elite_gnoll_pack'
+  // Act 2 Variety
   | 'act2_skirmish'
+  | 'act2_cult_coven'
+  | 'act2_mire_stalkers'
+  | 'act2_orc_reavers'
   | 'act2_elite'
+  | 'act2_elite_golem'
   | 'act2_boss'
+  // Act 3 Variety
   | 'act3_skirmish'
+  | 'act3_infernal_vanguard'
+  | 'act3_astral_raiders'
   | 'act3_elite'
+  | 'act3_elite_titans'
   | 'act3_boss'
+  // Endless & Event Ambushes
   | 'endless_wave'
   | 'mimic_ambush'
-  | 'toll_bandits';
+  | 'toll_bandits'
+  | 'kobold_warren'
+  | 'undead_crypt';
 
 export interface EncounterDef {
   id: EncounterId;

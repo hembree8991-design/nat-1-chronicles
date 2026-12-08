@@ -385,6 +385,7 @@ export interface HeroCharacter {
   name: string;
   epithet?: string;
   isLegendary?: boolean;
+  isAvatar?: boolean;
   legendaryTemplateId?: string;
   signatureQuirk?: string;
   bonusFeat?: string;
@@ -1854,6 +1855,18 @@ export function computeEffectiveSheet(
     }
   }
 
+  if (blessings.includes('moradin_anvil_heart')) {
+    stats.con = Math.min(20, stats.con + 2);
+  }
+  if (blessings.includes('corellon_blade_dance')) {
+    stats.dex = Math.min(20, stats.dex + 2);
+  }
+  if (blessings.includes('tiamat_five_heads')) {
+    for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as AbilityScore[]) {
+      stats[k] = Math.min(20, stats[k] + 2);
+    }
+  }
+
   const profBonus = 2 + Math.floor((hero.level - 1) / 4);
   const hasLoviatar = blessings.includes('loviatar_agony_pact');
 
@@ -1891,6 +1904,9 @@ export function computeEffectiveSheet(
   for (const item of items) {
     ac += item.bonuses.acBonus ?? 0;
   }
+  if (blessings.includes('gond_clockwork_arsenal') && hero.equipment.armor) {
+    ac += 1;
+  }
   if (hero.fightingStyle === 'Defense') ac += 1;
   if (hero.campFeats.includes('Heavy Armor Master')) ac += 2;
   if (hero.campFeats.includes('Sentinel')) ac += 1;
@@ -1903,6 +1919,9 @@ export function computeEffectiveSheet(
   if (blessings.includes('asc_domain_aegis')) {
     ac += 2;
   }
+  if (blessings.includes('shar_empty_veil')) {
+    ac = Math.max(8, ac - 2);
+  }
 
   // Max HP
   const conDiff = mod(stats.con) - mod(hero.stats.con);
@@ -1914,7 +1933,7 @@ export function computeEffectiveSheet(
   if (hasLoviatar) {
     maxHp = Math.max(8, Math.round(maxHp * 0.85));
   }
-  if (blessings.includes('asc_domain_aegis')) {
+  if (blessings.includes('asc_domain_aegis') || blessings.includes('silvanus_living_roots')) {
     maxHp = Math.max(8, Math.round(maxHp * 1.15));
   }
 
@@ -1942,6 +1961,7 @@ export function computeEffectiveSheet(
   if (hero.subclassName === 'Gloom Stalker') initBonus += 3;
 
   if (blessings.includes('blessing_shadow')) initBonus += 2;
+  if (blessings.includes('corellon_blade_dance')) initBonus += 3;
   if (blessings.includes('blessing_arcane')) {
     spellDcBonus += 2;
     spellAttackBonus += 2;
@@ -2844,7 +2864,7 @@ export function heroToCombatUnit(
   if (blessings.includes('cyric_fractured_mind')) {
     basePeriod = Number((basePeriod * 0.65).toFixed(2));
   }
-  if (blessings.includes('asc_pact_overload')) {
+  if (blessings.includes('asc_pact_overload') || blessings.includes('talos_cataclysm_oath')) {
     basePeriod = Number((basePeriod * 0.75).toFixed(2));
   }
 
@@ -2890,7 +2910,9 @@ export function heroToCombatUnit(
   }
 
   const abilities = buildHeroAbilities(hero, sheet);
-  const speedBonus = items.some((i) => i.id === 'boots_of_striding') ? 5 : 0;
+  const speedBonus =
+    (items.some((i) => i.id === 'boots_of_striding') ? 5 : 0) +
+    (blessings.includes('corellon_blade_dance') ? 10 : 0);
   const bg = BACKGROUNDS[hero.background];
   const healMult =
     items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1) *
@@ -2899,7 +2921,9 @@ export function heroToCombatUnit(
   const legendaryEffects = items
     .map((i) => i.bonuses.specialEffect)
     .filter((e): e is NonNullable<typeof e> => Boolean(e));
-  const physicalDmgReduction = items.reduce((s, it) => s + (it.bonuses.physicalDmgReduction ?? 0), 0);
+  const physicalDmgReduction =
+    items.reduce((s, it) => s + (it.bonuses.physicalDmgReduction ?? 0), 0) +
+    (blessings.includes('moradin_anvil_heart') ? 2 : 0);
 
   const rawAcNoNeutral =
     hero.alignment.law === 'neutral' || hero.alignment.moral === 'neutral'
@@ -2911,14 +2935,21 @@ export function heroToCombatUnit(
     startWounded > 0
       ? Math.max(1, Math.floor(sheet.maxHp * Math.max(0.4, 1 - 0.1 * startWounded)))
       : sheet.maxHp;
-  const startTempHp =
+  const rawStartTempHp =
     (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0 ? hero.tempHpFights.amount : 0) +
-    (blessings.includes('asc_domain_aegis') ? 12 : 0);
+    (blessings.includes('asc_domain_aegis') ? 12 : 0) +
+    (blessings.includes('lathander_dawn_rebirth') ? 10 : 0);
+  const startTempHp = blessings.includes('shar_empty_veil') ? 0 : rawStartTempHp;
+
+  const resistances: DamageType[] = [];
+  if (blessings.includes('bahamut_platinum_breath')) {
+    resistances.push('fire', 'cold', 'lightning');
+  }
 
   return {
     id: hero.id,
     name: hero.name,
-    displayTitle: hero.classId.toUpperCase(),
+    displayTitle: hero.isAvatar ? `AVATAR · ${hero.classId.toUpperCase()}` : hero.classId.toUpperCase(),
     classOrKind: `Lvl ${hero.level} ${hero.raceName} ${getHeroSubclassLabel(hero)}`,
     visualKind: hero.visualKind,
     team: 'hero',
@@ -2976,6 +3007,7 @@ export function heroToCombatUnit(
     initRoll: null,
     spellAttackBonus: sheet.spellAttackBonus,
     spellSaveDc: sheet.spellSaveDc,
+    resistances: resistances.length > 0 ? resistances : undefined,
     itemSaveBonus: sheet.saveBonus - (hero.alignment.law === 'lawful' ? 1 : 0),
     healWeightMult: healMult,
     suppressMelee: items.some((i) => i.bonuses.suppressMelee),
@@ -3014,12 +3046,19 @@ export function heroToCombatUnit(
     potionsDrunkThisFight: 0,
     legendaryEffects,
     ignoreRangedMeleeDisadv: items.some((i) => i.bonuses.ignoreRangedMeleeDisadv),
-    immuneProneRestrained: items.some((i) => i.bonuses.immuneProneRestrained),
+    immuneProneRestrained:
+      items.some((i) => i.bonuses.immuneProneRestrained) ||
+      blessings.includes('moradin_anvil_heart'),
     physicalDmgReduction,
     concAdvantage: items.some((i) => i.bonuses.concAdvantage),
     timeSlipUsed: false,
     firstStrikeSurgeUsed: false,
     bastionReflectUsedThisCycle: false,
+    lathanderRebirthUsed: false,
+    kelemvorDeathSaveUsed: false,
+    baneKillStacks: 0,
+    tiamatCycleIdx: 0,
+    justiceMarked: false,
   };
 }
 
@@ -3101,6 +3140,478 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
       },
     };
   });
+}
+
+// =========================================================================
+// D&D 5e SMART AUTO LEVEL-UP ENGINE (Class Ability Priorities + Optimal Feats/Spells)
+// =========================================================================
+
+/**
+ * Returns the optimal D&D 5e Ability Score priority order for a hero's class,
+ * fighting style, and subclass (following 5e optimization guides).
+ */
+export function getClassStatPriority(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'fightingStyle' | 'stats'>): AbilityScore[] {
+  switch (hero.classId) {
+    case 'barbarian':
+      return ['str', 'con', 'dex', 'wis', 'cha', 'int'];
+    case 'bard':
+      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
+    case 'cleric':
+      return ['wis', 'con', 'str', 'dex', 'cha', 'int'];
+    case 'druid':
+      return ['wis', 'con', 'dex', 'int', 'cha', 'str'];
+    case 'fighter':
+      if (hero.fightingStyle === 'Archery' || hero.stats.dex > hero.stats.str + 1) {
+        return ['dex', 'con', 'wis', 'str', 'cha', 'int'];
+      }
+      if (hero.subclassName === 'Eldritch Knight') {
+        return ['str', 'con', 'int', 'dex', 'wis', 'cha'];
+      }
+      return ['str', 'con', 'dex', 'wis', 'cha', 'int'];
+    case 'monk':
+      return ['dex', 'wis', 'con', 'str', 'int', 'cha'];
+    case 'paladin':
+      return ['str', 'cha', 'con', 'wis', 'dex', 'int'];
+    case 'ranger':
+      return ['dex', 'wis', 'con', 'str', 'int', 'cha'];
+    case 'rogue':
+      if (hero.subclassName === 'Arcane Trickster') {
+        return ['dex', 'con', 'int', 'wis', 'cha', 'str'];
+      }
+      return ['dex', 'con', 'wis', 'cha', 'int', 'str'];
+    case 'sorcerer':
+      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
+    case 'warlock':
+      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
+    case 'wizard':
+      return ['int', 'con', 'dex', 'wis', 'cha', 'str'];
+  }
+}
+
+/** Scores how valuable a drafted D&D 5e Feat is for this specific hero build. */
+function scoreFeatForHero(hero: HeroCharacter, featId: string): number {
+  const c = hero.classId;
+  const isRangedFighter = c === 'fighter' && (hero.fightingStyle === 'Archery' || hero.stats.dex > hero.stats.str + 1);
+  const isMeleeStr = c === 'barbarian' || c === 'paladin' || (c === 'fighter' && !isRangedFighter);
+  const isRangedDex = c === 'ranger' || isRangedFighter || c === 'rogue';
+  const isFullCaster = ['wizard', 'sorcerer', 'cleric', 'druid', 'bard', 'warlock'].includes(c);
+  const isHeavyArmor = c === 'fighter' || c === 'paladin' || c === 'cleric';
+
+  switch (featId) {
+    case 'Great Weapon Master':
+      return isMeleeStr ? 96 : 10;
+    case 'Sharpshooter':
+      return isRangedDex ? 95 : 10;
+    case 'War Caster':
+      return isFullCaster ? 93 : c === 'paladin' || c === 'ranger' ? 70 : 18;
+    case 'Resilient':
+      // Half-feat: +1 CON + +2 Saves! Phenomenal if CON is odd, great for casters & tanks!
+      return (hero.stats.con % 2 === 1 && hero.stats.con < 20 ? 94 : 78) + (isFullCaster ? 6 : 0);
+    case 'Spell Sniper':
+      return c === 'wizard' || c === 'sorcerer' || c === 'warlock' ? 88 : isFullCaster ? 72 : 8;
+    case 'Tough':
+      return isMeleeStr || c === 'monk' ? 85 : hero.stats.con <= 12 ? 82 : 66;
+    case 'Sentinel':
+      return isMeleeStr ? 84 : c === 'monk' ? 68 : 24;
+    case 'Heavy Armor Master':
+      return isHeavyArmor && !isRangedFighter ? 83 : 12;
+    case 'Alert':
+      return c === 'rogue' || c === 'ranger' || c === 'wizard' || c === 'sorcerer' ? 82 : 64;
+    case 'Lucky':
+      return 84;
+    default:
+      return 45;
+  }
+}
+
+export interface AutoAsiChoice {
+  kind: 'stat_plus2' | 'stat_split' | 'feat';
+  statA?: AbilityScore;
+  statB?: AbilityScore;
+  featId?: string;
+  label: string;
+}
+
+/**
+ * Evaluates all available ASI (+2, +1/+1) and drafted Feat choices for a hero
+ * using D&D 5e optimization heuristics (even modifier breakpoints, primary stat caps,
+ * and S-tier build-defining feats like GWM, Sharpshooter, War Caster, and odd-CON Resilient).
+ */
+export function chooseOptimalAsiOrFeat(hero: HeroCharacter, rng: SeededRng): AutoAsiChoice {
+  const priority = getClassStatPriority(hero);
+  const primary = priority[0];
+  const primaryVal = hero.stats[primary];
+  const featIds =
+    hero.draftedFeatIds.length > 0
+      ? hero.draftedFeatIds
+      : draftFeatOptionsForHero(hero, rng);
+
+  let bestFeat: { id: string; score: number } | null = null;
+  for (const fid of featIds) {
+    if (hero.campFeats.includes(fid)) continue;
+    const sc = scoreFeatForHero(hero, fid);
+    if (!bestFeat || sc > bestFeat.score) {
+      bestFeat = { id: fid, score: sc };
+    }
+  }
+
+  // 1. If an S-tier build-defining feat is available and primary stat is already strong (>= 16), take the feat!
+  //    Or if primary stat is >= 18 and a strong A/S-tier feat (>= 82) is drafted, take the feat!
+  if (bestFeat) {
+    const takeFeatOverAsi =
+      (bestFeat.score >= 92 && primaryVal >= 16) ||
+      (bestFeat.score >= 82 && primaryVal >= 18) ||
+      (bestFeat.score >= 70 && primaryVal >= 20);
+    if (takeFeatOverAsi) {
+      return {
+        kind: 'feat',
+        featId: bestFeat.id,
+        label: `Feat: ${bestFeat.id}`,
+      };
+    }
+  }
+
+  // 2. Otherwise invest in the most applicable Ability Scores (prioritizing even modifier breakpoints!)
+  const uncapped = priority.filter((st) => hero.stats[st] < 20);
+  if (uncapped.length === 0) {
+    if (bestFeat) {
+      return { kind: 'feat', featId: bestFeat.id, label: `Feat: ${bestFeat.id}` };
+    }
+    return { kind: 'stat_plus2', statA: primary, label: `+2 ${primary.toUpperCase()}` };
+  }
+
+  const top1 = uncapped[0];
+  const top2 = uncapped[1];
+
+  // If top priority stat is 19 (1 away from cap 20) OR both top1 & top2 are odd numbers,
+  // +1/+1 grants TWO modifier increases (or avoids wasting 1 point at the 20 cap)!
+  if (
+    top2 &&
+    (hero.stats[top1] === 19 || (hero.stats[top1] % 2 === 1 && hero.stats[top2] % 2 === 1))
+  ) {
+    return {
+      kind: 'stat_split',
+      statA: top1,
+      statB: top2,
+      label: `+1 ${top1.toUpperCase()} / +1 ${top2.toUpperCase()}`,
+    };
+  }
+
+  // Standard optimal +2 to highest-priority uncapped stat
+  return {
+    kind: 'stat_plus2',
+    statA: top1,
+    label: `+2 ${top1.toUpperCase()}`,
+  };
+}
+
+/** Chooses the highest-impact drafted spell for a hero's class and role. */
+export function chooseOptimalSpellForHero(hero: HeroCharacter, rng: SeededRng): string | null {
+  const drafted =
+    hero.draftedSpellIds.length > 0
+      ? hero.draftedSpellIds
+      : draftSpellOptionsForHero(hero, rng);
+  if (drafted.length === 0) return null;
+
+  const isSupport = hero.archetype === 'support' || hero.classId === 'cleric' || hero.classId === 'bard' || hero.classId === 'paladin';
+  const scoreSpell = (sid: string): number => {
+    const sp = SPELLS[sid];
+    if (!sp) return -1;
+    let sc = sp.slotLevel * 18 + sp.avgDmg * 0.8 + sp.baseWeight;
+    if (['fireball', 'haste', 'shield', 'misty_step', 'spirit_guardians', 'hypnotic_pattern', 'revivify', 'counterspell', 'chain_lightning', 'heal'].includes(sid)) {
+      sc += 22;
+    }
+    if (isSupport && (sp.tags.includes('heal') || sp.tags.includes('buff'))) sc += 14;
+    if (!isSupport && (sp.tags.includes('aoe') || sp.tags.includes('damage') || sp.tags.includes('control'))) sc += 10;
+    return sc;
+  };
+
+  let bestId = drafted[0];
+  let bestScore = -Infinity;
+  for (const sid of drafted) {
+    const sc = scoreSpell(sid);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestId = sid;
+    }
+  }
+  return bestId;
+}
+
+export interface AutoLevelUpSummary {
+  heroId: string;
+  heroName: string;
+  levelsGained: number;
+  newLevel: number;
+  hpGained: number;
+  picks: string[];
+}
+
+/**
+ * Automatically levels up a hero through all pending levels, spending every ASI/Feat point
+ * via D&D 5e class priority + feat optimization and drafting optimal spells.
+ */
+export function autoLevelUpHero(
+  hero: HeroCharacter,
+  blessings: BlessingId[] = [],
+  rng: SeededRng = new SeededRng(Date.now()),
+): AutoLevelUpSummary {
+  const summary: AutoLevelUpSummary = {
+    heroId: hero.id,
+    heroName: hero.name,
+    levelsGained: 0,
+    newLevel: hero.level,
+    hpGained: 0,
+    picks: [],
+  };
+  if (!hero.alive) return summary;
+
+  let guard = 0;
+  while (getPendingLevelUps(hero) > 0 && guard < 12) {
+    guard++;
+    const res = applyInteractiveLevelUp(hero, blessings, rng);
+    if (!res.leveled) break;
+    summary.levelsGained += 1;
+    summary.newLevel = res.newLevel;
+    summary.hpGained += res.hpGained;
+  }
+
+  guard = 0;
+  while (hero.levelUpPoints > 0 && guard < 8) {
+    guard++;
+    if (hero.draftedFeatIds.length === 0) {
+      hero.draftedFeatIds = draftFeatOptionsForHero(hero, rng);
+    }
+    const pick = chooseOptimalAsiOrFeat(hero, rng);
+    let ok = false;
+    if (pick.kind === 'feat' && pick.featId) {
+      ok = spendLevelUpFeat(hero, pick.featId, blessings);
+    } else if (pick.kind === 'stat_split' && pick.statA && pick.statB) {
+      ok = spendAsiSplit(hero, pick.statA, pick.statB, blessings);
+    } else if (pick.statA) {
+      ok = spendLevelUpStat(hero, pick.statA, blessings);
+    }
+    if (!ok) {
+      // Fallback: first uncapped stat or first available feat
+      const prio = getClassStatPriority(hero);
+      const fallbackStat = prio.find((st) => hero.stats[st] < 20);
+      if (fallbackStat && spendLevelUpStat(hero, fallbackStat, blessings)) {
+        summary.picks.push(`+2 ${fallbackStat.toUpperCase()}`);
+      } else {
+        const fbFeat = CAMP_FEAT_POOL.find((f) => !hero.campFeats.includes(f.id));
+        if (fbFeat && spendLevelUpFeat(hero, fbFeat.id, blessings)) {
+          summary.picks.push(`Feat: ${fbFeat.id}`);
+        } else {
+          break;
+        }
+      }
+    } else {
+      summary.picks.push(pick.label);
+    }
+  }
+
+  guard = 0;
+  while (hero.pendingSpellDrafts > 0 && guard < 8) {
+    guard++;
+    if (hero.draftedSpellIds.length === 0) {
+      hero.draftedSpellIds = draftSpellOptionsForHero(hero, rng);
+    }
+    const spId = chooseOptimalSpellForHero(hero, rng);
+    if (!spId || !learnDraftedSpell(hero, spId)) {
+      hero.pendingSpellDrafts = 0;
+      break;
+    }
+    summary.picks.push(`Spell: ${SPELLS[spId]?.name ?? spId}`);
+  }
+
+  summary.newLevel = hero.level;
+  return summary;
+}
+
+export function autoLevelUpParty(
+  heroes: HeroCharacter[],
+  blessings: BlessingId[] = [],
+  rng: SeededRng = new SeededRng(Date.now()),
+): AutoLevelUpSummary[] {
+  const results: AutoLevelUpSummary[] = [];
+  for (const h of heroes) {
+    if (!h.alive) continue;
+    if (getPendingLevelUps(h) > 0 || h.levelUpPoints > 0 || h.pendingSpellDrafts > 0) {
+      results.push(autoLevelUpHero(h, blessings, rng));
+    }
+  }
+  return results;
+}
+
+// =========================================================================
+// CUSTOM D&D 5e CHARACTER SHEET BUILDER (Ao's Mortal Avatar)
+// =========================================================================
+
+export const POINT_BUY_COSTS: Record<number, number> = {
+  8: 0,
+  9: 1,
+  10: 2,
+  11: 3,
+  12: 4,
+  13: 5,
+  14: 7,
+  15: 9,
+};
+
+export const POINT_BUY_BUDGET = 27;
+
+export function computePointBuySpent(baseStats: Record<AbilityScore, number>): number {
+  const keys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  return keys.reduce((sum, k) => sum + (POINT_BUY_COSTS[clamp(baseStats[k], 8, 15)] ?? 0), 0);
+}
+
+export interface CustomAvatarSpec {
+  name: string;
+  raceId: RaceId;
+  classId: AnyClassId;
+  subclassName: string;
+  background: BackgroundId;
+  alignment: Alignment;
+  trait: TraitId;
+  aiBias: AiBias;
+  baseStats: Record<AbilityScore, number>;
+  fightingStyle?: string;
+  bonusFeat: string;
+  preparedSpellIds?: string[];
+  level?: number;
+}
+
+/**
+ * Builds a complete D&D 5e Mortal Avatar HeroCharacter from the player's custom sheet!
+ * Applies racial stat bonuses on top of 27-point-buy scores, sets chosen Subclass,
+ * Fighting Style, Bonus Feat, Prepared Spells, and mundane starter gear.
+ */
+export function createCustomAvatarHero(
+  specInput: CustomAvatarSpec,
+  blessings: BlessingId[] = [],
+): HeroCharacter {
+  const level = clamp(specInput.level ?? 3, 1, 12);
+  const spec = CLASS_SPECS[specInput.classId];
+  const race = RACES[specInput.raceId] ?? RACES.human;
+  const validSubs = CLASS_SUBCLASSES[specInput.classId] ?? [];
+  const subclassName = validSubs.includes(specInput.subclassName)
+    ? specInput.subclassName
+    : validSubs[0] ?? null;
+
+  const finalStats: Record<AbilityScore, number> = {
+    str: clamp((specInput.baseStats.str ?? 10) + (race.statBonuses.str ?? 0), 3, 20),
+    dex: clamp((specInput.baseStats.dex ?? 10) + (race.statBonuses.dex ?? 0), 3, 20),
+    con: clamp((specInput.baseStats.con ?? 10) + (race.statBonuses.con ?? 0), 3, 20),
+    int: clamp((specInput.baseStats.int ?? 10) + (race.statBonuses.int ?? 0), 3, 20),
+    wis: clamp((specInput.baseStats.wis ?? 10) + (race.statBonuses.wis ?? 0), 3, 20),
+    cha: clamp((specInput.baseStats.cha ?? 10) + (race.statBonuses.cha ?? 0), 3, 20),
+  };
+
+  if (specInput.bonusFeat === 'Resilient' && finalStats.con < 20) {
+    finalStats.con += 1;
+  }
+
+  const conMod = mod(finalStats.con);
+  const baseMaxHp = Math.max(
+    14,
+    spec.hitDie + conMod + (level - 1) * (spec.hpPerLvl + conMod) + level * race.bonusHpPerLevel,
+  );
+
+  let baseAc = spec.baseAc;
+  if (specInput.classId === 'rogue' || specInput.classId === 'bard' || specInput.classId === 'warlock') {
+    baseAc = 12 + mod(finalStats.dex);
+  } else if (specInput.classId === 'wizard' || specInput.classId === 'sorcerer') {
+    baseAc = 13 + mod(finalStats.dex);
+  } else if (specInput.classId === 'monk') {
+    baseAc = 10 + mod(finalStats.dex) + mod(finalStats.wis);
+  } else if (specInput.classId === 'barbarian') {
+    baseAc = 10 + mod(finalStats.dex) + mod(finalStats.con);
+  } else if (specInput.classId === 'ranger') {
+    baseAc = 13 + Math.min(2, mod(finalStats.dex));
+  }
+
+  const validStyles = CLASS_FIGHTING_STYLES[specInput.classId] ?? [];
+  const fightingStyle = spec.hasFightingStyle
+    ? specInput.fightingStyle && validStyles.includes(specInput.fightingStyle)
+      ? specInput.fightingStyle
+      : validStyles[0]
+    : undefined;
+
+  let preparedSpellIds: string[] = [];
+  if (specInput.preparedSpellIds && specInput.preparedSpellIds.length > 0) {
+    preparedSpellIds = Array.from(new Set(specInput.preparedSpellIds.filter((sid) => Boolean(SPELLS[sid]))));
+  } else {
+    preparedSpellIds = getTierUnlockedSpells(
+      specInput.classId,
+      level,
+      subclassName,
+      new SeededRng(level * 71 + 19),
+      specInput.raceId,
+    );
+  }
+  if (race.racialCantripId && !preparedSpellIds.includes(race.racialCantripId)) {
+    preparedSpellIds.unshift(race.racialCantripId);
+  }
+
+  const extraProfs: ProficiencyId[] =
+    subclassName === 'The Hexblade' ? ['martial_weapons', 'medium_armor', 'shields'] : [];
+
+  const hero: HeroCharacter = {
+    id: `avatar_${nextGenId++}`,
+    name: specInput.name.trim() || 'Avatar of Ao',
+    epithet: 'Mortal Avatar of the Overgod',
+    isLegendary: true,
+    isAvatar: true,
+    bonusFeat: specInput.bonusFeat,
+    signatureQuirk: 'A fragment of divine will forged by your own hand walks beside your party.',
+    raceId: specInput.raceId,
+    raceName: race.name,
+    classId: specInput.classId,
+    primaryClassLevel: level,
+    secondaryClassLevel: 0,
+    subclassName,
+    subclassOrigin: subclassName ? 'matching' : 'unbound',
+    subclassSourceClass: subclassName ? specInput.classId : undefined,
+    fightingStyle,
+    visualKind: spec.visualKind,
+    archetype: spec.archetype,
+    level,
+    xp: XP_THRESHOLDS[level] ?? 280,
+    levelUpPoints: 0,
+    pendingRestLevels: 0,
+    pendingSpellDrafts: 0,
+    draftedFeatIds: [],
+    draftedSpellIds: [],
+    campFeats: specInput.bonusFeat ? [specInput.bonusFeat] : [],
+    trimmedAbilityIds: [],
+    stats: finalStats,
+    saveProfs: [...spec.saveProfs],
+    background: specInput.background,
+    proficiencies: Array.from(new Set([...spec.proficiencies, ...race.bonusProfs, ...extraProfs])),
+    trait: specInput.trait,
+    alignment: { ...specInput.alignment },
+    aiBias: specInput.aiBias,
+    subclassSwapUsed: false,
+    baseMaxHp,
+    maxHp: baseMaxHp,
+    currentHp: baseMaxHp,
+    baseAc,
+    speedFt: race.speedFt,
+    preparedSpellIds,
+    equipment: getBasicStarterEquipment(specInput.classId),
+    quickBelt: [null, null],
+    currentSlots: getSlotsForClassLevel(specInput.classId, level, subclassName, blessings),
+    classCharges: getDefaultClassCharges(specInput.classId, level, subclassName, finalStats.cha, blessings),
+    woundedStacks: 0,
+    stagedBuffs: [],
+    alive: true,
+    hireCostBasis: 0,
+  };
+
+  const sheet = computeEffectiveSheet(hero, blessings);
+  hero.maxHp = sheet.maxHp;
+  hero.currentHp = sheet.maxHp;
+  return hero;
 }
 
 export { BACKGROUNDS, type BackgroundId };

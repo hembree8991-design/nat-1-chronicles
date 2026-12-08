@@ -4,6 +4,7 @@ import { ITEMS_BY_ID } from '../data/items.ts';
 import { SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Router, Screen } from '../app/router.ts';
+import type { Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
@@ -11,6 +12,8 @@ import { getSpriteSet } from '../render/spriteFactory.ts';
 import {
   ALL_CLASS_IDS,
   applyInteractiveLevelUp,
+  autoLevelUpHero,
+  autoLevelUpParty,
   CAMP_FEAT_POOL,
   computeBehaviorBar,
   computeEffectiveSheet,
@@ -27,6 +30,7 @@ import {
   spendLevelUpFeat,
   spendLevelUpStat,
   type AnyClassId,
+  type AutoLevelUpSummary,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
@@ -67,6 +71,7 @@ export class CampfireScreen implements Screen {
   private campActionDone = false;
   private campActionLog = '';
   private restReports: CampfireRestReport[] = [];
+  private autoLevelSummaries: AutoLevelUpSummary[] = [];
   private selectedHeroId: string | null = null;
   private levelFolioHeroId: string | null = null;
   private lastLevelSummary: { hpGained: number; newLevel: number; autoUnlocks: string[] } | null = null;
@@ -81,6 +86,8 @@ export class CampfireScreen implements Screen {
     private readonly audio: IAudioManager,
     private readonly toast: ToastUI,
     private readonly getRunState: () => RunState,
+    private readonly getSettings?: () => Settings,
+    private readonly commitSettings?: (s: Settings) => void,
   ) {}
 
   public enter(_id: ScreenId, params?: Record<string, unknown>): void {
@@ -92,6 +99,7 @@ export class CampfireScreen implements Screen {
     this.campActionDone = false;
     this.campActionLog = '';
     this.restReports = [];
+    this.autoLevelSummaries = [];
     this.levelFolioHeroId = null;
     this.lastLevelSummary = null;
     this.splitStatA = null;
@@ -207,8 +215,17 @@ export class CampfireScreen implements Screen {
     heroBanner.querySelector('#cf-rest-btn')?.addEventListener('click', () => {
       this.restReports = performCampfireLongRest(run);
       this.rested = true;
-      this.audio.play('heal');
-      this.toast.show('Long Rest complete! Full HP, spell slots & class charges restored, and gold Level Up seals unlocked!');
+      const autoOn = Boolean(this.getSettings?.().gameplay.autoLevelUp);
+      if (autoOn) {
+        this.autoLevelSummaries = autoLevelUpParty(livingRoster, run.blessings, this.rng);
+        this.audio.play('nat20');
+        this.toast.show(
+          `Long Rest + Auto Level-Up complete! ${this.autoLevelSummaries.length} hero(es) leveled optimally.`,
+        );
+      } else {
+        this.audio.play('heal');
+        this.toast.show('Long Rest complete! Full HP, spell slots & class charges restored, and gold Level Up seals unlocked!');
+      }
       this.render();
     });
     heroBanner.querySelector('#cf-leave-btn')?.addEventListener('click', () => {
@@ -331,17 +348,60 @@ export class CampfireScreen implements Screen {
     const main = document.createElement('div');
     main.className = 'campfire-main-split';
 
+    const anyPendingAuto = livingRoster.some(
+      (h) => getPendingLevelUps(h) > 0 || h.levelUpPoints > 0 || h.pendingSpellDrafts > 0,
+    );
+    const autoEnabled = Boolean(this.getSettings?.().gameplay.autoLevelUp);
+
     const desk = document.createElement('div');
     desk.className = 'campfire-desk parchment';
     desk.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px; border-bottom:1px dashed rgba(30,25,18,0.28);">
         <div>
           <div class="title-font" style="font-size:22px;">Party Chronicle &amp; Level-Up Desk</div>
-          <div style="font-size:14px; color:var(--ink-muted);">Take a Long Rest to earn +1 Level on active heroes, restore Spell Slots &amp; Class Charges, then open each hero's Level-Up Folio!</div>
+          <div style="font-size:13.5px; color:var(--ink-muted);">Take a Long Rest to earn +1 Level on active heroes, or use <strong>Auto Level-Up</strong> to pick optimal 5e stats, feats &amp; spells automatically.</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label style="display:flex; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; padding:4px 8px; border:1px solid rgba(30,25,18,0.35); border-radius:4px; background:rgba(255,255,255,0.45);">
+            <input type="checkbox" id="cf-auto-lvl-toggle" ${autoEnabled ? 'checked' : ''} />
+            <span>Auto-Level on Rest</span>
+          </label>
+          ${
+            anyPendingAuto
+              ? `<button type="button" id="cf-auto-lvl-all" class="plaque-btn plaque-primary" style="padding:5px 11px; font-size:12.5px;">⚡ Auto Level-Up All</button>`
+              : ''
+          }
         </div>
       </div>
       <div class="camp-hero-cards-grid" id="cf-hero-cards"></div>
     `;
+
+    desk.querySelector('#cf-auto-lvl-toggle')?.addEventListener('change', (e) => {
+      const s = this.getSettings?.();
+      if (s && this.commitSettings) {
+        s.gameplay.autoLevelUp = (e.target as HTMLInputElement).checked;
+        this.commitSettings(s);
+        this.audio.play('blip');
+        this.toast.show(
+          s.gameplay.autoLevelUp
+            ? 'Auto Level-Up on Rest enabled (picks optimal 5e stats, feats & spells).'
+            : 'Auto Level-Up on Rest disabled (manual folio mode).',
+        );
+      }
+    });
+
+    desk.querySelector('#cf-auto-lvl-all')?.addEventListener('click', () => {
+      const summaries = autoLevelUpParty(livingRoster, run.blessings, this.rng);
+      if (summaries.length > 0) {
+        this.autoLevelSummaries = [...this.autoLevelSummaries, ...summaries];
+        this.audio.play('nat20');
+        const msg = summaries
+          .map((s) => `${s.heroName}: ${s.picks.length > 0 ? s.picks.join(', ') : `Lv.${s.newLevel}`}`)
+          .join(' · ');
+        this.toast.show(`Auto Level-Up applied! ${msg}`);
+        this.render();
+      }
+    });
 
     const grid = desk.querySelector('#cf-hero-cards')!;
     for (const h of livingRoster) {
@@ -453,9 +513,24 @@ export class CampfireScreen implements Screen {
           .join('')
       : `<div style="font-size:14px; color:var(--ink-muted);">Click <strong>Take Long Rest</strong> above to restore 100% HP, clear Wounded stacks, refresh all Spell Slots &amp; Class Charges, and grant <strong>+1 Level</strong> to your active heroes!</div>`;
 
+    const autoSummaryHtml =
+      this.autoLevelSummaries.length > 0
+        ? `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed rgba(30,25,18,0.3);">
+            <div style="font-size:13px; font-weight:700; margin-bottom:4px;">⚡ Auto Level-Up Picks</div>
+            ${this.autoLevelSummaries
+              .map(
+                (s) =>
+                  `<div style="font-size:13px; padding:2px 0;">
+                    <strong>${s.heroName}</strong> (Lv.${s.newLevel}${s.hpGained > 0 ? `, +${s.hpGained} HP` : ''}): ${s.picks.length > 0 ? s.picks.join(' · ') : 'Class features unlocked'}
+                  </div>`,
+              )
+              .join('')}
+          </div>`
+        : '';
+
     rightCol.innerHTML = `
       <h3 class="title-font" style="margin:0 0 6px; font-size:20px;">Long Rest Chronicle</h3>
-      <div style="margin-bottom:14px;">${restSummaryHtml}</div>
+      <div style="margin-bottom:14px;">${restSummaryHtml}${autoSummaryHtml}</div>
       <h3 class="title-font" style="margin:10px 0 6px; font-size:20px; padding-top:4px;">Camp Action (1 / Sanctuary)</h3>
       <div id="cf-actions" style="display:flex; flex-direction:column; gap:6px;"></div>
     `;
@@ -553,13 +628,17 @@ export class CampfireScreen implements Screen {
       </div>`
         : '';
 
+    const canAutoHero = pendLvls > 0 || h.levelUpPoints > 0 || h.pendingSpellDrafts > 0;
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <span class="ribbon-banner">Tabletop Level-Up Folio</span>
           <h2 class="title-font" style="margin:3px 0 0; font-size:26px;">${h.isLegendary ? '👑 ' : ''}${h.name} — ${getHeroClassSummary(h)} (${getHeroSubclassLabel(h)})</h2>
         </div>
-        <button type="button" id="lf-close" class="retro-btn primary">Done &amp; Seal Folio</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          ${canAutoHero ? `<button type="button" id="lf-auto-pick" class="retro-btn parchment-btn" style="font-weight:700;">⚡ Auto-Pick Optimal</button>` : ''}
+          <button type="button" id="lf-close" class="retro-btn primary">Done &amp; Seal Folio</button>
+        </div>
       </div>
       ${unlockHtml}
       ${pendingLevelHtml}
@@ -622,6 +701,17 @@ export class CampfireScreen implements Screen {
         </div>
       </div>
     `;
+
+    card.querySelector('#lf-auto-pick')?.addEventListener('click', () => {
+      const summary = autoLevelUpHero(h, run.blessings, this.rng);
+      this.autoLevelSummaries.push(summary);
+      this.splitStatA = null;
+      this.audio.play('nat20');
+      this.toast.show(
+        `${h.name} auto-leveled to Lv.${summary.newLevel}: ${summary.picks.length > 0 ? summary.picks.join(', ') : 'Class features unlocked'}!`,
+      );
+      this.render();
+    });
 
     card.querySelector('#lf-close')?.addEventListener('click', () => {
       this.levelFolioHeroId = null;

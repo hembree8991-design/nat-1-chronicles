@@ -253,6 +253,10 @@ export class SettingsModalOverlay implements Overlay {
         s.gameplay.exactRolls = b;
         this.commit(s);
       });
+      mkChk('Auto Level-Up Party on Long Rest (Optimal 5e Stats, Feats & Spells)', s.gameplay.autoLevelUp, (b) => {
+        s.gameplay.autoLevelUp = b;
+        this.commit(s);
+      });
 
       const resetRow = document.createElement('div');
       resetRow.className = 'setting-row';

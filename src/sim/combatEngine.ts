@@ -79,6 +79,9 @@ export class CombatEngine {
   private initialEnemyTotalHp = 0;
   private reinforcementsSpawned = false;
   private dominionBonusUsedThisTurn = new Set<string>();
+  private cycleCount = 0;
+  private bahamutPartyActions = 0;
+  private seluneCrescentApplied = false;
 
   constructor(
     encounterId: EncounterId,
@@ -110,6 +113,30 @@ export class CombatEngine {
 
   public hasBlessing(id: BlessingId): boolean {
     return this.blessings.includes(id);
+  }
+
+  private getWaukeenBonus(unit: Unit): number {
+    if (unit.team !== 'hero' || !this.hasBlessing('waukeen_gilded_tide')) return 0;
+    return Math.min(4, Math.floor(Math.max(0, this.startingGold) / 50));
+  }
+
+  private hasConsciousAllyWithin(unit: Unit, rangeFt: number): boolean {
+    return this.units.some(
+      (o) => o.id !== unit.id && o.team === unit.team && isConscious(o) && dist(unit.pos, o.pos) <= rangeFt,
+    );
+  }
+
+  private grantTempHp(unit: Unit, amount: number, stack = false): boolean {
+    if (unit.team === 'hero' && this.hasBlessing('shar_empty_veil')) {
+      unit.tempHp = 0;
+      return false;
+    }
+    if (stack) {
+      unit.tempHp = (unit.tempHp ?? 0) + amount;
+    } else {
+      unit.tempHp = Math.max(unit.tempHp ?? 0, amount);
+    }
+    return true;
   }
 
   private isHardBossOrHell(): boolean {
@@ -439,6 +466,16 @@ export class CombatEngine {
         this.addStatus(u, 'frightened', u.id, 6);
       }
 
+      if (u.team === 'hero' && this.hasBlessing('shar_empty_veil')) {
+        u.tempHp = 0;
+        this.addStatus(u, 'invisible', u.id, 99);
+      }
+
+      if (u.team === 'enemy' && this.hasBlessing('bane_iron_tyranny')) {
+        this.addStatus(u, 'frightened', u.id, 6);
+        u.ac = Math.max(8, u.ac - 2);
+      }
+
       this.events.push({
         t: this.time,
         type: 'INITIATIVE_ROLLED',
@@ -457,6 +494,18 @@ export class CombatEngine {
         text: roll === 20 ? `NAT 20! INIT ${total}` : `INIT ${total}`,
         style: roll === 20 ? 'crit' : 'normal',
       });
+    }
+
+    // Tiamat's Five-Headed Avarice: if fewer than 4 conscious heroes enter battle, -20% Max HP
+    if (this.hasBlessing('tiamat_five_heads')) {
+      const consciousHeroes = this.units.filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u));
+      if (consciousHeroes.length < 4) {
+        for (const h of consciousHeroes) {
+          h.maxHp = Math.max(1, Math.floor(h.maxHp * 0.8));
+          h.baseMaxHp = Math.max(1, Math.floor(h.baseMaxHp * 0.8));
+          h.hp = Math.min(h.hp, h.maxHp);
+        }
+      }
     }
 
     if (this.hasBlessing('mask_shadow_twin')) {
@@ -670,7 +719,24 @@ export class CombatEngine {
     // 2. 6-second round clock + Periodic Status / Boon / Hazard ticks
     if (this.time >= this.nextRoundRefresh) {
       this.nextRoundRefresh += 6;
+      this.cycleCount += 1;
       this.dominionBonusUsedThisTurn.clear();
+
+      // Selune's Silver Eclipse: alternates Full Moon (even cycles, +1d6 Radiant) and Crescent Moon (odd cycles, +2 AC & Saves)
+      if (this.hasBlessing('selune_silver_eclipse')) {
+        const wantCrescent = this.cycleCount % 2 === 1;
+        if (wantCrescent !== this.seluneCrescentApplied) {
+          const delta = wantCrescent ? 2 : -2;
+          this.seluneCrescentApplied = wantCrescent;
+          for (const h of this.units) {
+            if (h.team === 'hero' && !h.isShadowDecoy && h.state !== 'dead') {
+              h.ac += delta;
+              h.itemSaveBonus = (h.itemSaveBonus ?? 0) + delta;
+            }
+          }
+        }
+      }
+
       for (const u of this.units) {
         if (!isConscious(u)) continue;
         u.reactionAvailable = true;
@@ -685,8 +751,34 @@ export class CombatEngine {
         if (u.team === 'hero' && !u.isShadowDecoy && this.hasBlessing('ilmater_martyrdom') && isConscious(u)) {
           this.applyHealing(u, u, this.rng.d(6), "Ilmater's Regen");
         }
+        if (
+          u.team === 'hero' &&
+          !u.isShadowDecoy &&
+          this.hasBlessing('sune_rapturous_aura') &&
+          isConscious(u) &&
+          this.hasConsciousAllyWithin(u, 15)
+        ) {
+          this.applyHealing(u, u, this.rng.d(4), "Sune's Aura");
+        }
         if (this.endlessHazard === 'Scorching Brazier Arena' && isConscious(u)) {
           this.applyDamage(u, u, 2, 'fire', false, 'Brazier Hazard');
+        }
+      }
+
+      // Talos's Cataclysm Oath: every 2nd cycle, lightning strikes 1 random conscious hero for 1d6 Lightning
+      if (this.hasBlessing('talos_cataclysm_oath') && this.cycleCount % 2 === 0) {
+        const consciousHeroes = this.units.filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u));
+        if (consciousHeroes.length > 0) {
+          const victim = consciousHeroes[Math.floor(this.rng.chance() * consciousHeroes.length)];
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: victim.id,
+            team: victim.team,
+            text: 'TALOS RECOIL!',
+            style: 'danger',
+          });
+          this.applyDamage(victim, victim, this.rng.d(6), 'lightning', false, "Talos's Recoil");
         }
       }
 
@@ -1374,15 +1466,16 @@ export class CombatEngine {
       isConscious(unit)
     ) {
       const thp = this.rng.d(6) + 4;
-      unit.tempHp = Math.max(unit.tempHp ?? 0, thp);
-      this.events.push({
-        t: this.time,
-        type: 'CALLOUT',
-        unitId: unit.id,
-        team: unit.team,
-        text: `SOVEREIGN WARD +${thp}`,
-        style: 'gold',
-      });
+      if (this.grantTempHp(unit, thp)) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: `SOVEREIGN WARD +${thp}`,
+          style: 'gold',
+        });
+      }
     }
 
     // Arcane Backlash Aura (Hard / Hell): casting L3+ spell within 20 ft of a Backlash enemy deals 1d6*slotLevel Psychic recoil!
@@ -1482,7 +1575,7 @@ export class CombatEngine {
       } else {
         for (const ally of this.units) {
           if (ally.team === 'hero' && isConscious(ally)) {
-            ally.tempHp = Math.max(ally.tempHp ?? 0, this.rng.d(8) + 4);
+            this.grantTempHp(ally, this.rng.d(8) + 4);
           }
         }
       }
@@ -1497,6 +1590,64 @@ export class CombatEngine {
       isConscious(unit)
     ) {
       this.triggerFreeCounterStrike(unit, 'CYRIC SURGE!');
+    }
+
+    // Silvanus's Living Roots: every 2nd hero action entangles nearest foe for 1d6 Piercing + DC 13 STR save or Restrained (4s)
+    if (
+      unit.team === 'hero' &&
+      !unit.isShadowDecoy &&
+      p.economy === 'action' &&
+      this.hasBlessing('silvanus_living_roots') &&
+      (unit.actionsThisFight ?? 0) % 2 === 0 &&
+      isConscious(unit)
+    ) {
+      const foe = this.units
+        .filter((u) => u.team === 'enemy' && isConscious(u))
+        .sort((a, b) => dist(unit.pos, a.pos) - dist(unit.pos, b.pos))[0];
+      if (foe) {
+        this.applyDamage(unit, foe, this.rng.d(6), 'piercing', false, "Silvanus's Roots");
+        if (isConscious(foe)) {
+          const save = rollSave(this.rng, foe, 'str', 13);
+          if (!save.success) {
+            this.addStatus(foe, 'restrained', unit.id, 4);
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: foe.id,
+              team: foe.team,
+              text: 'ROOT-BOUND!',
+              style: 'gold',
+            });
+          }
+        }
+      }
+    }
+
+    // Bahamut's Platinum Breath: every 4th party action blasts nearest enemy 2d8 Radiant & grants +6 Temp HP to lowest-HP ally
+    if (unit.team === 'hero' && !unit.isShadowDecoy && p.economy === 'action' && this.hasBlessing('bahamut_platinum_breath')) {
+      this.bahamutPartyActions += 1;
+      if (this.bahamutPartyActions % 4 === 0 && isConscious(unit)) {
+        const foe = this.units
+          .filter((u) => u.team === 'enemy' && isConscious(u))
+          .sort((a, b) => dist(unit.pos, a.pos) - dist(unit.pos, b.pos))[0];
+        if (foe) {
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: unit.id,
+            team: unit.team,
+            text: 'PLATINUM BREATH!',
+            style: 'gold',
+          });
+          this.applyDamage(unit, foe, this.rng.roll('2d8').total, 'radiant', false, "Bahamut's Breath");
+        }
+        const lowest = this.units
+          .filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u))
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (lowest) {
+          this.grantTempHp(lowest, 6, true);
+        }
+      }
     }
 
     // If main action finished, allow Haste extra attack + Bonus Action!
@@ -1752,7 +1903,9 @@ export class CombatEngine {
     point?: Vec2,
     powerMult = 1.0,
   ): void {
-    const agonyBonus = unit.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (unit.agonyStacks ?? 0) : 0;
+    const agonyBonus =
+      (unit.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (unit.agonyStacks ?? 0) : 0) +
+      this.getWaukeenBonus(unit);
     const hazardSpellMult = this.endlessHazard === 'Arcane Overcharge' && ab.kind === 'spell' ? 1.25 : 1.0;
     const totalMult = powerMult * hazardSpellMult;
 
@@ -1799,7 +1952,7 @@ export class CombatEngine {
       }
       case 'wild_shape': {
         const bonusHp = this.rng.roll(ab.healDice ?? '2d8').total + (ab.healFlat ?? 10);
-        unit.tempHp = Math.max(unit.tempHp ?? 0, bonusHp);
+        this.grantTempHp(unit, bonusHp);
         this.addStatus(unit, 'raging', unit.id, 18);
         this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: `WILD SHAPE (+${bonusHp} THP)!`, style: 'gold' });
         break;
@@ -1862,13 +2015,37 @@ export class CombatEngine {
         const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
         if (!tgt) return;
         this.events.push({ t: this.time, type: 'PROJECTILE', from: { ...unit.pos }, to: { ...tgt.pos }, kind: ab.damageType === 'fire' ? 'firebolt' : 'sacred_flame', targetId: tgt.id });
-        const atk = rollAttack(this.rng, unit, tgt, (ab.attackBonus ?? unit.spellAttackBonus ?? 5) + agonyBonus, ab.isRanged, 20, this.units);
+        const sharAmbush = unit.team === 'hero' && this.hasBlessing('shar_empty_veil') && hasStatus(unit, 'invisible');
+        const suneAtk = unit.team === 'hero' && this.hasBlessing('sune_rapturous_aura') && this.hasConsciousAllyWithin(unit, 15) ? 2 : 0;
+        const suneDefPenalty = tgt.team === 'hero' && this.hasBlessing('sune_rapturous_aura') && this.hasConsciousAllyWithin(tgt, 15) ? -1 : 0;
+        const baneAtk = unit.team === 'hero' && this.hasBlessing('bane_iron_tyranny') ? (unit.baneKillStacks ?? 0) * 2 : 0;
+        let spellCritMin = sharAmbush ? 18 : 20;
+        if (unit.team === 'enemy' && this.hasBlessing('tharizdun_entropic_rift')) spellCritMin = Math.min(spellCritMin, 19);
+        const atk = rollAttack(
+          this.rng,
+          unit,
+          tgt,
+          (ab.attackBonus ?? unit.spellAttackBonus ?? 5) + agonyBonus + suneAtk + suneDefPenalty + baneAtk,
+          ab.isRanged,
+          spellCritMin,
+          this.units,
+        );
+        if (sharAmbush) {
+          unit.statuses = unit.statuses.filter((s) => s.kind !== 'invisible');
+        }
+        if (atk.result === 'crit' && unit.team === 'enemy' && this.hasBlessing('tyr_scales_of_justice') && !unit.justiceMarked) {
+          unit.justiceMarked = true;
+          this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MARKED BY JUSTICE!', style: 'gold' });
+        }
         this.emitAttackEvent(unit, tgt, ab.name, atk);
         if (atk.result === 'hit' || atk.result === 'crit') {
           const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
           const raw = this.rng.roll(ab.damageDice ?? '1d10', atk.result === 'crit').total + arcaneBonus;
           const dmg = Math.max(1, Math.round(raw * totalMult));
           this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'force', atk.result === 'crit', ab.name);
+          if (unit.team === 'hero') {
+            this.applyHeroOnHitPatronProcs(unit, tgt, atk.result === 'crit', true);
+          }
           if (ab.statusEffect && isConscious(tgt)) {
             this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
           }
@@ -2300,6 +2477,25 @@ export class CombatEngine {
     const oilBonus = attacker.stagedBuffs?.includes('oil_sharpness') ? 2 : 0;
     const warAtkBonus =
       attacker.team === 'hero' && this.hasBlessing('blessing_war') ? 1 : 0;
+    const gondAtkBonus =
+      attacker.team === 'hero' && this.hasBlessing('gond_clockwork_arsenal') ? 1 : 0;
+    const waukeenAtkBonus = this.getWaukeenBonus(attacker);
+    const suneAtkBonus =
+      attacker.team === 'hero' &&
+      this.hasBlessing('sune_rapturous_aura') &&
+      this.hasConsciousAllyWithin(attacker, 15)
+        ? 2
+        : 0;
+    const suneDefPenalty =
+      target.team === 'hero' &&
+      this.hasBlessing('sune_rapturous_aura') &&
+      this.hasConsciousAllyWithin(target, 15)
+        ? -1
+        : 0;
+    const baneAtkBonus =
+      attacker.team === 'hero' && this.hasBlessing('bane_iron_tyranny')
+        ? (attacker.baneKillStacks ?? 0) * 2
+        : 0;
     const ascWrathAtk =
       attacker.team === 'hero' && this.hasBlessing('asc_domain_wrath') ? 2 : 0;
     const ascOverloadAtk =
@@ -2310,26 +2506,53 @@ export class CombatEngine {
       attacker.team === 'hero' &&
       this.hasBlessing('blessing_shadow') &&
       (attacker.archetype === 'skirmisher' || ab.damageType === 'piercing');
+    const sharAmbush =
+      attacker.team === 'hero' &&
+      this.hasBlessing('shar_empty_veil') &&
+      hasStatus(attacker, 'invisible');
     let effCritMin = isShadowStrike ? Math.min(ab.critMin ?? 20, 19) : (ab.critMin ?? 20);
+    if (sharAmbush) {
+      effCritMin = Math.min(effCritMin, 18);
+    }
     if (
       attacker.team === 'hero' &&
       (this.hasBlessing('bhaal_crimson_tithe') || this.hasBlessing('asc_pact_overload'))
     ) {
       effCritMin = Math.min(effCritMin, 19);
     }
+    if (attacker.team === 'enemy' && this.hasBlessing('tharizdun_entropic_rift')) {
+      effCritMin = Math.min(effCritMin, 19);
+    }
     if (this.endlessHazard === 'Bloodmoon Frenzy') {
       effCritMin = Math.min(effCritMin, 19);
     }
+
+    const totalAtkBonus =
+      (ab.attackBonus ?? 4) +
+      oilBonus +
+      warAtkBonus +
+      gondAtkBonus +
+      waukeenAtkBonus +
+      suneAtkBonus +
+      suneDefPenalty +
+      baneAtkBonus +
+      ascWrathAtk +
+      ascOverloadAtk +
+      agonyBonus;
 
     let atk = rollAttack(
       this.rng,
       attacker,
       target,
-      (ab.attackBonus ?? 4) + oilBonus + warAtkBonus + ascWrathAtk + ascOverloadAtk + agonyBonus,
+      totalAtkBonus,
       ab.isRanged,
       effCritMin,
       this.units,
     );
+
+    if (sharAmbush) {
+      attacker.statuses = attacker.statuses.filter((s) => s.kind !== 'invisible');
+    }
 
     // Beshaba's Loaded Dice: Hero Nat 1 triggers free counter-attack/cantrip; Enemy Nat 20 deals 2d6 Psychic backlash!
     if (this.hasBlessing('beshaba_loaded_dice')) {
@@ -2362,11 +2585,29 @@ export class CombatEngine {
         this.rng,
         attacker,
         target,
-        (ab.attackBonus ?? 4) + oilBonus + warAtkBonus + ascWrathAtk + ascOverloadAtk + agonyBonus,
+        totalAtkBonus,
         ab.isRanged,
         effCritMin,
         this.units,
       );
+    }
+
+    // Tyr's Scales of Justice: enemy crits mark the attacker for Justice (Advantage + 1d8 Radiant)
+    if (
+      atk.result === 'crit' &&
+      attacker.team === 'enemy' &&
+      this.hasBlessing('tyr_scales_of_justice') &&
+      !attacker.justiceMarked
+    ) {
+      attacker.justiceMarked = true;
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: attacker.id,
+        team: attacker.team,
+        text: 'MARKED BY JUSTICE!',
+        style: 'gold',
+      });
     }
 
     // Shield Reaction check (any hero knowing Shield + L1 slot)
@@ -2477,6 +2718,9 @@ export class CombatEngine {
       let dmg = this.rng.roll(ab.damageDice ?? '1d6', isCrit).total + oilBonus;
       if (attacker.team === 'hero' && !ab.isRanged && this.hasBlessing('blessing_war')) {
         dmg += 2;
+      }
+      if (attacker.team === 'hero' && this.hasBlessing('gond_clockwork_arsenal')) {
+        dmg += 1;
       }
       if (attacker.team === 'hero' && this.hasBlessing('asc_domain_wrath')) {
         dmg += this.rng.d(6);
@@ -2666,6 +2910,15 @@ export class CombatEngine {
         }
       }
 
+      if (attacker.team === 'hero') {
+        const isFinesseOrRanged = Boolean(
+          ab.isRanged ||
+            ab.damageType === 'piercing' ||
+            attacker.stats.dex >= attacker.stats.str,
+        );
+        this.applyHeroOnHitPatronProcs(attacker, target, isCrit, isFinesseOrRanged);
+      }
+
       if (attacker.extraWeaponDmgDice && isConscious(target)) {
         const extraDmg = this.rng.roll(attacker.extraWeaponDmgDice, isCrit).total;
         if (extraDmg > 0) {
@@ -2709,6 +2962,90 @@ export class CombatEngine {
             style: 'danger',
           });
         }
+      }
+    }
+  }
+
+  private applyHeroOnHitPatronProcs(
+    attacker: Unit,
+    target: Unit,
+    isCrit: boolean,
+    isRangedOrFinesseOrSpell: boolean,
+  ): void {
+    if (attacker.team !== 'hero' || target.team !== 'enemy') return;
+
+    // Selune's Silver Eclipse (Full Moon phase: even cycles): +1d6 Radiant
+    if (this.hasBlessing('selune_silver_eclipse') && this.cycleCount % 2 === 0 && isConscious(target)) {
+      this.applyDamage(attacker, target, this.rng.d(6), 'radiant', isCrit, "Selune's Full Moon");
+    }
+
+    // Tyr's Scales of Justice: +1d8 Radiant vs Justice-marked enemies
+    if (this.hasBlessing('tyr_scales_of_justice') && target.justiceMarked && isConscious(target)) {
+      this.applyDamage(attacker, target, this.rng.d(8), 'radiant', isCrit, "Tyr's Judgment");
+    }
+
+    // Corellon's Blade Dance: ranged, finesse, and spell hits add +1d4 Force
+    if (this.hasBlessing('corellon_blade_dance') && isRangedOrFinesseOrSpell && isConscious(target)) {
+      this.applyDamage(attacker, target, this.rng.d(4), 'force', false, "Corellon's Grace");
+    }
+
+    // Bane's Iron Tyranny: +1d6 Force per kill stack (up to 3 stacks)
+    if (this.hasBlessing('bane_iron_tyranny') && (attacker.baneKillStacks ?? 0) > 0 && isConscious(target)) {
+      const stacks = attacker.baneKillStacks ?? 0;
+      const bonusDmg = this.rng.roll(`${stacks}d6`).total;
+      this.applyDamage(attacker, target, bonusDmg, 'force', false, "Bane's Tyranny");
+    }
+
+    // Tharizdun's Entropic Rift: +2d6 Force on hero hits
+    if (this.hasBlessing('tharizdun_entropic_rift') && isConscious(target)) {
+      this.applyDamage(attacker, target, this.rng.roll('2d6').total, 'force', isCrit, "Tharizdun's Rift");
+    }
+
+    // Tiamat's Five-Headed Avarice: cycling +1d6 elemental (Fire/Cold/Lightning/Acid/Poison)
+    if (this.hasBlessing('tiamat_five_heads') && isConscious(target)) {
+      const elems: DamageType[] = ['fire', 'cold', 'lightning', 'acid', 'poison'];
+      const idx = (attacker.tiamatCycleIdx ?? 0) % elems.length;
+      attacker.tiamatCycleIdx = idx + 1;
+      this.applyDamage(attacker, target, this.rng.d(6), elems[idx], isCrit, "Tiamat's Fang");
+    }
+
+    // Talos's Cataclysm Oath: hero hits arc +1d8 Lightning to a 2nd enemy within 20 ft
+    if (this.hasBlessing('talos_cataclysm_oath')) {
+      const arcTarget = this.units
+        .filter((u) => u.team === 'enemy' && u.id !== target.id && isConscious(u) && dist(u.pos, target.pos) <= 20)
+        .sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos))[0];
+      if (arcTarget) {
+        this.applyDamage(attacker, arcTarget, this.rng.d(8), 'lightning', false, "Talos's Arc");
+      }
+    }
+
+    // Kelemvor's Fated Verdict: execute non-bosses <25% HP, or deal +2d8 Necrotic to bosses <25% HP
+    if (
+      this.hasBlessing('kelemvor_fated_verdict') &&
+      isConscious(target) &&
+      target.hp > 0 &&
+      target.hp < target.maxHp * 0.25
+    ) {
+      if (!target.isBoss) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: target.id,
+          team: target.team,
+          text: 'FATED VERDICT!',
+          style: 'gold',
+        });
+        this.applyDamage(attacker, target, target.hp + (target.tempHp ?? 0) + 10, 'necrotic', false, "Kelemvor's Verdict");
+      } else {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: target.id,
+          team: target.team,
+          text: 'FATED VERDICT!',
+          style: 'gold',
+        });
+        this.applyDamage(attacker, target, this.rng.roll('2d8').total, 'necrotic', false, "Kelemvor's Verdict");
       }
     }
   }
@@ -2762,7 +3099,15 @@ export class CombatEngine {
       if (this.hasBlessing('asc_pact_treasury') && this.startingGold > 100) {
         mult *= 1.1;
       }
+      if (this.hasBlessing('tharizdun_entropic_rift')) {
+        mult *= 1.25;
+      }
       if (mult !== 1) amount = Math.max(1, Math.round(amount * mult));
+    }
+
+    // Shar's Empty Veil: +30% outgoing hero damage
+    if (source.team === 'hero' && target.team === 'enemy' && this.hasBlessing('shar_empty_veil') && amount > 0) {
+      amount = Math.max(1, Math.round(amount * 1.3));
     }
 
     // Ilmater's Martyrdom Price: -25% hero damage vs targets above 75% HP
@@ -2777,6 +3122,8 @@ export class CombatEngine {
     }
 
     // 12-Damage-Type Immunity / Resistance / Vulnerability Matrix
+    const ignoresRes =
+      source.team === 'hero' && target.team === 'enemy' && this.hasBlessing('tharizdun_entropic_rift');
     if (target.immunities?.includes(damageType)) {
       amount = 0;
     } else {
@@ -2784,6 +3131,7 @@ export class CombatEngine {
         damageType === 'slashing' || damageType === 'piercing' || damageType === 'bludgeoning';
       if (
         amount > 0 &&
+        !ignoresRes &&
         (target.resistances?.includes(damageType) || (isPhysical && hasStatus(target, 'raging')))
       ) {
         amount = Math.floor(amount / 2);
@@ -3053,6 +3401,27 @@ export class CombatEngine {
       }
 
       if (target.team === 'hero') {
+        // Lathander's Dawn Rebirth: once per fight per hero, dropping to 0 HP revives at 25% HP and blasts foes within 15 ft for 1d8 Radiant!
+        if (this.hasBlessing('lathander_dawn_rebirth') && !target.lathanderRebirthUsed) {
+          target.lathanderRebirthUsed = true;
+          target.hp = Math.max(1, Math.ceil(target.maxHp * 0.25));
+          target.state = 'idle';
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: target.id,
+            team: target.team,
+            text: 'DAWN REBIRTH!',
+            style: 'gold',
+          });
+          for (const foe of this.units) {
+            if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 15 + foe.radius) {
+              this.applyDamage(target, foe, this.rng.d(8), 'radiant', false, "Lathander's Dawn");
+            }
+          }
+          return;
+        }
+
         target.state = 'downed';
         target.deathSaves = { s: 0, f: 0 };
         this.events.push({
@@ -3070,6 +3439,24 @@ export class CombatEngine {
           text: 'DOWNED!',
           style: 'danger',
         });
+
+        // Tyr's Scales of Justice: any enemy that downs a hero is Marked by Justice
+        if (
+          source.team === 'enemy' &&
+          this.hasBlessing('tyr_scales_of_justice') &&
+          !source.justiceMarked &&
+          isConscious(source)
+        ) {
+          source.justiceMarked = true;
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: source.id,
+            team: source.team,
+            text: 'MARKED BY JUSTICE!',
+            style: 'gold',
+          });
+        }
       } else {
         target.state = 'dead';
         this.events.push({
@@ -3101,6 +3488,18 @@ export class CombatEngine {
           source.timer = 0.99;
           this.events.push({ t: this.time, type: 'CALLOUT', unitId: source.id, team: 'hero', text: 'KILL RESET!', style: 'crit' });
         }
+        // Bane's Iron Tyranny: kills grant stacking +2 Atk & +1d6 Force (max 3 stacks)
+        if (source.team === 'hero' && this.hasBlessing('bane_iron_tyranny') && isConscious(source)) {
+          source.baneKillStacks = Math.min(3, (source.baneKillStacks ?? 0) + 1);
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: source.id,
+            team: 'hero',
+            text: `TYRANNY x${source.baneKillStacks}`,
+            style: 'gold',
+          });
+        }
       }
 
       // Myrkul's Death Harvest: any death grants lowest-HP hero 1d8+3 Temp HP & +1d6 Necrotic stack (max 3x)
@@ -3110,7 +3509,7 @@ export class CombatEngine {
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (lowest) {
           const thp = this.rng.d(8) + 3;
-          lowest.tempHp = (lowest.tempHp ?? 0) + thp;
+          this.grantTempHp(lowest, thp, true);
           this.myrkulHarvestStacks = Math.min(3, this.myrkulHarvestStacks + 1);
           this.events.push({ t: this.time, type: 'CALLOUT', unitId: lowest.id, team: 'hero', text: `HARVEST +${thp} THP`, style: 'gold' });
         }
@@ -3124,8 +3523,12 @@ export class CombatEngine {
       this.encounterId === 'act3_boss';
     const isEliteEnc =
       this.encounterId === 'elite_pack' ||
+      this.encounterId === 'act1_elite_ogre' ||
+      this.encounterId === 'act1_elite_gnoll_pack' ||
       this.encounterId === 'act2_elite' ||
-      this.encounterId === 'act3_elite';
+      this.encounterId === 'act2_elite_golem' ||
+      this.encounterId === 'act3_elite' ||
+      this.encounterId === 'act3_elite_titans';
     if (
       target.team === 'enemy' &&
       !this.reinforcementsSpawned &&
@@ -3159,16 +3562,37 @@ export class CombatEngine {
             ? 2
             : 0;
 
-    const pool: Array<{ tplId: 'goblin_skirmisher' | 'goblin_archer' | 'goblin_shaman'; y: number }> =
-      isBossEnc
-        ? [
-            { tplId: 'goblin_shaman', y: -14 },
-            { tplId: 'goblin_skirmisher', y: 14 },
-          ]
-        : [
-            { tplId: 'goblin_archer', y: -14 },
-            { tplId: 'goblin_skirmisher', y: 14 },
-          ];
+    type ReinfKey = keyof typeof ENEMY_TEMPLATES;
+    const pool: Array<{ tplId: ReinfKey; y: number }> =
+      this.actNumber === 3
+        ? isBossEnc
+          ? [
+              { tplId: 'abyssal_warlock', y: -14 },
+              { tplId: 'hellhound_alpha', y: 14 },
+            ]
+          : [
+              { tplId: 'cambion_lancer', y: -14 },
+              { tplId: 'hellhound_alpha', y: 14 },
+            ]
+        : this.actNumber === 2
+          ? isBossEnc
+            ? [
+                { tplId: 'cult_fanatic', y: -14 },
+                { tplId: 'skeleton_guard', y: 14 },
+              ]
+            : [
+                { tplId: 'skeleton_marksman', y: -14 },
+                { tplId: 'skeleton_guard', y: 14 },
+              ]
+          : isBossEnc
+            ? [
+                { tplId: 'goblin_shaman', y: -14 },
+                { tplId: 'orc_raider', y: 14 },
+              ]
+            : [
+                { tplId: 'bandit_crossbowman', y: -14 },
+                { tplId: 'kobold_skirmisher', y: 14 },
+              ];
 
     for (const sp of pool) {
       const tpl = ENEMY_TEMPLATES[sp.tplId];
@@ -3254,8 +3678,14 @@ export class CombatEngine {
     if (source.team === 'hero' && this.hasBlessing('blessing_mercy')) {
       amount = Math.ceil(amount * 1.3);
     }
+    if (source.team === 'hero' && this.hasBlessing('lathander_dawn_rebirth')) {
+      amount = Math.ceil(amount * 1.25);
+    }
     if (target.team === 'hero' && this.hasBlessing('bhaal_crimson_tithe')) {
       amount = Math.max(1, Math.floor(amount * 0.5));
+    }
+    if (target.team === 'hero' && this.hasBlessing('bane_iron_tyranny')) {
+      amount = Math.max(1, Math.floor(amount * 0.7));
     }
     if (target.team === 'hero' && this.hasBlessing('asc_pact_dominion')) {
       amount = Math.max(1, Math.floor(amount * 0.8));
@@ -3273,6 +3703,10 @@ export class CombatEngine {
       amount = Math.floor(amount * Math.max(0, 1 - 0.25 * this.fatigueStacks));
     }
     const wasDowned = target.state === 'downed';
+    const baneCap =
+      target.team === 'hero' && this.hasBlessing('bane_iron_tyranny')
+        ? Math.max(target.hp, Math.floor(target.maxHp * 0.75))
+        : target.maxHp;
 
     if (wasDowned) {
       const mercyRelief =
@@ -3286,7 +3720,7 @@ export class CombatEngine {
         target.state = 'idle';
         target.deathSaves = { s: 0, f: 0 };
         target.woundedSkipBonus = false;
-        target.hp = Math.min(target.maxHp, amount);
+        target.hp = Math.min(baneCap, target.maxHp, amount);
       } else {
         // Anti-yo-yo: +1 Wounded stack (-10% maxHp) & skip next Bonus Action
         const existingWounded = target.statuses.find((s) => s.kind === 'wounded');
@@ -3306,7 +3740,7 @@ export class CombatEngine {
         target.state = 'idle';
         target.deathSaves = { s: 0, f: 0 };
         target.woundedSkipBonus = true;
-        target.hp = Math.min(target.maxHp, amount);
+        target.hp = Math.min(baneCap, target.maxHp, amount);
       }
 
       this.events.push({
@@ -3326,7 +3760,7 @@ export class CombatEngine {
         style: mercyRelief ? 'gold' : 'normal',
       });
     } else {
-      target.hp = Math.min(target.maxHp, target.hp + amount);
+      target.hp = Math.min(baneCap, target.maxHp, target.hp + amount);
     }
 
     this.events.push({
@@ -3342,6 +3776,34 @@ export class CombatEngine {
   }
 
   private rollDeathSave(unit: Unit): void {
+    // Kelemvor's Fated Verdict: heroes automatically succeed their 1st Death Save each battle
+    if (unit.team === 'hero' && this.hasBlessing('kelemvor_fated_verdict') && !unit.kelemvorDeathSaveUsed) {
+      unit.kelemvorDeathSaveUsed = true;
+      unit.deathSaves.s = Math.min(3, unit.deathSaves.s + 1);
+      this.events.push({
+        t: this.time,
+        type: 'DEATH_SAVE_ROLLED',
+        unitId: unit.id,
+        unitName: unit.name,
+        roll: 15,
+        outcome: 'success',
+        successes: unit.deathSaves.s,
+        failures: unit.deathSaves.f,
+      });
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: unit.id,
+        team: unit.team,
+        text: "KELEMVOR'S STAY!",
+        style: 'gold',
+      });
+      if (unit.deathSaves.s >= 3) {
+        unit.state = 'stable';
+      }
+      return;
+    }
+
     const roll = this.rng.d(20);
     let outcome: 'success' | 'fail' | 'crit_fail' | 'nat20';
 

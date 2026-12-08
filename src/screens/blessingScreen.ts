@@ -1,23 +1,73 @@
+import { BACKGROUND_LIST, type BackgroundId } from '../data/backgrounds.ts';
 import {
   PATRON_PROFILES,
   pickBlessingChoices,
   pickPatronAscensionChoices,
   type BlessingDef,
 } from '../data/blessings.ts';
+import { RACE_LIST, RACES, type RaceId } from '../data/races.ts';
+import { CLASS_SPELL_LISTS, SPELLS } from '../data/spells.ts';
+import { TRAITS } from '../data/traits.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import {
+  ALL_CLASS_IDS,
+  CAMP_FEAT_POOL,
+  CLASS_FIGHTING_STYLES,
+  CLASS_SPECS,
+  CLASS_SUBCLASSES,
+  POINT_BUY_BUDGET,
+  POINT_BUY_COSTS,
+  computeEffectiveSheet,
+  computePointBuySpent,
+  createCustomAvatarHero,
+  getClassStatPriority,
+  type AnyClassId,
+  type CustomAvatarSpec,
+} from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
-import { advanceToNextAct, grantBlessing, type RunState } from '../sim/economy.ts';
+import { advanceToNextAct, grantBlessing, installMortalAvatar, type RunState } from '../sim/economy.ts';
+import { mod } from '../sim/rules5e.ts';
+import type { AbilityScore, AiBias, LawAxis, MoralAxis, TraitId } from '../sim/types.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
+
+function fmtMod(n: number): string {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
+const STAT_KEYS: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+const STAT_LABELS: Record<AbilityScore, string> = {
+  str: 'STR',
+  dex: 'DEX',
+  con: 'CON',
+  int: 'INT',
+  wis: 'WIS',
+  cha: 'CHA',
+};
+
+const TRAIT_LIST = Object.values(TRAITS);
+const AI_BIASES: Array<{ id: AiBias; label: string }> = [
+  { id: 'balanced', label: 'Balanced Tactics' },
+  { id: 'aggressive', label: 'Aggressive Focus' },
+  { id: 'protective', label: 'Protective & Support' },
+];
+const LAW_AXES: LawAxis[] = ['lawful', 'neutral', 'chaotic'];
+const MORAL_AXES: MoralAxis[] = ['good', 'neutral', 'evil'];
+
+function titleCase(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 export class BlessingScreen implements Screen {
   private root: HTMLElement | null = null;
   private topBar: TopBarUI | null = null;
   private phase: 'start' | 'post_act' | 'endless_pit' = 'start';
   private choices: BlessingDef[] = [];
+  private omenCycle = 0;
+  private modalEl: HTMLElement | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -30,20 +80,14 @@ export class BlessingScreen implements Screen {
 
   public enter(_id: ScreenId, params?: Record<string, unknown>): void {
     const run = this.getRunState();
+    this.omenCycle = 0;
     this.phase =
       params?.phase === 'endless_pit'
         ? 'endless_pit'
         : params?.phase === 'post_act'
           ? 'post_act'
           : 'start';
-    const rng = new SeededRng(
-      run.seed + (this.phase === 'post_act' ? 9187 * run.act : this.phase === 'endless_pit' ? (run.endless?.wave ?? 1) * 613 : 313),
-    );
-    if (this.phase === 'post_act' && run.selectedPatronId) {
-      this.choices = pickPatronAscensionChoices(rng, run.selectedPatronId, run.blessings);
-    } else {
-      this.choices = pickBlessingChoices(rng, run.blessings, 3);
-    }
+    this.rollChoices(run);
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
@@ -59,6 +103,44 @@ export class BlessingScreen implements Screen {
     this.root.style.background = 'radial-gradient(ellipse at 50% 40%, rgba(28, 22, 18, 0.55) 0%, rgba(12, 9, 7, 0.88) 100%)';
     this.uiRoot.appendChild(this.root);
     this.render();
+  }
+
+  private rollChoices(run: RunState): void {
+    const baseSeed =
+      run.seed +
+      (this.phase === 'post_act'
+        ? 9187 * run.act
+        : this.phase === 'endless_pit'
+          ? (run.endless?.wave ?? 1) * 613
+          : 313) +
+      this.omenCycle * 7919;
+    const rng = new SeededRng(baseSeed);
+    if (this.phase === 'post_act' && run.selectedPatronId) {
+      this.choices = pickPatronAscensionChoices(rng, run.selectedPatronId, run.blessings);
+    } else {
+      this.choices = pickBlessingChoices(rng, run.blessings, 3);
+    }
+  }
+
+  private finishAfterBlessing(run: RunState, b: BlessingDef, customToast?: string): void {
+    this.audio.play('nat20');
+    this.toast.show(
+      customToast ??
+        `${b.sacrificial ? 'Dark Pact sealed:' : this.phase === 'post_act' ? 'Patron Ascension claimed:' : 'Blessed by'} ${b.name}!`,
+    );
+    if (this.phase === 'endless_pit') {
+      this.router.goTo('CAMPFIRE', { endlessPit: true });
+    } else if (this.phase === 'post_act') {
+      if (run.act < 3) {
+        advanceToNextAct(run);
+        this.toast.show(`Entered Act ${run.act}! Prepare for tougher foes & higher levels.`);
+        this.router.goTo('ACT_MAP');
+      } else {
+        this.router.goTo('RUN_SUMMARY', { victory: true });
+      }
+    } else {
+      this.router.goTo('ACT_MAP');
+    }
   }
 
   private render(): void {
@@ -97,7 +179,7 @@ export class BlessingScreen implements Screen {
           ? run.act < 3
             ? `Your Level ${run.activeParty[0]?.level ?? 6} champions press onward into Act ${run.act + 1}. Choose a Godly Boon or risk a Sacrificial Pact.`
             : 'The Obsidian Arch-Warlord has fallen! Claim your final Boon and seal your Level 12 Chronicle (unlocking Endless Mode!).'
-          : 'Your Level 3 Starter Party stands before the shrine. Your chosen Patron will remain bound to your party across all 3 Acts, returning after every Act Boss with Ascension Blessings.';
+          : 'Your Level 3 Starter Party stands before the shrine of 34 deities. Your chosen Patron remains bound across all 3 Acts, returning after every Act Boss with Ascension Blessings.';
 
     this.root.innerHTML = '';
 
@@ -105,14 +187,30 @@ export class BlessingScreen implements Screen {
     shell.className = 'blessing-shell altar-shell';
     shell.innerHTML = `
       <div class="altar-banner parchment">
-        <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px;">
-          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && patronProfile ? `${patronProfile.sigil} ${patronProfile.name.toUpperCase()} · ACT ${run.act} ASCENSION` : isPost ? `ACT ${run.act} VICTORY VISITATION` : 'GOD / PATRON VISITATION'}</div>
+        <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px;">
+          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && patronProfile ? `${patronProfile.sigil} ${patronProfile.name.toUpperCase()} · ACT ${run.act} ASCENSION` : isPost ? `ACT ${run.act} VICTORY VISITATION` : 'GOD / PATRON VISITATION · 34 DEITIES'}</div>
           <h1 class="title-font" style="margin:2px 0; font-size:22px;">${heading}</h1>
-          <p style="margin:0; font-size:11.5px; color:var(--ink-muted); max-width:760px;">${subtext}</p>
+          <p style="margin:0; font-size:12px; max-width:760px;">${subtext}</p>
+          ${
+            !isPost
+              ? `<div style="margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+                  <button type="button" class="plaque-btn" id="btn-cycle-omen" style="padding:5px 12px; font-size:12px;">
+                    ✦ Consult Another Omen (Cycle Pantheon)
+                  </button>
+                </div>`
+              : ''
+          }
         </div>
       </div>
       <div class="blessing-cards-row" id="bless-cards"></div>
     `;
+
+    shell.querySelector('#btn-cycle-omen')?.addEventListener('click', () => {
+      this.omenCycle += 1;
+      this.rollChoices(run);
+      this.audio.play('blip');
+      this.render();
+    });
 
     const row = shell.querySelector('#bless-cards')!;
     for (const b of this.choices) {
@@ -139,6 +237,15 @@ export class BlessingScreen implements Screen {
           </div>
         `;
 
+      const btnLabel =
+        b.id === 'ao_mortal_avatar'
+          ? '✦ Forge Mortal Avatar Sheet'
+          : b.sacrificial
+            ? `Seal Dark Pact (${b.domain})`
+            : isPost
+              ? `Accept Ascension (${b.domain})`
+              : `Swear ${b.domain} Oath`;
+
       card.innerHTML = `
         <div class="tarot-top-trim">
           <span class="${sealClass}">${b.sacrificial ? 'CRACKED SEAL · ' : ''}${b.domain}</span>
@@ -151,28 +258,19 @@ export class BlessingScreen implements Screen {
         ${bodyHtml}
         <div class="blessing-lore">“${b.lore}”</div>
         <button type="button" class="plaque-btn ${b.sacrificial ? 'plaque-crimson' : 'plaque-primary'}" style="width:100%; margin-top:auto; justify-content:center;">
-          ${b.sacrificial ? `Seal Dark Pact (${b.domain})` : isPost ? `Accept Ascension (${b.domain})` : `Swear ${b.domain} Oath`}
+          ${btnLabel}
         </button>
       `;
 
       card.querySelector('button')?.addEventListener('click', () => {
+        if (b.id === 'ao_mortal_avatar') {
+          this.audio.play('blip');
+          this.openAvatarCreatorModal(run, b);
+          return;
+        }
         const rng = new SeededRng(run.seed + run.blessings.length * 101 + 7);
         grantBlessing(run, b.id, rng);
-        this.audio.play('nat20');
-        this.toast.show(`${b.sacrificial ? 'Dark Pact sealed:' : isPost ? 'Patron Ascension claimed:' : 'Blessed by'} ${b.name}!`);
-        if (this.phase === 'endless_pit') {
-          this.router.goTo('CAMPFIRE', { endlessPit: true });
-        } else if (this.phase === 'post_act') {
-          if (run.act < 3) {
-            advanceToNextAct(run);
-            this.toast.show(`Entered Act ${run.act}! Prepare for tougher foes & higher levels.`);
-            this.router.goTo('ACT_MAP');
-          } else {
-            this.router.goTo('RUN_SUMMARY', { victory: true });
-          }
-        } else {
-          this.router.goTo('ACT_MAP');
-        }
+        this.finishAfterBlessing(run, b);
       });
       row.appendChild(card);
     }
@@ -180,13 +278,493 @@ export class BlessingScreen implements Screen {
     this.root.appendChild(shell);
   }
 
-  public onKey(): boolean {
+  private openAvatarCreatorModal(run: RunState, blessing: BlessingDef): void {
+    this.closeModal();
+
+    const partyLevel = Math.max(3, run.activeParty[0]?.level ?? 3);
+    let dismissHeroId = run.activeParty[run.activeParty.length - 1]?.id ?? run.activeParty[0]?.id ?? '';
+    let statMode: 'point_buy' | 'rolled' = 'point_buy';
+
+    const state: {
+      name: string;
+      raceId: RaceId;
+      classId: AnyClassId;
+      subclassName: string;
+      background: BackgroundId;
+      law: LawAxis;
+      moral: MoralAxis;
+      trait: TraitId;
+      aiBias: AiBias;
+      fightingStyle: string;
+      bonusFeat: string;
+      baseStats: Record<AbilityScore, number>;
+      preparedSpellIds: string[];
+    } = {
+      name: 'Ao Incarnate',
+      raceId: 'human',
+      classId: 'paladin',
+      subclassName: CLASS_SUBCLASSES.paladin[0],
+      background: 'acolyte',
+      law: 'lawful',
+      moral: 'good',
+      trait: 'stalwart',
+      aiBias: 'balanced',
+      fightingStyle: CLASS_FIGHTING_STYLES.paladin?.[0] ?? '',
+      bonusFeat: 'Tough',
+      baseStats: { str: 15, dex: 10, con: 14, int: 8, wis: 10, cha: 14 },
+      preparedSpellIds: [],
+    };
+
+    const getEligibleSpells = (): string[] => {
+      const raw = CLASS_SPELL_LISTS[state.classId] ?? [];
+      const isCasterSub =
+        state.subclassName === 'Eldritch Knight' || state.subclassName === 'Arcane Trickster';
+      if ((state.classId === 'fighter' || state.classId === 'rogue') && !isCasterSub) {
+        return [];
+      }
+      const maxSlot =
+        state.classId === 'paladin' || state.classId === 'ranger' || isCasterSub ? 1 : 2;
+      return raw.filter((sid) => {
+        const sp = SPELLS[sid];
+        return sp && sp.slotLevel <= maxSlot;
+      });
+    };
+
+    const resetDefaultSpells = (): void => {
+      const eligible = getEligibleSpells();
+      state.preparedSpellIds = eligible.slice(0, Math.min(5, eligible.length));
+    };
+
+    const applyStandardArray = (): void => {
+      statMode = 'point_buy';
+      const prio = getClassStatPriority({
+        classId: state.classId,
+        subclassName: state.subclassName,
+        fightingStyle: state.fightingStyle,
+        stats: state.baseStats,
+      });
+      const arr = [15, 14, 13, 12, 10, 8];
+      prio.forEach((k, idx) => {
+        state.baseStats[k] = arr[idx] ?? 10;
+      });
+    };
+
+    const roll4d6DropLowest = (): void => {
+      statMode = 'rolled';
+      const rng = new SeededRng(Date.now() ^ (run.seed * 31));
+      const rolls: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const d = [rng.d(6), rng.d(6), rng.d(6), rng.d(6)].sort((a, b) => a - b);
+        rolls.push(d[1] + d[2] + d[3]);
+      }
+      rolls.sort((a, b) => b - a);
+      const prio = getClassStatPriority({
+        classId: state.classId,
+        subclassName: state.subclassName,
+        fightingStyle: state.fightingStyle,
+        stats: state.baseStats,
+      });
+      prio.forEach((k, idx) => {
+        state.baseStats[k] = rolls[idx] ?? 10;
+      });
+    };
+
+    resetDefaultSpells();
+
+    const backdrop = document.createElement('div');
+    backdrop.style.cssText =
+      'position:fixed; inset:0; z-index:1600; background:rgba(12,10,8,0.82); display:flex; align-items:center; justify-content:center; padding:18px;';
+
+    const modal = document.createElement('div');
+    modal.className = 'parchment avatar-builder-modal';
+    backdrop.appendChild(modal);
+    this.uiRoot.appendChild(backdrop);
+    this.modalEl = backdrop;
+
+    const buildPreviewSpec = (): CustomAvatarSpec => ({
+      name: state.name,
+      raceId: state.raceId,
+      classId: state.classId,
+      subclassName: state.subclassName,
+      background: state.background,
+      alignment: { law: state.law, moral: state.moral },
+      trait: state.trait,
+      aiBias: state.aiBias,
+      baseStats: { ...state.baseStats },
+      fightingStyle: state.fightingStyle || undefined,
+      bonusFeat: state.bonusFeat,
+      preparedSpellIds: state.preparedSpellIds.length > 0 ? [...state.preparedSpellIds] : undefined,
+      level: partyLevel,
+    });
+
+    const renderModal = (): void => {
+      const race = RACES[state.raceId];
+      const clsSpec = CLASS_SPECS[state.classId];
+      const subclasses = CLASS_SUBCLASSES[state.classId] ?? [];
+      const styles = CLASS_FIGHTING_STYLES[state.classId] ?? [];
+      const eligibleSpells = getEligibleSpells();
+      const spent = computePointBuySpent(state.baseStats);
+      const remaining = POINT_BUY_BUDGET - spent;
+      const overBudget = statMode === 'point_buy' && remaining < 0;
+
+      const previewHero = createCustomAvatarHero(buildPreviewSpec(), [...run.blessings, 'ao_mortal_avatar']);
+      const previewSheet = computeEffectiveSheet(previewHero, [...run.blessings, 'ao_mortal_avatar']);
+
+      const dismissOptions = run.activeParty
+        .map(
+          (h) =>
+            `<option value="${h.id}" ${h.id === dismissHeroId ? 'selected' : ''}>${h.name} — Lv.${h.level} ${h.raceName} ${titleCase(h.classId)}${h.subclassName ? ` (${h.subclassName})` : ''}</option>`,
+        )
+        .join('');
+
+      const raceOptions = RACE_LIST.map(
+        (r) => `<option value="${r.id}" ${r.id === state.raceId ? 'selected' : ''}>${r.name} — ${r.summary}</option>`,
+      ).join('');
+
+      const classOptions = ALL_CLASS_IDS.map(
+        (c) =>
+          `<option value="${c}" ${c === state.classId ? 'selected' : ''}>${titleCase(c)} (d${CLASS_SPECS[c].hitDie} · ${CLASS_SPECS[c].archetype})</option>`,
+      ).join('');
+
+      const subOptions = subclasses
+        .map((s) => `<option value="${s}" ${s === state.subclassName ? 'selected' : ''}>${s}</option>`)
+        .join('');
+
+      const bgOptions = BACKGROUND_LIST.map(
+        (bg) => `<option value="${bg.id}" ${bg.id === state.background ? 'selected' : ''}>${bg.name}</option>`,
+      ).join('');
+
+      const traitOptions = TRAIT_LIST.map(
+        (t) => `<option value="${t.id}" ${t.id === state.trait ? 'selected' : ''}>${t.name} — ${t.summary}</option>`,
+      ).join('');
+
+      const biasOptions = AI_BIASES.map(
+        (b) => `<option value="${b.id}" ${b.id === state.aiBias ? 'selected' : ''}>${b.label}</option>`,
+      ).join('');
+
+      const featOptions = CAMP_FEAT_POOL.map(
+        (f) => `<option value="${f.id}" ${f.id === state.bonusFeat ? 'selected' : ''}>${f.label} — ${f.summary}</option>`,
+      ).join('');
+
+      const styleBlock =
+        clsSpec.hasFightingStyle && styles.length > 0
+          ? `
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+              <strong>Fighting Style</strong>
+              <select id="av-style" class="filter-select">
+                ${styles.map((s) => `<option value="${s}" ${s === state.fightingStyle ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </label>
+          `
+          : '';
+
+      const statRowsHtml = STAT_KEYS.map((k) => {
+        const base = state.baseStats[k];
+        const racial = (race.statBonuses[k] ?? 0) + (state.bonusFeat === 'Resilient' && k === 'con' ? 1 : 0);
+        const total = Math.min(20, base + racial);
+        const m = fmtMod(mod(total));
+        const nextCost = POINT_BUY_COSTS[base + 1];
+        const curCost = POINT_BUY_COSTS[base] ?? 0;
+        const stepCost = nextCost !== undefined ? nextCost - curCost : 99;
+        const canMinus = statMode === 'point_buy' ? base > 8 : false;
+        const canPlus = statMode === 'point_buy' ? base < 15 && remaining >= stepCost : false;
+        return `
+          <div class="avatar-stat-row">
+            <strong>${STAT_LABELS[k]}</strong>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="plaque-btn" data-stat-dec="${k}" ${!canMinus ? 'disabled' : ''} style="padding:2px 8px; min-width:28px;">−</button>
+              <span style="min-width:26px; text-align:center; font-size:14px;">${base}</span>
+              <button type="button" class="plaque-btn" data-stat-inc="${k}" ${!canPlus ? 'disabled' : ''} style="padding:2px 8px; min-width:28px;">+</button>
+            </div>
+            <span style="font-size:11px; opacity:0.85;">${racial > 0 ? `+${racial} race` : '—'}</span>
+            <strong style="font-size:14px;">${total} (${m})</strong>
+          </div>
+        `;
+      }).join('');
+
+      const spellPickerHtml =
+        eligibleSpells.length > 0
+          ? `
+            <div style="margin-top:10px; border-top:1px dashed rgba(30,25,18,0.35); padding-top:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:12.5px;">Prepared Spells (Pick up to 5)</strong>
+                <span style="font-size:11.5px;">${state.preparedSpellIds.length} / 5 selected</span>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:5px;">
+                ${eligibleSpells
+                  .map((sid) => {
+                    const sp = SPELLS[sid];
+                    const checked = state.preparedSpellIds.includes(sid);
+                    return `
+                      <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding:4px 7px; border:1px solid rgba(30,25,18,0.28); border-radius:4px; background:${checked ? 'rgba(138,94,30,0.14)' : 'rgba(255,255,255,0.4)'}; cursor:pointer;">
+                        <input type="checkbox" data-av-spell="${sid}" ${checked ? 'checked' : ''} />
+                        <span>${sp.name} <small>(${sp.slotLevel === 0 ? 'Cantrip' : `L${sp.slotLevel}`})</small></span>
+                      </label>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `
+          : '';
+
+      modal.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:2px solid rgba(30,25,18,0.35); padding-bottom:10px; margin-bottom:12px;">
+          <div>
+            <div class="ribbon-banner" style="display:inline-block; margin-bottom:4px;">👁 AO, THE INCARNATE OVERGOD · MORTAL AVATAR</div>
+            <h2 class="title-font" style="margin:2px 0; font-size:21px;">Forge Your Custom D&amp;D 5e Avatar Sheet (Level ${partyLevel})</h2>
+            <p style="margin:0; font-size:12px;">
+              Dismiss 1 party member (their gear returns to the Party Pack) and craft a god-forged Mortal Avatar from scratch.
+              <strong>Price: Your party forfeits all Gold rewards from the next 2 battles.</strong>
+            </p>
+          </div>
+          <button type="button" class="plaque-btn" id="av-close" style="padding:5px 10px;">✕ Back</button>
+        </div>
+
+        <div style="background:rgba(138,94,30,0.12); border:1px solid rgba(138,94,30,0.4); border-radius:6px; padding:8px 10px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13px;">
+            <span><strong>HP:</strong> ${previewSheet.maxHp}</span>
+            <span><strong>AC:</strong> ${previewSheet.ac}</span>
+            <span><strong>Prof:</strong> +${previewSheet.profBonus}</span>
+            <span><strong>Speed:</strong> ${previewHero.speedFt} ft</span>
+            <span><strong>Init:</strong> ${fmtMod(previewSheet.initBonus)}</span>
+            ${previewSheet.spellSaveDc ? `<span><strong>Spell DC:</strong> ${previewSheet.spellSaveDc}</span>` : ''}
+          </div>
+          <div style="font-size:12px;"><strong>Bonus Feat:</strong> ${state.bonusFeat}</div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:14px;">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+              <strong>1. Party Member to Dismiss (Replaced by Avatar)</strong>
+              <select id="av-dismiss" class="filter-select">${dismissOptions}</select>
+            </label>
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+              <strong>2. Avatar Name</strong>
+              <input id="av-name" type="text" maxlength="28" value="${state.name.replace(/"/g, '&quot;')}" style="padding:6px 8px; border:1px solid rgba(30,25,18,0.45); border-radius:4px; background:rgba(255,255,255,0.75); font-size:13px;" />
+            </label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+                <strong>3. Class</strong>
+                <select id="av-class" class="filter-select">${classOptions}</select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+                <strong>4. Subclass</strong>
+                <select id="av-subclass" class="filter-select">${subOptions}</select>
+              </label>
+            </div>
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+              <strong>5. Race</strong>
+              <select id="av-race" class="filter-select">${raceOptions}</select>
+            </label>
+            ${styleBlock}
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+              <strong>6. Bonus Divine Feat</strong>
+              <select id="av-feat" class="filter-select">${featOptions}</select>
+            </label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+                <strong>Background</strong>
+                <select id="av-bg" class="filter-select">${bgOptions}</select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+                <strong>AI Stance</strong>
+                <select id="av-bias" class="filter-select">${biasOptions}</select>
+              </label>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+                <strong>Alignment (Order)</strong>
+                <select id="av-law" class="filter-select">
+                  ${LAW_AXES.map((l) => `<option value="${l}" ${l === state.law ? 'selected' : ''}>${titleCase(l)}</option>`).join('')}
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+                <strong>Alignment (Morality)</strong>
+                <select id="av-moral" class="filter-select">
+                  ${MORAL_AXES.map((m) => `<option value="${m}" ${m === state.moral ? 'selected' : ''}>${titleCase(m)}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
+              <strong>Combat Personality Trait</strong>
+              <select id="av-trait" class="filter-select">${traitOptions}</select>
+            </label>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+              <strong style="font-size:13px;">Ability Scores (${statMode === 'point_buy' ? `27-Point Buy: ${remaining} left` : '4d6 Drop Lowest Rolled'})</strong>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button type="button" class="plaque-btn" id="av-std-array" style="padding:3px 8px; font-size:11.5px;">Standard Array</button>
+                <button type="button" class="plaque-btn" id="av-roll-4d6" style="padding:3px 8px; font-size:11.5px;">🎲 Roll 4d6</button>
+                <button type="button" class="plaque-btn" id="av-reset-pb" style="padding:3px 8px; font-size:11.5px;">Reset 8s</button>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              ${statRowsHtml}
+            </div>
+            <div style="font-size:11.5px; opacity:0.88;">
+              Recommended class priority: <strong>${getClassStatPriority({ classId: state.classId, subclassName: state.subclassName, fightingStyle: state.fightingStyle, stats: state.baseStats }).slice(0, 3).map((s) => STAT_LABELS[s]).join(' > ')}</strong>
+            </div>
+            ${spellPickerHtml}
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-top:2px solid rgba(30,25,18,0.35); padding-top:12px; margin-top:14px;">
+          <div style="font-size:12px; color:#7a1818;">
+            <strong>Tithe Reminder:</strong> You will earn <strong>0 Gold</strong> from your first 2 battles after descending.
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="plaque-btn" id="av-cancel">Cancel</button>
+            <button type="button" class="plaque-btn plaque-crimson" id="av-confirm" ${overBudget ? 'disabled' : ''}>
+              ✦ Descend as Mortal Avatar (Forfeit 2 Fights' Gold)
+            </button>
+          </div>
+        </div>
+      `;
+
+      modal.querySelector('#av-close')?.addEventListener('click', () => this.closeModal());
+      modal.querySelector('#av-cancel')?.addEventListener('click', () => this.closeModal());
+
+      modal.querySelector('#av-dismiss')?.addEventListener('change', (e) => {
+        dismissHeroId = (e.target as HTMLSelectElement).value;
+      });
+      modal.querySelector('#av-name')?.addEventListener('input', (e) => {
+        state.name = (e.target as HTMLInputElement).value;
+      });
+      modal.querySelector('#av-class')?.addEventListener('change', (e) => {
+        state.classId = (e.target as HTMLSelectElement).value as AnyClassId;
+        state.subclassName = CLASS_SUBCLASSES[state.classId][0] ?? '';
+        state.fightingStyle = CLASS_FIGHTING_STYLES[state.classId]?.[0] ?? '';
+        applyStandardArray();
+        resetDefaultSpells();
+        renderModal();
+      });
+      modal.querySelector('#av-subclass')?.addEventListener('change', (e) => {
+        state.subclassName = (e.target as HTMLSelectElement).value;
+        resetDefaultSpells();
+        renderModal();
+      });
+      modal.querySelector('#av-race')?.addEventListener('change', (e) => {
+        state.raceId = (e.target as HTMLSelectElement).value as RaceId;
+        renderModal();
+      });
+      modal.querySelector('#av-style')?.addEventListener('change', (e) => {
+        state.fightingStyle = (e.target as HTMLSelectElement).value;
+        renderModal();
+      });
+      modal.querySelector('#av-feat')?.addEventListener('change', (e) => {
+        state.bonusFeat = (e.target as HTMLSelectElement).value;
+        renderModal();
+      });
+      modal.querySelector('#av-bg')?.addEventListener('change', (e) => {
+        state.background = (e.target as HTMLSelectElement).value as BackgroundId;
+      });
+      modal.querySelector('#av-bias')?.addEventListener('change', (e) => {
+        state.aiBias = (e.target as HTMLSelectElement).value as AiBias;
+      });
+      modal.querySelector('#av-law')?.addEventListener('change', (e) => {
+        state.law = (e.target as HTMLSelectElement).value as LawAxis;
+      });
+      modal.querySelector('#av-moral')?.addEventListener('change', (e) => {
+        state.moral = (e.target as HTMLSelectElement).value as MoralAxis;
+      });
+      modal.querySelector('#av-trait')?.addEventListener('change', (e) => {
+        state.trait = (e.target as HTMLSelectElement).value as TraitId;
+      });
+
+      modal.querySelector('#av-std-array')?.addEventListener('click', () => {
+        applyStandardArray();
+        this.audio.play('blip');
+        renderModal();
+      });
+      modal.querySelector('#av-roll-4d6')?.addEventListener('click', () => {
+        roll4d6DropLowest();
+        this.audio.play('blip');
+        renderModal();
+      });
+      modal.querySelector('#av-reset-pb')?.addEventListener('click', () => {
+        statMode = 'point_buy';
+        for (const k of STAT_KEYS) state.baseStats[k] = 8;
+        this.audio.play('blip');
+        renderModal();
+      });
+
+      modal.querySelectorAll<HTMLButtonElement>('[data-stat-inc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.statInc as AbilityScore;
+          if (statMode === 'point_buy' && state.baseStats[k] < 15) {
+            state.baseStats[k] += 1;
+            renderModal();
+          }
+        });
+      });
+      modal.querySelectorAll<HTMLButtonElement>('[data-stat-dec]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.statDec as AbilityScore;
+          if (statMode === 'point_buy' && state.baseStats[k] > 8) {
+            state.baseStats[k] -= 1;
+            renderModal();
+          }
+        });
+      });
+
+      modal.querySelectorAll<HTMLInputElement>('[data-av-spell]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const sid = cb.dataset.avSpell!;
+          if (cb.checked) {
+            if (state.preparedSpellIds.length >= 5) {
+              cb.checked = false;
+              this.toast.show('Maximum of 5 prepared spells for your Level 3 Avatar.');
+              return;
+            }
+            if (!state.preparedSpellIds.includes(sid)) state.preparedSpellIds.push(sid);
+          } else {
+            state.preparedSpellIds = state.preparedSpellIds.filter((x) => x !== sid);
+          }
+          renderModal();
+        });
+      });
+
+      modal.querySelector('#av-confirm')?.addEventListener('click', () => {
+        if (statMode === 'point_buy' && computePointBuySpent(state.baseStats) > POINT_BUY_BUDGET) {
+          this.toast.show('Ability scores exceed the 27-point-buy budget!');
+          return;
+        }
+        const rng = new SeededRng(run.seed + run.blessings.length * 101 + 7);
+        grantBlessing(run, 'ao_mortal_avatar', rng);
+        const avatarHero = createCustomAvatarHero(buildPreviewSpec(), run.blessings);
+        const { dismissedName } = installMortalAvatar(run, dismissHeroId, avatarHero);
+        this.closeModal();
+        this.finishAfterBlessing(
+          run,
+          blessing,
+          `${avatarHero.name} descended as Ao's Mortal Avatar${dismissedName ? ` (${dismissedName} departed)` : ''}! First 2 fights yield 0 Gold.`,
+        );
+      });
+    };
+
+    renderModal();
+  }
+
+  private closeModal(): void {
+    this.modalEl?.remove();
+    this.modalEl = null;
+  }
+
+  public onKey(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.modalEl) {
+      this.closeModal();
+      return true;
+    }
     return false;
   }
 
   public update(): void {}
 
   public exit(): void {
+    this.closeModal();
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

@@ -9,7 +9,11 @@ export class AtmosphericParticles {
   private readonly emberPos: Float32Array;
   private readonly emberOrigin: Array<{ x: number; z: number }>;
 
-  constructor(emberAnchors: Array<{ x: number; z: number }>) {
+  constructor(
+    emberAnchors: Array<{ x: number; z: number }>,
+    emberColor = 0xff8c24,
+    dustColor = 0xf7efd8,
+  ) {
     this.emberOrigin = emberAnchors;
 
     // 120 drifting pale pixel dust motes
@@ -25,7 +29,7 @@ export class AtmosphericParticles {
     this.dustPoints = new THREE.Points(
       dustGeo,
       new THREE.PointsMaterial({
-        color: 0xf7efd8,
+        color: dustColor,
         size: 0.35,
         transparent: true,
         opacity: 0.42,
@@ -33,7 +37,7 @@ export class AtmosphericParticles {
     );
     this.group.add(this.dustPoints);
 
-    // 60 rising orange additive embers near torches
+    // 60 rising additive embers/sparks near torches or arena features
     const emberCount = 60;
     this.emberPos = new Float32Array(emberCount * 3);
     for (let i = 0; i < emberCount; i++) {
@@ -44,7 +48,7 @@ export class AtmosphericParticles {
     this.emberPoints = new THREE.Points(
       emberGeo,
       new THREE.PointsMaterial({
-        color: 0xff8c24,
+        color: emberColor,
         size: 0.45,
         transparent: true,
         opacity: 0.85,

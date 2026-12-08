@@ -4,6 +4,7 @@ import type { Router, Screen } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
+import { pickArenaThemeForEncounter } from '../render/dioramas/arenaDiorama.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
 import { VfxManager } from '../render/vfxManager.ts';
 import { BattleStatsTracker } from '../sim/battleStats.ts';
@@ -72,6 +73,8 @@ export class CombatScreen implements Screen {
     strippedFallenCount: number;
     droppedItemName?: string;
     droppedItem?: GearItemDef;
+    goldForfeitedByAvatar?: boolean;
+    goldForfeitRemaining?: number;
   } | null = null;
   private consumablePickerEl: HTMLElement | null = null;
   private readonly FIXED_DT = 1 / 30;
@@ -182,7 +185,13 @@ export class CombatScreen implements Screen {
       this.currentEncounter = 'wave1';
     }
 
-    this.sceneManager.setDiorama('arena');
+    const enterRun = this.getRunState();
+    const enterArenaTheme = pickArenaThemeForEncounter(
+      this.currentEncounter,
+      enterRun.act,
+      enterRun.mode === 'endless' ? (enterRun.endless?.wave ?? 1) : 0,
+    );
+    this.sceneManager.setDiorama('arena', enterArenaTheme);
     this.audio.startAmbient('fire');
     this.speed = this.getSettings().gameplay.defaultSpeed || 1;
 
@@ -658,7 +667,7 @@ export class CombatScreen implements Screen {
     modal.className = 'retro-panel';
     modal.style.cssText =
       'position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:260; padding:10px 14px; min-width:250px; pointer-events:auto;';
-    modal.innerHTML = `<div class="title-font" style="font-size:12px; color:var(--gold-bright); margin-bottom:4px;">Use ${item.name}</div><div style="font-size:11px; color:var(--gold-soft); margin-bottom:8px;">${item.summary}</div>`;
+    modal.innerHTML = `<div class="title-font" style="font-size:17px; color:var(--ink); margin-bottom:4px;">Use ${item.name}</div><div style="font-size:13px; color:var(--ink-muted); margin-bottom:8px;">${item.summary}</div>`;
 
     const list = document.createElement('div');
     list.style.cssText = 'display:flex; flex-direction:column; gap:4px;';
@@ -727,6 +736,10 @@ export class CombatScreen implements Screen {
     this.lastPostCombatSummary = null;
     this.currentSeed = newSeed ?? Math.floor(10000 + Math.random() * 89999);
     const run = this.getRunState();
+    const endlessWave = run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0;
+    this.sceneManager.setArenaTheme(
+      pickArenaThemeForEncounter(this.currentEncounter, run.act, endlessWave),
+    );
     this.engine = new CombatEngine(
       this.currentEncounter,
       this.currentSeed,
@@ -735,7 +748,7 @@ export class CombatScreen implements Screen {
       run.blessings,
       {
         act: run.act,
-        endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
+        endlessWave,
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
         resourceStance: run.resourceStance,

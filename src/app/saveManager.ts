@@ -28,6 +28,7 @@ export interface Settings {
     };
     floatingNumbers: boolean;
     exactRolls: boolean;
+    autoLevelUp: boolean;
     seenHints: string[];
   };
 }
@@ -85,6 +86,7 @@ export function createDefaultSettings(): Settings {
       },
       floatingNumbers: true,
       exactRolls: true,
+      autoLevelUp: false,
       seenHints: [],
     },
   };

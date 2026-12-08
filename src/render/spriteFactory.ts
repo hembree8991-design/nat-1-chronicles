@@ -290,6 +290,181 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       break;
     }
 
+    case 'skeleton_warrior': {
+      const bone = '#e5e0d0';
+      const rib = '#9ca3af';
+      p.rect(9, 19, 2, 4, bone);
+      p.rect(13, 19, 2, 4, bone);
+      p.rect(8 + lunge, 12 + drop, 8, 7, rib);
+      p.rect(10 + lunge, 13 + drop, 4, 5, bone);
+      p.rect(9 + lunge, 5 + drop, 6, 6, bone);
+      p.px(10 + lunge, 7 + drop, '#111827');
+      p.px(13 + lunge, 7 + drop, '#111827');
+      p.rect(4 + lunge, 11 + drop, 4, 7, '#64748b'); // rusted shield
+      p.rect(16 + lunge, (pose === 'attack' ? 12 : 8) + drop, pose === 'attack' ? 6 : 2, pose === 'attack' ? 2 : 9, '#cbd5e1');
+      break;
+    }
+
+    case 'skeleton_archer': {
+      const bone = '#e5e0d0';
+      p.rect(9, 19, 2, 4, bone);
+      p.rect(13, 19, 2, 4, bone);
+      p.rect(8 + lunge, 11 + drop, 8, 8, '#334155'); // tattered hood/cloak
+      p.rect(9 + lunge, 5 + drop, 6, 6, bone);
+      p.rect(8 + lunge, 4 + drop, 8, 2, '#1e293b');
+      p.px(11 + lunge, 7 + drop, '#38bdf8');
+      p.px(13 + lunge, 7 + drop, '#38bdf8');
+      p.rect(16 + lunge, 9 + drop, 2, 8, '#d6cfc2'); // bone bow
+      p.rect(14 + lunge, 13 + drop, 6, 1, '#93c5fd');
+      break;
+    }
+
+    case 'bandit_raider': {
+      p.rect(8, 19, 3, 4, '#292524');
+      p.rect(13, 19, 3, 4, '#292524');
+      p.rect(7 + lunge, 11 + drop, 10, 8, '#57534e'); // leather coat
+      p.rect(9 + lunge, 12 + drop, 6, 5, '#991b1b'); // crimson scarf/vest
+      p.rect(8 + lunge, 5 + drop, 8, 6, '#e2b48d');
+      p.rect(8 + lunge, 8 + drop, 8, 3, '#7f1d1d'); // crimson mask
+      p.rect(8 + lunge, 4 + drop, 8, 2, '#1c1917'); // cap
+      p.px(13 + lunge, 7 + drop, '#111827');
+      p.rect(16 + lunge, (pose === 'attack' ? 12 : 9) + drop, pose === 'attack' ? 6 : 2, pose === 'attack' ? 2 : 8, '#d1d5db');
+      break;
+    }
+
+    case 'cultist_mage': {
+      p.rect(7 + lunge, 11 + drop, 10, 12, '#450a0a'); // dark crimson robe
+      p.rect(10 + lunge, 12 + drop, 4, 10, '#7f1d1d');
+      p.rect(8 + lunge, 4 + drop, 8, 7, '#3b0764'); // hooded cowl
+      p.rect(10 + lunge, 7 + drop, 4, 3, '#0f172a');
+      p.px(11 + lunge, 8 + drop, '#f43f5e');
+      p.px(13 + lunge, 8 + drop, '#f43f5e');
+      const sx = pose === 'attack' ? 18 : 17;
+      p.rect(sx, (cast ? 4 : 7) + drop, 1, 14, '#1c1917');
+      p.rect(sx - 1, (cast ? 2 : 5) + drop, 3, 3, '#c084fc');
+      break;
+    }
+
+    case 'orc_berserker': {
+      const skin = '#4d7c3f';
+      p.rect(10, 25, 4, 6, boot);
+      p.rect(18, 25, 4, 6, boot);
+      p.rect(8 + lunge, 13 + drop, 16, 12, '#57361e');
+      p.rect(10 + lunge, 15 + drop, 12, 6, skin);
+      p.rect(11 + lunge, 5 + drop, 10, 8, skin);
+      p.rect(12 + lunge, 11 + drop, 2, 2, '#fef9c3'); // tusks
+      p.rect(18 + lunge, 11 + drop, 2, 2, '#fef9c3');
+      p.px(17 + lunge, 8 + drop, '#ef4444');
+      // Greataxe
+      const ax = pose === 'attack' ? 23 : 22;
+      p.rect(ax, 8 + drop, 2, 18, wood);
+      p.rect(ax + 1, 7 + drop, 6, 7, '#cbd5e1');
+      break;
+    }
+
+    case 'gnoll_hunter': {
+      const fur = '#a16207';
+      const spot = '#451a03';
+      p.rect(10, 25, 4, 6, spot);
+      p.rect(18, 25, 4, 6, spot);
+      p.rect(9 + lunge, 13 + drop, 14, 12, '#713f12');
+      p.rect(11 + lunge, 15 + drop, 4, 4, spot);
+      p.rect(10 + lunge, 6 + drop, 11, 7, fur); // hyena head
+      p.rect(19 + lunge, 9 + drop, 5, 4, spot); // snout
+      p.rect(11 + lunge, 3 + drop, 3, 3, fur); // ear
+      p.px(18 + lunge, 8 + drop, '#facc15');
+      // Jagged Spear
+      p.rect(21 + lunge, (pose === 'attack' ? 14 : 9) + drop, pose === 'attack' ? 9 : 2, pose === 'attack' ? 2 : 16, wood);
+      p.rect(pose === 'attack' ? 28 : 20, pose === 'attack' ? 13 : 6 + drop, 4, 4, '#d1d5db');
+      break;
+    }
+
+    case 'giant_spider': {
+      const body = '#312e81';
+      const dark = '#1e1b4b';
+      // 8 Arachnid legs (32x32)
+      p.rect(4, 19, 5, 2, dark);
+      p.rect(3, 21, 2, 6, dark);
+      p.rect(7, 21, 2, 7, dark);
+      p.rect(23, 19, 5, 2, dark);
+      p.rect(27, 21, 2, 6, dark);
+      p.rect(22, 21, 2, 7, dark);
+      // Abdomen & Thorax
+      p.rect(6 + lunge, 12 + drop, 12, 10, body);
+      p.rect(9 + lunge, 14 + drop, 5, 4, '#7c3aed'); // venom mark
+      p.rect(17 + lunge, 15 + drop, 9, 8, dark);
+      // Glowing red spider eyes & fangs
+      p.px(23 + lunge, 17 + drop, '#ef4444');
+      p.px(25 + lunge, 17 + drop, '#ef4444');
+      p.px(24 + lunge, 19 + drop, '#ef4444');
+      p.rect(25 + lunge, 21 + drop, 2, 3, '#4ade80'); // venom fangs
+      break;
+    }
+
+    case 'undead_knight': {
+      const iron = '#334155';
+      const trim = '#0f172a';
+      p.rect(10, 25, 4, 6, trim);
+      p.rect(18, 25, 4, 6, trim);
+      p.rect(9 + lunge, 13 + drop, 14, 12, iron);
+      p.rect(12 + lunge, 14 + drop, 8, 10, '#1e1b4b');
+      p.rect(11 + lunge, 5 + drop, 10, 8, iron);
+      p.rect(13 + lunge, 8 + drop, 6, 2, '#22d3ee'); // spectral cyan visor
+      p.rect(9 + lunge, 3 + drop, 2, 4, '#cbd5e1'); // helm horns
+      p.rect(21 + lunge, 3 + drop, 2, 4, '#cbd5e1');
+      // Runeblade
+      if (pose === 'attack') {
+        p.rect(21, 15, 10, 3, '#94a3b8');
+        p.rect(23, 16, 7, 1, '#38bdf8');
+      } else {
+        p.rect(23, 6 + drop, 3, 17, '#94a3b8');
+        p.rect(24, 7 + drop, 1, 13, '#38bdf8');
+      }
+      break;
+    }
+
+    case 'stone_golem': {
+      const rock = '#57534e';
+      const crack = '#292524';
+      const core = '#f59e0b';
+      // Hulking 40x40 stone/ogre titan
+      p.rect(10, 30, 7, 9, crack);
+      p.rect(23, 30, 7, 9, crack);
+      p.rect(7 + lunge, 14 + drop, 26, 17, rock);
+      p.rect(16 + lunge, 19 + drop, 8, 6, core); // glowing rune core
+      p.rect(13 + lunge, 6 + drop, 14, 9, rock);
+      p.rect(16 + lunge, 9 + drop, 3, 2, '#fbbf24');
+      p.rect(22 + lunge, 9 + drop, 3, 2, '#fbbf24');
+      // Massive stone fists
+      p.rect(3 + lunge, 16 + drop, 5, 13, crack);
+      p.rect(32 + lunge, (pose === 'attack' ? 12 : 16) + drop, 6, 13, crack);
+      break;
+    }
+
+    case 'fiend_warden': {
+      const crimson = '#991b1b';
+      const obsidian = '#18181b';
+      const flame = '#f97316';
+      // Wings (40x40)
+      p.rect(2 + lunge, 8 + drop, 8, 15, '#450a0a');
+      p.rect(30 + lunge, 8 + drop, 8, 15, '#450a0a');
+      p.rect(12, 31, 6, 8, obsidian);
+      p.rect(22, 31, 6, 8, obsidian);
+      p.rect(10 + lunge, 15 + drop, 20, 16, obsidian);
+      p.rect(13 + lunge, 17 + drop, 14, 10, crimson);
+      p.rect(13 + lunge, 7 + drop, 14, 9, crimson);
+      // Curved Demon Horns
+      p.rect(9 + lunge, 2 + drop, 4, 6, '#18181b');
+      p.rect(27 + lunge, 2 + drop, 4, 6, '#18181b');
+      p.rect(16 + lunge, 11 + drop, 3, 2, '#fde047');
+      p.rect(22 + lunge, 11 + drop, 3, 2, '#fde047');
+      // Flaming Greatsword
+      const fx = pose === 'attack' ? 32 : 31;
+      p.rect(fx, (cast ? 4 : 9) + drop, 3, 21, flame);
+      p.rect(fx + 1, (cast ? 5 : 10) + drop, 1, 17, '#fef08a');
+      break;
+    }
+
     case 'spiritual_weapon': {
       // 16x16 floating gold mace
       p.rect(7, 8, 2, 6, gold);
@@ -351,10 +526,17 @@ export function getSpriteSet(kind: SpriteKind): SpriteSet {
 
   let w = 24;
   let h = 24;
-  if (kind === 'hobgoblin_captain' || kind === 'dire_wolf') {
+  if (
+    kind === 'hobgoblin_captain' ||
+    kind === 'dire_wolf' ||
+    kind === 'orc_berserker' ||
+    kind === 'gnoll_hunter' ||
+    kind === 'giant_spider' ||
+    kind === 'undead_knight'
+  ) {
     w = 32;
     h = 32;
-  } else if (kind === 'bugbear_warchief') {
+  } else if (kind === 'bugbear_warchief' || kind === 'stone_golem' || kind === 'fiend_warden') {
     w = 40;
     h = 40;
   } else if (kind === 'spiritual_weapon') {

@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 6.2 — Universal Dark-Pencil Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 6.2 natural subclass & 1-spell-drop invariants); `npm run build` (`84 modules`); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
+| **Current Milestone** | **Milestone 7 — 34 Starting Gods (inc. Ao's Mortal Avatar Custom Sheet), 90 Events (30/Act), 9 Act 1–3 Arenas, Expanded Enemy Variety, Smart 5e Auto Level-Up, Flat 15% Shop Legendary Chance & Pure Black Ink Typography** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 7 34-god, Ao Avatar + 2-fight gold tithe, 15% shop legendary rate, auto level-up, 90 events, and 17+ Act 1 encounter invariants); `npm run build` (`84 modules`); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -34,9 +34,9 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses (randomized per class), Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Universal dark-pencil handwriting on `character_sheet.jpg` across every menu (including Title Menu), full-screen antique rolled scroll map (`map.png`) with hand-drawn curved trails, zero digital lines/borders, Guided Tutorial coach, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
-- [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–6 progress checklist and future polish backlog.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses, Smart 5e Auto Level-Up, 34 Starting Gods (22 Standard + 12 Sacrificial including Ao's custom Mortal Avatar Sheet), Named Legendary Recruits (flat 15% Town Tavern chance) & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 90 non-repeating `?` events (30/Act), 9 Act 1–3 arenas, expanded enemy/encounter decks, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Pure crisp black ink (`#000000`, `Cinzel` + `Inter`) on `character_sheet.jpg` across every menu (scrapping faint pencil text while keeping semantic red/green/amber/blue accents), full-screen antique rolled scroll map (`map.png`), 9 Act 1–3 combat arenas, Guided Tutorial coach, Ao's Mortal Avatar 5e Character Sheet Creator modal, Smart Auto Level-Up UI controls, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–7 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
 1. **100% Client-Side, 100% Hands-Off Active Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player has **zero mid-fight clicking** on sprites, overhead bubbles, or action buttons (DM Inspiration operates exclusively as an automatic safety net inside `CombatEngine` vetoing catastrophic blunders). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
@@ -51,6 +51,29 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 7: Pure Black Ink UI, 9 Act 1–3 Arenas, 34 Starting Gods (inc. Ao's Mortal Avatar Sheet), 90 Events, Smart 5e Auto Level-Up, Flat 15% Shop Legendary Chance & Expanded Enemy Variety (`main`)
+- **Pure Black Ink Readability Overhaul (`index.html`, `src/style.css`, `src/screens/recruitmentScreen.ts`, `src/screens/combatScreen.ts`):**
+  - Scrapped faint handwritten pencil fonts (`Caveat`, `Patrick Hand`, `Kalam`) and light/gray text-strokes across all menus, character sheets, modals, maps, logs, and buttons in favor of crisp **`Cinzel`** headings and **`Inter`** UI/stats rendered in solid **pure black ink (`#000000`, `opacity: 1`)**, retaining clean semantic **red** (danger/pacts/boss/CTAs), **green** (heals/passed checks/filled belts), **amber** (legendaries/crits), and **blue** (AI log accents), plus white text strictly on dark photographic art banners and combat overhead HP bars.
+- **9 Illustrated & Procedural Combat Arenas Across Acts 1–3 (`public/assets/sprites/arenas/`, `src/render/dioramas/arenaDiorama.ts`, `src/render/sceneManager.ts`, `src/render/particles.ts`, `src/screens/combatScreen.ts`):**
+  - Staged all 8 uploaded arena PNGs into `public/assets/sprites/arenas/` alongside the existing Act 1 Easy procedural stone diorama (`act1_classic`):
+    - **Act 1:** Procedural 3D dungeon (`act1_classic` openers/easy) → `act_1_Stone_easy.png` (standard/elite/ambush) → `act_1_lava_boss.png` (Act 1 Boss).
+    - **Act 2:** `act_2_jungle_easy.png` (standard) → `act_2_magic_hard.png` (elites) → `act_2_ice_boss.png` (Act 2 Boss).
+    - **Act 3:** `act_3_poison_easy.png` (standard) → `act_3_magic_hard.png` (elites) → `act_3_balls_boss.png` (Act 3 Boss).
+    - **Endless Mode:** Rotates across all 9 arenas wave-by-wave.
+  - Added camera-perpendicular seamless backdrop projection (`#0e0f14`/`#0f1014` edge blend), transparent shadow-catching ground floor (`ShadowMaterial`), staging zone overlays, and theme-tinted ambient point lights & particles.
+- **Smart D&D 5e Auto Level-Up (`src/sim/characterGen.ts`, `src/app/saveManager.ts`, `src/screens/settingsModal.ts`, `src/screens/campfireScreen.ts`, `src/main.ts`):**
+  - Added `getClassStatPriority`, `scoreFeatForHero`, `chooseOptimalAsiOrFeat`, `chooseOptimalSpellForHero`, `autoLevelUpHero`, and `autoLevelUpParty` using 5e class optimization rules (primary stat priority, `+1/+1` odd-stat rounding, build-defining Feat selection such as GWM/Sharpshooter/War Caster/Resilient/Tough when superior to raw ASI, and optimal spell drafting).
+  - Added persistent `autoLevelUp` Gameplay setting, live **Auto-Level on Rest** toggle and **⚡ Auto Level-Up All** button at Campfire/Town, **⚡ Auto-Pick Optimal** button inside every Level-Up Folio modal, and pick logging in the Long Rest Chronicle.
+- **Flat 15% Shop Legendary Recruit Chance (`src/sim/economy.ts`):**
+  - Replaced per-slot Legendary recruit rolling (which produced ~68–88% appearance per shop/reroll) with a single flat `SHOP_LEGENDARY_RECRUIT_CHANCE = 0.15` roll per shop open or reroll (verified at 14.2%/16.1% over 2,000 trials in `scripts/simSmoke.ts`).
+- **New Avatar God (`Ao, The Incarnate Overgod`) + Doubled Starting Pantheon (17 → 34 Gods) (`src/data/blessings.ts`, `src/sim/characterGen.ts`, `src/sim/economy.ts`, `src/sim/combatEngine.ts`, `src/sim/rules5e.ts`, `src/screens/blessingScreen.ts`, `src/ui/postCombatModal.ts`):**
+  - Added **`ao_mortal_avatar`**: dismiss 1 starting party member (returning their gear safely to Party Pack) and forge a custom D&D 5e Mortal Avatar from scratch via an interactive Character Sheet Builder Modal (27-Point Buy / Standard Array / 4d6 Drop Lowest, Race, Class, Subclass, Fighting Style, Background, Alignment, AI Trait/Bias, Bonus Feat, Spell Picker), trading off **0 Gold earned from the first 2 battles** (`goldForfeitFightsRemaining = 2`, displayed in Post-Combat spoils).
+  - Added **11 new Standard Gods** (Lathander, Selûne, Tyr, Sune, Silvanus, Gond, Kelemvor, Moradin, Corellon, Waukeen, Bahamut) and **6 new Sacrificial Gods** (Ao, Shar, Bane, Talos, Tharizdun, Tiamat) for **34 total starting deities** (22 Standard + 12 Sacrificial), plus a **✦ Consult Another Omen (Cycle Pantheon)** button on the shrine screen.
+- **Doubled `?` Events (45 → 90 Total; 30 per Act) (`src/data/events.ts`, `src/sim/eventResolver.ts`):**
+  - Added 45 inspired D&D events (+15 each in Act 1, Act 2, and Act 3) plus 4 new event mechanics (`grantRandomFeatOneHero`, `statBoostRandomHero`, `refillSlotsAll`, `upgradeRandomPackItem`).
+- **Expanded Enemy & Encounter Variety Across Acts & Difficulties (`src/sim/types.ts`, `src/render/spriteFactory.ts`, `src/data/enemies.ts`, `src/data/encounters.ts`, `src/sim/mapGen.ts`, `src/sim/combatEngine.ts`):**
+  - Added 10 new pixel-art enemy sprites (`skeleton_warrior`, `skeleton_archer`, `orc_berserker`, `giant_spider`, `bandit_raider`, `cultist_mage`, `gnoll_hunter`, `undead_knight`, `stone_golem`, `fiend_warden`), 20+ new enemy templates across Acts 1–3, 19 new encounters, shuffled non-repeating encounter decks per Act tier in `mapGen.ts` (dramatically reducing goblin repetition in Act 1), Act-themed Hard/Hell reinforcement pools, and full multi-act Endless wave rotation.
 
 ### 2026-12-08 — Milestone 6.2: Universal Dark-Pencil Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only (`main`)
 - **Max 1 Spell Drop Per Town Visit (`src/sim/economy.ts`, `src/screens/campfireScreen.ts`, `scripts/simSmoke.ts`):**
@@ -255,10 +278,11 @@ Full design and UI specifications live in the repository:
 - [x] **Reliable Gear Click & Drag-and-Drop Equipping:** Fixed `dataTransfer` drag-and-drop, child `pointer-events: none`, `.drop-valid` slot highlights, smart slot auto-routing (shields/focuses/accessories route straight to Attunement), Equipped Gear row visible on both Roster & Items tabs, and clear toast feedback for every equip or block (e.g. *Ilmater's Martyrdom*)
 - [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
-- [x] **Milestone 6.2 — Universal Dark-Pencil Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only**
-- [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
+- [x] **Milestone 6.2 — Universal Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only**
+- [x] **Milestone 7 — Pure Black Ink (`#000000`) Typography, 9 Act 1–3 Combat Arenas (`public/assets/sprites/arenas/`), 34 Starting Gods (inc. Ao's Mortal Avatar Custom Sheet + 2-Fight Gold Tithe), 90 Non-Repeating Events (30/Act), Smart 5e Auto Level-Up, Flat 15% Shop Legendary Recruit Rate & Expanded Enemy/Encounter Variety**
+- [x] `npm run typecheck`, `npm test`, `npm run build`, decoupling check (`0` violations), and zero `assets/` CSS URL check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 6.2 (dark pencil on `character_sheet.jpg` across every menu + title screen, full-screen `map.png`, 1 spell drop per Town visit, and natural class subclasses only) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 7 (pure black ink legibility across menus/sheets, all 9 Act 1–3 arenas, Ao's Mortal Avatar Character Sheet Builder & 2-fight 0 Gold Tithe, 34 starting gods + Pantheon cycling, Smart Auto Level-Up, flat 15% Legendary Tavern rate, 90 events, and Act 1–3 enemy variety) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -266,13 +290,12 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify the Title Menu and every interface menu/modal/bar render on `character_sheet.jpg` in darker handwritten graphite pencil with zero digital lines or monospace fonts.
-   - Verify the Act/Tutorial Map fills the screen with `map.png` and curved charcoal trails.
-   - Verify Town Level-Up Folio caps spellbook spell drops to strictly 1 per Town visit.
-   - Verify every generated hero, Legendary Recruit, and Tymora swap only receives natural class-matching subclasses (randomized when multiple exist).
+   - Verify crisp solid black ink legibility (`#000000` with semantic red/green/amber/blue accents) across Title Menu, `[I]` Character Sheets, Map, Camp/Town, Event modals, and Combat HUD.
+   - Verify all 9 Act 1–3 arenas (existing procedural dungeon for Act 1 easy/openers + 8 new illustrated arenas across Acts 1–3 and Endless Mode) align cleanly under units with shadows and staging overlays.
+   - Try out **Ao, The Incarnate Overgod** (custom 5e Mortal Avatar sheet + 2-fight Gold forfeit), Smart **Auto Level-Up** (on Rest toggle & Folio button), the flat 15% Town Tavern Legendary recruit rate, and the expanded 34-god Pantheon & 90-event pool — and flag any gods or events to prune/tune.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
+   - Prune/rebalance any newly added gods or events based on player playtesting feedback.
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
-   - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.
    - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.
 
 

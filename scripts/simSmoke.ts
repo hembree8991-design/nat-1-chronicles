@@ -4,6 +4,7 @@ import {
   pickBlessingChoices,
   pickPatronAscensionChoices,
 } from '../src/data/blessings.ts';
+import { ENCOUNTERS } from '../src/data/encounters.ts';
 import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
 import {
   CONSUMABLES_BY_ID,
@@ -17,12 +18,16 @@ import { BattleStatsTracker } from '../src/sim/battleStats.ts';
 import {
   ALL_CLASS_IDS,
   applyInteractiveLevelUp,
+  autoLevelUpHero,
   buildHeroAbilities,
   CAMP_FEAT_POOL,
+  chooseOptimalAsiOrFeat,
   CLASS_SPECS,
   CLASS_SUBCLASSES,
   computeBehaviorBar,
   computeEffectiveSheet,
+  computePointBuySpent,
+  createCustomAvatarHero,
   createStarterLevel3Party,
   generateHero,
   generateLegendaryHero,
@@ -31,6 +36,7 @@ import {
   getPendingLevelUps,
   heroToCombatUnit,
   LEGENDARY_RECRUITS,
+  POINT_BUY_BUDGET,
   pruneHeroAbility,
   roll4d6DropLowest,
   spendLevelUpFeat,
@@ -52,9 +58,11 @@ import {
   getRerollCost,
   grantBlessing,
   hireContract,
+  installMortalAvatar,
   performCampAction,
   performCampfireLongRest,
   rerollWaystation,
+  SHOP_LEGENDARY_RECRUIT_CHANCE,
   swapActiveBench,
   useConsumable,
 } from '../src/sim/economy.ts';
@@ -499,9 +507,9 @@ if (fortB.goldEarned <= fortA.goldEarned) {
 }
 console.log('Patron Blessings & Same-Patron Ascension Continuity verified!');
 
-// 3. Verify 15 Events per Act (45 total) resolve cleanly
-if (EVENTS_BY_ACT[1].length !== 15 || EVENTS_BY_ACT[2].length !== 15 || EVENTS_BY_ACT[3].length !== 15) {
-  throw new Error(`Expected 15 events per Act, found ${EVENTS_BY_ACT[1].length}/${EVENTS_BY_ACT[2].length}/${EVENTS_BY_ACT[3].length}`);
+// 3. Verify 30 Events per Act (90 total) resolve cleanly
+if (EVENTS_BY_ACT[1].length !== 30 || EVENTS_BY_ACT[2].length !== 30 || EVENTS_BY_ACT[3].length !== 30) {
+  throw new Error(`Expected 30 events per Act, found ${EVENTS_BY_ACT[1].length}/${EVENTS_BY_ACT[2].length}/${EVENTS_BY_ACT[3].length}`);
 }
 for (const actNum of [1, 2, 3] as const) {
   for (const ev of EVENTS_BY_ACT[actNum]) {
@@ -517,7 +525,7 @@ for (const actNum of [1, 2, 3] as const) {
     }
   }
 }
-console.log(`All 45 Act 1–3 '?' Events (15 per Act) verified!`);
+console.log(`All 90 Act 1–3 '?' Events (30 per Act) verified!`);
 
 // 4. Verify 12-Class Starter Party, Wildcard Subclasses, Legendary Recruits & Unweighted Legendary Loot
 {
@@ -853,6 +861,169 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       throw new Error('New Town visit should reset 1-spell-drop allowance');
     }
     console.log('Milestone 6.2 (Natural Class Subclasses Only & Max 1 Spell Drop Per Town Visit) PASSED!');
+
+    // 9. Milestone 7 Invariants: 34 Starting Gods, Ao Avatar + 2-Fight Gold Forfeit, Flat 15% Legendary Shop Rate, Smart Auto Level-Up & Enemy Variety
+    {
+      const m7Rng = new SeededRng(70707);
+      const startGods = BLESSING_LIST.filter((b) => !b.isAscension && !b.id.startsWith('blessing_'));
+      const stdGods = startGods.filter((b) => !b.sacrificial);
+      const sacGods = startGods.filter((b) => b.sacrificial);
+      if (startGods.length !== 34 || stdGods.length !== 22 || sacGods.length !== 12) {
+        throw new Error(
+          `Expected 34 starting gods (22 Standard + 12 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
+        );
+      }
+
+      // Ao Mortal Avatar custom D&D sheet + dismiss + 2-fight gold forfeit
+      const baseStats: Record<AbilityScore, number> = { str: 15, dex: 10, con: 14, int: 8, wis: 10, cha: 14 };
+      if (computePointBuySpent(baseStats) !== POINT_BUY_BUDGET) {
+        throw new Error(`Expected 27 point-buy spent, got ${computePointBuySpent(baseStats)}`);
+      }
+      const aoParty = createStarterLevel3Party(m7Rng);
+      const aoRun = createRunFromDraft(7071, aoParty, m7Rng, 'run', 'normal');
+      aoRun.gold = 10;
+      grantBlessing(aoRun, 'ao_mortal_avatar', m7Rng);
+      if (aoRun.goldForfeitFightsRemaining !== 2) {
+        throw new Error(`Expected goldForfeitFightsRemaining=2 after Ao blessing, got ${aoRun.goldForfeitFightsRemaining}`);
+      }
+      const dismissId = aoRun.activeParty[3].id;
+      const avatar = createCustomAvatarHero(
+        {
+          name: 'Ao Incarnate',
+          raceId: 'human',
+          classId: 'paladin',
+          subclassName: 'Oath of Devotion',
+          background: 'acolyte',
+          alignment: { law: 'lawful', moral: 'good' },
+          trait: 'stalwart',
+          aiBias: 'balanced',
+          baseStats,
+          fightingStyle: 'Defense',
+          bonusFeat: 'Tough',
+          level: 3,
+        },
+        aoRun.blessings,
+      );
+      const { ok: avatarOk } = installMortalAvatar(aoRun, dismissId, avatar);
+      if (!avatarOk || aoRun.activeParty.length !== 4 || !aoRun.activeParty.some((h) => h.isAvatar && h.name === 'Ao Incarnate')) {
+        throw new Error('installMortalAvatar failed to replace dismissed party member with custom Avatar');
+      }
+      const aoUnits = aoRun.activeParty.map((h, idx) =>
+        heroToCombatUnit(h, { x: 14 + idx * 4, y: idx * 3 }, idx, aoRun.blessings),
+      );
+      const f1 = applyPostCombatSync(aoRun, aoUnits, true, m7Rng, 'wave1');
+      if (f1.goldEarned !== 0 || !f1.goldForfeitedByAvatar || f1.goldForfeitRemaining !== 1) {
+        throw new Error(`Ao Fight 1 should forfeit gold (1 remaining): ${JSON.stringify(f1)}`);
+      }
+      const f2 = applyPostCombatSync(aoRun, aoUnits, true, m7Rng, 'wave2');
+      if (f2.goldEarned !== 0 || !f2.goldForfeitedByAvatar || f2.goldForfeitRemaining !== 0) {
+        throw new Error(`Ao Fight 2 should forfeit gold (0 remaining): ${JSON.stringify(f2)}`);
+      }
+      const f3 = applyPostCombatSync(aoRun, aoUnits, true, m7Rng, 'skirmish');
+      if (f3.goldEarned <= 0 || f3.goldForfeitedByAvatar) {
+        throw new Error(`Ao Fight 3 should award normal gold again: ${JSON.stringify(f3)}`);
+      }
+
+      // Flat 15% Legendary recruit rate on generateWaystation AND rerollWaystation
+      if (SHOP_LEGENDARY_RECRUIT_CHANCE !== 0.15) {
+        throw new Error(`Expected SHOP_LEGENDARY_RECRUIT_CHANCE=0.15, got ${SHOP_LEGENDARY_RECRUIT_CHANCE}`);
+      }
+      const shopRng = new SeededRng(151515);
+      const shopRun = createRunFromDraft(1515, createStarterLevel3Party(shopRng), shopRng, 'run', 'normal');
+      shopRun.gold = 99999;
+      let genLegHits = 0;
+      let rerollLegHits = 0;
+      const TRIALS = 2000;
+      for (let i = 0; i < TRIALS; i++) {
+        const ws = generateWaystation(shopRun, shopRng);
+        const legs = ws.contracts.filter((c) => c.hero.isLegendary).length;
+        if (legs > 1) throw new Error(`Waystation generated >1 Legendary recruit (${legs})`);
+        if (legs === 1) genLegHits++;
+        const rrOk = rerollWaystation(shopRun, shopRng);
+        const rrLegs = rrOk ? (shopRun.waystation?.contracts.filter((c) => c.hero.isLegendary).length ?? 0) : 0;
+        if (rrLegs > 1) throw new Error(`Reroll generated >1 Legendary recruit (${rrLegs})`);
+        if (rrLegs === 1) rerollLegHits++;
+        shopRun.gold = 99999;
+      }
+      const genRate = genLegHits / TRIALS;
+      const rrRate = rerollLegHits / TRIALS;
+      if (genRate < 0.115 || genRate > 0.185 || rrRate < 0.115 || rrRate > 0.185) {
+        throw new Error(`Flat 15% Legendary shop rate out of bounds: gen=${(genRate * 100).toFixed(2)}%, reroll=${(rrRate * 100).toFixed(2)}%`);
+      }
+
+      // Smart Auto Level-Up verification (odd-stat split, S-tier feat, and full autoLevelUpHero)
+      const optFighter = generateHero(m7Rng, { level: 3, classId: 'fighter', forcedSubclass: 'Battle Master' });
+      optFighter.stats = { str: 15, dex: 12, con: 15, int: 10, wis: 10, cha: 8 };
+      optFighter.levelUpPoints = 1;
+      optFighter.draftedFeatIds = ['Alert', 'Mobile', 'Resilient'];
+      const fPick = chooseOptimalAsiOrFeat(optFighter, m7Rng);
+      if (fPick.kind !== 'stat_split' || fPick.statA !== 'str' || fPick.statB !== 'con') {
+        throw new Error(`Expected Fighter (15 STR / 15 CON) to choose +1 STR / +1 CON split, got ${JSON.stringify(fPick)}`);
+      }
+      const optWiz = generateHero(m7Rng, { level: 3, classId: 'wizard', forcedSubclass: 'School of Evocation' });
+      optWiz.stats = { str: 8, dex: 14, con: 14, int: 16, wis: 12, cha: 10 };
+      optWiz.levelUpPoints = 1;
+      optWiz.draftedFeatIds = ['War Caster', 'Heavy Armor Master', 'Savage Attacker'];
+      const wPick = chooseOptimalAsiOrFeat(optWiz, m7Rng);
+      if (wPick.kind !== 'feat' || wPick.featId !== 'War Caster') {
+        throw new Error(`Expected Wizard to pick War Caster feat when offered, got ${JSON.stringify(wPick)}`);
+      }
+      optWiz.pendingRestLevels = 1;
+      const autoSum = autoLevelUpHero(optWiz, [], m7Rng);
+      if (optWiz.level !== 4 || optWiz.levelUpPoints !== 0 || optWiz.pendingSpellDrafts !== 0 || autoSum.picks.length === 0) {
+        throw new Error(`autoLevelUpHero did not spend all pending levels/points/spells: ${JSON.stringify(autoSum)}`);
+      }
+
+      // Verify all new encounters simulate cleanly & Act 1 maps have diverse non-goblin encounters
+      const newEncIds: EncounterId[] = [
+        'act1_opener_kobolds',
+        'act1_opener_bandits',
+        'act1_opener_spiders',
+        'act1_opener_undead',
+        'act1_opener_gnolls',
+        'act1_orc_raiders',
+        'act1_bandit_company',
+        'act1_spider_brood',
+        'act1_barrow_undead',
+        'act1_elite_ogre',
+        'act1_elite_gnoll_pack',
+        'act2_cult_coven',
+        'act2_mire_stalkers',
+        'act2_orc_reavers',
+        'act2_elite_golem',
+        'act3_infernal_vanguard',
+        'act3_astral_raiders',
+        'act3_elite_titans',
+        'kobold_warren',
+        'undead_crypt',
+      ];
+      for (const encId of newEncIds) {
+        if (!ENCOUNTERS[encId]) throw new Error(`Missing encounter definition: ${encId}`);
+        const eng = new CombatEngine(encId, 7777, undefined, 'normal', ['lathander_dawn_rebirth', 'selune_silver_eclipse', 'tiamat_five_heads']);
+        eng.startCombat();
+        let steps = 0;
+        while (eng.phase === 'combat' && steps < 4000) {
+          eng.step(1 / 30);
+          steps++;
+        }
+        if (eng.phase === 'combat' || eng.units.some((u) => Number.isNaN(u.hp) || Number.isNaN(u.pos.x))) {
+          throw new Error(`New encounter ${encId} failed clean simulation (phase=${eng.phase})`);
+        }
+      }
+      const act1MapEncs = new Set<string>();
+      for (let s = 1; s <= 12; s++) {
+        const m = generateAct1Map(1000 + s * 17);
+        for (const n of m.nodes) {
+          if (n.encounterId) act1MapEncs.add(n.encounterId);
+        }
+      }
+      if (act1MapEncs.size < 8) {
+        throw new Error(`Expected rich Act 1 encounter variety (>=8 distinct encounters), got ${act1MapEncs.size}: ${Array.from(act1MapEncs).join(', ')}`);
+      }
+      console.log(
+        `Milestone 7 PASSED! (34 Gods, Ao Avatar + 2-Fight Gold Tithe, Shop Legendary ${(genRate * 100).toFixed(1)}%/${(rrRate * 100).toFixed(1)}%, Smart Auto Level-Up, 90 Events, ${act1MapEncs.size} Act 1 Encounters)`,
+      );
+    }
   }
 }
 

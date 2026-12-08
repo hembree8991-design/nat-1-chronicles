@@ -12,15 +12,35 @@ export type PatronId =
   | 'helm'
   | 'tempus'
   | 'mystra'
+  // 11 New Standard Patrons
+  | 'lathander'
+  | 'selune'
+  | 'tyr'
+  | 'sune'
+  | 'silvanus'
+  | 'gond'
+  | 'kelemvor'
+  | 'moradin'
+  | 'corellon'
+  | 'waukeen'
+  | 'bahamut'
+  // 6 Original Sacrificial Dark-God Patrons
   | 'bhaal'
   | 'loviatar'
   | 'vecna'
   | 'asmodeus'
   | 'ilmater'
-  | 'cyric';
+  | 'cyric'
+  // 6 New Sacrificial / High-Tradeoff Patrons (including Ao's Mortal Avatar!)
+  | 'ao'
+  | 'shar'
+  | 'bane'
+  | 'talos'
+  | 'tharizdun'
+  | 'tiamat';
 
 export type BlessingId =
-  // Standard Rule-Bending Godly Boons (11)
+  // Standard Rule-Bending Godly Boons (22)
   | 'tymora_wild_reroll'
   | 'beshaba_loaded_dice'
   | 'oghma_forbidden_grimoire'
@@ -32,13 +52,30 @@ export type BlessingId =
   | 'helm_bastion_tether'
   | 'tempus_bloodrush'
   | 'mystra_spell_echo'
-  // Sacrificial Dark-God Pacts (6)
+  | 'lathander_dawn_rebirth'
+  | 'selune_silver_eclipse'
+  | 'tyr_scales_of_justice'
+  | 'sune_rapturous_aura'
+  | 'silvanus_living_roots'
+  | 'gond_clockwork_arsenal'
+  | 'kelemvor_fated_verdict'
+  | 'moradin_anvil_heart'
+  | 'corellon_blade_dance'
+  | 'waukeen_gilded_tide'
+  | 'bahamut_platinum_breath'
+  // Sacrificial Dark-God & High-Tradeoff Pacts (12)
   | 'bhaal_crimson_tithe'
   | 'loviatar_agony_pact'
   | 'vecna_severed_eye'
   | 'asmodeus_infernal_ledger'
   | 'ilmater_martyrdom'
   | 'cyric_fractured_mind'
+  | 'ao_mortal_avatar'
+  | 'shar_empty_veil'
+  | 'bane_iron_tyranny'
+  | 'talos_cataclysm_oath'
+  | 'tharizdun_entropic_rift'
+  | 'tiamat_five_heads'
   // Patron Ascension Blessings (Post-Boss Act 1 / Act 2 / Act 3 escalations)
   | 'asc_domain_wrath'
   | 'asc_domain_aegis'
@@ -361,6 +398,280 @@ export const PATRON_PROFILES: Record<PatronId, PatronProfile> = {
       lore: 'Sanity fractures further—and strikes twice as fast.',
     },
   },
+  // === 11 NEW STANDARD PATRONS ===
+  lathander: {
+    id: 'lathander',
+    name: 'Lathander, The Morninglord',
+    domain: 'DAWN',
+    sigil: '☀',
+    accent: '#f59e0b',
+    sacrificial: false,
+    startingBoonId: 'lathander_dawn_rebirth',
+    ascensionFlavor: {
+      wrathName: "Lathander's Solar Flare",
+      aegisName: "Lathander's Dawnbreak Ward",
+      relicName: "Lathander's Sun-Forged Reliquary",
+      championName: "Lathander's Dawnbringer",
+      lore: 'Every shattered tyrant ushers in a brighter sunrise.',
+    },
+  },
+  selune: {
+    id: 'selune',
+    name: 'Selûne, Our Lady of Silver',
+    domain: 'MOONLIGHT',
+    sigil: '☽',
+    accent: '#93c5fd',
+    sacrificial: false,
+    startingBoonId: 'selune_silver_eclipse',
+    ascensionFlavor: {
+      wrathName: "Selûne's Moonfire Torrent",
+      aegisName: "Selûne's Silver Crescent",
+      relicName: "Selûne's Starlight Trove",
+      championName: "Selûne's Moonblade Herald",
+      lore: 'Wax and wane—yet the silver light endures every eclipse.',
+    },
+  },
+  tyr: {
+    id: 'tyr',
+    name: 'Tyr, The Even-Handed',
+    domain: 'JUSTICE',
+    sigil: '⚖',
+    accent: '#eab308',
+    sacrificial: false,
+    startingBoonId: 'tyr_scales_of_justice',
+    ascensionFlavor: {
+      wrathName: "Tyr's Hammer of Verdict",
+      aegisName: "Tyr's Scales of Retribution",
+      relicName: "Tyr's Vault of Law",
+      championName: "Tyr's Sworn Justicar",
+      lore: 'No blow against the innocent goes unweighed.',
+    },
+  },
+  sune: {
+    id: 'sune',
+    name: 'Sune, Lady Firehair',
+    domain: 'DEVOTION',
+    sigil: '❤',
+    accent: '#ec4899',
+    sacrificial: false,
+    startingBoonId: 'sune_rapturous_aura',
+    ascensionFlavor: {
+      wrathName: "Sune's Passionate Crescendo",
+      aegisName: "Sune's Radiant Embrace",
+      relicName: "Sune's Jeweled Reliquary",
+      championName: "Sune's Heartwarder",
+      lore: 'Stand shoulder to shoulder, and beauty itself becomes armor.',
+    },
+  },
+  silvanus: {
+    id: 'silvanus',
+    name: 'Silvanus, The Oak Father',
+    domain: 'WILDS',
+    sigil: '🌿',
+    accent: '#22c55e',
+    sacrificial: false,
+    startingBoonId: 'silvanus_living_roots',
+    ascensionFlavor: {
+      wrathName: "Silvanus's Briar Maelstrom",
+      aegisName: "Silvanus's Ironwood Bark",
+      relicName: "Silvanus's Ancient Heartwood",
+      championName: "Silvanus's Wild Warden",
+      lore: 'Even beneath stone citadels, the ancient roots remember.',
+    },
+  },
+  gond: {
+    id: 'gond',
+    name: 'Gond, The Wonderbringer',
+    domain: 'ARTIFICE',
+    sigil: '⚙',
+    accent: '#d97706',
+    sacrificial: false,
+    startingBoonId: 'gond_clockwork_arsenal',
+    ascensionFlavor: {
+      wrathName: "Gond's Overclocked Masterwork",
+      aegisName: "Gond's Automaton Plate",
+      relicName: "Gond's Grand Invention",
+      championName: "Gond's Master Artificer",
+      lore: 'Every gear refined in battle turns twice as sharp.',
+    },
+  },
+  kelemvor: {
+    id: 'kelemvor',
+    name: 'Kelemvor, Lord of the Dead',
+    domain: 'JUDGMENT',
+    sigil: '⚰',
+    accent: '#64748b',
+    sacrificial: false,
+    startingBoonId: 'kelemvor_fated_verdict',
+    ascensionFlavor: {
+      wrathName: "Kelemvor's Final Sentence",
+      aegisName: "Kelemvor's Shroud of Balance",
+      relicName: "Kelemvor's Spire Artifact",
+      championName: "Kelemvor's Doomguide",
+      lore: 'Death is neither curse nor gift—it is simply due.',
+    },
+  },
+  moradin: {
+    id: 'moradin',
+    name: 'Moradin, The Soulforger',
+    domain: 'FORGE',
+    sigil: '⚒',
+    accent: '#b45309',
+    sacrificial: false,
+    startingBoonId: 'moradin_anvil_heart',
+    ascensionFlavor: {
+      wrathName: "Moradin's Runehammer Strike",
+      aegisName: "Moradin's Mithral Bastion",
+      relicName: "Moradin's Forge-Heirloom",
+      championName: "Moradin's Runesmith Champion",
+      lore: 'Tempered in iron and oath, the mountain never kneels.',
+    },
+  },
+  corellon: {
+    id: 'corellon',
+    name: 'Corellon Larethian',
+    domain: 'GRACE',
+    sigil: '✶',
+    accent: '#38bdf8',
+    sacrificial: false,
+    startingBoonId: 'corellon_blade_dance',
+    ascensionFlavor: {
+      wrathName: "Corellon's Starblade Dance",
+      aegisName: "Corellon's Feystep Veil",
+      relicName: "Corellon's Astral Armament",
+      championName: "Corellon's Bladesinger",
+      lore: 'Steel and song move faster than mortal sight.',
+    },
+  },
+  waukeen: {
+    id: 'waukeen',
+    name: "Waukeen, Merchant's Friend",
+    domain: 'COMMERCE',
+    sigil: '◈',
+    accent: '#eab308',
+    sacrificial: false,
+    startingBoonId: 'waukeen_gilded_tide',
+    ascensionFlavor: {
+      wrathName: "Waukeen's Gilded Dividend",
+      aegisName: "Waukeen's Vaulted Charter",
+      relicName: "Waukeen's Golden Monopoly",
+      championName: "Waukeen's Guild Sovereign",
+      lore: 'Every coin invested in victory pays compound interest.',
+    },
+  },
+  bahamut: {
+    id: 'bahamut',
+    name: 'Bahamut, Platinum Dragon',
+    domain: 'PLATINUM',
+    sigil: '🐉',
+    accent: '#60a5fa',
+    sacrificial: false,
+    startingBoonId: 'bahamut_platinum_breath',
+    ascensionFlavor: {
+      wrathName: "Bahamut's Radiant Breath",
+      aegisName: "Bahamut's Platinum Scales",
+      relicName: "Bahamut's Hoard of Honor",
+      championName: "Bahamut's Platinum Knight",
+      lore: 'Seven golden canaries sing where tyranny falls.',
+    },
+  },
+  // === 6 NEW SACRIFICIAL / HIGH-TRADEOFF PATRONS ===
+  ao: {
+    id: 'ao',
+    name: 'Ao, The Incarnate Overgod',
+    domain: 'AVATAR PACT',
+    sigil: '☉',
+    accent: '#d97706',
+    sacrificial: true,
+    startingBoonId: 'ao_mortal_avatar',
+    ascensionFlavor: {
+      wrathName: "Ao's Manifest Omnipotence",
+      aegisName: "Ao's Tablet of Fate",
+      relicName: "Ao's Primordial Relic",
+      championName: "Ao's Second Aspect",
+      lore: 'When the Overgod walks in mortal clay, no crown stands unchallenged.',
+    },
+  },
+  shar: {
+    id: 'shar',
+    name: 'Shar, Mistress of the Night',
+    domain: 'LOSS PACT',
+    sigil: '●',
+    accent: '#581c87',
+    sacrificial: true,
+    startingBoonId: 'shar_empty_veil',
+    ascensionFlavor: {
+      wrathName: "Shar's Eclipse Rend",
+      aegisName: "Shar's Shadow Weave",
+      relicName: "Shar's Forgotten Reliquary",
+      championName: "Shar's Dark Justiciar",
+      lore: 'Embrace the void of what you surrendered, and strike unseen.',
+    },
+  },
+  bane: {
+    id: 'bane',
+    name: 'Bane, The Black Lord',
+    domain: 'TYRANNY PACT',
+    sigil: '✊',
+    accent: '#7f1d1d',
+    sacrificial: true,
+    startingBoonId: 'bane_iron_tyranny',
+    ascensionFlavor: {
+      wrathName: "Bane's Gauntlet of Conquest",
+      aegisName: "Bane's Dread Dominion",
+      relicName: "Bane's Warlord Spoils",
+      championName: "Bane's Black-Hand Champion",
+      lore: 'Fear breaks ranks faster than any siege engine.',
+    },
+  },
+  talos: {
+    id: 'talos',
+    name: 'Talos, The Stormlord',
+    domain: 'STORM PACT',
+    sigil: '⚡',
+    accent: '#2563eb',
+    sacrificial: true,
+    startingBoonId: 'talos_cataclysm_oath',
+    ascensionFlavor: {
+      wrathName: "Talos's Chain Cataclysm",
+      aegisName: "Talos's Eye of the Gale",
+      relicName: "Talos's Shattered Fulcrum",
+      championName: "Talos's Tempest Herald",
+      lore: 'Call down the bolt—and pray it prefers your foes.',
+    },
+  },
+  tharizdun: {
+    id: 'tharizdun',
+    name: 'Tharizdun, Chained Oblivion',
+    domain: 'ENTROPY PACT',
+    sigil: '❖',
+    accent: '#4c1d95',
+    sacrificial: true,
+    startingBoonId: 'tharizdun_entropic_rift',
+    ascensionFlavor: {
+      wrathName: "Tharizdun's Unmaking",
+      aegisName: "Tharizdun's Shattered Chain",
+      relicName: "Tharizdun's Void Shard",
+      championName: "Tharizdun's Doom Herald",
+      lore: 'Unbind the edges of reality—both blade and wound grow absolute.',
+    },
+  },
+  tiamat: {
+    id: 'tiamat',
+    name: 'Tiamat, Queen of Chaos',
+    domain: 'DRAGON PACT',
+    sigil: '❖',
+    accent: '#b91c1c',
+    sacrificial: true,
+    startingBoonId: 'tiamat_five_heads',
+    ascensionFlavor: {
+      wrathName: "Tiamat's Chromatic Cataclysm",
+      aegisName: "Tiamat's Fivefold Scales",
+      relicName: "Tiamat's Wyrm Hoard",
+      championName: "Tiamat's Dragonborn Aspect",
+      lore: 'Five heads demand tribute in gold—and answer in elemental ruin.',
+    },
+  },
 };
 
 export const BLESSINGS: Record<BlessingId, BlessingDef> = {
@@ -635,6 +946,277 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     lore: 'Speed beyond reason—and reason is the first casualty.',
   },
 
+  // === 11 NEW STANDARD RULE-BENDING GODLY BOONS ===
+  lathander_dawn_rebirth: {
+    id: 'lathander_dawn_rebirth',
+    patronId: 'lathander',
+    name: "Lathander's Dawn Rebirth",
+    patron: 'Lathander, The Morninglord',
+    domain: 'DAWN',
+    sigil: '☀',
+    accent: '#f59e0b',
+    sacrificial: false,
+    boonText:
+      'Heroes begin every battle with +10 Temp HP and +25% stronger healing; the first time any hero would fall to 0 HP each fight, dawnlight revives them at 25% HP and sears nearby foes for 1d8 Radiant.',
+    summary:
+      '+10 starting Temp HP, +25% healing, & first lethal blow each battle revives at 25% HP + 1d8 Radiant burst.',
+    lore: 'The Morninglord refuses to let the candle gutter before noon.',
+  },
+  selune_silver_eclipse: {
+    id: 'selune_silver_eclipse',
+    patronId: 'selune',
+    name: "Selûne's Silver Eclipse",
+    patron: 'Selûne, Our Lady of Silver',
+    domain: 'MOONLIGHT',
+    sigil: '☽',
+    accent: '#93c5fd',
+    sacrificial: false,
+    boonText:
+      'Alternates lunar phases every 6s combat cycle: Crescent Light grants +2 AC & +2 Saving Throws; Full Moon Fury adds +1d6 Radiant damage to every weapon & spell hit.',
+    summary:
+      'Alternates every 6s cycle between Crescent (+2 AC & Saves) and Full Moon (+1d6 Radiant on hits).',
+    lore: 'Shield beneath the crescent; strike beneath the full silver disc.',
+  },
+  tyr_scales_of_justice: {
+    id: 'tyr_scales_of_justice',
+    patronId: 'tyr',
+    name: "Tyr's Scales of Justice",
+    patron: 'Tyr, The Even-Handed',
+    domain: 'JUSTICE',
+    sigil: '⚖',
+    accent: '#eab308',
+    sacrificial: false,
+    boonText:
+      'Whenever an enemy scores a Critical Hit or downs a hero, that foe is Marked by Justice—all party attacks against it gain Advantage and deal +1d8 Radiant bonus damage until it falls.',
+    summary:
+      'Foes who Crit or down a hero become Marked by Justice (party gains Advantage & +1d8 Radiant vs them).',
+    lore: 'The blindfold hides favoritism, never the guilty.',
+  },
+  sune_rapturous_aura: {
+    id: 'sune_rapturous_aura',
+    patronId: 'sune',
+    name: "Sune's Rapturous Aura",
+    patron: 'Sune, Lady Firehair',
+    domain: 'DEVOTION',
+    sigil: '❤',
+    accent: '#ec4899',
+    sacrificial: false,
+    boonText:
+      'Heroes fighting within 15 ft of an ally gain +2 Attack, +1 AC, and mend 1d4 HP every combat cycle; immediately grants +1 Max DM Inspiration.',
+    summary:
+      'Within 15 ft of an ally: +2 Atk, +1 AC, 1d4 HP regen/cycle; +1 Max DM Inspiration.',
+    lore: 'Courage shines brightest when witnessed by those you love.',
+  },
+  silvanus_living_roots: {
+    id: 'silvanus_living_roots',
+    patronId: 'silvanus',
+    name: "Silvanus's Living Roots",
+    patron: 'Silvanus, The Oak Father',
+    domain: 'WILDS',
+    sigil: '🌿',
+    accent: '#22c55e',
+    sacrificial: false,
+    boonText:
+      'All heroes gain +15% Max HP; every 2nd hero action erupts entangling briars beneath their target for 1d6 Piercing damage and a DC 13 STR save or Restrained (4s).',
+    summary:
+      '+15% Max HP; every 2nd hero action erupts briars (1d6 Piercing + DC 13 STR save or Restrained).',
+    lore: 'Stone cracks, iron rusts, and the briar claims the field.',
+  },
+  gond_clockwork_arsenal: {
+    id: 'gond_clockwork_arsenal',
+    patronId: 'gond',
+    name: "Gond's Clockwork Arsenal",
+    patron: 'Gond, The Wonderbringer',
+    domain: 'ARTIFICE',
+    sigil: '⚙',
+    accent: '#d97706',
+    sacrificial: false,
+    boonText:
+      'Immediately bestows 1 Rare Unweighted Relic into your Party Pack & +35 Gold; every equipped weapon grants +1 Attack/Damage and every equipped armor grants +1 AC via clockwork calibration.',
+    summary:
+      'Grants 1 Rare Relic + 35G; equipped weapons gain +1 Atk/Dmg & equipped armors gain +1 AC.',
+    lore: 'Why trust luck when brass springs and tempered steel never lie?',
+  },
+  kelemvor_fated_verdict: {
+    id: 'kelemvor_fated_verdict',
+    patronId: 'kelemvor',
+    name: "Kelemvor's Fated Verdict",
+    patron: 'Kelemvor, Lord of the Dead',
+    domain: 'JUDGMENT',
+    sigil: '⚰',
+    accent: '#64748b',
+    sacrificial: false,
+    boonText:
+      'Any non-boss enemy struck while below 25% HP is Executed instantly (Bosses take +2d8 Necrotic instead); heroes automatically succeed their first Death Saving Throw each battle.',
+    summary:
+      'Executes non-bosses below 25% HP (+2d8 Necrotic vs Bosses); heroes auto-pass 1st Death Save each fight.',
+    lore: 'When the hourglass empties, the Judge wastes no second swing.',
+  },
+  moradin_anvil_heart: {
+    id: 'moradin_anvil_heart',
+    patronId: 'moradin',
+    name: "Moradin's Anvil Heart",
+    patron: 'Moradin, The Soulforger',
+    domain: 'FORGE',
+    sigil: '⚒',
+    accent: '#b45309',
+    sacrificial: false,
+    boonText:
+      'All heroes permanently gain +2 CON (up to 20), reduce all incoming physical weapon damage by 2, and become immune to Prone and Restrained.',
+    summary:
+      '+2 CON (up to 20), -2 flat physical damage taken, & immunity to Prone/Restrained.',
+    lore: 'Hammered on the mountain anvil until neither gale nor giant can shift your stance.',
+  },
+  corellon_blade_dance: {
+    id: 'corellon_blade_dance',
+    patronId: 'corellon',
+    name: "Corellon's Starblade Dance",
+    patron: 'Corellon Larethian',
+    domain: 'GRACE',
+    sigil: '✶',
+    accent: '#38bdf8',
+    sacrificial: false,
+    boonText:
+      'All heroes gain +2 DEX (up to 20), +10 ft Movement Speed, +3 Initiative, and deal +1d4 Force damage on ranged, finesse, and spell hits.',
+    summary:
+      '+2 DEX (up to 20), +10 ft speed, +3 Initiative, & +1d4 Force on ranged/finesse/spell hits.',
+    lore: 'Strike between heartbeats and vanish like starlight on water.',
+  },
+  waukeen_gilded_tide: {
+    id: 'waukeen_gilded_tide',
+    patronId: 'waukeen',
+    name: "Waukeen's Gilded Tide",
+    patron: "Waukeen, Merchant's Friend",
+    domain: 'COMMERCE',
+    sigil: '◈',
+    accent: '#eab308',
+    sacrificial: false,
+    boonText:
+      '+45% Gold from all combat spoils; every 50 Gold in your treasury grants the entire party +1 Attack & +1 Spell Save DC (up to +4 at 200G).',
+    summary:
+      '+45% combat Gold; +1 Attack & Spell DC per 50 Gold carried (up to +4 at 200G).',
+    lore: 'A heavy purse steadies the sword-arm and sharpens the spell.',
+  },
+  bahamut_platinum_breath: {
+    id: 'bahamut_platinum_breath',
+    patronId: 'bahamut',
+    name: "Bahamut's Platinum Breath",
+    patron: 'Bahamut, Platinum Dragon',
+    domain: 'PLATINUM',
+    sigil: '🐉',
+    accent: '#60a5fa',
+    sacrificial: false,
+    boonText:
+      'All heroes gain Resistance to Fire, Cold, & Lightning; every 4th party action unleashes a Platinum Breath bolt dealing 2d8 Radiant to the nearest foe and granting +6 Temp HP to your lowest-HP ally.',
+    summary:
+      'Fire/Cold/Lightning Resistance; every 4th party action blasts 2d8 Radiant & grants +6 Temp HP.',
+    lore: 'Mercy for the shield-brother; white fire for the dragon-slayer’s foe.',
+  },
+
+  // === 6 NEW SACRIFICIAL / HIGH-TRADEOFF PACTS ===
+  ao_mortal_avatar: {
+    id: 'ao_mortal_avatar',
+    patronId: 'ao',
+    name: "Ao's Mortal Avatar",
+    patron: 'Ao, The Incarnate Overgod',
+    domain: 'AVATAR PACT',
+    sigil: '☉',
+    accent: '#d97706',
+    sacrificial: true,
+    boonText:
+      'Dismiss 1 starting party member so the God descends in a Mortal Avatar: craft a custom Level 3 D&D Character Sheet from scratch (Race, Class, Subclass, Background, 27-Point Buy Stats, Spells & 1 Bonus Feat)!',
+    priceText:
+      'Lose 1 starting companion and forfeit ALL Gold rewards from your first 2 combat victories.',
+    summary:
+      'BOON: Replace 1 hero with a custom-built Mortal Avatar D&D Sheet (+1 Bonus Feat) | PRICE: 0 Gold from first 2 fights.',
+    lore: 'A mortal vessel steps aside so the Overgod may walk the battlefield beside you.',
+  },
+  shar_empty_veil: {
+    id: 'shar_empty_veil',
+    patronId: 'shar',
+    name: "Shar's Empty Veil",
+    patron: 'Shar, Mistress of the Night',
+    domain: 'LOSS PACT',
+    sigil: '●',
+    accent: '#581c87',
+    sacrificial: true,
+    boonText:
+      'All heroes deal +30% damage and begin every battle Invisible until their first strike (gaining Advantage and 18–20 Crit range on their opening attack).',
+    priceText:
+      'All heroes suffer -2 AC and cannot gain Temporary HP from any source.',
+    summary:
+      'BOON: +30% damage & start Invisible (opening Adv + 18–20 Crit) | PRICE: -2 AC & no Temporary HP.',
+    lore: 'Give her your shield and your comfort; keep only the knife in the dark.',
+  },
+  bane_iron_tyranny: {
+    id: 'bane_iron_tyranny',
+    patronId: 'bane',
+    name: "Bane's Iron Tyranny",
+    patron: 'Bane, The Black Lord',
+    domain: 'TYRANNY PACT',
+    sigil: '✊',
+    accent: '#7f1d1d',
+    sacrificial: true,
+    boonText:
+      'All enemies begin combat Frightened (6s) with -2 AC; each kill grants the slayer +2 Attack & +1d6 Force damage for the rest of combat (stacks up to 3x).',
+    priceText:
+      'In-combat healing is reduced by 30% and cannot raise heroes above 75% Max HP.',
+    summary:
+      'BOON: Foes start Frightened & -2 AC; kills grant +2 Atk/+1d6 Force (max 3x) | PRICE: -30% combat healing (capped at 75% HP).',
+    lore: 'Conquer fast enough that you never need to beg for bandages.',
+  },
+  talos_cataclysm_oath: {
+    id: 'talos_cataclysm_oath',
+    patronId: 'talos',
+    name: "Talos's Cataclysm Oath",
+    patron: 'Talos, The Stormlord',
+    domain: 'STORM PACT',
+    sigil: '⚡',
+    accent: '#2563eb',
+    sacrificial: true,
+    boonText:
+      '25% faster action cycles (0.75x cooldowns), and every hero attack or spell arcs +1d8 Lightning to a second enemy within 20 ft.',
+    priceText:
+      'Every 2nd combat cycle, stray storm-lightning strikes a random conscious hero for 1d6 Lightning damage.',
+    summary:
+      'BOON: 25% faster actions & hits arc +1d8 Lightning to nearby foes | PRICE: Random hero hit by 1d6 Lightning every 2nd cycle.',
+    lore: 'The thunder does not ask permission before splitting the oak.',
+  },
+  tharizdun_entropic_rift: {
+    id: 'tharizdun_entropic_rift',
+    patronId: 'tharizdun',
+    name: "Tharizdun's Entropic Rift",
+    patron: 'Tharizdun, Chained Oblivion',
+    domain: 'ENTROPY PACT',
+    sigil: '❖',
+    accent: '#4c1d95',
+    sacrificial: true,
+    boonText:
+      'Every hero weapon hit and offensive spell deals +2d6 Force/Psychic entropy damage and ignores enemy Damage Resistances.',
+    priceText:
+      'All enemies also deal +25% damage against your party and score Critical Hits on 19–20.',
+    summary:
+      'BOON: +2d6 Force/Psychic on all hero hits & ignore resistances | PRICE: Enemies deal +25% dmg & Crit on 19–20.',
+    lore: 'Loosen the chain a single link and watch every defense crumble.',
+  },
+  tiamat_five_heads: {
+    id: 'tiamat_five_heads',
+    patronId: 'tiamat',
+    name: "Tiamat's Fivefold Tithe",
+    patron: 'Tiamat, Queen of Chaos',
+    domain: 'DRAGON PACT',
+    sigil: '❖',
+    accent: '#b91c1c',
+    sacrificial: true,
+    boonText:
+      'All heroes gain +2 to ALL 6 Ability Scores (up to 20) and cycle elemental Fire/Cold/Lightning/Acid/Poison +1d6 bonus damage on every hit.',
+    priceText:
+      'Town Tavern hiring & Outfitter prices cost +50% more Gold, and fighting with fewer than 4 heroes inflicts -20% Max HP.',
+    summary:
+      'BOON: +2 to ALL 6 stats (cap 20) & cycling +1d6 elemental dmg | PRICE: +50% Town shop/hire prices & -20% HP if <4 heroes.',
+    lore: 'Five chromatic heads bestow draconic might—and demand an emperor’s ransom.',
+  },
+
   // === PATRON ASCENSION BLESSINGS (Post-Boss Same-Patron Escalations) ===
   asc_domain_wrath: {
     id: 'asc_domain_wrath',
@@ -841,6 +1423,17 @@ const ACTIVE_STANDARD_IDS: BlessingId[] = [
   'helm_bastion_tether',
   'tempus_bloodrush',
   'mystra_spell_echo',
+  'lathander_dawn_rebirth',
+  'selune_silver_eclipse',
+  'tyr_scales_of_justice',
+  'sune_rapturous_aura',
+  'silvanus_living_roots',
+  'gond_clockwork_arsenal',
+  'kelemvor_fated_verdict',
+  'moradin_anvil_heart',
+  'corellon_blade_dance',
+  'waukeen_gilded_tide',
+  'bahamut_platinum_breath',
 ];
 
 const ACTIVE_SACRIFICIAL_IDS: BlessingId[] = [
@@ -850,6 +1443,12 @@ const ACTIVE_SACRIFICIAL_IDS: BlessingId[] = [
   'asmodeus_infernal_ledger',
   'ilmater_martyrdom',
   'cyric_fractured_mind',
+  'ao_mortal_avatar',
+  'shar_empty_veil',
+  'bane_iron_tyranny',
+  'talos_cataclysm_oath',
+  'tharizdun_entropic_rift',
+  'tiamat_five_heads',
 ];
 
 export const STANDARD_BOONS: BlessingDef[] = ACTIVE_STANDARD_IDS.map((id) => BLESSINGS[id]);

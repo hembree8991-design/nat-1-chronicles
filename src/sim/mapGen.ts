@@ -122,14 +122,69 @@ export const ACT_BACKDROPS: Record<1 | 2 | 3, string> = {
 
 const ACT_BOSS_META: Record<1 | 2 | 3, { label: string; subtitle: string; enc: EncounterId }> = {
   1: { label: 'Bugbear War-Chief', subtitle: 'Act 1 Boss · Shattered Citadel', enc: 'miniboss' },
-  2: { label: 'Ossuary Dread-Chief', subtitle: 'Act 2 Boss · Sunken & Ashen Marches', enc: 'act2_boss' },
+  2: { label: 'Ossuary Dread-Lord', subtitle: 'Act 2 Boss · Sunken & Ashen Marches', enc: 'act2_boss' },
   3: { label: 'Obsidian Arch-Warlord', subtitle: 'Act 3 Final Boss · Abyssal Spire (Unlocks Endless)', enc: 'act3_boss' },
 };
 
-const ACT_TIER_ENC: Record<1 | 2 | 3, { opener1: EncounterId; opener2: EncounterId; std: EncounterId; stdAlt: EncounterId; elite: EncounterId }> = {
-  1: { opener1: 'wave1', opener2: 'wave2', std: 'goblin_patrol', stdAlt: 'skirmish', elite: 'elite_pack' },
-  2: { opener1: 'act2_skirmish', opener2: 'act2_skirmish', std: 'act2_skirmish', stdAlt: 'act2_skirmish', elite: 'act2_elite' },
-  3: { opener1: 'act3_skirmish', opener2: 'act3_skirmish', std: 'act3_skirmish', stdAlt: 'act3_skirmish', elite: 'act3_elite' },
+const ACT_ENCOUNTER_POOLS: Record<
+  1 | 2 | 3,
+  { opener1: EncounterId[]; opener2: EncounterId[]; std: EncounterId[]; elite: EncounterId[] }
+> = {
+  1: {
+    opener1: ['act1_opener_kobolds', 'act1_opener_bandits', 'act1_opener_spiders', 'wave1'],
+    opener2: ['act1_opener_undead', 'act1_opener_gnolls', 'act1_opener_bandits', 'wave2'],
+    std: [
+      'act1_orc_raiders',
+      'act1_bandit_company',
+      'act1_spider_brood',
+      'act1_barrow_undead',
+      'goblin_patrol',
+      'skirmish',
+    ],
+    elite: ['act1_elite_ogre', 'act1_elite_gnoll_pack', 'elite_pack'],
+  },
+  2: {
+    opener1: ['act2_skirmish', 'act2_mire_stalkers'],
+    opener2: ['act2_cult_coven', 'act2_orc_reavers'],
+    std: ['act2_skirmish', 'act2_cult_coven', 'act2_mire_stalkers', 'act2_orc_reavers'],
+    elite: ['act2_elite', 'act2_elite_golem'],
+  },
+  3: {
+    opener1: ['act3_skirmish', 'act3_infernal_vanguard'],
+    opener2: ['act3_astral_raiders', 'act3_skirmish'],
+    std: ['act3_skirmish', 'act3_infernal_vanguard', 'act3_astral_raiders'],
+    elite: ['act3_elite', 'act3_elite_titans'],
+  },
+};
+
+const ENCOUNTER_NODE_LABELS: Partial<Record<EncounterId, string>> = {
+  wave1: 'Borderland Scouts',
+  wave2: 'Roadside Raiders',
+  act1_opener_kobolds: 'Kobold Warren Scouts',
+  act1_opener_bandits: 'Red-Mask Outriders',
+  act1_opener_spiders: 'Webbed Hollow',
+  act1_opener_undead: 'Roadside Barrow',
+  act1_opener_gnolls: 'Hyena Ridge Pack',
+  goblin_patrol: 'Borderland Patrol',
+  skirmish: 'Goblin Warband',
+  act1_orc_raiders: 'Bloodtusk Orcs',
+  act1_bandit_company: 'Red-Mask Brigands',
+  act1_spider_brood: 'Venomfang Brood',
+  act1_barrow_undead: 'Barrow-Crypt Watch',
+  elite_pack: 'Ironfang Elite',
+  act1_elite_ogre: 'Ogre Toll-Crusher',
+  act1_elite_gnoll_pack: 'Fang of Yeenoghu',
+  act2_skirmish: 'Crypt Vanguard',
+  act2_cult_coven: 'Ashen Cult Coven',
+  act2_mire_stalkers: 'Sunken Mire Predators',
+  act2_orc_reavers: 'Ashen War-Reavers',
+  act2_elite: 'Sepulcher Wardens',
+  act2_elite_golem: 'Reliquary Guardians',
+  act3_skirmish: 'Spire Garrison',
+  act3_infernal_vanguard: 'Infernal Vanguard',
+  act3_astral_raiders: 'Astral Skiff Raiders',
+  act3_elite: 'Crownbreaker Guard',
+  act3_elite_titans: 'Obsidian Titans',
 };
 
 /**
@@ -163,7 +218,23 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
     return out;
   };
 
-  const encs = ACT_TIER_ENC[act];
+  const pools = ACT_ENCOUNTER_POOLS[act];
+  const makeDeck = (list: EncounterId[]) => {
+    let deck = shuffle(list);
+    let idx = 0;
+    return (): EncounterId => {
+      if (idx >= deck.length) {
+        deck = shuffle(list);
+        idx = 0;
+      }
+      return deck[idx++];
+    };
+  };
+  const nextOpener1 = makeDeck(pools.opener1);
+  const nextOpener2 = makeDeck(pools.opener2);
+  const nextStd = makeDeck(pools.std);
+  const nextElite = makeDeck(pools.elite);
+
   const nodes: MapNode[] = [];
   const byRank = new Map<number, MapNode[]>();
 
@@ -174,17 +245,19 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
     byRank.set(node.rank, list);
   };
 
-  // Rank 1: Act Opener #1 (2 entry lanes)
+  // Rank 1: Act Opener #1 (2 distinct entry lanes!)
+  const r1EncA = nextOpener1();
+  const r1EncB = nextOpener1();
   pushNode({
     id: `a${act}_r1_l0`,
     act,
     rank: 1,
     lane: 0,
     type: 'combat',
-    label: act === 1 ? 'Borderland Scouts' : act === 2 ? 'Catacomb Vanguard' : 'Spire Outer Watch',
+    label: ENCOUNTER_NODE_LABELS[r1EncA] ?? 'Borderland Vanguard',
     subtitle: act === 1 ? 'Opener I · Gentle Entry' : `Act ${act} Standard Tier`,
     nextIds: [`a${act}_r2_l0`, `a${act}_r2_l2`],
-    encounterId: encs.opener1,
+    encounterId: r1EncA,
   });
   pushNode({
     id: `a${act}_r1_l2`,
@@ -192,23 +265,25 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
     rank: 1,
     lane: 2,
     type: 'combat',
-    label: act === 1 ? 'Old Mill Outriders' : act === 2 ? 'Sunken Causeway' : 'Obsidian Approach',
+    label: ENCOUNTER_NODE_LABELS[r1EncB] ?? 'Old Mill Outriders',
     subtitle: act === 1 ? 'Opener I · Gentle Entry' : `Act ${act} Standard Tier`,
     nextIds: [`a${act}_r2_l0`, `a${act}_r2_l2`],
-    encounterId: encs.opener1,
+    encounterId: r1EncB,
   });
 
-  // Rank 2: Act Opener #2 (2 lanes -> fans out into Rank 3)
+  // Rank 2: Act Opener #2 (2 distinct lanes -> fans out into Rank 3)
+  const r2EncA = nextOpener2();
+  const r2EncB = nextOpener2();
   pushNode({
     id: `a${act}_r2_l0`,
     act,
     rank: 2,
     lane: 0,
     type: 'combat',
-    label: act === 1 ? 'North Trail Raiders' : act === 2 ? 'Crypt Reavers' : 'Spire Phalanx',
+    label: ENCOUNTER_NODE_LABELS[r2EncA] ?? 'North Trail Raiders',
     subtitle: act === 1 ? 'Opener II · Light Raiders' : `Act ${act} Standard Tier`,
     nextIds: [`a${act}_r3_l0`, `a${act}_r3_l1`],
-    encounterId: encs.opener2,
+    encounterId: r2EncA,
   });
   pushNode({
     id: `a${act}_r2_l2`,
@@ -216,16 +291,16 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
     rank: 2,
     lane: 2,
     type: 'combat',
-    label: act === 1 ? 'South Watch Raiders' : act === 2 ? 'Vault Stalkers' : 'Ash Garrison',
+    label: ENCOUNTER_NODE_LABELS[r2EncB] ?? 'South Watch Raiders',
     subtitle: act === 1 ? 'Opener II · Light Raiders' : `Act ${act} Standard Tier`,
     nextIds: [`a${act}_r3_l1`, `a${act}_r3_l2`],
-    encounterId: encs.opener2,
+    encounterId: r2EncB,
   });
 
   // Rank 3: Early Skirmish / Skirmish / Event (extra skirmishes before Town 1!)
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: encs.std },
-    { type: 'combat', enc: encs.stdAlt },
+    { type: 'combat', enc: nextStd() },
+    { type: 'combat', enc: nextStd() },
     { type: 'event' },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 3, lane, spec.type, spec.enc, nextEventId));
@@ -247,17 +322,17 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
 
   // Rank 5: Standard / Event / Standard
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: encs.std },
+    { type: 'combat', enc: nextStd() },
     { type: 'event' },
-    { type: 'combat', enc: encs.stdAlt },
+    { type: 'combat', enc: nextStd() },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 5, lane, spec.type, spec.enc, nextEventId));
   });
 
   // Rank 6: Standard / Elite / Event
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: encs.std },
-    { type: 'elite', enc: encs.elite },
+    { type: 'combat', enc: nextStd() },
+    { type: 'elite', enc: nextElite() },
     { type: 'event' },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 6, lane, spec.type, spec.enc, nextEventId));
@@ -265,9 +340,9 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
 
   // Rank 7: Standard / Standard / Elite (extra skirmish rank before Town 2!)
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: encs.stdAlt },
-    { type: 'combat', enc: encs.std },
-    { type: 'elite', enc: encs.elite },
+    { type: 'combat', enc: nextStd() },
+    { type: 'combat', enc: nextStd() },
+    { type: 'elite', enc: nextElite() },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 7, lane, spec.type, spec.enc, nextEventId));
   });
@@ -288,17 +363,17 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
 
   // Rank 9: Standard / Event / Elite
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: encs.stdAlt },
+    { type: 'combat', enc: nextStd() },
     { type: 'event' },
-    { type: 'elite', enc: encs.elite },
+    { type: 'elite', enc: nextElite() },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 9, lane, spec.type, spec.enc, nextEventId));
   });
 
   // Rank 10: Standard / Standard / Event (extra skirmish rank before Town 3!)
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'combat', enc: encs.std },
-    { type: 'combat', enc: encs.stdAlt },
+    { type: 'combat', enc: nextStd() },
+    { type: 'combat', enc: nextStd() },
     { type: 'event' },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 10, lane, spec.type, spec.enc, nextEventId));
@@ -306,9 +381,9 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
 
   // Rank 11: Elite / Standard / Elite
   shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'elite', enc: encs.elite },
-    { type: 'combat', enc: encs.stdAlt },
-    { type: 'elite', enc: encs.elite },
+    { type: 'elite', enc: nextElite() },
+    { type: 'combat', enc: nextStd() },
+    { type: 'elite', enc: nextElite() },
   ]).forEach((spec, lane) => {
     pushNode(makeBranchNode(act, 11, lane, spec.type, spec.enc, nextEventId));
   });
@@ -404,18 +479,22 @@ function makeBranchNode(
     };
   }
   if (type === 'elite') {
+    const eliteEnc = enc ?? ACT_ENCOUNTER_POOLS[act].elite[0];
     return {
       id,
       act,
       rank,
       lane,
       type: 'elite',
-      label: act === 1 ? 'Ironfang Elite' : act === 2 ? 'Sepulcher Wardens' : 'Crownbreaker Guard',
+      label:
+        ENCOUNTER_NODE_LABELS[eliteEnc] ??
+        (act === 1 ? 'Ironfang Elite' : act === 2 ? 'Sepulcher Wardens' : 'Crownbreaker Guard'),
       subtitle: 'Elite Clash · Higher Rare/Legendary Drop Chance',
       nextIds: [],
-      encounterId: enc ?? 'elite_pack',
+      encounterId: eliteEnc,
     };
   }
+  const stdEnc = enc ?? ACT_ENCOUNTER_POOLS[act].std[0];
   return {
     id,
     act,
@@ -423,16 +502,11 @@ function makeBranchNode(
     lane,
     type: 'combat',
     label:
-      act === 1
-        ? enc === 'skirmish'
-          ? 'Goblin Warband'
-          : 'Borderland Patrol'
-        : act === 2
-          ? 'Crypt Vanguard'
-          : 'Spire Garrison',
+      ENCOUNTER_NODE_LABELS[stdEnc] ??
+      (act === 1 ? 'Borderland Skirmish' : act === 2 ? 'Crypt Vanguard' : 'Spire Garrison'),
     subtitle: `Act ${act} Standard Skirmish · Gold & XP`,
     nextIds: [],
-    encounterId: enc ?? 'goblin_patrol',
+    encounterId: stdEnc,
   };
 }
 
@@ -489,7 +563,7 @@ export function rerollNextTwoMapRows(map: ActMapState, rng: SeededRng, seenEvent
   const targetRanks = [startRank, startRank + 1].filter(
     (r) => r >= 2 && r <= 11 && r !== 4 && r !== 8,
   );
-  const encs = ACT_TIER_ENC[map.act];
+  const pools = ACT_ENCOUNTER_POOLS[map.act];
   const unseenEvents = EVENTS_BY_ACT[map.act].filter((e) => !seenEventIds.includes(e.id));
   const poolEvents = unseenEvents.length > 0 ? [...unseenEvents] : [...EVENTS_BY_ACT[map.act]];
   let changed = 0;
@@ -501,12 +575,16 @@ export function rerollNextTwoMapRows(map: ActMapState, rng: SeededRng, seenEvent
       const roll = rng.chance();
       const nextType: MapNodeType = roll < 0.34 ? 'event' : roll < 0.67 ? 'elite' : 'combat';
       const ev = poolEvents.length > 0 ? poolEvents[Math.floor(rng.chance() * poolEvents.length)] : undefined;
+      const pickedEnc =
+        nextType === 'elite'
+          ? pools.elite[Math.floor(rng.chance() * pools.elite.length)]
+          : pools.std[Math.floor(rng.chance() * pools.std.length)];
       const rebuilt = makeBranchNode(
         map.act,
         node.rank,
         node.lane,
         nextType,
-        nextType === 'elite' ? encs.elite : rng.chance() < 0.5 ? encs.std : encs.stdAlt,
+        pickedEnc,
         () => ev?.id ?? EVENTS_BY_ACT[map.act][0].id,
       );
       node.type = rebuilt.type;

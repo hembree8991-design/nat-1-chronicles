@@ -219,6 +219,11 @@ const campfireScreen = new CampfireScreen(
   audio,
   toast,
   getRunState,
+  () => settings,
+  (next) => {
+    applySettings(next);
+    saveManager.saveSettings(next);
+  },
 );
 
 const runSummaryScreen = new RunSummaryScreen(
