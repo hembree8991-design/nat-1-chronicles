@@ -52,7 +52,10 @@ Full design and UI specifications live in the repository:
 
 ## 4. Project History & Changelog
 
-### 2026-12-08 — Milestone 7.3: Complete Handwritten Black-Ink Font & Bubble Redo (`main`)
+### 2026-12-08 — Milestone 7.3: Complete Handwritten Black-Ink Font & Bubble Redo + Browser Force-Dark-Mode Opt-Out (`main`)
+- **Fixed Browser Auto Dark Mode / Force Dark Mode Color Inversion (`index.html`, `src/style.css`):**
+  - Root cause of persistent white/light-grey text on light paper & inverted dark-brown buttons on user's browser: browser Auto Dark Mode / Force Dark Pages / Dark Reader was inverting `#000000` black text to light grey/white and cream button fills to dark brown while leaving `character_sheet.jpg` light.
+  - Added `<meta name="color-scheme" content="light only" />`, `<meta name="supported-color-schemes" content="light only" />`, and `<meta name="darkreader-lock" />` to `index.html`, plus `color-scheme: light only !important; forced-color-adjust: none;` on `:root`, `html`, `body`, `#ui`, and `#ui *` in `src/style.css` so browsers and extensions never invert the paper/black-ink palette.
 - **Restored Handwritten Fonts (`index.html`, `src/style.css`):**
   - Replaced `Cinzel`/`Inter` in `index.html` with Google Fonts **`Caveat` (600, 700)** for headings/titles and **`Patrick Hand` (400)** for all body text, buttons, labels, and numbers.
   - Updated `:root` at the top of `src/style.css` so every ink variable (`--ivory`, `--ink`, `--ink-muted`, `--gold`, `--gold-bright`, `--stat-gold`) defaults to pure `#000000` black and every font variable defaults to handwritten `Caveat` / `Patrick Hand`.

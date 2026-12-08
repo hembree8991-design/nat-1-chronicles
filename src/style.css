@@ -4113,6 +4113,8 @@ body.bench-dragging * {
    ====================================================================== */
 
 :root {
+  color-scheme: light only !important;
+  forced-color-adjust: none;
   --ui-ink: #000000;
   --ink: #000000;
   --ink-muted: #000000;
@@ -4131,6 +4133,8 @@ body.bench-dragging * {
 
 html,
 body {
+  color-scheme: light only !important;
+  forced-color-adjust: none;
   font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive !important;
   font-size: 16px;
   color: #000000;
@@ -4140,6 +4144,8 @@ body {
 /* 1. UNIVERSAL HANDWRITTEN PURE BLACK INK FOR EVERY ELEMENT INSIDE #ui */
 #ui,
 #ui * {
+  color-scheme: light only !important;
+  forced-color-adjust: none;
   color: #000000 !important;
   font-family: 'Patrick Hand', 'Caveat', 'Segoe Print', cursive !important;
   text-shadow: none !important;
