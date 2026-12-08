@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 5.5 — Basic Mundane (+0) Starting Gear & Zero Starting Potions** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: basic mundane starting gear & zero starting potions verified, StS rarity pity, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 5.6 — Diegetic Overhead Red HP & Blue Spell Slot Bars Above Units** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: basic mundane starting gear & zero starting potions, StS rarity pity, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`82 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -51,6 +51,14 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 5.6: Diegetic Overhead Red HP & Blue Spell Slot Bars Above Units (`main`)
+- **Overhead Unit Bars (`src/ui/overheadBars.ts`, `src/screens/combatScreen.ts`, `src/ui/callouts.ts`, `src/style.css`, `docs/UI_SPEC.md`):**
+  - Removed the side enemy health window (`EnemyStripUI`), bottom party health window (`HudUI`), and separate boss health panel (`BossStripUI`) from `CombatScreen`.
+  - Added `OverheadBarsUI` mounted inside `#ui-world` (`pointer-events: none`), tracking every active/downed party member and enemy directly above their head via `vfx.getUnitScreenAnchor` + `sceneManager.worldToScreen`:
+    - **Red Health Bar (`.oh-bar.oh-hp`):** Calculates and displays exact HP (`cur/max`, `cur+temp/max`, or `DOWN`), with a wider golden-crowned nameplate (`👑` + `ENRAGED`) for Bosses and `✦` marker during Concentration.
+    - **Blue Spell Slot Bar (`.oh-bar.oh-spell`):** Displayed directly beneath the Red Health Bar for any hero or enemy with spell slots (`max > 0`), summing remaining vs. maximum spell slots across levels L1–L6 (`cur/max`).
+  - Lifted callout cast bubbles (`pos.y - 42`) and floating combat numbers (`pos.y - 46 - rise`) in `CalloutsUI` so they float cleanly above the overhead bars without overlap, and lowered `.bench-bottom-tray` (`bottom: 12px`) and `.roll-init-cta` (`bottom: 104px`) cleanly into the freed bottom space.
 
 ### 2026-12-08 — Milestone 5.5: Basic Mundane (+0) Starting Gear & Zero Starting Potions (`main`)
 - **Mundane Class Starting Gear (`src/data/items.ts`, `src/sim/characterGen.ts`, `src/sim/economy.ts`, `scripts/simSmoke.ts`):**
@@ -200,12 +208,13 @@ Full design and UI specifications live in the repository:
 - [x] **Bottom-Bar Drag-and-Drop Reserve Bench & Last Formation Persistence:** Drag bench hero cards from the bottom tray onto the 3D battlefield (RED model on empty ground when 4/4 full, GREEN model + swap ring over any battlefield hero to swap bench ↔ field, GREEN deploy on open `<4` slot); next skirmish automatically restores your last saved formation
 - [x] **Clean Subclass Presentation, Boon-Gated Swap & Comprehensive Tooltips:** Removed Standard/Anomaly/Unbound meta-labels, gated Pre-Fight-1 free swap strictly behind *Tymora's Wild Re-Roll*, and added rich parchment hover tooltips (`z-index: 500`, edge-clamped) across all 37 subclasses, class charges (*Second Wind*, *Action Surge*, *Rage*, *Ki*, etc.), spell slots, prepared spells, fighting styles, feats, Live AI Action Weights, stats, proficiencies, blessings, gear, and Quick-Belt items
 - [x] **Basic Mundane (+0) Starting Gear & Zero Starting Potions:** Every party member starts equipped with authentic non-magical class gear (`BASIC_STARTER_ITEMS`), an empty Party Pack (no `+1` starting gear), and empty Consumable Pouch & Hero Quick-Belts (no starting potions)
+- [x] **Diegetic Overhead Red HP & Blue Spell Slot Bars (`OverheadBarsUI`):** Removed side enemy health window, bottom party health window, and separate boss health bar from combat; all party members and enemies now display a calculated Red HP bar (`cur/max` or `cur+temp/max`) and Blue Spell Slot bar (summed across L1–L6) directly above their heads, with callout bubbles and floating combat numbers offset cleanly above
 - [x] **Reliable Gear Click & Drag-and-Drop Equipping:** Fixed `dataTransfer` drag-and-drop, child `pointer-events: none`, `.drop-valid` slot highlights, smart slot auto-routing (shields/focuses/accessories route straight to Attunement), Equipped Gear row visible on both Roster & Items tabs, and clear toast feedback for every equip or block (e.g. *Ilmater's Martyrdom*)
 - [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 5.5 basic mundane starting gear & zero starting potions on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 5.6 diegetic overhead red HP & blue Spell Slot bars on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -213,7 +222,7 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify every new run starts with mundane (`+0`) class weapons/armor equipped on each hero, an empty Party Pack (zero `+1` gear), and zero starting potions anywhere.
+   - Verify during staging and combat that there is no side enemy health window or bottom party health window, and that every party member and enemy displays a crisp Red HP bar (`cur/max`) and (for casters) Blue Spell Slot bar (`cur/max`) directly above their head with cast bubbles and damage numbers floating cleanly above them.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.

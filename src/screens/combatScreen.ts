@@ -26,14 +26,12 @@ import {
 } from '../sim/economy.ts';
 import type { EncounterId, SimEvent, Unit, Vec2 } from '../sim/types.ts';
 import { BenchDrawerUI, type BenchDragFeedback } from '../ui/benchDrawer.ts';
-import { BossStripUI } from '../ui/bossStrip.ts';
 import { CalloutsUI } from '../ui/callouts.ts';
 import { CombatControlsUI } from '../ui/combatControls.ts';
 import { CombatLogUI } from '../ui/combatLog.ts';
 import { DiceTrayUI } from '../ui/diceTray.ts';
 import { DossierUI } from '../ui/dossier.ts';
-import { EnemyStripUI } from '../ui/enemyStrip.ts';
-import { HudUI } from '../ui/hud.ts';
+import { OverheadBarsUI } from '../ui/overheadBars.ts';
 import { PostCombatModalUI } from '../ui/postCombatModal.ts';
 import { StagingBarUI } from '../ui/stagingBar.ts';
 import { StagingControls } from '../ui/stagingControls.ts';
@@ -51,9 +49,7 @@ export class CombatScreen implements Screen {
   private stagingBar: StagingBarUI | null = null;
   private benchDrawer: BenchDrawerUI | null = null;
   private combatControls: CombatControlsUI | null = null;
-  private bossStrip: BossStripUI | null = null;
-  private enemyStrip: EnemyStripUI | null = null;
-  private hud: HudUI | null = null;
+  private overheadBars: OverheadBarsUI | null = null;
   private diceTray: DiceTrayUI | null = null;
   private callouts: CalloutsUI | null = null;
   private log: CombatLogUI | null = null;
@@ -247,9 +243,7 @@ export class CombatScreen implements Screen {
       onTogglePause: () => this.togglePause(),
     });
 
-    this.bossStrip = new BossStripUI(this.uiRoot);
-    this.enemyStrip = new EnemyStripUI(this.uiRoot);
-    this.hud = new HudUI(this.uiRoot);
+    this.overheadBars = new OverheadBarsUI(this.worldOverlay, this.sceneManager, this.vfx);
     this.diceTray = new DiceTrayUI(this.uiRoot, this.audio);
 
     this.callouts = new CalloutsUI(this.worldOverlay, this.sceneManager, this.vfx);
@@ -380,6 +374,8 @@ export class CombatScreen implements Screen {
     this.stats.seedUnits(this.engine.units);
     this.vfx?.clearAll();
     this.vfx?.syncUnits(this.engine, 0.016);
+    this.overheadBars?.clear();
+    this.overheadBars?.sync(this.engine);
     this.syncUI(0.016);
   }
 
@@ -394,7 +390,7 @@ export class CombatScreen implements Screen {
   } {
     const dom = this.sceneManager.renderer.domElement;
     const rect = dom.getBoundingClientRect();
-    const bottomUiCutoff = window.innerHeight - 144;
+    const bottomUiCutoff = window.innerHeight - 92;
     if (
       clientX < rect.left ||
       clientX > rect.right ||
@@ -758,12 +754,14 @@ export class CombatScreen implements Screen {
     this.speed = this.getSettings().gameplay.defaultSpeed || 1;
 
     this.vfx?.clearAll();
+    this.overheadBars?.clear();
     this.callouts?.clearAll();
     this.diceTray?.clear();
     this.log?.clear();
     this.postCombat?.hide();
     this.sceneManager.setStagingVisual(true);
     this.vfx?.syncUnits(this.engine, 0.016);
+    this.overheadBars?.sync(this.engine);
     this.audio.playMusic(this.getEncounterMusic());
 
     if (this.router.machine.current !== 'STAGING') {
@@ -930,7 +928,6 @@ export class CombatScreen implements Screen {
         this.audio.play('shatter');
         break;
       case 'TELEGRAPH_START':
-        this.bossStrip?.flashTelegraph();
         break;
       case 'TELEGRAPH_RESOLVE':
         this.audio.play('boss');
@@ -1090,12 +1087,9 @@ export class CombatScreen implements Screen {
     }
 
     this.vfx?.syncUnits(this.engine, realDt);
+    this.overheadBars?.sync(this.engine);
     this.callouts?.update(realDt, this.paused || overlayOpen);
     this.diceTray?.update(realDt);
-    this.bossStrip?.sync(
-      this.engine.units.find((u) => u.isBoss),
-      realDt,
-    );
 
     this.hudAcc += realDt;
     if (hadEvents || this.hudAcc >= 0.1) {
@@ -1125,8 +1119,6 @@ export class CombatScreen implements Screen {
       this.speed,
       this.paused,
     );
-    this.enemyStrip?.sync(this.engine.units.filter((u) => u.team === 'enemy'));
-    this.hud?.sync(this.engine, this.armedInspiration, this.inspireHighlightIds);
     this.stagingControls?.sync(this.engine);
   }
 
@@ -1145,12 +1137,8 @@ export class CombatScreen implements Screen {
     this.benchDrawer = null;
     this.combatControls?.dispose();
     this.combatControls = null;
-    this.bossStrip?.dispose();
-    this.bossStrip = null;
-    this.enemyStrip?.dispose();
-    this.enemyStrip = null;
-    this.hud?.dispose();
-    this.hud = null;
+    this.overheadBars?.dispose();
+    this.overheadBars = null;
     this.diceTray?.dispose();
     this.diceTray = null;
     this.callouts?.dispose();

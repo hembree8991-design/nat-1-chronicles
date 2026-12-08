@@ -183,7 +183,7 @@ export class CalloutsUI {
       }
       b.el.style.display = 'block';
       b.el.style.left = `${pos.x}px`;
-      b.el.style.top = `${pos.y - 6}px`;
+      b.el.style.top = `${pos.y - 42}px`;
       b.el.style.opacity =
         paused && b.isWindup
           ? '1'
@@ -213,7 +213,7 @@ export class CalloutsUI {
       const rise = (f.age / f.duration) * 32;
       f.el.style.display = 'block';
       f.el.style.left = `${pos.x + f.offsetX}px`;
-      f.el.style.top = `${pos.y - 16 - rise}px`;
+      f.el.style.top = `${pos.y - 46 - rise}px`;
       f.el.style.opacity = f.age > f.duration - 0.35 ? `${(f.duration - f.age) / 0.35}` : '1';
     }
   }
