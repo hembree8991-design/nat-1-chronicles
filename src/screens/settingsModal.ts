@@ -162,6 +162,97 @@ export class SettingsModalOverlay implements Overlay {
         s.display.damageFlash = b;
         this.commit(s);
       });
+
+      // Text Color / Ink Shade customizer
+      const colorPresets: Array<{ label: string; hex: string }> = [
+        { label: 'Pure Black', hex: '#000000' },
+        { label: 'Charcoal', hex: '#1c1f24' },
+        { label: 'Sepia Ink', hex: '#3b2412' },
+        { label: 'Navy Ink', hex: '#0b1f4d' },
+        { label: 'Forest Ink', hex: '#0d331d' },
+        { label: 'Burgundy', hex: '#4a0c14' },
+      ];
+      const curHex = (s.display.textColor || '#000000').toLowerCase();
+      const hexToShadePct = (hex: string): number => {
+        const r = parseInt(hex.slice(1, 3), 16) || 0;
+        const g = parseInt(hex.slice(3, 5), 16) || 0;
+        const b = parseInt(hex.slice(5, 7), 16) || 0;
+        return Math.round(((r + g + b) / (3 * 255)) * 100);
+      };
+      const shadePctToHex = (pct: number): string => {
+        const v = Math.max(0, Math.min(180, Math.round((pct / 100) * 180)));
+        const h = v.toString(16).padStart(2, '0');
+        return `#${h}${h}${h}`;
+      };
+
+      const inkRow = document.createElement('div');
+      inkRow.className = 'setting-row';
+      inkRow.style.flexDirection = 'column';
+      inkRow.style.alignItems = 'stretch';
+      inkRow.style.gap = '8px';
+      inkRow.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <span><strong>Text Color / Ink Shade</strong></span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="color" id="set-ink-picker" value="${curHex}" style="width:42px; height:28px; padding:0; border:1px solid #000; border-radius:4px; cursor:pointer; background:transparent;" />
+            <code id="set-ink-hex" style="font-size:12px; font-weight:700;">${curHex.toUpperCase()}</code>
+            <button type="button" id="set-ink-reset" class="retro-btn parchment-btn" style="padding:2px 8px; font-size:12px;">Reset Black</button>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:12px; min-width:88px;">Ink Darkness</span>
+          <input type="range" id="set-ink-shade" min="0" max="100" value="${Math.min(100, Math.round((hexToShadePct(curHex) / 70) * 100))}" style="flex:1;" />
+          <span id="set-ink-shade-lbl" style="font-size:12px; min-width:74px; text-align:right;">${curHex === '#000000' ? 'Pure Black' : `${hexToShadePct(curHex)}% Light`}</span>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="set-ink-presets">
+          ${colorPresets
+            .map(
+              (p) =>
+                `<button type="button" data-ink-preset="${p.hex}" class="retro-btn ${curHex === p.hex ? 'active' : 'parchment-btn'}" style="padding:3px 8px; font-size:12px; display:inline-flex; align-items:center; gap:5px;">
+                  <span style="display:inline-block; width:11px; height:11px; border-radius:50%; background:${p.hex}; border:1px solid #000;"></span>
+                  ${p.label}
+                </button>`,
+            )
+            .join('')}
+        </div>
+      `;
+
+      const picker = inkRow.querySelector<HTMLInputElement>('#set-ink-picker')!;
+      const hexOut = inkRow.querySelector<HTMLElement>('#set-ink-hex')!;
+      const shadeSlider = inkRow.querySelector<HTMLInputElement>('#set-ink-shade')!;
+      const shadeLbl = inkRow.querySelector<HTMLElement>('#set-ink-shade-lbl')!;
+
+      const applyInk = (hex: string) => {
+        const clean = hex.toLowerCase();
+        s.display.textColor = clean;
+        picker.value = clean;
+        hexOut.textContent = clean.toUpperCase();
+        shadeLbl.textContent = clean === '#000000' ? 'Pure Black' : `${hexToShadePct(clean)}% Light`;
+        this.commit(s);
+      };
+
+      picker.addEventListener('input', () => {
+        applyInk(picker.value);
+      });
+      shadeSlider.addEventListener('input', () => {
+        const hex = shadePctToHex(Number(shadeSlider.value));
+        applyInk(hex);
+      });
+      inkRow.querySelector('#set-ink-reset')?.addEventListener('click', () => {
+        shadeSlider.value = '0';
+        applyInk('#000000');
+        this.render();
+      });
+      inkRow.querySelectorAll<HTMLButtonElement>('[data-ink-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hex = btn.dataset.inkPreset ?? '#000000';
+          applyInk(hex);
+          this.audio.play('blip');
+          this.render();
+        });
+      });
+
+      body.appendChild(inkRow);
     } else {
       const diffBlock = document.createElement('div');
       diffBlock.className = 'setting-row';

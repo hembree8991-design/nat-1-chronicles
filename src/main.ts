@@ -78,7 +78,14 @@ let recruitmentScreenRef: RecruitmentScreen | null = null;
 function applySettings(next: Settings): void {
   const diffChanged = runState.difficulty !== next.gameplay.difficulty;
   settings = next;
-  document.documentElement.style.setProperty('--ui-scale', `${next.display.uiScale}`);
+  const ink = next.display.textColor || '#000000';
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--ui-scale', `${next.display.uiScale}`);
+  rootStyle.setProperty('--ui-ink', ink);
+  rootStyle.setProperty('--ink', ink);
+  rootStyle.setProperty('--ink-muted', ink);
+  rootStyle.setProperty('--charcoal', ink);
+  rootStyle.setProperty('--charcoal-deep', ink);
   audio.setVolume('master', next.audio.master);
   audio.setVolume('sfx', next.audio.sfx);
   audio.setVolume('music', next.audio.music);

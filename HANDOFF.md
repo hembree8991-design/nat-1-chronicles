@@ -53,8 +53,9 @@ Full design and UI specifications live in the repository:
 ## 4. Project History & Changelog
 
 ### 2026-12-08 — Milestone 7: Pure Black Ink UI, 9 Act 1–3 Arenas, 34 Starting Gods (inc. Ao's Mortal Avatar Sheet), 90 Events, Smart 5e Auto Level-Up, Flat 15% Shop Legendary Chance & Expanded Enemy Variety (`main`)
-- **Pure Black Ink Readability Overhaul (`index.html`, `src/style.css`, `src/screens/recruitmentScreen.ts`, `src/screens/combatScreen.ts`):**
-  - Scrapped faint handwritten pencil fonts (`Caveat`, `Patrick Hand`, `Kalam`) and light/gray text-strokes across all menus, character sheets, modals, maps, logs, and buttons in favor of crisp **`Cinzel`** headings and **`Inter`** UI/stats rendered in solid **pure black ink (`#000000`, `opacity: 1`)**, retaining clean semantic **red** (danger/pacts/boss/CTAs), **green** (heals/passed checks/filled belts), **amber** (legendaries/crits), and **blue** (AI log accents), plus white text strictly on dark photographic art banners and combat overhead HP bars.
+- **Pure Black Ink & Live Text Color / Ink Shade Control (`index.html`, `src/style.css`, `src/app/saveManager.ts`, `src/screens/settingsModal.ts`, `src/main.ts`):**
+  - Fixed legacy dark-theme CSS class selectors (`var(--ivory)`, `#b7c6e6`, `#cbd5f0`) that were overriding inherited parent ink color and making text appear bright grey: upgraded to an ID-specificity universal `#ui, #ui * { color: var(--ui-ink, #000000) !important; }` rule with higher-specificity `#ui` semantic overrides for red, green, amber, blue, and dark-banner white text.
+  - Added a live **Text Color / Ink Shade** customizer inside **Settings → Display** (full hex color picker, Ink Darkness slider, 6 ink presets, and Reset Black button persisted in `display.textColor`).
 - **9 Illustrated & Procedural Combat Arenas Across Acts 1–3 (`public/assets/sprites/arenas/`, `src/render/dioramas/arenaDiorama.ts`, `src/render/sceneManager.ts`, `src/render/particles.ts`, `src/screens/combatScreen.ts`):**
   - Staged all 8 uploaded arena PNGs into `public/assets/sprites/arenas/` alongside the existing Act 1 Easy procedural stone diorama (`act1_classic`):
     - **Act 1:** Procedural 3D dungeon (`act1_classic` openers/easy) → `act_1_Stone_easy.png` (standard/elite/ambush) → `act_1_lava_boss.png` (Act 1 Boss).

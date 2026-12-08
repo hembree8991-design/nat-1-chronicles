@@ -5337,15 +5337,16 @@ input[type='checkbox'] {
 }
 
 /* ======================================================================
-   CRISP BLACK INK LEGIBILITY OVERHAUL (Scrapped Pencil -> Pure #000 Ink)
+   CRISP BLACK INK & USER TEXT-COLOR SHADER OVERHAUL (#ui ID-specificity)
    ====================================================================== */
 
 :root {
-  --ink: #000000;
-  --ink-muted: #000000;
-  --charcoal: #000000;
-  --charcoal-deep: #000000;
-  --charcoal-soft: #111111;
+  --ui-ink: #000000;
+  --ink: var(--ui-ink);
+  --ink-muted: var(--ui-ink);
+  --charcoal: var(--ui-ink);
+  --charcoal-deep: var(--ui-ink);
+  --charcoal-soft: var(--ui-ink);
   --crimson: #9b0f0f;
   --stat-gold: #7a4400;
   --gold-bright: #7a4400;
@@ -5359,312 +5360,230 @@ body {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
   font-size: 14px;
   font-weight: 600;
-  color: #000000;
+  color: var(--ui-ink, #000000);
   -webkit-font-smoothing: antialiased;
 }
 
-button,
-input,
-select,
-textarea,
-option,
-table,
-th,
-td,
-label,
-p,
-li,
-span,
-div {
+/* Nuclear ID-level guarantee: EVERY element inside #ui inherits the user's chosen ink color
+   (default pure #000000 black) so ZERO legacy dark-theme #b7c6e6 / var(--ivory) / bright-grey
+   class selectors can ever bleed through! */
+#ui,
+#ui * {
+  color: var(--ui-ink, #000000) !important;
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
-}
-
-/* Pure black ink across ALL parchment, paper sheets, panels, HUD bars & modals */
-.parchment,
-.retro-panel,
-.fantasy-wood-frame,
-.kw-tooltip,
-.retro-toast,
-.dossier-card,
-.tutorial-guide-card,
-.paper-character-sheet,
-.paper-front-sheet,
-.paper-back-sheet,
-.paper-sheet-tab,
-.main-menu-paper-page,
-.map-fullscreen-stage,
-.top-bar,
-.staging-top-bar,
-.bench-bottom-tray,
-.combat-log-panel,
-.dice-tray {
-  color: #000000 !important;
-  text-shadow: none !important;
-}
-
-.parchment *,
-.retro-panel *,
-.fantasy-wood-frame *,
-.kw-tooltip *,
-.retro-toast *,
-.dossier-card *,
-.tutorial-guide-card *,
-.paper-character-sheet *,
-.paper-front-sheet *,
-.paper-back-sheet *,
-.paper-sheet-tab *,
-.main-menu-paper-page *,
-.map-fullscreen-stage *,
-.top-bar *,
-.staging-top-bar *,
-.bench-bottom-tray *,
-.combat-log-panel *,
-.dice-tray * {
   -webkit-text-stroke: 0 !important;
   text-shadow: none !important;
 }
 
-/* Crisp serif headings in pure black ink */
-.title-font,
-.pencil-heading,
-.paper-section-hdr,
-.paper-hero-name,
-.map-scroll-title,
-.tut-title,
-.tarot-boon-name,
-.bench-tray-title,
-.bench-card-name,
-.title-pencil-item {
+/* Crisp serif headings */
+#ui .title-font,
+#ui .pencil-heading,
+#ui .paper-section-hdr,
+#ui .paper-hero-name,
+#ui .map-scroll-title,
+#ui .tut-title,
+#ui .tarot-boon-name,
+#ui .bench-tray-title,
+#ui .bench-card-name,
+#ui .title-pencil-item {
   font-family: 'Cinzel', Georgia, serif !important;
-  color: #000000 !important;
   font-weight: 700 !important;
   letter-spacing: 0.01em;
 }
 
-/* Pure black ink for all body copy, labels, numbers, stats, metadata, and notes */
-.pencil-text,
-.pencil-word,
-.paper-meta-val,
-.paper-stat-val,
-.paper-stat-mod,
-.paper-field-lbl,
-.paper-tab-title,
-.paper-tab-sub,
-.paper-edge-label,
-.paper-empty-note,
-.paper-sep,
-.folio-section-label,
-.map-scroll-sub,
-.map-rank-label,
-.top-loc,
-.top-insp-lbl,
-.tut-body,
-.tut-close-btn,
-.kw-body,
-.dice-tray-label,
-.dice-tray-sub,
-.tarot-stat-callout,
-.blessing-lore,
-.bench-tray-hint,
-.bench-card-meta,
-.bench-drag-tag,
-.staging-hint,
-.stance-toggle-label,
-.menu-diff-note,
-.title-paper-kicker,
-.main-menu-paper-page .menu-subtitle,
-.tavern-diff-summary,
-.dossier-sub,
-.hero-meta,
-.slot-group,
-.combat-log-list,
-.combat-log-header,
-.ac-badge,
-.belt-btn,
-.parchment .hero-name,
-.retro-panel .hero-name {
-  color: #000000 !important;
+/* Full opacity on all text notes/labels (never washed-out grey) */
+#ui .paper-field-lbl,
+#ui .paper-tab-sub,
+#ui .paper-empty-note,
+#ui .paper-sep,
+#ui .bench-tray-hint,
+#ui .bench-card-meta,
+#ui .bench-drag-tag,
+#ui .staging-hint,
+#ui .stance-toggle-label,
+#ui .menu-diff-note,
+#ui .title-paper-kicker,
+#ui .main-menu-paper-page .menu-subtitle,
+#ui .tavern-diff-summary,
+#ui .dossier-sub,
+#ui .hero-meta,
+#ui .slot-group {
   opacity: 1 !important;
   font-weight: 600 !important;
 }
 
-.paper-stat-val,
-.paper-stat-mod,
-.paper-meta-val,
-.paper-tab-title,
-.folio-section-label,
-.top-loc,
-.dice-tray-label {
+#ui .paper-stat-val,
+#ui .paper-stat-mod,
+#ui .paper-meta-val,
+#ui .paper-tab-title,
+#ui .folio-section-label,
+#ui .top-loc,
+#ui .dice-tray-label {
   font-weight: 700 !important;
 }
 
-.pencil-word:hover,
-.paper-stat-line:hover .pencil-text,
-.paper-vital-line:hover .pencil-text,
-.paper-meta-val:hover,
-.title-pencil-item:hover,
-.title-pencil-item.selected {
-  color: #000000 !important;
+#ui .pencil-word:hover,
+#ui .paper-stat-line:hover .pencil-text,
+#ui .paper-vital-line:hover .pencil-text,
+#ui .paper-meta-val:hover,
+#ui .title-pencil-item:hover,
+#ui .title-pencil-item.selected {
   text-decoration: underline;
 }
 
-/* Semantic accent inks: crisp red, green, amber/gold, and blue ONLY where meaningful */
-.pencil-accent-red,
-.paper-action-link,
-.paper-warning-note,
-.tut-tag,
-.kw-title,
-.tarot-patron-label,
-.pact-price-block,
-.pact-label-crimson,
-.title-pencil-item.is-primary,
-.roll-init-cta,
-.map-rank-label.boss-rank,
-.map-hero-chip.fallen,
-.stat-low,
-.log-line.danger,
-.log-line.blunder,
-.log-line.boss {
+/* Semantic accent inks (higher specificity than #ui *): red, green, amber, blue ONLY where meaningful */
+#ui .pencil-accent-red,
+#ui .paper-action-link,
+#ui .paper-warning-note,
+#ui .tut-tag,
+#ui .kw-title,
+#ui .tarot-patron-label,
+#ui .pact-price-block,
+#ui .pact-price-block *,
+#ui .pact-label-crimson,
+#ui .title-pencil-item.is-primary,
+#ui .roll-init-cta,
+#ui .map-rank-label.boss-rank,
+#ui .map-hero-chip.fallen,
+#ui .stat-low,
+#ui .log-line.danger,
+#ui .log-line.blunder,
+#ui .log-line.boss,
+#ui .wax-seal.crimson {
   color: #9b0f0f !important;
   font-weight: 700 !important;
 }
 
-.pencil-accent-green,
-.belt-slot-btn.filled,
-.log-line.heal,
-.event-result-box.passed strong {
+#ui .pencil-accent-green,
+#ui .belt-slot-btn.filled,
+#ui .log-line.heal,
+#ui .event-result-box.passed strong,
+#ui .wax-seal.emerald,
+#ui .prof-badge-ok {
   color: #0d6b2d !important;
   font-weight: 700 !important;
 }
 
-.pencil-accent-gold,
-.pencil-legendary,
-.pencil-legendary .pencil-text,
-.paper-hero-epithet,
-.pact-label-gold,
-.stat-high,
-.map-rank-label.camp-rank,
-.log-line.crit,
-.log-line.inspire {
+#ui .pencil-accent-gold,
+#ui .pencil-legendary,
+#ui .pencil-legendary .pencil-text,
+#ui .paper-hero-epithet,
+#ui .pact-label-gold,
+#ui .stat-high,
+#ui .map-rank-label.camp-rank,
+#ui .log-line.crit,
+#ui .log-line.inspire,
+#ui .legendary-loot-pill {
   color: #7a4400 !important;
   font-weight: 700 !important;
 }
 
-.log-line.ai {
+#ui .log-line.ai {
   color: #163d8f !important;
   font-weight: 600 !important;
 }
 
-.log-line.attack {
-  color: #000000 !important;
-}
-
-/* Crisp black-ink buttons, tabs, badges & selects */
-.retro-btn,
-.plaque-btn,
-.tut-nav-btn,
-.tut-mini-btn,
-.bias-pill,
-.log-tab,
-.wax-diff-btn,
-.paper-tab-link,
-.paper-hero-tab,
-.retro-select,
-.paper-inline-select,
-.filter-select,
-.empty-socket,
-.belt-slot-btn {
-  color: #000000 !important;
+/* Crisp buttons, tabs, badges & selects */
+#ui .retro-btn,
+#ui .plaque-btn,
+#ui .tut-nav-btn,
+#ui .tut-mini-btn,
+#ui .bias-pill,
+#ui .log-tab,
+#ui .wax-diff-btn,
+#ui .paper-tab-link,
+#ui .paper-hero-tab,
+#ui .retro-select,
+#ui .paper-inline-select,
+#ui .filter-select,
+#ui .empty-socket,
+#ui .belt-slot-btn {
   font-weight: 700 !important;
   background: rgba(0, 0, 0, 0.08) !important;
 }
 
-.retro-btn:hover:not(:disabled),
-.plaque-btn:hover:not(:disabled),
-.tut-nav-btn:hover:not(:disabled),
-.bias-pill:hover:not(:disabled),
-.log-tab:hover:not(:disabled),
-.wax-diff-btn:hover {
+#ui .retro-btn:hover:not(:disabled),
+#ui .plaque-btn:hover:not(:disabled),
+#ui .tut-nav-btn:hover:not(:disabled),
+#ui .bias-pill:hover:not(:disabled),
+#ui .log-tab:hover:not(:disabled),
+#ui .wax-diff-btn:hover {
   background: rgba(0, 0, 0, 0.16) !important;
-  color: #000000 !important;
 }
 
-.retro-btn:disabled,
-.plaque-btn:disabled,
-.paper-action-link:disabled {
+#ui .retro-btn:disabled,
+#ui .plaque-btn:disabled,
+#ui .paper-action-link:disabled {
   opacity: 0.55 !important;
 }
 
-.retro-btn.primary,
-.plaque-btn.plaque-primary,
-.tut-nav-btn.primary {
+#ui .retro-btn.primary,
+#ui .plaque-btn.plaque-primary,
+#ui .tut-nav-btn.primary {
   background: rgba(155, 15, 15, 0.14) !important;
   color: #8a0a0a !important;
   border: 1px solid rgba(155, 15, 15, 0.4) !important;
 }
 
-.retro-btn.primary:hover:not(:disabled),
-.plaque-btn.plaque-primary:hover:not(:disabled),
-.tut-nav-btn.primary:hover:not(:disabled) {
+#ui .retro-btn.primary:hover:not(:disabled),
+#ui .plaque-btn.plaque-primary:hover:not(:disabled),
+#ui .tut-nav-btn.primary:hover:not(:disabled) {
   background: rgba(155, 15, 15, 0.24) !important;
   color: #6b0606 !important;
 }
 
-.retro-btn.active,
-.plaque-btn.selected,
-.bias-pill.active,
-.log-tab.active {
+#ui .retro-btn.active,
+#ui .plaque-btn.selected,
+#ui .bias-pill.active,
+#ui .log-tab.active {
   background: rgba(0, 0, 0, 0.18) !important;
-  color: #000000 !important;
   box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.45) !important;
 }
 
-.wax-seal,
-.ribbon-banner,
-.badge-pill,
-.sub-badge,
-.ev-tag,
-.ev-effect-chip,
-.blessing-hud-pill,
-.prof-badge-ok,
-.prof-badge-warn,
-.summary-blessing-pill {
-  color: #000000 !important;
+#ui .wax-seal,
+#ui .ribbon-banner,
+#ui .badge-pill,
+#ui .sub-badge,
+#ui .ev-tag,
+#ui .ev-effect-chip,
+#ui .blessing-hud-pill,
+#ui .prof-badge-ok,
+#ui .prof-badge-warn,
+#ui .summary-blessing-pill {
   background: rgba(0, 0, 0, 0.1) !important;
   font-weight: 700 !important;
 }
 
-.wax-seal.crimson {
-  color: #8a0a0a !important;
+#ui .wax-seal.crimson {
   background: rgba(155, 15, 15, 0.14) !important;
 }
 
-.wax-seal.emerald,
-.prof-badge-ok {
-  color: #0d6b2d !important;
+#ui .wax-seal.emerald,
+#ui .prof-badge-ok {
   background: rgba(13, 107, 45, 0.14) !important;
 }
 
-/* Keep crisp bright text ONLY on dark photographic hero banners & combat arena overheads */
-.scene-art-hero .title-font,
-.scene-art-hero .scene-art-caption,
-.scene-art-hero .scene-art-caption div,
-.event-art-footer .title-font,
-.event-art-footer div,
-.post-boss-banner .title-font {
+/* Keep crisp bright white text ONLY on dark photographic hero banners & combat arena overheads */
+#ui .scene-art-hero .title-font,
+#ui .scene-art-hero .scene-art-caption,
+#ui .scene-art-hero .scene-art-caption div,
+#ui .scene-art-hero .scene-art-caption h1,
+#ui .event-art-footer .title-font,
+#ui .event-art-footer div,
+#ui .post-boss-banner .title-font {
   color: #ffffff !important;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.95) !important;
 }
 
-.scene-art-hero .plaque-btn,
-.scene-art-hero .wax-seal,
-.event-art-footer .wax-seal {
+#ui .scene-art-hero .plaque-btn,
+#ui .scene-art-hero .wax-seal,
+#ui .event-art-footer .wax-seal {
   background: rgba(255, 250, 244, 0.96) !important;
-  color: #000000 !important;
+  color: var(--ui-ink, #000000) !important;
   text-shadow: none !important;
 }
 
-.scene-art-hero .plaque-btn.plaque-primary {
+#ui .scene-art-hero .plaque-btn.plaque-primary {
   background: rgba(255, 250, 244, 0.98) !important;
   color: #8a0a0a !important;
   text-shadow: none !important;
@@ -5679,30 +5598,29 @@ div {
   text-shadow: 0 1px 3px #000000, 0 0 2px #000000 !important;
 }
 
-/* Clean tinted containers on paper so black ink reads effortlessly */
-.parchment .parchment,
-.fantasy-wood-frame .parchment,
-.folio-panel-box,
-.event-choice-btn,
-.event-result-box,
-.event-interactive-panel,
-.ledger-tally-box,
-.blunder-box,
-.summary-stats-bar,
-.summary-hero-card,
-.camp-roster-chip,
-.bestiary-entry,
-.service-card,
-.diff-meta-box,
-.tarot-stat-callout,
-.pact-boon-block,
-.pact-price-block,
-.bench-hero-card,
-.bench-card-empty,
-.roster-mini-card,
-.draft-slot-pill {
+/* Clean tinted containers on paper so ink reads effortlessly */
+#ui .parchment .parchment,
+#ui .fantasy-wood-frame .parchment,
+#ui .folio-panel-box,
+#ui .event-choice-btn,
+#ui .event-result-box,
+#ui .event-interactive-panel,
+#ui .ledger-tally-box,
+#ui .blunder-box,
+#ui .summary-stats-bar,
+#ui .summary-hero-card,
+#ui .camp-roster-chip,
+#ui .bestiary-entry,
+#ui .service-card,
+#ui .diff-meta-box,
+#ui .tarot-stat-callout,
+#ui .pact-boon-block,
+#ui .pact-price-block,
+#ui .bench-hero-card,
+#ui .bench-card-empty,
+#ui .roster-mini-card,
+#ui .draft-slot-pill {
   background-color: rgba(0, 0, 0, 0.055) !important;
-  color: #000000 !important;
 }
 
 /* Custom Mortal Avatar D&D Character Sheet Builder Modal */
@@ -5712,7 +5630,6 @@ div {
   max-height: 90vh !important;
   overflow-y: auto;
   padding: 18px 24px !important;
-  color: #000000 !important;
 }
 
 .avatar-builder-grid {
@@ -5730,7 +5647,6 @@ div {
   padding: 4px 8px;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.06);
-  color: #000000;
 }
 
 .avatar-stat-controls {
@@ -5755,16 +5671,15 @@ div {
   border: 1px solid rgba(0, 0, 0, 0.35);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.85);
-  color: #000000;
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   font-weight: 700;
 }
 
 .avatar-text-input:focus {
-  outline: 2px solid #000000;
+  outline: 2px solid var(--ui-ink, #000000);
   background: #ffffff;
 }
+
 
 
 
