@@ -144,10 +144,21 @@ export class ActMapScreen implements Screen {
       this.router.openOverlay('ROSTER_DRAWER');
     });
 
-    // Clean Aged Parchment Board (only trail lines between nodes — zero clutter!)
+    // Pure Blank Aged Parchment Paper (ZERO compass, ZERO grid/ledger lines!)
     const board = document.createElement('div');
     board.className = 'map-board';
-    board.style.backgroundImage = `url('./assets/art/ui/map_parchment.png')`;
+    const paperGrainSvg = encodeURIComponent(
+      `<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.09'/></svg>`,
+    );
+    board.style.backgroundColor = '#e6d3ad';
+    board.style.backgroundImage = [
+      `radial-gradient(ellipse at 50% 48%, rgba(250, 240, 214, 0.72) 0%, rgba(228, 206, 164, 0.42) 64%, rgba(168, 132, 82, 0.48) 100%)`,
+      `radial-gradient(circle at 18% 22%, rgba(182, 142, 88, 0.14) 0%, transparent 45%)`,
+      `radial-gradient(circle at 84% 78%, rgba(164, 122, 72, 0.16) 0%, transparent 48%)`,
+      `url("data:image/svg+xml,${paperGrainSvg}")`,
+    ].join(', ');
+    board.style.backgroundSize = '100% 100%, 100% 100%, 100% 100%, 220px 220px';
+    board.style.backgroundRepeat = 'no-repeat, no-repeat, no-repeat, repeat';
 
     const rankLabels = [
       'I · Wave 1',
@@ -168,7 +179,7 @@ export class ActMapScreen implements Screen {
       board.appendChild(tag);
     });
 
-    // Clean Hand-Inked Node-to-Node Trail Paths (the ONLY lines on the map)
+    // Black Dashed Node-to-Node Trail Paths (the ONLY lines on the entire map)
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('viewBox', '0 0 1000 500');
@@ -185,30 +196,31 @@ export class ActMapScreen implements Screen {
         const y1 = a.yPct * 5;
         const x2 = b.xPct * 10;
         const y2 = b.yPct * 5;
-        const mx = (x1 + x2) * 0.5;
-        const my = (y1 + y2) * 0.5;
 
-        const path = document.createElementNS(svgNS, 'path');
-        path.setAttribute('d', `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`);
-        path.setAttribute('fill', 'none');
+        const line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('x1', `${x1}`);
+        line.setAttribute('y1', `${y1}`);
+        line.setAttribute('x2', `${x2}`);
+        line.setAttribute('y2', `${y2}`);
 
         const isVisitedEdge = visited.has(node.id) && visited.has(tgt.id);
         const isNextEdge = node.id === map.currentNodeId && reachable.has(tgt.id);
 
         if (isNextEdge) {
-          path.setAttribute('stroke', '#9b1c1c');
-          path.setAttribute('stroke-width', '4.2');
-          path.setAttribute('stroke-dasharray', '10 6');
+          line.setAttribute('stroke', '#111111');
+          line.setAttribute('stroke-width', '4.2');
+          line.setAttribute('stroke-dasharray', '10 7');
         } else if (isVisitedEdge) {
-          path.setAttribute('stroke', '#3b2616');
-          path.setAttribute('stroke-width', '3.8');
+          line.setAttribute('stroke', '#111111');
+          line.setAttribute('stroke-width', '3.8');
+          line.setAttribute('stroke-dasharray', '8 6');
         } else {
-          path.setAttribute('stroke', 'rgba(59, 38, 22, 0.45)');
-          path.setAttribute('stroke-width', '2.5');
-          path.setAttribute('stroke-dasharray', '5 7');
+          line.setAttribute('stroke', 'rgba(17, 17, 17, 0.52)');
+          line.setAttribute('stroke-width', '2.6');
+          line.setAttribute('stroke-dasharray', '7 7');
         }
-        path.setAttribute('stroke-linecap', 'round');
-        svg.appendChild(path);
+        line.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(line);
       }
     }
     board.appendChild(svg);

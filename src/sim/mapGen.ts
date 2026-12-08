@@ -133,17 +133,17 @@ export function generateAct1Map(seed: number): ActMapState {
     encounterId: 'wave2',
   });
 
-  // Rank 3: Combat / Event / Outpost (3 lanes shuffled)
+  // Rank 3: Combat / Event / Skirmish (3 lanes shuffled)
   const r3Specs = shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
     { type: 'combat', enc: 'goblin_patrol' },
     { type: 'event' },
-    { type: 'outpost' },
+    { type: 'combat', enc: 'goblin_patrol' },
   ]);
   r3Specs.forEach((spec, lane) => {
     pushNode(makeBranchNode(3, lane, spec.type, spec.enc, nextEventId));
   });
 
-  // Rank 4: GUARANTEED CAMPFIRE #1 across ALL 3 lanes
+  // Rank 4: GUARANTEED TOWN SANCTUARY #1 across ALL 3 lanes
   for (let lane = 0; lane < 3; lane++) {
     pushNode({
       id: `r4_l${lane}`,
@@ -151,8 +151,8 @@ export function generateAct1Map(seed: number): ActMapState {
       rank: 4,
       lane,
       type: 'campfire',
-      label: 'Mid-Act Campfire',
-      subtitle: 'Long Rest, Level-Up & Camp Action',
+      label: 'Borderland Town',
+      subtitle: 'Long Rest, Level-Up, Tavern Recruiting & Outpost Services',
       nextIds: [],
     });
   }
@@ -167,9 +167,9 @@ export function generateAct1Map(seed: number): ActMapState {
     pushNode(makeBranchNode(5, lane, spec.type, spec.enc, nextEventId));
   });
 
-  // Rank 6: Outpost / Event / Combat (3 lanes shuffled)
+  // Rank 6: Combat / Event / Skirmish (3 lanes shuffled)
   const r6Specs = shuffle<Array<{ type: MapNodeType; enc?: EncounterId }>[number]>([
-    { type: 'outpost' },
+    { type: 'combat', enc: 'goblin_patrol' },
     { type: 'event' },
     { type: 'combat', enc: 'skirmish' },
   ]);
@@ -187,7 +187,7 @@ export function generateAct1Map(seed: number): ActMapState {
     pushNode(makeBranchNode(7, lane, spec.type, spec.enc, nextEventId));
   });
 
-  // Rank 8: GUARANTEED CAMPFIRE #2 across ALL 3 lanes (Pre-Boss)
+  // Rank 8: GUARANTEED TOWN SANCTUARY #2 across ALL 3 lanes (Pre-Boss)
   for (let lane = 0; lane < 3; lane++) {
     pushNode({
       id: `r8_l${lane}`,
@@ -195,8 +195,8 @@ export function generateAct1Map(seed: number): ActMapState {
       rank: 8,
       lane,
       type: 'campfire',
-      label: 'Pre-Boss Campfire',
-      subtitle: 'Final Long Rest & Level-Up',
+      label: 'Borderland Town',
+      subtitle: 'Final Long Rest, Level-Up, Recruiting & Outpost Services',
       nextIds: ['r9_boss'],
     });
   }

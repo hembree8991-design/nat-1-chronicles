@@ -127,16 +127,19 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'god theme': 'music:npc',
   'victory': 'music:victory',
   'defeat': 'music:defeat',
-  // Combat swing / weapon SFX
-  'swing': 'sfx:miss',
-  'swing2': 'sfx:miss',
-  'swing3': 'sfx:miss',
-  'sword unsheathe': 'sfx:sword',
-  'sword unsheathe2': 'sfx:sword',
-  'sword unsheathe3': 'sfx:sword',
-  'sword unsheathe4': 'sfx:sword',
-  'sword unsheathe5': 'sfx:sword',
 };
+
+/** Temporary mute list for uploaded SFX clips not yet synced to strike frames. */
+const DISABLED_AUDIO_STEMS = new Set([
+  'swing',
+  'swing2',
+  'swing3',
+  'sword unsheathe',
+  'sword unsheathe2',
+  'sword unsheathe3',
+  'sword unsheathe4',
+  'sword unsheathe5',
+]);
 
 /** Normalize filenames or folder segments into lowercase space-separated words. */
 export function normalizeAudioName(raw: string): string {
@@ -149,7 +152,7 @@ export function normalizeAudioName(raw: string): string {
     .trim();
 }
 
-/** Normalize any path (/public/assets/audio/..., /assets/audio/..., or relative) to relative lowercase path under public/assets/audio/. */
+/** Normalize any path for CASE-INSENSITIVE comparison only (never used to build fetch URLs). */
 export function normalizeAudioRelPath(rawPath: string): string {
   return rawPath
     .replace(/\\/g, '/')
@@ -163,13 +166,24 @@ export function normalizeAudioRelPath(rawPath: string): string {
     .trim();
 }
 
-/** Ensure any public URL uses `/assets/audio/...` (never `/public/assets/audio/...`). */
+/**
+ * Ensure any public URL uses `/assets/audio/...` (never `/public/assets/audio/...`)
+ * while STRICTLY PRESERVING ORIGINAL FILENAME CASE (critical on case-sensitive Linux/GitHub Pages!).
+ */
 export function sanitizePublicAudioUrl(raw: string): string {
   if (!raw) return '';
   if (/^https?:\/\//i.test(raw)) return raw;
-  const rel = normalizeAudioRelPath(raw);
-  if (!rel) return '';
-  const encoded = rel
+  const relPreservedCase = raw
+    .replace(/\\/g, '/')
+    .replace(/^.*\/public\/assets\/audio\//i, '')
+    .replace(/^\/?public\/assets\/audio\//i, '')
+    .replace(/^\/?assets\/audio\//i, '')
+    .replace(/^\.\/assets\/audio\//i, '')
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .trim();
+  if (!relPreservedCase) return '';
+  const encoded = relPreservedCase
     .split('/')
     .map((seg) => {
       try {
@@ -767,6 +781,17 @@ export function buildAudioRouting(
   for (const file of files) {
     const cleanUrl = sanitizePublicAudioUrl(file.url);
     const normStem = normalizeAudioName(file.stem);
+
+    if (DISABLED_AUDIO_STEMS.has(normStem)) {
+      resolutions.push({
+        relPath: file.relPath,
+        url: cleanUrl,
+        normalizedStem: normStem,
+        channel: 'unmatched',
+        reason: 'none',
+      });
+      continue;
+    }
 
     // STEP 0: Check PINNED_MUSIC first (zero guessing!)
     const pinnedCh = lookupPinnedMusic(file, pinned);
