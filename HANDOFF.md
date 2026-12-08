@@ -11,6 +11,7 @@
 | **Working Title** | *Nat 1 Chronicles* (`GAME_TITLE` in `src/app/config.ts`) |
 | **Tech Stack** | TypeScript, Vite 6, Three.js, Vitest, Web Audio API |
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository live, `main` pushed)* |
+| **GitHub Workflow** | `gh` CLI (`2.106.1`) over HTTPS via `gh auth setup-git` as `hembree8991-design` (`repo`, `workflow` scopes); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(live, Source = GitHub Actions via `.github/workflows/deploy.yml`)* |
 | **Current Milestone** | **Milestone 1 — Core 5e Combat Sandbox** *(live on GitHub Pages, initial load verified; interactive gameplay checklist QA pending)* |
 | **Build & Test Status** | `npm run typecheck` (0 errors), `npm test` (13/13 passed), `npm run build` (passed) |
@@ -47,6 +48,9 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-07 — Document Working GitHub CLI & Actions Pages Workflow
+- **Workflow Documentation Updated:** Updated `README.md` and `HANDOFF.md` Section 7 to document the verified **GitHub CLI (`gh`) + Git HTTPS (`gh auth setup-git`) + GitHub Actions Pages** workflow (replacing prior GitHub plugin assumptions).
 
 ### 2026-12-07 — GitHub Repository Published & GitHub Pages Live
 - **Repository & Branch Push:** Created public repository `hembree8991-design/nat-1-chronicles` and pushed `main` (`60b08ea`) via authenticated `gh` CLI.
@@ -100,9 +104,48 @@ Full design and UI specifications live in the repository:
 
 ## 7. CI/CD & Repository Workflow
 
-Every push to `main` automatically runs `.github/workflows/deploy.yml` on GitHub Actions (`ubuntu-latest`, Node 22):
+### Local GitHub Tooling & Authentication
+This project uses the **GitHub CLI (`gh`)** with Git over HTTPS rather than an Antigravity Marketplace GitHub plugin:
+- **Windows CLI path:** `C:\Program Files\GitHub CLI\gh.exe` (add `C:\Program Files\GitHub CLI` to `$env:PATH` if a shell session has not refreshed PATH).
+- **Required scopes & Git credential setup:**
+  ```powershell
+  gh auth login --hostname github.com --git-protocol https --web --scopes repo,workflow
+  gh auth setup-git
+  ```
+  - The `workflow` scope is required whenever commits touch `.github/workflows/`.
+- **Verify active auth:** `gh auth status` (must show `hembree8991-design` on `github.com` with `repo` and `workflow` scopes and `https` protocol).
+
+### Standard Commit & Deploy Flow
+1. Run local verification before committing:
+   ```bash
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+2. Update `HANDOFF.md` per Section 2 (Handoff Maintenance Protocol).
+3. Stage, commit, and push to `origin main` (`https://github.com/hembree8991-design/nat-1-chronicles.git`).
+
+### GitHub Actions Pages Pipeline (`.github/workflows/deploy.yml`)
+Every push to `main` (or manual `workflow_dispatch`) automatically runs `.github/workflows/deploy.yml` on GitHub Actions (`ubuntu-latest`, Node 22):
 1. `npm ci`
 2. `npm run typecheck`
 3. `npm test`
 4. `npm run build` (outputs static bundle to `dist/`)
-5. Uploads `./dist` and deploys to GitHub Pages (`github-pages` environment).
+5. Configures Pages (`actions/configure-pages@v5`), uploads `./dist` (`actions/upload-pages-artifact@v3`), and deploys to the `github-pages` environment (`actions/deploy-pages@v4`).
+
+Manual trigger:
+```bash
+gh workflow run deploy.yml -R hembree8991-design/nat-1-chronicles --ref main
+```
+
+### Operational `gh` Commands
+```bash
+# List recent workflow runs
+gh run list -R hembree8991-design/nat-1-chronicles --limit 5
+
+# Watch a deployment run until completion (exits non-zero on failure)
+gh run watch <run-id> -R hembree8991-design/nat-1-chronicles --exit-status
+
+# Verify GitHub Pages is configured for Source = GitHub Actions (build_type: "workflow")
+gh api repos/hembree8991-design/nat-1-chronicles/pages
+```
