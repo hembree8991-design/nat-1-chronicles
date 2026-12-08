@@ -16,7 +16,7 @@
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
 | **Current Milestone** | **Milestone 2 + Wave 1 Rebalance & Difficulty Modes (Story / Normal / Hard / Hell)** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing — Wave 1 Story Lvl 1 `100.0%` win rate), `npm run build` (`73 modules`, built cleanly), decoupling check (`0` violations) |
-| **Live Browser QA Status** | **Functional QA delegated to user on live GitHub Pages** (`https://hembree8991-design.github.io/nat-1-chronicles/`) after `main` deploy; Milestone 2 core E2E previously verified (`0` console errors) |
+| **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-07 |
 
 ---
@@ -24,9 +24,9 @@
 ## 2. Handoff Maintenance Protocol
 
 Every contributor or session working on this repository in the cloud environment MUST keep `HANDOFF.md` up to date before pushing to `main`:
-1. **Update Section 1 (Project Snapshot):** Refresh Current Milestone, Build & Test Status, Live Browser QA Status, Live Site status, and Last Updated date.
+1. **Update Section 1 (Project Snapshot):** Refresh Current Milestone, Build & Test Status, Testing Procedures/Live Site status, and Last Updated date.
 2. **Append to Section 4 (Project History & Changelog):** Record a dated entry summarizing changes pushed to `main`, verification results, and deployment status.
-3. **Update Section 5 (Current Status & Open Checklist):** Check off completed deliverables and browser checks, and list any open issues or regressions.
+3. **Update Section 5 (Current Status & Open Checklist):** Check off completed deliverables and list any open issues or regressions.
 4. **Refresh Section 6 (Plans & Next Steps):** Keep immediate next actions and milestone plans accurate so the next cloud session can pick up seamlessly from `origin/main`.
 
 ---
@@ -44,11 +44,15 @@ Full design and UI specifications live in the repository:
 3. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs, clickable callout bubbles) must keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons (`.roll-init-cta`, `Hide Log (L)`) work cleanly.
 4. **Viewport Safe-Zone Budget:** Top Bar max `48px * var(--ui-scale)`, Bottom HUD max `155px * var(--ui-scale)`, `.roll-init-cta` cleared cleanly above `.hud-dock`, Combat Log collapsed by default (`Log [L]`), and `.tavern-bottom-dock` wrapping cleanly at `1280x800`.
 5. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and audio/public asset paths use relative URLs (`./assets/audio/music/title%20theme/first_light_particles.wav`) so deployed assets resolve cleanly under `https://hembree8991-design.github.io/nat-1-chronicles/`.
-6. **Cloud-Only Environment & Strict `main`-Only Git Policy:** All development, testing, builds, and GitHub operations run strictly in the cloud environment (no local anything). Every GitHub push MUST go directly to `main` — **never create other branches and never open Pull Requests**.
+6. **Cloud-Only Environment & Strict `main`-Only Git Policy:** All development, automated checks, builds, and GitHub operations run strictly in the cloud environment (no local anything). Every GitHub push MUST go directly to `main` — **never create other branches and never open Pull Requests**.
+7. **Testing Split (Automated CLI vs. User Live Pages QA):** All functional and browser testing is performed **exclusively by the user on the live GitHub Pages site** (`https://hembree8991-design.github.io/nat-1-chronicles/`). Do **not** start dev servers or launch browser subagents for functional QA unless the user explicitly asks; instead, verify via CLI (`npm run typecheck`, `npm test`, `npm run build`, decoupling check), push to `main`, and confirm the GitHub Actions deploy succeeds.
 
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-07 — Testing Procedures Policy Codified (`main`)
+- **Testing Split Documented (`HANDOFF.md` Sections 1, 3 & 7):** Codified that agents perform automated CLI checks (`npm run typecheck`, `npm test`, `npm run build`, sim/DOM decoupling) and verify `.github/workflows/deploy.yml` succeeds, while **all functional and browser testing is performed by the user directly on the live GitHub Pages site** (`https://hembree8991-design.github.io/nat-1-chronicles/`).
 
 ### 2026-12-07 — Wave 1 Rebalance & 4 Selectable Difficulty Modes (`main`)
 - **Difficulty Modes (`src/sim/difficulty.ts`, `combatEngine.ts`, `economy.ts`, `saveManager.ts`):** Added four selectable difficulty modes — **Story** (default), **Normal**, **Hard**, and **Hell** — persisted in active `RunState`, `Settings`, and documented in `docs/GDD.md`:
@@ -124,11 +128,27 @@ Full design and UI specifications live in the repository:
 
 ---
 
-## 7. CI/CD & Cloud-Only Repository Workflow
+## 7. CI/CD, Testing Procedures & Cloud-Only Repository Workflow
 
 ### Cloud-Only Environment Rules
-- **No Local Anything:** All development, testing, builds, browser checks, and GitHub operations happen exclusively inside the cloud environment (remote Linux VM). Never introduce local machine paths, Windows CLI instructions, or local-only workflows.
+- **No Local Anything:** All development, automated checks, builds, and GitHub operations happen exclusively inside the cloud environment (remote Linux VM). Never introduce local machine paths, Windows CLI instructions, or local-only workflows.
 - **Pre-Authenticated Cloud Tooling:** `git` and the `gh` CLI are pre-authenticated in the cloud environment for `https://github.com/hembree8991-design/nat-1-chronicles.git`. Do not run interactive `gh auth login` flows.
+
+### Testing Procedures (Mandatory Split)
+1. **Agent Automated Verification (Pre-Push):** Before every commit to `main`, run the full CLI verification suite:
+   ```bash
+   npm run typecheck
+   npm test
+   npm run build
+   ! rg -n "\b(three|document|window)\b" src/sim/ src/data/
+   ```
+   - `npm run typecheck` checks both `tsconfig.json` and `tsconfig.sim.json`.
+   - `npm test` runs headless simulation/balance/determinism/economy smoke tests (`scripts/simSmoke.ts`).
+   - `npm run build` produces the production Vite bundle in `dist/`.
+2. **Agent Deployment Verification (Post-Push):** After pushing to `main`, verify that `.github/workflows/deploy.yml` completes with `conclusion: success` (`gh run list` / `gh run watch`) so the live GitHub Pages site is updated.
+3. **User Functional & Browser Testing (Live GitHub Pages Only):**
+   - **All functional, interactive, and visual/browser testing is performed by the user on the live GitHub Pages site:** `https://hembree8991-design.github.io/nat-1-chronicles/`.
+   - **Do NOT launch dev servers or Browser Preview subagents for functional QA** unless the user explicitly asks for them in that turn.
 
 ### Strict `main`-Only Git Policy (Mandatory)
 - **Always push directly to `main` (`git push origin main`).**
@@ -136,12 +156,7 @@ Full design and UI specifications live in the repository:
 - **Never open Pull Requests** (`gh pr create` must never be used).
 
 ### Standard Commit & Deploy Flow
-1. Run verification in the cloud environment before committing:
-   ```bash
-   npm run typecheck
-   npm test
-   npm run build
-   ```
+1. Run automated verification in the cloud environment (`npm run typecheck`, `npm test`, `npm run build`, decoupling check).
 2. Update `HANDOFF.md` per Section 2 (Handoff Maintenance Protocol).
 3. Stage, commit on `main`, and push directly to `origin main`:
    ```bash
@@ -149,6 +164,7 @@ Full design and UI specifications live in the repository:
    git commit -m "<clear commit message>"
    git push origin main
    ```
+4. Confirm `.github/workflows/deploy.yml` succeeds and notify the user that the live GitHub Pages site is ready for functional testing.
 
 ### GitHub Actions Pages Pipeline (`.github/workflows/deploy.yml`)
 Every push to `main` (or manual `workflow_dispatch`) automatically runs `.github/workflows/deploy.yml` on GitHub Actions (`ubuntu-latest`, Node 22):
