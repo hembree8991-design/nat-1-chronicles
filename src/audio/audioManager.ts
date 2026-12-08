@@ -185,6 +185,17 @@ export class WebAudioManager implements IAudioManager {
       return;
     }
 
+    const inferAudioMime = (url: string, rawType: string): string => {
+      if (rawType && rawType !== 'application/octet-stream') return rawType;
+      const lower = url.toLowerCase();
+      if (lower.endsWith('.ogg')) return 'audio/ogg';
+      if (lower.endsWith('.mp3')) return 'audio/mpeg';
+      if (lower.endsWith('.wav')) return 'audio/wav';
+      if (lower.endsWith('.m4a')) return 'audio/mp4';
+      if (lower.endsWith('.flac')) return 'audio/flac';
+      return rawType || 'audio/mpeg';
+    };
+
     // Sequentially warm-fetch each track into RAM so it never competes with active playback
     // or hits Chrome's idle <audio> preload throttling.
     void (async () => {
@@ -193,8 +204,10 @@ export class WebAudioManager implements IAudioManager {
         try {
           const res = await fetch(toRuntimeFetchUrl(pubUrl));
           if (!res.ok) continue;
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
+          const rawBlob = await res.blob();
+          const mime = inferAudioMime(pubUrl, rawBlob.type);
+          const typedBlob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
+          const blobUrl = URL.createObjectURL(typedBlob);
           this.musicBlobUrls.set(pubUrl, blobUrl);
 
           const pooled = this.preloadedMusicEls.get(pubUrl);
@@ -289,7 +302,7 @@ export class WebAudioManager implements IAudioManager {
     }
     if (this.pendingMusicPlay && this.musicEl && this.currentMusicUrl) {
       this.pendingMusicPlay = false;
-      this.tryPlayMusicElement(this.musicEl);
+      this.tryPlayMusicElement(this.musicEl, this.currentMusicUrl);
     }
   }
 
@@ -388,33 +401,30 @@ export class WebAudioManager implements IAudioManager {
   public playMusic(track: MusicTrackId): void {
     const channel = toMusicChannel(track);
 
-    // If this exact music channel is already playing cleanly, keep playing seamlessly!
-    if (
-      channel &&
-      this.activeChannel === channel &&
-      this.currentMusicUrl &&
-      this.musicEl &&
-      !this.musicEl.paused &&
-      this.fadeTimer === null
-    ) {
+    // If this exact music channel is already active (playing OR mid-crossfade), never kill/restart it!
+    if (channel && this.activeChannel === channel && this.currentMusicUrl && this.musicEl) {
       this.musicTrack = track;
-      this.musicEl.volume = this.targetMusicVolume();
+      if (this.fadeTimer === null) {
+        this.musicEl.volume = this.targetMusicVolume();
+      }
+      if (this.musicEl.paused) {
+        this.tryPlayMusicElement(this.musicEl, this.currentMusicUrl);
+      }
       return;
     }
 
     const nextPublicUrl = this.resolveMusicPublicUrl(channel);
 
-    // If this exact file URL is already playing cleanly, keep playing seamlessly without restarting
-    if (
-      nextPublicUrl &&
-      this.currentMusicUrl === nextPublicUrl &&
-      this.musicEl &&
-      !this.musicEl.paused &&
-      this.fadeTimer === null
-    ) {
+    // If this exact file URL is already active (playing OR mid-crossfade), keep playing seamlessly!
+    if (nextPublicUrl && this.currentMusicUrl === nextPublicUrl && this.musicEl) {
       this.musicTrack = track;
       this.activeChannel = channel;
-      this.musicEl.volume = this.targetMusicVolume();
+      if (this.fadeTimer === null) {
+        this.musicEl.volume = this.targetMusicVolume();
+      }
+      if (this.musicEl.paused) {
+        this.tryPlayMusicElement(this.musicEl, nextPublicUrl);
+      }
       return;
     }
 
@@ -468,7 +478,8 @@ export class WebAudioManager implements IAudioManager {
     }
 
     // Grab the preloaded HTMLAudioElement for instant 0ms playback (or create fresh if same element is fading out)
-    const preferredSrc = this.musicBlobUrls.get(nextPublicUrl) ?? toRuntimeFetchUrl(nextPublicUrl);
+    const directUrl = toRuntimeFetchUrl(nextPublicUrl);
+    const preferredSrc = this.musicBlobUrls.get(nextPublicUrl) ?? directUrl;
     let nextEl = this.preloadedMusicEls.get(nextPublicUrl) ?? null;
     if (!nextEl || nextEl === this.fadingOutEl) {
       nextEl = new Audio();
@@ -493,7 +504,7 @@ export class WebAudioManager implements IAudioManager {
 
     this.musicEl = nextEl;
     this.currentMusicUrl = nextPublicUrl;
-    this.tryPlayMusicElement(nextEl);
+    this.tryPlayMusicElement(nextEl, nextPublicUrl);
 
     // Begin the 540ms equal-power crossfade the instant nextEl has audio frames ready
     // so the outgoing track never fades to silence while the incoming track is still buffering.
@@ -551,12 +562,86 @@ export class WebAudioManager implements IAudioManager {
     }
   }
 
-  private tryPlayMusicElement(el: HTMLAudioElement): void {
+  private armGestureResume(): void {
+    if (typeof window === 'undefined') return;
+    const resume = () => {
+      this.unlock();
+    };
+    window.addEventListener('pointerdown', resume, { once: true });
+    window.addEventListener('keydown', resume, { once: true });
+  }
+
+  private tryPlayMusicElement(el: HTMLAudioElement, publicUrl?: string): void {
     const p = el.play();
     if (p && typeof p.catch === 'function') {
-      p.catch(() => {
-        // Browser autoplay blocked before first user gesture; retry in unlock()
+      p.catch((err: unknown) => {
+        if (this.musicEl !== el) return;
+        const name = (err as { name?: string } | null)?.name ?? '';
+        // Ignore AbortError from a newer transition pausing this element
+        if (name === 'AbortError') return;
+
+        // If blob: URL failed to decode, fall back once to direct asset URL
+        if (publicUrl && el.src.startsWith('blob:')) {
+          const direct = toRuntimeFetchUrl(publicUrl);
+          if (direct) {
+            this.musicBlobUrls.delete(publicUrl);
+            el.src = direct;
+            el.load();
+            const retry = el.play();
+            if (retry && typeof retry.catch === 'function') {
+              retry.catch((err2: unknown) => {
+                if (this.musicEl !== el) return;
+                const n2 = (err2 as { name?: string } | null)?.name ?? '';
+                if (n2 === 'NotAllowedError') {
+                  this.pendingMusicPlay = true;
+                  this.armGestureResume();
+                } else {
+                  this.tryFallbackPlayableCombatTrack(el, publicUrl, n2);
+                }
+              });
+            }
+            return;
+          }
+        }
+
+        if (name === 'NotAllowedError') {
+          this.pendingMusicPlay = true;
+          this.armGestureResume();
+          return;
+        }
+
+        if (publicUrl) {
+          this.tryFallbackPlayableCombatTrack(el, publicUrl, name);
+        }
+      });
+    }
+  }
+
+  /**
+   * If the user's browser (e.g. Safari/WebKit) cannot natively decode .ogg Vorbis files,
+   * automatically fall back to a playable MP3 combat track without modifying any audio files.
+   */
+  private tryFallbackPlayableCombatTrack(el: HTMLAudioElement, failedPublicUrl: string, errName: string): void {
+    if (this.musicEl !== el) return;
+    console.warn(`[AudioManager] Track failed to play (${errName || 'error'}): ${failedPublicUrl}`);
+    if (!failedPublicUrl.toLowerCase().endsWith('.ogg')) return;
+
+    const fallbackUrl =
+      this.routing.music['music:boss']?.find((u) => !u.toLowerCase().endsWith('.ogg')) ??
+      this.routing.music['music:combat']?.find((u) => !u.toLowerCase().endsWith('.ogg')) ??
+      null;
+    if (!fallbackUrl || fallbackUrl === failedPublicUrl) return;
+
+    const direct = this.musicBlobUrls.get(fallbackUrl) ?? toRuntimeFetchUrl(fallbackUrl);
+    el.src = direct;
+    el.load();
+    el.volume = this.targetMusicVolume();
+    this.currentMusicUrl = fallbackUrl;
+    const retry = el.play();
+    if (retry && typeof retry.catch === 'function') {
+      retry.catch(() => {
         this.pendingMusicPlay = true;
+        this.armGestureResume();
       });
     }
   }

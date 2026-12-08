@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CombatEngine } from '../sim/combatEngine.ts';
-import type { SimEvent, Unit } from '../sim/types.ts';
+import type { SimEvent, Unit, VisualKind } from '../sim/types.ts';
 import { getSpriteSet } from './spriteFactory.ts';
 import { UnitView } from './unitView.ts';
 
@@ -45,6 +45,11 @@ export class VfxManager {
 
   private stagingGroup: THREE.Group | null = null;
   private tetherGroup: THREE.Group | null = null;
+  private benchDragGroup: THREE.Group | null = null;
+  private benchDragSpriteMat: THREE.MeshBasicMaterial | null = null;
+  private benchDragRingMat: THREE.MeshBasicMaterial | null = null;
+  private benchDragTargetRing: THREE.Mesh | null = null;
+  private benchDragVisualKind: VisualKind | null = null;
   private celebrate = false;
   private elapsed = 0;
 
@@ -495,10 +500,128 @@ export class VfxManager {
     );
   }
 
+  public showBenchDragPreview(
+    visualKind: VisualKind | null,
+    pos: { x: number; y: number } | null,
+    valid: boolean,
+    swapTarget: Unit | null = null,
+  ): void {
+    if (!visualKind || !pos) {
+      this.clearBenchDragPreview();
+      return;
+    }
+
+    if (!this.benchDragGroup || this.benchDragVisualKind !== visualKind) {
+      this.clearBenchDragPreview();
+      const set = getSpriteSet(visualKind);
+      const worldW = set.w * 0.32;
+      const worldH = set.h * 0.32;
+
+      const g = new THREE.Group();
+      const geo = new THREE.PlaneGeometry(worldW, worldH);
+      geo.translate(0, worldH * 0.5, 0);
+
+      const spriteMat = new THREE.MeshBasicMaterial({
+        map: set.frames.left.idle0,
+        color: valid ? 0x4ade80 : 0xff4d4d,
+        transparent: true,
+        opacity: 0.9,
+        alphaTest: 0.4,
+        side: THREE.DoubleSide,
+      });
+      const spriteMesh = new THREE.Mesh(geo, spriteMat);
+      spriteMesh.position.y = 0.25;
+      g.add(spriteMesh);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: valid ? 0x22c55e : 0xef4444,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.05, 28), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.14;
+      g.add(ring);
+
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(2.3, 28),
+        new THREE.MeshBasicMaterial({
+          color: valid ? 0x22c55e : 0xef4444,
+          transparent: true,
+          opacity: 0.24,
+          side: THREE.DoubleSide,
+        }),
+      );
+      disc.name = 'drag-disc';
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.12;
+      g.add(disc);
+
+      this.scene.add(g);
+      this.benchDragGroup = g;
+      this.benchDragSpriteMat = spriteMat;
+      this.benchDragRingMat = ringMat;
+      this.benchDragVisualKind = visualKind;
+    }
+
+    const colorHex = valid ? 0x4ade80 : 0xff4d4d;
+    const ringHex = valid ? 0x22c55e : 0xef4444;
+    if (this.benchDragSpriteMat) this.benchDragSpriteMat.color.setHex(colorHex);
+    if (this.benchDragRingMat) this.benchDragRingMat.color.setHex(ringHex);
+    const discMesh = this.benchDragGroup.getObjectByName('drag-disc') as THREE.Mesh | undefined;
+    if (discMesh) {
+      (discMesh.material as THREE.MeshBasicMaterial).color.setHex(ringHex);
+    }
+
+    // If hovering a swap target, offset slightly above/in front so both heroes are clearly legible
+    const drawX = swapTarget ? swapTarget.pos.x + 1.8 : pos.x;
+    const drawZ = swapTarget ? swapTarget.pos.y + 0.8 : pos.y;
+    this.benchDragGroup.position.set(drawX, 0, drawZ);
+
+    // Highlight the battlefield hero being swapped with a glowing emerald target ring
+    if (swapTarget) {
+      if (!this.benchDragTargetRing) {
+        this.benchDragTargetRing = new THREE.Mesh(
+          new THREE.RingGeometry(2.6, 3.55, 28),
+          new THREE.MeshBasicMaterial({
+            color: 0x22c55e,
+            transparent: true,
+            opacity: 0.92,
+            side: THREE.DoubleSide,
+          }),
+        );
+        this.benchDragTargetRing.rotation.x = -Math.PI / 2;
+        this.scene.add(this.benchDragTargetRing);
+      }
+      this.benchDragTargetRing.position.set(swapTarget.pos.x, 0.16, swapTarget.pos.y);
+      this.benchDragTargetRing.visible = true;
+    } else if (this.benchDragTargetRing) {
+      this.benchDragTargetRing.visible = false;
+    }
+  }
+
+  public clearBenchDragPreview(): void {
+    if (this.benchDragGroup) {
+      this.disposeObject(this.benchDragGroup);
+      this.scene.remove(this.benchDragGroup);
+      this.benchDragGroup = null;
+      this.benchDragSpriteMat = null;
+      this.benchDragRingMat = null;
+      this.benchDragVisualKind = null;
+    }
+    if (this.benchDragTargetRing) {
+      this.disposeObject(this.benchDragTargetRing);
+      this.scene.remove(this.benchDragTargetRing);
+      this.benchDragTargetRing = null;
+    }
+  }
+
   public clearAll(): void {
     this.celebrate = false;
     this.showStagingRings(null);
     this.showIntentTether(null, null);
+    this.clearBenchDragPreview();
 
     for (const v of this.unitViews.values()) {
       v.dispose();

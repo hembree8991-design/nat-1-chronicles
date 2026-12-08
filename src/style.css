@@ -430,7 +430,7 @@ body {
 
 .roll-init-cta {
   position: absolute;
-  bottom: 174px;
+  bottom: 234px;
   left: 50%;
   transform: translateX(-50%);
   padding: 9px 22px;
@@ -440,40 +440,179 @@ body {
   animation: pulse-gold 0.8s infinite alternate;
 }
 
-.bench-dock {
+.bench-bottom-tray {
   position: absolute;
-  top: 108px;
-  right: 0;
-  display: flex;
-  align-items: flex-start;
-  z-index: 20;
-  pointer-events: none;
-}
-
-.bench-tab {
-  pointer-events: auto;
-  writing-mode: vertical-rl;
-  padding: 10px 6px;
-}
-
-.bench-drawer {
-  width: 190px;
-  padding: 10px;
+  bottom: 148px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, 94vw);
+  padding: 5px 10px 6px;
   display: flex;
   flex-direction: column;
+  gap: 5px;
+  z-index: 23;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.bench-bottom-tray.empty-bench {
+  width: min(560px, 92vw);
+  padding: 4px 12px;
+}
+
+.bench-tray-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bench-tray-title {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+
+.bench-tray-hint {
+  font-size: 10px;
+  color: rgba(247, 239, 216, 0.78);
+}
+
+.bench-tray-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.bench-drawer.collapsed {
+.bench-bottom-tray.empty-bench .bench-tray-cards {
   display: none;
 }
 
-.bench-slot {
-  border: 2px dashed rgba(216, 180, 106, 0.45);
-  padding: 12px 8px;
+.bench-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 2px solid rgba(216, 180, 106, 0.65);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(38, 28, 52, 0.96), rgba(20, 16, 30, 0.96));
+  touch-action: none;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.bench-hero-card.draggable {
+  cursor: grab;
+}
+
+.bench-hero-card.draggable:hover {
+  border-color: #4ade80;
+  box-shadow: 0 0 12px rgba(74, 222, 128, 0.45);
+  transform: translateY(-2px);
+}
+
+.bench-hero-card.is-dragging {
+  opacity: 0.45;
+  border-color: var(--gold-bright);
+  cursor: grabbing;
+}
+
+.bench-hero-card.fallen {
+  opacity: 0.55;
+  border-color: #991b1b;
+  cursor: not-allowed;
+}
+
+.bench-hero-card.legendary-bench-card {
+  border-color: #f5c443;
+  box-shadow: 0 0 10px rgba(245, 196, 67, 0.42);
+}
+
+.bench-portrait {
+  flex-shrink: 0;
+}
+
+.bench-card-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bench-card-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bench-card-meta {
+  font-size: 9.5px;
+  color: var(--gold-soft);
+}
+
+.bench-drag-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #86efac;
+  padding: 2px 5px;
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  border-radius: 3px;
+  background: rgba(20, 83, 45, 0.45);
+  flex-shrink: 0;
+}
+
+.bench-card-empty {
+  border: 2px dashed rgba(216, 180, 106, 0.35);
+  border-radius: 5px;
+  padding: 10px 8px;
   text-align: center;
   font-size: 10px;
-  color: rgba(247, 239, 216, 0.55);
+  color: rgba(247, 239, 216, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bench-drag-pill {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  z-index: 400;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  border: 2px solid #d8b46a;
+  background: rgba(18, 14, 28, 0.94);
+  color: #f7efd8;
+}
+
+.bench-drag-pill.swap,
+.bench-drag-pill.deploy {
+  border-color: #22c55e;
+  background: rgba(16, 72, 36, 0.95);
+  color: #dcfce7;
+  box-shadow: 0 0 16px rgba(34, 197, 94, 0.65);
+}
+
+.bench-drag-pill.full {
+  border-color: #ef4444;
+  background: rgba(112, 18, 22, 0.95);
+  color: #fee2e2;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.65);
+}
+
+body.bench-dragging,
+body.bench-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 /* Combat Controls & Boss Strip */

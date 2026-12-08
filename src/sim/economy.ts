@@ -99,6 +99,8 @@ export interface RunState {
   endless?: EndlessState;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
+  /** Last staged battlefield coordinates keyed by heroId and slot index ('slot_0'..'slot_3'). */
+  savedFormationPositions?: Record<string, { x: number; y: number }>;
   partyPack: GearItemDef[];
   consumableBelt: Array<ConsumableDef | null>;
   waystation: WaystationState | null;
@@ -698,6 +700,15 @@ export function swapActiveBench(run: RunState, activeIdx: number, benchIdx: numb
   run.activeParty[activeIdx] = b;
   run.bench[benchIdx] = a;
   return true;
+}
+
+export function deployFromBench(run: RunState, benchIdx: number): HeroCharacter | null {
+  if (run.activeParty.length >= 4) return null;
+  const hero = run.bench[benchIdx];
+  if (!hero) return null;
+  run.bench.splice(benchIdx, 1);
+  run.activeParty.push(hero);
+  return hero;
 }
 
 export function useConsumable(

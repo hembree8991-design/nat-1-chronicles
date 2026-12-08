@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 5.1 — StS Rarity Pity, Gold Rebalance, 13-Rank Acts & Scrollable Roster/Items UI** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 5.2 — Combat Music Playback Fix, Drag-and-Drop Bench-to-Battlefield Roster & Formation Persistence** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: StS rarity pity `0%` early Legendaries & reset on drop, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
@@ -35,7 +35,7 @@ Every contributor or session working on this repository in the cloud environment
 
 Full design and UI specifications live in the repository:
 - [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, Wildcard Subclass badges, scrollable Roster & Items drawer, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, Wildcard Subclass badges, scrollable Roster & Items drawer, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–5 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
@@ -51,6 +51,17 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 5.2: Combat Music Playback Fix, Drag-and-Drop Bench-to-Battlefield Roster & Formation Persistence (`main`)
+- **Combat Music Playback Fix (`src/audio/audioManager.ts`, `src/screens/combatScreen.ts` — zero audio files modified):**
+  - Removed the duplicate `playMusic(this.getEncounterMusic())` call in `CombatScreen.enter()` (which fired 0.2ms before `reset()`'s `playMusic()` call and aborted the incoming track's `.play()` Promise).
+  - Fixed `WebAudioManager.playMusic()` idempotency guard so calling `playMusic` for the already-active channel/URL during an active crossfade never cancels `fadeTimer` or pauses `musicEl`.
+  - Preserved explicit audio MIME types (`audio/ogg`, `audio/mpeg`, `audio/wav`) on preloaded blobs, ignored benign `AbortError`s, auto-rearmed gesture unlock on `NotAllowedError`, retried direct asset URLs if a `blob:` URL fails, and added graceful fallback if a browser (e.g., Safari/WebKit) cannot decode `.ogg`.
+- **Bottom-Bar Drag-and-Drop Bench Roster & 3D Red/Green Battlefield Preview (`src/ui/benchDrawer.ts`, `src/render/vfxManager.ts`, `src/screens/combatScreen.ts`, `src/sim/economy.ts`, `src/style.css`):**
+  - Redesigned `BenchDrawerUI` into a bottom-bar **Reserve Bench Tray** during `STAGING` with draggable hero portrait cards and a floating color-coded status pill.
+  - Added `VfxManager.showBenchDragPreview(...)` rendering the dragged hero's 3D pixel model directly on the battlefield: **RED** when all 4 active slots are filled and hovering empty ground, **GREEN** with an emerald swap ring when hovering over any battlefield hero (swapping bench ↔ field at that hero's exact coordinates), or **GREEN** when deploying into an open `<4` slot (`deployFromBench`).
+- **Last Formation Persistence Across Skirmishes (`src/sim/economy.ts`, `src/ui/stagingControls.ts`, `src/screens/combatScreen.ts`):**
+  - Added `RunState.savedFormationPositions` saved whenever heroes are dragged on the battlefield, formations are applied, bench swaps/deploys happen, or initiative is rolled — automatically restoring the player's last formation at the start of every subsequent skirmish.
 
 ### 2026-12-08 — Milestone 5.1: Slay the Spire Rarity Pity, ~50% Gold Economy Rebalance, 13-Rank Acts & Scrollable Roster/Items UI (`main`)
 - **Slay the Spire–Style Progressive Rarity Pity (`src/data/items.ts`, `src/sim/economy.ts`, `src/sim/eventResolver.ts`):**
@@ -164,11 +175,13 @@ Full design and UI specifications live in the repository:
 - [x] **Expanded 13-Rank Acts (Level 3 → 12):** 9 encounter/event ranks per Act (+3 skirmish floors per Act), 3 lockstep Town stops at Ranks 4, 8 & 12, and Act Boss at Rank 13 + Same-Patron Ascension Visitations & Endless Wave Simulator
 - [x] **45 Non-Repeating `?` Events (15 per Act)** with disposition seals, custom Act/Event art, inline interactive panels, Blood-Ink paths, and ambush battles
 - [x] **Persistent 5e Action Economy, 2-Slot Hero Quick-Belts, Reactions, Hard/Hell Resource Punishments & Pre-Fight AI Resource Stance Toggle** (`Unleash All` / `Balanced` / `Cantrips & Steel`)
+- [x] **Combat Music Playback Fix:** Eliminated duplicate `enter()`/`reset()` `playMusic` abort race, fixed mid-crossfade idempotency, preserved blob MIME types, and added direct-URL / browser-codec fallback without modifying any audio files
+- [x] **Bottom-Bar Drag-and-Drop Reserve Bench & Last Formation Persistence:** Drag bench hero cards from the bottom tray onto the 3D battlefield (RED model on empty ground when 4/4 full, GREEN model + swap ring over any battlefield hero to swap bench ↔ field, GREEN deploy on open `<4` slot); next skirmish automatically restores your last saved formation
 - [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 5.1 balance & UX updates on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 5.2 combat music, drag-and-drop bench roster & formation persistence on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -176,10 +189,9 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify Slay the Spire–style progressive rarity pacing (no early-floor Legendary floods; Legendaries ramp up through Elites, Shops, and Bosses and reset pity on drop).
-   - Verify ~50% reduced Gold economy (~30–50G arriving at Town 1 against `12–25G` shop items/recruits).
-   - Verify 13-Rank Act maps (3 skirmish/event ranks before each Town at Ranks 4, 8 & 12, Boss at Rank 13).
-   - Verify mouse-wheel scrolling inside the `[I]` Roster & Items drawer (`Hero Sheet & Gear` and `Items & Quick-Belts` tabs) with zero cut-off panels.
+   - Verify combat music plays reliably on entering and starting Skirmish, Elite, and Boss battles.
+   - Verify dragging a reserve hero card from the bottom Reserve Bench tray onto the battlefield: RED model when 4/4 full on empty ground, GREEN model + swap ring over any hero on the field to swap bench ↔ battlefield, and GREEN deploy when `<4` active slots are filled.
+   - Verify repositioning heroes / swapping bench heroes persists your exact formation into the next skirmish.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.

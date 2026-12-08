@@ -1,97 +1,228 @@
+import { getSpriteSet } from '../render/spriteFactory.ts';
 import type { HeroCharacter } from '../sim/characterGen.ts';
 import type { RunState } from '../sim/economy.ts';
 
+export interface BenchDragFeedback {
+  status: 'swap' | 'deploy' | 'full' | 'outside';
+  label: string;
+}
+
 export interface BenchDrawerCallbacks {
   onSwapBench: (activeIdx: number, benchIdx: number) => void;
+  onBenchDragStart?: (benchIdx: number, hero: HeroCharacter) => void;
+  onBenchDragMove?: (
+    benchIdx: number,
+    hero: HeroCharacter,
+    clientX: number,
+    clientY: number,
+  ) => BenchDragFeedback;
+  onBenchDragEnd?: (
+    benchIdx: number,
+    hero: HeroCharacter,
+    clientX: number,
+    clientY: number,
+  ) => void;
+  onBenchDragCancel?: () => void;
 }
 
 export class BenchDrawerUI {
-  private readonly dock: HTMLElement;
-  private readonly tab: HTMLButtonElement;
-  private readonly drawer: HTMLElement;
-  private open = false;
+  private readonly tray: HTMLElement;
+  private readonly cardsRow: HTMLElement;
+  private readonly headerEl: HTMLElement;
+  private dragPill: HTMLElement | null = null;
+  private dragging: { benchIdx: number; hero: HeroCharacter; cardEl: HTMLElement } | null = null;
   private lastKey = '';
+  private visible = false;
 
   constructor(
-    parent: HTMLElement,
+    private readonly parent: HTMLElement,
     private readonly cb?: BenchDrawerCallbacks,
   ) {
-    this.dock = document.createElement('aside');
-    this.dock.className = 'bench-dock';
+    this.tray = document.createElement('section');
+    this.tray.className = 'bench-bottom-tray retro-panel';
 
-    this.tab = document.createElement('button');
-    this.tab.className = 'retro-btn bench-tab';
-    this.tab.textContent = 'BENCH 0/2';
-    this.tab.addEventListener('click', () => {
-      this.tab.blur();
-      this.open = !this.open;
-      this.drawer.classList.toggle('collapsed', !this.open);
-    });
+    this.headerEl = document.createElement('div');
+    this.headerEl.className = 'bench-tray-header';
 
-    this.drawer = document.createElement('div');
-    this.drawer.className = 'bench-drawer retro-panel collapsed';
+    this.cardsRow = document.createElement('div');
+    this.cardsRow.className = 'bench-tray-cards';
 
-    this.dock.append(this.tab, this.drawer);
-    parent.appendChild(this.dock);
+    this.tray.append(this.headerEl, this.cardsRow);
+    parent.appendChild(this.tray);
+
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.cancelDrag);
+    window.addEventListener('blur', this.cancelDrag);
   }
 
   public sync(run: RunState): void {
     const key = [
-      run.bench.map((b) => `${b.id}:${b.currentHp}:${b.alive}`).join(','),
-      run.activeParty.map((a) => `${a.id}:${a.name.slice(0, 6)}`).join(','),
+      run.bench
+        .map((b) => `${b.id}:${b.level}:${b.currentHp}/${b.maxHp}:${b.alive}:${b.classId}:${b.visualKind}`)
+        .join(','),
+      run.activeParty.length,
     ].join('|');
 
     if (key === this.lastKey) return;
     this.lastKey = key;
 
-    this.tab.textContent = `BENCH ${run.bench.length}/2`;
-    this.drawer.innerHTML = `<div class="title-font" style="font-size:12px; color:var(--gold-bright);">Camp Bench (${run.bench.length}/2)</div>`;
+    const benchCount = run.bench.length;
+    this.tray.classList.toggle('empty-bench', benchCount === 0);
 
+    if (benchCount === 0) {
+      this.headerEl.innerHTML = `<span class="bench-tray-title">RESERVE BENCH (0/2)</span><span class="bench-tray-hint">Hire extra heroes at Town — drag their cards here onto the battlefield to deploy or swap</span>`;
+      this.cardsRow.innerHTML = '';
+      return;
+    }
+
+    const fullNote =
+      run.activeParty.length >= 4
+        ? '4/4 Active — drag a bench card onto a battlefield hero (GREEN) to swap'
+        : `${run.activeParty.length}/4 Active — drag a bench card onto the battlefield to deploy`;
+    this.headerEl.innerHTML = `<span class="bench-tray-title">RESERVE BENCH (${benchCount}/2)</span><span class="bench-tray-hint">${fullNote}</span>`;
+
+    this.cardsRow.innerHTML = '';
     for (let bIdx = 0; bIdx < 2; bIdx++) {
       const hero: HeroCharacter | undefined = run.bench[bIdx];
-      const slot = document.createElement('div');
-      slot.className = 'bench-slot';
-
       if (!hero) {
-        slot.innerHTML = `<div style="opacity:0.65;">Slot ${bIdx + 1} — Empty</div>`;
-        this.drawer.appendChild(slot);
+        const empty = document.createElement('div');
+        empty.className = 'bench-card-empty';
+        empty.textContent = `Bench Slot ${bIdx + 1} — Empty`;
+        this.cardsRow.appendChild(empty);
         continue;
       }
 
-      const hdr = document.createElement('div');
-      hdr.style.cssText = 'font-weight:700; color:var(--parchment); margin-bottom:2px;';
-      hdr.textContent = `${hero.name} (L${hero.level} ${hero.classId.slice(0, 3).toUpperCase()})`;
+      const card = document.createElement('div');
+      card.className = `bench-hero-card ${hero.alive ? 'draggable' : 'fallen'} ${hero.isLegendary ? 'legendary-bench-card' : ''}`;
+      card.dataset.benchIdx = `${bIdx}`;
+      card.dataset.tip = hero.alive
+        ? `Drag ${hero.name} onto the battlefield to ${run.activeParty.length >= 4 ? 'swap with an active hero' : 'deploy into an open slot'}.`
+        : `${hero.name} is fallen and must be revived at a Town Temple before entering combat.`;
 
-      const hpEl = document.createElement('div');
-      hpEl.style.cssText = 'font-size:10px; margin-bottom:4px; color:var(--gold-soft);';
-      hpEl.textContent = hero.alive ? `HP ${hero.currentHp}/${hero.maxHp}` : 'FALLEN (Needs Revival)';
+      const portraitWrap = document.createElement('div');
+      portraitWrap.className = 'hero-portrait-wrap bench-portrait';
+      const set = getSpriteSet(hero.visualKind);
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = 32;
+      pCanvas.height = 32;
+      pCanvas.className = 'pixelated';
+      pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
+      portraitWrap.appendChild(pCanvas);
 
-      const swapRow = document.createElement('div');
-      swapRow.style.cssText = 'display:flex; gap:3px; flex-wrap:wrap;';
-      run.activeParty.forEach((act, aIdx) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'retro-btn';
-        b.style.cssText = 'padding:2px 5px; font-size:9px;';
-        b.textContent = `⇄ ${act.name.split(' ')[0].slice(0, 5)}`;
-        b.dataset.tip = `Swap ${hero.name} into active slot ${aIdx + 1} (${act.name})`;
-        b.addEventListener('click', () => {
-          b.blur();
-          this.cb?.onSwapBench(aIdx, bIdx);
+      const info = document.createElement('div');
+      info.className = 'bench-card-info';
+      const clsLabel = hero.classId.charAt(0).toUpperCase() + hero.classId.slice(1);
+      info.innerHTML = `
+        <div class="bench-card-name">${hero.isLegendary ? '👑 ' : ''}${hero.name}</div>
+        <div class="bench-card-meta">L${hero.level} ${clsLabel} · ${hero.alive ? `HP ${hero.currentHp}/${hero.maxHp}` : 'FALLEN'}</div>
+      `;
+
+      const grip = document.createElement('span');
+      grip.className = 'bench-drag-tag';
+      grip.textContent = hero.alive ? '✥ DRAG' : '✝';
+
+      card.append(portraitWrap, info, grip);
+
+      if (hero.alive) {
+        card.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || !this.visible) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this.startDrag(bIdx, hero, card, e.clientX, e.clientY);
         });
-        swapRow.appendChild(b);
-      });
+      }
 
-      slot.append(hdr, hpEl, swapRow);
-      this.drawer.appendChild(slot);
+      this.cardsRow.appendChild(card);
     }
   }
 
+  private startDrag(
+    benchIdx: number,
+    hero: HeroCharacter,
+    cardEl: HTMLElement,
+    clientX: number,
+    clientY: number,
+  ): void {
+    this.cancelDrag();
+    this.dragging = { benchIdx, hero, cardEl };
+    cardEl.classList.add('is-dragging');
+    document.body.classList.add('bench-dragging');
+
+    const pill = document.createElement('div');
+    pill.className = 'bench-drag-pill outside';
+    pill.textContent = `${hero.name} — Drag onto battlefield`;
+    pill.style.left = `${clientX}px`;
+    pill.style.top = `${clientY - 26}px`;
+    this.parent.appendChild(pill);
+    this.dragPill = pill;
+
+    this.cb?.onBenchDragStart?.(benchIdx, hero);
+    this.updateDragAt(clientX, clientY);
+  }
+
+  private updateDragAt(clientX: number, clientY: number): void {
+    if (!this.dragging) return;
+    const fb = this.cb?.onBenchDragMove?.(
+      this.dragging.benchIdx,
+      this.dragging.hero,
+      clientX,
+      clientY,
+    ) ?? { status: 'outside', label: `${this.dragging.hero.name} — Drag onto battlefield` };
+
+    if (this.dragPill) {
+      this.dragPill.style.left = `${clientX}px`;
+      this.dragPill.style.top = `${clientY - 28}px`;
+      this.dragPill.className = `bench-drag-pill ${fb.status}`;
+      this.dragPill.textContent = fb.label;
+    }
+  }
+
+  private onPointerMove = (e: PointerEvent): void => {
+    if (!this.dragging) return;
+    e.preventDefault();
+    this.updateDragAt(e.clientX, e.clientY);
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    if (!this.dragging) return;
+    const { benchIdx, hero, cardEl } = this.dragging;
+    this.dragging = null;
+    cardEl.classList.remove('is-dragging');
+    document.body.classList.remove('bench-dragging');
+    if (this.dragPill) {
+      this.dragPill.remove();
+      this.dragPill = null;
+    }
+    this.cb?.onBenchDragEnd?.(benchIdx, hero, e.clientX, e.clientY);
+  };
+
+  private cancelDrag = (): void => {
+    if (!this.dragging) return;
+    this.dragging.cardEl.classList.remove('is-dragging');
+    this.dragging = null;
+    document.body.classList.remove('bench-dragging');
+    if (this.dragPill) {
+      this.dragPill.remove();
+      this.dragPill = null;
+    }
+    this.cb?.onBenchDragCancel?.();
+  };
+
   public setVisible(visible: boolean): void {
-    this.dock.style.display = visible ? 'flex' : 'none';
+    this.visible = visible;
+    this.tray.style.display = visible ? 'flex' : 'none';
+    if (!visible) {
+      this.cancelDrag();
+    }
   }
 
   public dispose(): void {
-    this.dock.remove();
+    this.cancelDrag();
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.cancelDrag);
+    window.removeEventListener('blur', this.cancelDrag);
+    this.tray.remove();
   }
 }

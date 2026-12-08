@@ -10,12 +10,14 @@ import { BattleStatsTracker } from '../sim/battleStats.ts';
 import {
   createDefaultSandboxHeroes,
   heroToCombatUnit,
+  type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { CombatEngine } from '../sim/combatEngine.ts';
 import { SeededRng } from '../sim/dice.ts';
 import {
   applyPostCombatSync,
   createRunFromDraft,
+  deployFromBench,
   getEndlessWaveMeta,
   getPartyBackgroundFlags,
   swapActiveBench,
@@ -23,7 +25,7 @@ import {
   type RunState,
 } from '../sim/economy.ts';
 import type { EncounterId, SimEvent, Unit, Vec2 } from '../sim/types.ts';
-import { BenchDrawerUI } from '../ui/benchDrawer.ts';
+import { BenchDrawerUI, type BenchDragFeedback } from '../ui/benchDrawer.ts';
 import { BossStripUI } from '../ui/bossStrip.ts';
 import { CalloutsUI } from '../ui/callouts.ts';
 import { CombatControlsUI } from '../ui/combatControls.ts';
@@ -122,10 +124,23 @@ export class CombatScreen implements Screen {
     const living = run.activeParty.filter((h) => h.alive);
     const heroes = living.length > 0 ? living : run.activeParty;
     const flags = getPartyBackgroundFlags(run.activeParty);
+    const saved = run.savedFormationPositions;
     const usedPositions = new Set<string>();
 
     return heroes.map((h, idx) => {
       let pos = preservedPositions?.get(h.id);
+      if (!pos && saved) {
+        const byHero = saved[h.id];
+        const bySlot = saved[`slot_${idx}`];
+        const cand = byHero ?? bySlot;
+        if (cand) {
+          const key = `${Math.round(cand.x)},${Math.round(cand.y)}`;
+          if (!usedPositions.has(key)) {
+            pos = { x: cand.x, y: cand.y };
+            usedPositions.add(key);
+          }
+        }
+      }
       if (!pos) {
         const formPt = FORMATIONS['2F2B'].positions[h.visualKind];
         const key = formPt ? `${formPt.x},${formPt.y}` : '';
@@ -138,6 +153,18 @@ export class CombatScreen implements Screen {
       }
       return heroToCombatUnit(h, pos, flags.partyInitBonus, run.blessings);
     });
+  }
+
+  private saveCurrentFormation(): void {
+    const run = this.getRunState();
+    const map: Record<string, Vec2> = { ...(run.savedFormationPositions ?? {}) };
+    const heroes = this.engine.units.filter((u) => u.team === 'hero');
+    heroes.forEach((u, idx) => {
+      const pt = { x: Number(u.pos.x.toFixed(2)), y: Number(u.pos.y.toFixed(2)) };
+      map[u.heroCharacterId ?? u.id] = pt;
+      map[`slot_${idx}`] = pt;
+    });
+    run.savedFormationPositions = map;
   }
 
   public enter(id: ScreenId, params?: Record<string, unknown>): void {
@@ -161,7 +188,6 @@ export class CombatScreen implements Screen {
 
     this.sceneManager.setDiorama('arena');
     this.audio.startAmbient('fire');
-    this.audio.playMusic(this.getEncounterMusic());
     this.speed = this.getSettings().gameplay.defaultSpeed || 1;
 
     this.vfx = new VfxManager(this.sceneManager.scene);
@@ -203,6 +229,17 @@ export class CombatScreen implements Screen {
 
     this.benchDrawer = new BenchDrawerUI(this.uiRoot, {
       onSwapBench: (activeIdx, benchIdx) => this.handleBenchSwap(activeIdx, benchIdx),
+      onBenchDragStart: () => {
+        this.audio.play('blip');
+        this.dossier?.show(null, this.engine, 0, 0);
+      },
+      onBenchDragMove: (_benchIdx, hero, clientX, clientY) =>
+        this.handleBenchDragMove(hero, clientX, clientY),
+      onBenchDragEnd: (benchIdx, hero, clientX, clientY) =>
+        this.handleBenchDragEnd(benchIdx, hero, clientX, clientY),
+      onBenchDragCancel: () => {
+        this.vfx?.clearBenchDragPreview();
+      },
     });
 
     this.combatControls = new CombatControlsUI(this.uiRoot, {
@@ -226,6 +263,7 @@ export class CombatScreen implements Screen {
       this.audio,
       () => this.engine,
       (unit, cx, cy) => this.dossier?.show(unit, this.engine, cx, cy),
+      () => this.saveCurrentFormation(),
     );
 
     this.postCombat = new PostCombatModalUI(this.uiRoot, {
@@ -345,6 +383,221 @@ export class CombatScreen implements Screen {
     this.syncUI(0.016);
   }
 
+  private resolveBenchDropTarget(
+    clientX: number,
+    clientY: number,
+  ): {
+    onField: boolean;
+    floorPos: Vec2 | null;
+    swapHeroUnit: Unit | null;
+    swapActiveIdx: number;
+  } {
+    const dom = this.sceneManager.renderer.domElement;
+    const rect = dom.getBoundingClientRect();
+    const bottomUiCutoff = window.innerHeight - 144;
+    if (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top + 48 ||
+      clientY > Math.min(rect.bottom, bottomUiCutoff)
+    ) {
+      return { onField: false, floorPos: null, swapHeroUnit: null, swapActiveIdx: -1 };
+    }
+
+    const ndc = this.sceneManager.clientToNdc(clientX, clientY);
+    const run = this.getRunState();
+
+    // 1. Direct 3D sprite raycast against battlefield hero units
+    let swapHeroUnit: Unit | null = null;
+    if (this.vfx) {
+      const hitId = this.sceneManager.raycastUnits(ndc, this.vfx.unitGroups);
+      if (hitId) {
+        swapHeroUnit = this.engine.units.find((u) => u.id === hitId && u.team === 'hero') ?? null;
+      }
+    }
+
+    // 2. Floor raycast + forgiving 5.5ft proximity snap to nearest active battlefield hero
+    const floor = this.sceneManager.raycastFloor(ndc);
+    const floorPos = floor
+      ? {
+          x: Math.max(-46, Math.min(56, floor.x)),
+          y: Math.max(-27, Math.min(27, floor.z)),
+        }
+      : null;
+
+    if (!swapHeroUnit && floorPos) {
+      let bestDist = 5.5;
+      for (const u of this.engine.units) {
+        if (u.team !== 'hero') continue;
+        const d = Math.hypot(u.pos.x - floorPos.x, u.pos.y - floorPos.y);
+        if (d < bestDist) {
+          bestDist = d;
+          swapHeroUnit = u;
+        }
+      }
+    }
+
+    const swapActiveIdx = swapHeroUnit
+      ? run.activeParty.findIndex((h) => h.id === (swapHeroUnit!.heroCharacterId ?? swapHeroUnit!.id))
+      : -1;
+
+    return {
+      onField: Boolean(floorPos || swapHeroUnit),
+      floorPos,
+      swapHeroUnit,
+      swapActiveIdx,
+    };
+  }
+
+  private handleBenchDragMove(
+    hero: HeroCharacter,
+    clientX: number,
+    clientY: number,
+  ): BenchDragFeedback {
+    if (this.engine.phase !== 'staging') {
+      this.vfx?.clearBenchDragPreview();
+      return { status: 'outside', label: '' };
+    }
+
+    const run = this.getRunState();
+    const target = this.resolveBenchDropTarget(clientX, clientY);
+    if (!target.onField || !target.floorPos) {
+      this.vfx?.clearBenchDragPreview();
+      return { status: 'outside', label: `${hero.name} — Drag onto battlefield` };
+    }
+
+    // Hovering over an existing battlefield hero -> GREEN swap!
+    if (target.swapHeroUnit && target.swapActiveIdx >= 0) {
+      this.vfx?.showBenchDragPreview(
+        hero.visualKind,
+        target.swapHeroUnit.pos,
+        true,
+        target.swapHeroUnit,
+      );
+      return {
+        status: 'swap',
+        label: `⇄ SWAP ${hero.name} WITH ${target.swapHeroUnit.name}`,
+      };
+    }
+
+    const livingActiveCount = run.activeParty.filter((h) => h.alive).length;
+    const isFull = livingActiveCount >= 4;
+    const onHeroSide = target.floorPos.x >= 2;
+    const clampedHeroPos: Vec2 = {
+      x: Math.max(4, Math.min(56, target.floorPos.x)),
+      y: Math.max(-27, Math.min(27, target.floorPos.y)),
+    };
+
+    if (isFull) {
+      // All 4 active slots are filled -> RED model on empty ground!
+      this.vfx?.showBenchDragPreview(hero.visualKind, target.floorPos, false, null);
+      return {
+        status: 'full',
+        label: `4/4 SLOTS FULL — Drop onto a hero to swap`,
+      };
+    }
+
+    if (!onHeroSide) {
+      this.vfx?.showBenchDragPreview(hero.visualKind, target.floorPos, false, null);
+      return {
+        status: 'full',
+        label: `Drop on the right half (Hero side) to deploy`,
+      };
+    }
+
+    this.vfx?.showBenchDragPreview(hero.visualKind, clampedHeroPos, true, null);
+    return {
+      status: 'deploy',
+      label: `+ DEPLOY ${hero.name} TO FIELD`,
+    };
+  }
+
+  private handleBenchDragEnd(
+    benchIdx: number,
+    hero: HeroCharacter,
+    clientX: number,
+    clientY: number,
+  ): void {
+    this.vfx?.clearBenchDragPreview();
+    if (this.engine.phase !== 'staging') return;
+
+    const run = this.getRunState();
+    const target = this.resolveBenchDropTarget(clientX, clientY);
+    if (!target.onField || !target.floorPos) return;
+
+    // Dropped onto an existing battlefield hero -> Swap Bench <-> Battlefield!
+    if (target.swapHeroUnit && target.swapActiveIdx >= 0) {
+      this.handleBenchSwap(target.swapActiveIdx, benchIdx);
+      return;
+    }
+
+    const livingActiveCount = run.activeParty.filter((h) => h.alive).length;
+    if (livingActiveCount >= 4) {
+      this.audio.play('blip');
+      this.toast.show('All 4 party slots are full — drop directly onto a hero on the field to swap.');
+      return;
+    }
+
+    if (target.floorPos.x < 2) {
+      this.audio.play('blip');
+      this.toast.show('Drop onto the right half of the battlefield to deploy.');
+      return;
+    }
+
+    const deployPos: Vec2 = {
+      x: Math.max(4, Math.min(56, target.floorPos.x)),
+      y: Math.max(-27, Math.min(27, target.floorPos.y)),
+    };
+    this.handleBenchDeploy(benchIdx, hero, deployPos);
+  }
+
+  private handleBenchDeploy(benchIdx: number, hero: HeroCharacter, pos: Vec2): void {
+    if (this.engine.phase !== 'staging') return;
+    const run = this.getRunState();
+
+    const preserved = new Map<string, Vec2>();
+    for (const u of this.engine.units) {
+      if (u.team === 'hero') {
+        preserved.set(u.heroCharacterId ?? u.id, { ...u.pos });
+      }
+    }
+
+    // If activeParty has a fallen hero holding a slot, swap them onto the bench so living hero takes the field
+    const deadActiveIdx = run.activeParty.findIndex((h) => !h.alive);
+    if (run.activeParty.length >= 4 && deadActiveIdx >= 0) {
+      swapActiveBench(run, deadActiveIdx, benchIdx);
+    } else {
+      const deployed = deployFromBench(run, benchIdx);
+      if (!deployed) return;
+    }
+
+    preserved.set(hero.id, pos);
+    this.audio.play('equip');
+    this.toast.show(`Deployed ${hero.name} onto the battlefield!`);
+
+    this.engine = new CombatEngine(
+      this.currentEncounter,
+      this.currentSeed,
+      this.buildCustomHeroUnits(run, preserved),
+      run.difficulty,
+      run.blessings,
+      {
+        act: run.act,
+        endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
+        endlessHazard: run.endless?.hazardName ?? '',
+        startingGold: run.gold,
+        resourceStance: run.resourceStance,
+      },
+    );
+    this.engine.inspiration = { ...run.inspiration };
+    this.saveCurrentFormation();
+    this.stats = new BattleStatsTracker();
+    this.stats.seedUnits(this.engine.units);
+    this.vfx?.clearAll();
+    this.vfx?.syncUnits(this.engine, 0.016);
+    this.syncUI(0.016);
+  }
+
   private handleBenchSwap(activeIdx: number, benchIdx: number): void {
     if (this.engine.phase !== 'staging') return;
     const run = this.getRunState();
@@ -355,8 +608,8 @@ export class CombatScreen implements Screen {
     const oldUnit = this.engine.units.find(
       (u) => u.team === 'hero' && (u.heroCharacterId ?? u.id) === prevActive?.id,
     );
-    this.audio.play('blip');
-    this.toast.show(`Swapped ${nextActive.name} into active formation.`);
+    this.audio.play('equip');
+    this.toast.show(`Swapped ${nextActive.name} in for ${prevActive.name}!`);
 
     const preserved = new Map<string, Vec2>();
     for (const u of this.engine.units) {
@@ -382,6 +635,7 @@ export class CombatScreen implements Screen {
       },
     );
     this.engine.inspiration = { ...run.inspiration };
+    this.saveCurrentFormation();
     this.stats = new BattleStatsTracker();
     this.stats.seedUnits(this.engine.units);
     this.vfx?.clearAll();
@@ -462,6 +716,7 @@ export class CombatScreen implements Screen {
       used.add(`${pt.x},${pt.y}`);
       this.engine.setHeroPosition(hero.id, pt.x, pt.y);
     });
+    this.saveCurrentFormation();
     this.audio.play('blip');
     this.vfx?.syncUnits(this.engine, 0.016);
   }
@@ -542,10 +797,12 @@ export class CombatScreen implements Screen {
 
   public startCombat(): void {
     if (this.engine.phase !== 'staging') return;
+    this.saveCurrentFormation();
     this.closeConsumablePicker();
     this.paused = false;
     this.acc = 0;
     this.postCombatTimer = null;
+    this.vfx?.clearBenchDragPreview();
     this.vfx?.showStagingRings(null);
     this.vfx?.showIntentTether(null, null);
     this.sceneManager.setStagingVisual(false);

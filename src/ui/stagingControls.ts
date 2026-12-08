@@ -15,6 +15,7 @@ export class StagingControls {
     private readonly audio: IAudioManager,
     private readonly getEngine: () => CombatEngine,
     private readonly onHoverUnit: (unit: Unit | null, clientX: number, clientY: number) => void,
+    private readonly onFormationChanged?: () => void,
   ) {
     const dom = this.sceneManager.renderer.domElement;
     dom.addEventListener('pointerdown', this.onPointerDown);
@@ -95,6 +96,7 @@ export class StagingControls {
     if (!this.draggingHeroId) return;
     this.draggingHeroId = null;
     this.audio.play('blip');
+    this.onFormationChanged?.();
     const engine = this.getEngine();
     const hovered = this.hoveredUnitId
       ? engine.units.find((u) => u.id === this.hoveredUnitId && u.team === 'hero') ?? null
