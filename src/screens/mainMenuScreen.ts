@@ -43,7 +43,7 @@ export class MainMenuScreen implements Screen {
   public enter(_id: ScreenId): void {
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('title');
+    this.audio.playMusic('music:title');
 
     const root = document.createElement('div');
     root.className = 'main-menu-wrap main-menu-tabletop';

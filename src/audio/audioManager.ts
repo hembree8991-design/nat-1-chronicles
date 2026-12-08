@@ -1,15 +1,22 @@
 import {
   buildAudioRouting,
+  EXPLICIT_AUDIO_ROUTES,
+  toMusicChannel,
+  type DiscoveredAudioResolution,
+  type LogicalAudioChannel,
+  type MusicChannelId,
   type MusicTrackId,
   type ResolvedAudioRouting,
   type SfxId,
 } from './audioManifest.ts';
 
-export type { MusicTrackId, SfxId };
+export { EXPLICIT_AUDIO_ROUTES };
+export type { DiscoveredAudioResolution, LogicalAudioChannel, MusicChannelId, MusicTrackId, SfxId };
 export type AudioChannel = 'master' | 'sfx' | 'music' | 'ambient';
 
 export interface MusicState {
   track: MusicTrackId;
+  channel: MusicChannelId | null;
   playing: boolean;
   src: string | null;
 }
@@ -32,7 +39,7 @@ export class NullAudioManager implements IAudioManager {
   startAmbient(): void {}
   playMusic(): void {}
   getMusicState(): MusicState {
-    return { track: 'none', playing: false, src: null };
+    return { track: 'none', channel: null, playing: false, src: null };
   }
 }
 
@@ -64,16 +71,42 @@ export class WebAudioManager implements IAudioManager {
   private desiredAmbient: 'fire' | 'none' = 'none';
   private noiseBuffer: AudioBuffer | null = null;
 
-  private routing: ResolvedAudioRouting = buildAudioRouting();
+  private routing: ResolvedAudioRouting;
   private musicTrack: MusicTrackId = 'none';
+  private activeChannel: MusicChannelId | null = null;
   private musicEl: HTMLAudioElement | null = null;
   private currentMusicUrl: string | null = null;
   private pendingMusicPlay = false;
   private fadeTimer: number | null = null;
+  private transitionSeq = 0;
 
-  private resolveMusicUrl(track: MusicTrackId): string | null {
-    if (track === 'none') return null;
-    const list = this.routing.music[track];
+  constructor(customOverrides?: Record<string, LogicalAudioChannel>) {
+    this.routing = buildAudioRouting(undefined, customOverrides ?? EXPLICIT_AUDIO_ROUTES);
+    this.logDiscoveredRouting();
+  }
+
+  /** Emit a concise console summary of every discovered file under public/assets/audio/ and its resolved channel. */
+  private logDiscoveredRouting(): void {
+    const rows = this.routing.resolutions.map(
+      (r) => `  • ${r.relPath} -> ${r.channel} (${r.reason})`,
+    );
+    const activeChannels = (Object.keys(this.routing.music) as MusicChannelId[])
+      .map((ch) => `  • ${ch}: ${this.routing.music[ch][0] ?? '(procedural / silent)'}`)
+      .join('\n');
+    console.info(
+      `[AudioManager] Discovered ${this.routing.totalFiles} file(s) under public/assets/audio/:\n` +
+        (rows.length > 0 ? rows.join('\n') : '  (none found)') +
+        `\n[AudioManager] Active music channels:\n${activeChannels}`,
+    );
+  }
+
+  public getRoutingSummary(): ResolvedAudioRouting {
+    return this.routing;
+  }
+
+  private resolveMusicUrl(channel: MusicChannelId | null): string | null {
+    if (!channel) return null;
+    const list = this.routing.music[channel];
     return list && list.length > 0 ? list[0] : null;
   }
 
@@ -183,39 +216,36 @@ export class WebAudioManager implements IAudioManager {
   }
 
   public playMusic(track: MusicTrackId): void {
-    const nextUrl = this.resolveMusicUrl(track);
-    if (this.musicTrack === track && this.currentMusicUrl === nextUrl && this.musicEl && !this.musicEl.paused) {
-      return;
-    }
-    // Keep playing seamlessly if two adjacent screens resolve to the exact same audio URL
-    if (nextUrl && this.currentMusicUrl === nextUrl && this.musicEl && !this.musicEl.paused) {
+    const channel = toMusicChannel(track);
+    const nextUrl = this.resolveMusicUrl(channel);
+
+    // Already playing this exact URL cleanly (and not mid-fade-out) -> keep playing seamlessly
+    if (
+      nextUrl &&
+      this.currentMusicUrl === nextUrl &&
+      this.musicEl &&
+      !this.musicEl.paused &&
+      this.fadeTimer === null
+    ) {
       this.musicTrack = track;
+      this.activeChannel = channel;
+      this.musicEl.volume = this.targetMusicVolume();
       return;
     }
 
+    const seq = ++this.transitionSeq;
     this.musicTrack = track;
+    this.activeChannel = channel;
     this.clearFade();
 
+    // Stop cleanly when no file is bound to this channel (never leave a stale track playing!)
     if (!nextUrl) {
       this.pendingMusicPlay = false;
       this.currentMusicUrl = null;
-      if (this.musicEl && !this.musicEl.paused) {
-        const el = this.musicEl;
-        const startVol = el.volume;
-        let step = 0;
-        const steps = 8;
-        this.fadeTimer = window.setInterval(() => {
-          step++;
-          el.volume = Math.max(0, startVol * (1 - step / steps));
-          if (step >= steps) {
-            this.clearFade();
-            el.pause();
-            el.currentTime = 0;
-          }
-        }, 30);
-      } else if (this.musicEl) {
+      if (this.musicEl) {
         this.musicEl.pause();
         this.musicEl.currentTime = 0;
+        this.musicEl.volume = 0;
       }
       return;
     }
@@ -227,36 +257,41 @@ export class WebAudioManager implements IAudioManager {
     }
 
     const startNext = () => {
-      if (!this.musicEl) return;
+      if (seq !== this.transitionSeq || !this.musicEl) return;
       this.currentMusicUrl = nextUrl;
       this.musicEl.src = nextUrl;
-      this.musicEl.setAttribute('data-track', track);
+      this.musicEl.setAttribute('data-track', channel ?? 'none');
       this.musicEl.currentTime = 0;
       this.musicEl.volume = 0;
       this.tryPlayMusicElement();
-      // Smooth 280ms fade-in
+
+      // Smooth 240ms fade-in
       let step = 0;
-      const steps = 10;
+      const steps = 8;
       this.fadeTimer = window.setInterval(() => {
-        step++;
-        if (!this.musicEl) {
+        if (seq !== this.transitionSeq || !this.musicEl) {
           this.clearFade();
           return;
         }
+        step++;
         this.musicEl.volume = this.targetMusicVolume() * Math.min(1, step / steps);
         if (step >= steps) {
           this.clearFade();
           this.musicEl.volume = this.targetMusicVolume();
         }
-      }, 28);
+      }, 30);
     };
 
     if (!this.musicEl.paused && this.musicEl.volume > 0.02) {
       const el = this.musicEl;
       const startVol = el.volume;
       let step = 0;
-      const steps = 7;
+      const steps = 6;
       this.fadeTimer = window.setInterval(() => {
+        if (seq !== this.transitionSeq) {
+          this.clearFade();
+          return;
+        }
         step++;
         el.volume = Math.max(0, startVol * (1 - step / steps));
         if (step >= steps) {
@@ -264,7 +299,7 @@ export class WebAudioManager implements IAudioManager {
           el.pause();
           startNext();
         }
-      }, 25);
+      }, 24);
     } else {
       startNext();
     }
@@ -283,7 +318,12 @@ export class WebAudioManager implements IAudioManager {
 
   public getMusicState(): MusicState {
     const playing = Boolean(this.musicEl && !this.musicEl.paused && this.currentMusicUrl);
-    return { track: this.musicTrack, playing, src: this.currentMusicUrl };
+    return {
+      track: this.musicTrack,
+      channel: this.activeChannel,
+      playing,
+      src: this.currentMusicUrl,
+    };
   }
 
   private buildNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -311,7 +351,6 @@ export class WebAudioManager implements IAudioManager {
         const p = this.ambientEl.play();
         if (p && typeof p.catch === 'function') {
           p.catch(() => {
-            // Fall back silently to procedural fire if audio file autoplay is blocked
             if (this.ctx) this.beginFireLoop();
           });
         }
@@ -409,7 +448,6 @@ export class WebAudioManager implements IAudioManager {
         src.start();
         return;
       }
-      // Kick off lazy decode for subsequent plays while using procedural fallback immediately
       void this.ensureBufferLoaded(url);
     }
 

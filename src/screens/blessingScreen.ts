@@ -33,7 +33,7 @@ export class BlessingScreen implements Screen {
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('npc');
+    this.audio.playMusic('music:npc');
     this.audio.play('npc');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {

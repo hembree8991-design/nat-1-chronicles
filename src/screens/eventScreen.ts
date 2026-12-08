@@ -39,7 +39,7 @@ export class EventScreen implements Screen {
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('event');
+    this.audio.playMusic('music:event');
     this.audio.play('event');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {

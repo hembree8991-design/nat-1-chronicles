@@ -68,7 +68,7 @@ export class TavernDraftScreen implements Screen {
 
     this.sceneManager.setDiorama('tavern');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('tavern');
+    this.audio.playMusic('music:camp_town');
 
     this.rollCandidates(true);
 

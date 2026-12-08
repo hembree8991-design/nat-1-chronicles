@@ -84,7 +84,7 @@ export class CampfireScreen implements Screen {
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('campfire');
+    this.audio.playMusic('music:camp_town');
     this.audio.play('campfire');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {

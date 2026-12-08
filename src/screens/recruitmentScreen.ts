@@ -48,7 +48,7 @@ export class RecruitmentScreen implements Screen {
 
     this.sceneManager.setDiorama('waystation');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('waystation');
+    this.audio.playMusic('music:camp_town');
 
     if (!run.waystation) {
       generateWaystation(run, this.rng);

@@ -64,7 +64,7 @@ export class ActMapScreen implements Screen {
     this.hoveredNode = null;
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('map');
+    this.audio.playMusic('music:map');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {
       onMenu: () => this.router.openOverlay('PAUSE_MODAL'),

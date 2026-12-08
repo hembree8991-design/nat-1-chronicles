@@ -24,7 +24,7 @@ export class RunSummaryScreen implements Screen {
     this.victory = params?.victory === true || run.act1Cleared;
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('title');
+    this.audio.playMusic('music:title');
 
     this.root = document.createElement('div');
     this.root.className = 'fantasy-scene-screen';
