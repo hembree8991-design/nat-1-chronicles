@@ -12,6 +12,7 @@ import {
 import type {
   AbilityDef,
   AIOptionScore,
+  ResourceStance,
   RngLike,
   Summon,
   Unit,
@@ -36,6 +37,7 @@ export interface CandidateAction {
   isNone?: boolean;
   isSummonAttack?: boolean;
   summonId?: string;
+  isBeltSlot?: 0 | 1;
 }
 
 export interface AIDecisionResult {
@@ -57,11 +59,34 @@ function getAllAllies(unit: Unit, units: Unit[], includeDowned = false): Unit[] 
   );
 }
 
-function hasResources(unit: Unit, ab: AbilityDef): boolean {
+function hasResources(
+  unit: Unit,
+  ab: AbilityDef,
+  units: Unit[],
+  resourceStance: ResourceStance = 'balanced',
+): boolean {
   if (ab.kind === 'spell' && unit.nonProficientArmor) return false;
   if (ab.slotLevel >= 1 && ab.slotLevel <= 6) {
     const pool = unit.slots[ab.slotLevel as 1 | 2 | 3 | 4 | 5 | 6];
     if (!pool || pool.cur <= 0) return false;
+    // Cantrips & Steel Only stance: conserve spell slots unless an ally is downed/critical (<20% HP) and this is a heal!
+    if (unit.team === 'hero' && resourceStance === 'conserve') {
+      const emergencyHeal =
+        ab.tags.includes('heal') &&
+        units.some(
+          (a) =>
+            a.team === 'hero' &&
+            (a.state === 'downed' || (isConscious(a) && a.hp < a.maxHp * 0.2)),
+        );
+      if (!emergencyHeal) return false;
+    }
+  }
+  if (ab.chargeKey && unit.classCharges) {
+    const ch = unit.classCharges[ab.chargeKey];
+    if (ch && ch.cur <= 0) return false;
+    if (unit.team === 'hero' && resourceStance === 'conserve' && ab.restType === 'long') {
+      return false;
+    }
   }
   if (ab.perFightLimit !== undefined) {
     const used = unit.perFightUses[ab.id] ?? 0;
@@ -576,13 +601,14 @@ function scoreCandidates(
   units: Unit[],
   summons: Summon[],
   rng: RngLike,
+  resourceStance: ResourceStance = 'balanced',
 ): CandidateAction[] {
   const candidates: CandidateAction[] = [];
 
   for (const ab of unit.abilities) {
     if (ab.economy !== economy) continue;
     if (unit.vetoedThisTurn.includes(ab.id)) continue;
-    if (!hasResources(unit, ab)) continue;
+    if (!hasResources(unit, ab, units, resourceStance)) continue;
     if (unit.suppressMelee && ab.kind === 'weapon' && !ab.isRanged) continue;
     if (unit.cursedLockMelee && ab.kind !== 'weapon') continue;
 
@@ -593,11 +619,14 @@ function scoreCandidates(
 
     const cand = scoreAbilityCandidate(unit, ab, units, rng);
     if (cand && cand.weight > 0) {
+      if (unit.team === 'hero' && resourceStance === 'unleash' && (ab.slotLevel >= 2 || ab.chargeKey)) {
+        cand.weight *= 1.45;
+      }
       candidates.push(cand);
     }
   }
 
-  // Active Spiritual Weapon bonus attack
+  // Active Spiritual Weapon bonus attack + Automatic Hero 2-Slot Quick-Belt Consumables!
   if (economy === 'bonus') {
     const activeSw = summons.find((s) => s.ownerId === unit.id);
     if (activeSw) {
@@ -626,6 +655,50 @@ function scoreCandidates(
       }
     }
 
+    // Automatic AI Quick-Belt Consumable Scoring (2-slot Hero Quick-Belt)
+    if (unit.team === 'hero' && unit.quickBelt && unit.quickBelt.length > 0) {
+      const hpFrac = unit.hp / Math.max(1, unit.maxHp);
+      const enemies = getAllEnemies(unit, units);
+      const allies = getAllAllies(unit, units, true);
+      const stanceMult = resourceStance === 'unleash' ? 1.4 : resourceStance === 'conserve' ? 0.35 : 1.0;
+
+      for (let slotIdx = 0; slotIdx < Math.min(2, unit.quickBelt.length); slotIdx++) {
+        const cons = unit.quickBelt[slotIdx];
+        if (!cons) continue;
+        let w = 0;
+        if (cons.effect === 'heal' || cons.effect === 'greater_heal' || cons.effect === 'superior_heal') {
+          const thresh = resourceStance === 'conserve' ? 0.25 : 0.48;
+          if (hpFrac < thresh) {
+            w = 18 * (1.2 - hpFrac) * (hasStatus(unit, 'potion_sickness') ? 0.55 : 1.0);
+          }
+        } else if (cons.effect === 'antitoxin') {
+          if (hasStatus(unit, 'poisoned')) w = 24;
+        } else if (cons.effect === 'resist_fire') {
+          if (resourceStance !== 'conserve' && !unit.resistances?.includes('fire')) w = 9.5 * stanceMult;
+        } else if (cons.effect === 'speed') {
+          if (resourceStance !== 'conserve' && !hasStatus(unit, 'hasted')) w = 13 * stanceMult;
+        } else if (cons.effect === 'oil_sharpness') {
+          if (resourceStance !== 'conserve' && !unit.stagedBuffs?.includes('oil_sharpness')) w = 10 * stanceMult;
+        } else if (cons.effect === 'scroll_fireball') {
+          if (resourceStance !== 'conserve' && enemies.length >= 2) w = 13.5 * stanceMult;
+        } else if (cons.effect === 'scroll_healing') {
+          const hurtCount = allies.filter((a) => a.hp < a.maxHp * 0.55 || a.state === 'downed').length;
+          if (hurtCount >= 2 || allies.some((a) => a.state === 'downed')) w = 22;
+        }
+        if (w > 0) {
+          candidates.push({
+            abilityId: `belt_use_${slotIdx}`,
+            abilityName: cons.name,
+            economy: 'bonus',
+            targetId: unit.id,
+            targetName: unit.name,
+            weight: w * noiseFor(unit, rng),
+            isBeltSlot: slotIdx as 0 | 1,
+          });
+        }
+      }
+    }
+
     // Add "None" option for bonus actions at base 4
     if (candidates.length > 0) {
       candidates.push({
@@ -647,8 +720,9 @@ export function chooseAction(
   units: Unit[],
   summons: Summon[],
   rng: RngLike,
+  resourceStance: ResourceStance = 'balanced',
 ): AIDecisionResult {
-  const candidates = scoreCandidates(unit, economy, units, summons, rng);
+  const candidates = scoreCandidates(unit, economy, units, summons, rng, resourceStance);
   if (candidates.length === 0) {
     return { chosen: null, topOptions: [] };
   }
@@ -689,10 +763,11 @@ export function previewActionOdds(
   unit: Unit,
   units: Unit[],
   summons: Summon[],
+  resourceStance: ResourceStance = 'balanced',
 ): { action: AIOptionScore[]; bonus: AIOptionScore[] } {
   const stubRng: RngLike = { chance: () => 0.5 };
   const format = (economy: 'action' | 'bonus'): AIOptionScore[] => {
-    const cands = scoreCandidates(unit, economy, units, summons, stubRng);
+    const cands = scoreCandidates(unit, economy, units, summons, stubRng, resourceStance);
     const total = cands.reduce((acc, c) => acc + c.weight, 0);
     if (total <= 0) return [];
     return [...cands]

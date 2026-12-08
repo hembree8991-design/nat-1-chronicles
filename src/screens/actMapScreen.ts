@@ -1,4 +1,4 @@
-import { BLESSINGS } from '../data/blessings.ts';
+import { BLESSINGS, PATRON_PROFILES } from '../data/blessings.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
@@ -6,6 +6,7 @@ import type { SceneManager } from '../render/sceneManager.ts';
 import { getPendingLevelUps } from '../sim/characterGen.ts';
 import type { RunState } from '../sim/economy.ts';
 import {
+  ACT_BACKDROPS,
   ACT_NAMES,
   getMapNode,
   getReachableNodeIds,
@@ -101,6 +102,10 @@ export class ActMapScreen implements Screen {
     const reachable = new Set(getReachableNodeIds(map));
     const visited = new Set(map.visitedNodeIds);
 
+    this.root.style.backgroundImage = `radial-gradient(ellipse at 50% 45%, rgba(12, 10, 18, 0.35) 0%, rgba(8, 7, 14, 0.85) 100%), url('${ACT_BACKDROPS[map.act]}')`;
+    this.root.style.backgroundSize = 'cover';
+    this.root.style.backgroundPosition = 'center';
+
     this.topBar?.syncRun(run, false, true, ACT_NAMES[map.act]);
     this.root.innerHTML = '';
 
@@ -119,9 +124,10 @@ export class ActMapScreen implements Screen {
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <span class="ribbon-banner">EXPEDITION ATLAS · ACT ${map.act}/3</span>
           <span class="title-font" style="font-size:18px;">${ACT_NAMES[map.act]}</span>
+          ${map.bloodInkActive ? `<span class="wax-seal crimson">BLOOD-INK PATHS UNLOCKED</span>` : ''}
         </div>
         <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
-          3 Guaranteed <strong>Town</strong> Hubs (Ranks 3, 6 &amp; 9 · +1 Level each)${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Roster [I] before Fight 1 for Free Subclass Swap!</strong>' : ''}
+          3 Guaranteed <strong>Town</strong> Hubs (Ranks 3, 6 &amp; 9 · +1 Level each)${canSwapSubclass ? ' · <strong style="color:#8b1e1e;">Open Roster [I] before Fight 1 for Free Class/Subclass Swap!</strong>' : ''}
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -237,7 +243,7 @@ export class ActMapScreen implements Screen {
     const preview = this.hoveredNode ?? getMapNode(run.actMap, reachable[0] ?? null);
 
     if (!preview) {
-      el.innerHTML = `<strong>Act ${run.act} Complete!</strong> Proceed to your Patron Visitation.`;
+      el.innerHTML = `<strong>Act ${run.act} Complete!</strong> Proceed to your Patron Ascension Visitation.`;
       return;
     }
 
@@ -245,13 +251,17 @@ export class ActMapScreen implements Screen {
     const visited = run.actMap.visitedNodeIds.includes(preview.id);
     const statusTxt = visited ? 'CLEARED' : canGo ? 'CLICK TO EMBARK' : `RANK ${preview.rank} (AHEAD)`;
     const sealTone = preview.type === 'campfire' ? 'gold' : 'crimson';
-    const titleLabel = preview.type === 'campfire' ? preview.label : preview.label;
+    const bloodHint =
+      run.actMap.bloodInkActive && preview.hiddenRewardHint
+        ? `<span class="ev-tag cost" style="margin-left:4px;">🩸 ${preview.hiddenRewardHint}</span>`
+        : '';
 
     el.innerHTML = `
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span class="wax-seal ${sealTone}">${NODE_TAG[preview.type]}</span>
-        <strong class="title-font" style="font-size:15px;">${titleLabel}</strong>
+        <strong class="title-font" style="font-size:15px;">${preview.label}</strong>
         <span style="font-size:10px; font-weight:700; color:${canGo ? '#1e6b38' : 'var(--ink-muted)'};">[${statusTxt}]</span>
+        ${bloodHint}
       </div>
       <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
         ${preview.subtitle}
@@ -260,6 +270,10 @@ export class ActMapScreen implements Screen {
   }
 
   private renderPartyStrip(host: HTMLElement, run: RunState): void {
+    const patronProfile = run.selectedPatronId ? PATRON_PROFILES[run.selectedPatronId] : null;
+    const patronPrefix = patronProfile
+      ? `<span style="color:#7a4e0b; font-weight:800;">${patronProfile.sigil} Patron: ${patronProfile.name}</span> · `
+      : '';
     const blessTxt =
       run.blessings.length > 0
         ? run.blessings
@@ -273,7 +287,7 @@ export class ActMapScreen implements Screen {
       })
       .join('');
     host.innerHTML = `
-      <div style="font-size:10px; font-weight:700; color:#5a3c24; margin-bottom:3px;">Boons: ${blessTxt}</div>
+      <div style="font-size:10px; font-weight:700; color:#5a3c24; margin-bottom:3px;">${patronPrefix}Boons: ${blessTxt}</div>
       <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px;">${heroesHtml}</div>
     `;
   }

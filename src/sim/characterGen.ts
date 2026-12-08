@@ -1,7 +1,12 @@
 import { BACKGROUNDS, BACKGROUND_LIST, type BackgroundId } from '../data/backgrounds.ts';
 import type { BlessingId } from '../data/blessings.ts';
 import { HERO_TEMPLATES } from '../data/classes.ts';
-import type { GearItemDef, ProficiencyId } from '../data/items.ts';
+import {
+  CONSUMABLES_BY_ID,
+  type ConsumableDef,
+  type GearItemDef,
+  type ProficiencyId,
+} from '../data/items.ts';
 import { RACES, RACE_LIST, type RaceId } from '../data/races.ts';
 import { ALL_HERO_SPELL_IDS, CLASS_SPELL_LISTS, SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
@@ -13,10 +18,12 @@ import type {
   AiBias,
   Alignment,
   Archetype,
+  ClassChargePool,
   DamageType,
   LawAxis,
   MoralAxis,
   SlotPool,
+  SubclassOrigin,
   TraitId,
   Unit,
   UnitSlots,
@@ -66,6 +73,210 @@ export const CLASS_SUBCLASSES: Record<AnyClassId, string[]> = {
   wizard: ['School of Evocation', 'School of Abjuration', 'School of Illusion'],
 };
 
+export interface SubclassEntry {
+  name: string;
+  ownerClass: AnyClassId;
+}
+
+export const ALL_SUBCLASSES: SubclassEntry[] = (Object.keys(CLASS_SUBCLASSES) as AnyClassId[]).flatMap(
+  (ownerClass) => CLASS_SUBCLASSES[ownerClass].map((name) => ({ name, ownerClass })),
+);
+
+export function findSubclassOwner(subclassName: string | null | undefined): AnyClassId | undefined {
+  if (!subclassName) return undefined;
+  return ALL_SUBCLASSES.find((s) => s.name === subclassName)?.ownerClass;
+}
+
+export function getHeroSubclassLabel(hero: Pick<HeroCharacter, 'subclassName' | 'subclassOrigin' | 'subclassSourceClass'>): string {
+  if (!hero.subclassName || hero.subclassOrigin === 'unbound') {
+    return 'Unbound (No Subclass)';
+  }
+  if (hero.subclassOrigin === 'cross_class' && hero.subclassSourceClass) {
+    return `${hero.subclassName} [${hero.subclassSourceClass.toUpperCase()} Anomaly]`;
+  }
+  return hero.subclassName;
+}
+
+export function getSubclassAnomalyNote(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'subclassOrigin'>): string {
+  if (!hero.subclassName || hero.subclassOrigin === 'unbound') {
+    return 'Pure Base Class — relies entirely on base kit and ability scores.';
+  }
+  if (hero.subclassOrigin !== 'cross_class') {
+    return 'Standard Class Subclass.';
+  }
+  const s = hero.subclassName;
+  if (s === 'The Hexblade') return 'Cross-Class Synergy: Grants Martial Weapons, Medium Armor, Shields & CHA Greatsword!';
+  if (s === 'Way of Shadow') return 'Cross-Class Synergy: Grants 1/fight Bonus Action Shadow Step teleport!';
+  if (s === 'Battle Master') return 'Cross-Class Synergy: Grants Trip Attack Maneuvers (3/short rest)!';
+  if (s === 'Champion') return 'Cross-Class Synergy: Expands weapon Crit range to 19–20!';
+  if (s === 'Gloom Stalker') return 'Cross-Class Synergy: +3 Initiative for alpha-strike positioning!';
+  if (s === 'Eldritch Knight' || s === 'Arcane Trickster') return 'Cross-Class Synergy: Grants arcane spell slots & Shield/Misty Step!';
+  if (s.startsWith('Path of the') && hero.classId !== 'barbarian') return 'Cursed Mismatch: Lacks Barbarian Rage — subclass features remain inert.';
+  if (s.startsWith('Way of the Open') && hero.classId !== 'monk') return 'Cursed Mismatch: Lacks Monk Ki Pool — unarmed palm procs remain inert.';
+  if (s.startsWith('Circle of the Moon') && hero.classId !== 'druid') return 'Cursed Mismatch: Lacks Druid Wild Shape — beast morph features remain inert.';
+  return 'Cross-Class Wildcard Anomaly — adapts cross-discipline tactics where compatible.';
+}
+
+export interface LegendaryRecruitTemplate {
+  id: string;
+  name: string;
+  epithet: string;
+  classId: AnyClassId;
+  subclassName: string | null;
+  raceId: RaceId;
+  background: BackgroundId;
+  trait: TraitId;
+  bonusFeat: string;
+  signatureQuirk: string;
+}
+
+export const LEGENDARY_RECRUITS: LegendaryRecruitTemplate[] = [
+  {
+    id: 'leg_vaelen',
+    name: 'Vaelen Ashwalker',
+    epithet: 'Oathbreaker of the Cinder Spire',
+    classId: 'paladin',
+    subclassName: 'The Hexblade',
+    raceId: 'human',
+    background: 'soldier',
+    trait: 'stalwart',
+    bonusFeat: 'Great Weapon Master',
+    signatureQuirk: 'Cinder-forged vows ignite every smite with ruthless precision.',
+  },
+  {
+    id: 'leg_seraphine',
+    name: 'Seraphine Dawnweaver',
+    epithet: 'Voice of the Shattered Choir',
+    classId: 'cleric',
+    subclassName: 'Life Domain',
+    raceId: 'high_elf',
+    background: 'acolyte',
+    trait: 'protector',
+    bonusFeat: 'War Caster',
+    signatureQuirk: 'Chants unbroken silver hymns that anchor Concentration under fire.',
+  },
+  {
+    id: 'leg_kaelith',
+    name: 'Kaelith Mirefang',
+    epithet: 'Warden of the Sunken Fen',
+    classId: 'ranger',
+    subclassName: 'Gloom Stalker',
+    raceId: 'wood_elf',
+    background: 'criminal',
+    trait: 'opportunist',
+    bonusFeat: 'Sharpshooter',
+    signatureQuirk: 'Draws first in darkness before foes raise their shields.',
+  },
+  {
+    id: 'leg_bruk',
+    name: 'Bruk Ironmaw',
+    epithet: 'Breaker of the Obsidian Gate',
+    classId: 'barbarian',
+    subclassName: 'Champion',
+    raceId: 'hill_dwarf',
+    background: 'soldier',
+    trait: 'glory_hound',
+    bonusFeat: 'Tough',
+    signatureQuirk: 'Shrugs off siege bolts and crits on 19–20 in a reckless roar.',
+  },
+  {
+    id: 'leg_nyx',
+    name: 'Nyx Veilstep',
+    epithet: 'Whisper of the Velvet Crypt',
+    classId: 'rogue',
+    subclassName: 'Way of Shadow',
+    raceId: 'wood_elf',
+    background: 'charlatan',
+    trait: 'opportunist',
+    bonusFeat: 'Alert',
+    signatureQuirk: 'Shadow-steps behind enemy lines for effortless Sneak Attacks.',
+  },
+  {
+    id: 'leg_orin',
+    name: 'Orin Starwright',
+    epithet: 'Archivist of the Unwritten Tome',
+    classId: 'wizard',
+    subclassName: 'School of Evocation',
+    raceId: 'high_elf',
+    background: 'sage',
+    trait: 'methodical',
+    bonusFeat: 'Spell Sniper',
+    signatureQuirk: 'Reads planar ley-lines to snipe backline casters from afar.',
+  },
+  {
+    id: 'leg_morwen',
+    name: 'Morwen Cinderveil',
+    epithet: 'Empress of the Red Pact',
+    classId: 'warlock',
+    subclassName: 'The Fiend',
+    raceId: 'human',
+    background: 'noble',
+    trait: 'trigger_happy',
+    bonusFeat: 'Lucky',
+    signatureQuirk: 'Bends infernal odds with loaded crits and relentless Eldritch volleys.',
+  },
+  {
+    id: 'leg_alden',
+    name: 'Ser Alden Vance',
+    epithet: 'Last Standard of the Silver Wall',
+    classId: 'fighter',
+    subclassName: 'Battle Master',
+    raceId: 'human',
+    background: 'noble',
+    trait: 'stalwart',
+    bonusFeat: 'Sentinel',
+    signatureQuirk: 'Locks down flankers with disciplined maneuvers and iron resolve.',
+  },
+  {
+    id: 'leg_shen',
+    name: 'Master Shen-Lu',
+    epithet: 'Silent Fist of the Cracked Bell',
+    classId: 'monk',
+    subclassName: 'Way of the Open Hand',
+    raceId: 'wood_elf',
+    background: 'acolyte',
+    trait: 'methodical',
+    bonusFeat: 'Resilient',
+    signatureQuirk: 'Turns incoming momentum aside with hurricane Ki flurries.',
+  },
+  {
+    id: 'leg_sylvan',
+    name: 'Sylvan Thornheart',
+    epithet: 'Speaker of the Ashen Root',
+    classId: 'druid',
+    subclassName: 'Circle of the Moon',
+    raceId: 'hill_dwarf',
+    background: 'sage',
+    trait: 'protector',
+    bonusFeat: 'Heavy Armor Master',
+    signatureQuirk: 'Commands ancient root-wards and ferocious Dire Bear transformations.',
+  },
+  {
+    id: 'leg_lirael',
+    name: 'Lirael Goldtongue',
+    epithet: 'Virtuoso of the Broken Crown',
+    classId: 'bard',
+    subclassName: 'College of Lore',
+    raceId: 'high_elf',
+    background: 'charlatan',
+    trait: 'over_preparer',
+    bonusFeat: 'War Caster',
+    signatureQuirk: 'Weaves biting mockery and inspiring ballads without missing a beat.',
+  },
+  {
+    id: 'leg_zariel',
+    name: 'Zariel Stormborn',
+    epithet: 'Conduit of the Abyssal Rift',
+    classId: 'sorcerer',
+    subclassName: 'Storm Sorcery',
+    raceId: 'human',
+    background: 'noble',
+    trait: 'trigger_happy',
+    bonusFeat: 'Spell Sniper',
+    signatureQuirk: 'Crackles with raw tempest lightning at the slightest provocation.',
+  },
+];
+
 export const FIGHTING_STYLES: Array<{ id: string; label: string; summary: string }> = [
   { id: 'Dueling', label: 'Dueling', summary: '+2 damage with one-handed melee weapons.' },
   { id: 'Archery', label: 'Archery', summary: '+2 attack bonus with ranged weapons.' },
@@ -80,9 +291,9 @@ export const XP_THRESHOLDS: number[] = [
 export const CAMP_FEAT_POOL: Array<{ id: string; label: string; summary: string }> = [
   { id: 'Great Weapon Master', label: 'Great Weapon Master', summary: '+5 heavy melee damage (-1 to hit) & brutal cleaving strikes.' },
   { id: 'Sharpshooter', label: 'Sharpshooter', summary: '+5 ranged damage & ignores range/cover penalties.' },
-  { id: 'War Caster', label: 'War Caster', summary: '+2 to all Saving Throws & Concentration checks.' },
+  { id: 'War Caster', label: 'War Caster', summary: '+2 to all Saving Throws & Advantage on Concentration checks.' },
   { id: 'Tough', label: 'Tough', summary: '+2 Max HP per Hero Level.' },
-  { id: 'Sentinel', label: 'Sentinel', summary: '+1 AC, +2 peel attacks & punishes foes slipping past the frontline.' },
+  { id: 'Sentinel', label: 'Sentinel', summary: '+1 AC, +2 peel attacks & Riposte/punishes foes slipping past the frontline.' },
   { id: 'Alert', label: 'Alert', summary: '+5 Initiative for dominant opening turns.' },
   { id: 'Resilient', label: 'Resilient', summary: '+1 CON and +2 to all Saving Throws.' },
   { id: 'Lucky', label: 'Lucky', summary: '+1 Attack, +1 Save, and lucky crits on 19–20.' },
@@ -99,10 +310,17 @@ export interface HeroEquipment {
 export interface HeroCharacter {
   id: string;
   name: string;
+  epithet?: string;
+  isLegendary?: boolean;
+  legendaryTemplateId?: string;
+  signatureQuirk?: string;
+  bonusFeat?: string;
   raceId: RaceId;
   raceName: string;
   classId: AnyClassId;
-  subclassName: string;
+  subclassName: string | null;
+  subclassOrigin: SubclassOrigin;
+  subclassSourceClass?: AnyClassId;
   fightingStyle?: string;
   visualKind: VisualKind;
   archetype: Archetype;
@@ -129,7 +347,13 @@ export interface HeroCharacter {
   baseAc: number;
   speedFt: number;
   preparedSpellIds: string[];
+  graftedSpellId?: string;
   equipment: HeroEquipment;
+  quickBelt: Array<ConsumableDef | null>;
+  currentSlots?: UnitSlots;
+  classCharges: Record<string, ClassChargePool>;
+  woundedStacks: number;
+  tempHpFights?: { amount: number; fightsLeft: number };
   stagedBuffs: string[];
   alive: boolean;
   hireCostBasis: number;
@@ -397,7 +621,11 @@ export function isHeroCaster(hero: HeroCharacter): boolean {
   return false;
 }
 
-export function getMaxCastableSlotLevel(classId: AnyClassId, level: number, subclassName?: string): number {
+export function getMaxCastableSlotLevel(
+  classId: AnyClassId,
+  level: number,
+  subclassName?: string | null,
+): number {
   const spec = CLASS_SPECS[classId];
   if (spec.casterType === 'full') {
     if (level >= 11) return 6;
@@ -426,19 +654,34 @@ export function getMaxCastableSlotLevel(classId: AnyClassId, level: number, subc
   return 0;
 }
 
+export function cloneSlots(s: UnitSlots): UnitSlots {
+  return {
+    1: { ...s[1] },
+    2: { ...s[2] },
+    3: { ...s[3] },
+    4: s[4] ? { ...s[4] } : { max: 0, cur: 0 },
+    5: s[5] ? { ...s[5] } : { max: 0, cur: 0 },
+    6: s[6] ? { ...s[6] } : { max: 0, cur: 0 },
+  };
+}
+
 export function getSlotsForClassLevel(
   classId: AnyClassId,
   level: number,
-  subclassName?: string,
+  subclassName?: string | null,
+  blessings: BlessingId[] = [],
 ): UnitSlots {
   const mk = (n: number): SlotPool => ({ max: n, cur: n });
   const spec = CLASS_SPECS[classId];
+  const bonusSlot = blessings.includes('asc_pact_dominion') ? 1 : 0;
 
   if (spec.casterType === 'none') {
     if (subclassName === 'Eldritch Knight' || subclassName === 'Arcane Trickster') {
+      const l1 = level >= 3 ? (level >= 7 ? 4 : 2) + bonusSlot : 0;
+      const l2 = level >= 7 ? 2 + bonusSlot : 0;
       return {
-        1: mk(level >= 3 ? (level >= 7 ? 4 : 2) : 0),
-        2: mk(level >= 7 ? 2 : 0),
+        1: mk(l1),
+        2: mk(l2),
         3: mk(level >= 11 ? 1 : 0),
         4: mk(0),
         5: mk(0),
@@ -449,10 +692,10 @@ export function getSlotsForClassLevel(
   }
 
   if (spec.casterType === 'pact') {
-    const pactSlots = level >= 11 ? 3 : 2;
+    const pactSlots = (level >= 11 ? 3 : 2) + bonusSlot;
     const maxTier = getMaxCastableSlotLevel(classId, level, subclassName);
     return {
-      1: mk(maxTier >= 1 ? 2 : 0),
+      1: mk(maxTier >= 1 ? 2 + bonusSlot : 0),
       2: mk(maxTier >= 2 ? pactSlots : 0),
       3: mk(maxTier >= 3 ? pactSlots : 0),
       4: mk(maxTier >= 4 ? pactSlots : 0),
@@ -463,9 +706,9 @@ export function getSlotsForClassLevel(
 
   if (spec.casterType === 'half') {
     return {
-      1: mk(level >= 2 ? (level >= 5 ? 4 : 3) : 0),
-      2: mk(level >= 5 ? (level >= 7 ? 3 : 2) : 0),
-      3: mk(level >= 9 ? (level >= 11 ? 3 : 2) : 0),
+      1: mk(level >= 2 ? (level >= 5 ? 4 : 3) + bonusSlot : 0),
+      2: mk(level >= 5 ? (level >= 7 ? 3 : 2) + bonusSlot : 0),
+      3: mk(level >= 9 ? (level >= 11 ? 3 : 2) + bonusSlot : 0),
       4: mk(0),
       5: mk(0),
       6: mk(0),
@@ -474,19 +717,103 @@ export function getSlotsForClassLevel(
 
   // Full caster (Wizard, Cleric, Bard, Druid, Sorcerer)
   return {
-    1: mk(level >= 3 ? 4 : level === 2 ? 3 : 2),
-    2: mk(level >= 4 ? 3 : level >= 3 ? 2 : 0),
-    3: mk(level >= 6 ? 3 : level >= 5 ? 2 : 0),
-    4: mk(level >= 9 ? 3 : level >= 8 ? 2 : level >= 7 ? 1 : 0),
+    1: mk((level >= 3 ? 4 : level === 2 ? 3 : 2) + bonusSlot),
+    2: mk(level >= 4 ? 3 + bonusSlot : level >= 3 ? 2 + bonusSlot : 0),
+    3: mk(level >= 6 ? 3 + bonusSlot : level >= 5 ? 2 + bonusSlot : 0),
+    4: mk(level >= 9 ? 3 + bonusSlot : level >= 8 ? 2 + bonusSlot : level >= 7 ? 1 + bonusSlot : 0),
     5: mk(level >= 10 ? 2 : level >= 9 ? 1 : 0),
     6: mk(level >= 11 ? 1 : 0),
   };
 }
 
+export function getDefaultClassCharges(
+  classId: AnyClassId,
+  level: number,
+  subclassName: string | null,
+  chaScore = 14,
+  blessings: BlessingId[] = [],
+): Record<string, ClassChargePool> {
+  const extra = blessings.includes('asc_pact_dominion') ? 1 : 0;
+  const charges: Record<string, ClassChargePool> = {};
+
+  if (classId === 'fighter') {
+    charges.second_wind = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Second Wind' };
+    charges.action_surge = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Action Surge' };
+  }
+  if (classId === 'barbarian') {
+    const r = (level >= 6 ? 4 : 3) + extra;
+    charges.barbarian_rage = { cur: r, max: r, restType: 'long', label: 'Rage' };
+  }
+  if (classId === 'cleric') {
+    const cd = (level >= 6 ? 2 : 1) + extra;
+    charges.channel_divinity = { cur: cd, max: cd, restType: 'short', label: 'Channel Divinity' };
+  }
+  if (classId === 'druid') {
+    const ws = 2 + extra;
+    charges.wild_shape = { cur: ws, max: ws, restType: 'short', label: 'Wild Shape' };
+  }
+  if (classId === 'paladin') {
+    const loh = 1 + extra;
+    charges.lay_on_hands = { cur: loh, max: loh, restType: 'long', label: 'Lay on Hands' };
+  }
+  if (classId === 'monk') {
+    const ki = Math.max(3, level) + extra;
+    charges.ki = { cur: ki, max: ki, restType: 'short', label: 'Ki Points' };
+  }
+  if (classId === 'bard') {
+    const bi = Math.max(2, mod(chaScore)) + extra;
+    charges.bardic_inspiration = { cur: bi, max: bi, restType: level >= 5 ? 'short' : 'long', label: 'Bardic Insp.' };
+  }
+  // Cross-class or matching subclass charges resolved safely!
+  if (subclassName === 'Battle Master') {
+    const sd = 3 + extra;
+    charges.superiority = { cur: sd, max: sd, restType: 'short', label: 'Superiority Dice' };
+  }
+  if (subclassName === 'Way of Shadow') {
+    charges.shadow_step = { cur: 1 + extra, max: 1 + extra, restType: 'short', label: 'Shadow Step' };
+  }
+  return charges;
+}
+
+export function restoreHeroResources(
+  hero: HeroCharacter,
+  restKind: 'short' | 'long',
+  blessings: BlessingId[] = [],
+): void {
+  const maxSlots = getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName, blessings);
+  const spec = CLASS_SPECS[hero.classId];
+
+  if (restKind === 'long') {
+    hero.currentSlots = cloneSlots(maxSlots);
+    hero.woundedStacks = 0;
+  } else if (spec.casterType === 'pact') {
+    // Warlock Pact Magic recovers on Short Rest!
+    hero.currentSlots = cloneSlots(maxSlots);
+  } else if (!hero.currentSlots) {
+    hero.currentSlots = cloneSlots(maxSlots);
+  }
+
+  const freshCharges = getDefaultClassCharges(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    hero.stats.cha,
+    blessings,
+  );
+  for (const [k, def] of Object.entries(freshCharges)) {
+    const existing = hero.classCharges[k];
+    if (restKind === 'long' || def.restType === 'short' || !existing) {
+      hero.classCharges[k] = { ...def };
+    } else {
+      hero.classCharges[k] = { ...existing, max: def.max, cur: Math.min(existing.cur, def.max) };
+    }
+  }
+}
+
 function getTierUnlockedSpells(
   classId: AnyClassId,
   level: number,
-  subclassName: string,
+  subclassName: string | null,
   rng: SeededRng,
 ): string[] {
   const base = [...CLASS_SPECS[classId].defaultSpellsL3];
@@ -501,15 +828,55 @@ function getTierUnlockedSpells(
     const sp = SPELLS[sid];
     return sp && sp.slotLevel <= maxSlot && !base.includes(sid);
   });
-  // Add higher-tier spells automatically for high-level mercenaries or Level 12 Endless parties
   const extraCount = Math.max(0, Math.floor((level - 3) / 2));
   for (let i = 0; i < extraCount && eligible.length > 0; i++) {
-    // Prefer higher slot spells first
     eligible.sort((a, b) => (SPELLS[b]?.slotLevel ?? 0) - (SPELLS[a]?.slotLevel ?? 0));
     const pickIdx = Math.min(eligible.length - 1, Math.floor(rng.chance() * Math.min(3, eligible.length)));
     base.push(eligible.splice(pickIdx, 1)[0]);
   }
   return Array.from(new Set(base));
+}
+
+function rollWildcardSubclass(
+  classId: AnyClassId,
+  level: number,
+  rng: SeededRng,
+  forcedSubclass?: string | null,
+): { subclassName: string | null; subclassOrigin: SubclassOrigin; subclassSourceClass?: AnyClassId } {
+  if (forcedSubclass !== undefined) {
+    if (forcedSubclass === null) {
+      return { subclassName: null, subclassOrigin: 'unbound' };
+    }
+    const owner = findSubclassOwner(forcedSubclass);
+    if (!owner || owner === classId) {
+      return { subclassName: forcedSubclass, subclassOrigin: 'matching', subclassSourceClass: classId };
+    }
+    return { subclassName: forcedSubclass, subclassOrigin: 'cross_class', subclassSourceClass: owner };
+  }
+
+  if (level < 3) {
+    return { subclassName: null, subclassOrigin: 'unbound' };
+  }
+
+  const roll = rng.chance();
+  if (roll < 0.22) {
+    // Unbound / No Subclass (Pure Base Class)
+    return { subclassName: null, subclassOrigin: 'unbound' };
+  }
+  if (roll < 0.70) {
+    // Standard Matching Subclass
+    const matching = CLASS_SUBCLASSES[classId];
+    const picked = matching[Math.floor(rng.chance() * matching.length)];
+    return { subclassName: picked, subclassOrigin: 'matching', subclassSourceClass: classId };
+  }
+  // Cross-Class Wildcard Anomaly (any subclass from the other 11 classes!)
+  const otherSubs = ALL_SUBCLASSES.filter((s) => s.ownerClass !== classId);
+  const picked = otherSubs[Math.floor(rng.chance() * otherSubs.length)];
+  return {
+    subclassName: picked.name,
+    subclassOrigin: 'cross_class',
+    subclassSourceClass: picked.ownerClass,
+  };
 }
 
 export function generateHero(
@@ -520,14 +887,23 @@ export function generateHero(
     idPrefix?: string;
     hireCostBasis?: number;
     forcedName?: string;
+    forcedRaceId?: RaceId;
+    forcedBackground?: BackgroundId;
+    forcedTrait?: TraitId;
+    forcedSubclass?: string | null;
+    starterBelt?: boolean;
   },
 ): HeroCharacter {
   const classId =
     opts.classId ?? ALL_CLASS_IDS[Math.floor(rng.chance() * ALL_CLASS_IDS.length)];
   const spec = CLASS_SPECS[classId];
-  const race = RACE_LIST[Math.floor(rng.chance() * RACE_LIST.length)];
-  const bg = BACKGROUND_LIST[Math.floor(rng.chance() * BACKGROUND_LIST.length)];
-  const trait = ALL_TRAITS[Math.floor(rng.chance() * ALL_TRAITS.length)];
+  const race = opts.forcedRaceId
+    ? RACES[opts.forcedRaceId]
+    : RACE_LIST[Math.floor(rng.chance() * RACE_LIST.length)];
+  const bg = opts.forcedBackground
+    ? BACKGROUNDS[opts.forcedBackground]
+    : BACKGROUND_LIST[Math.floor(rng.chance() * BACKGROUND_LIST.length)];
+  const trait = opts.forcedTrait ?? ALL_TRAITS[Math.floor(rng.chance() * ALL_TRAITS.length)];
   const alignment: Alignment = {
     law: LAW_AXES[Math.floor(rng.chance() * LAW_AXES.length)],
     moral: MORAL_AXES[Math.floor(rng.chance() * MORAL_AXES.length)],
@@ -569,7 +945,6 @@ export function generateHero(
   }
 
   const level = Math.max(1, Math.min(12, opts.level));
-  // Apply automatic ASI scaling for higher-level recruits / Level 12 Endless parties
   const asiCount =
     (level >= 4 ? 1 : 0) +
     (level >= 6 && classId === 'fighter' ? 1 : 0) +
@@ -583,11 +958,8 @@ export function generateHero(
     }
   }
 
-  const subclasses = CLASS_SUBCLASSES[classId];
-  const subclassName =
-    level >= 3
-      ? subclasses[Math.floor(rng.chance() * subclasses.length)]
-      : 'Adventurer';
+  const subRoll = rollWildcardSubclass(classId, level, rng, opts.forcedSubclass);
+  const { subclassName, subclassOrigin, subclassSourceClass } = subRoll;
 
   const fightingStyle = spec.hasFightingStyle
     ? FIGHTING_STYLES[Math.floor(rng.chance() * FIGHTING_STYLES.length)].id
@@ -614,12 +986,14 @@ export function generateHero(
   if (fightingStyle === 'Defense') baseAc += 1;
 
   const profs = Array.from(new Set<ProficiencyId>([...spec.proficiencies, ...race.bonusProfs]));
-  if (classId === 'warlock' && subclassName === 'The Hexblade') {
+  if (subclassName === 'The Hexblade') {
     profs.push('martial_weapons', 'medium_armor', 'shields');
   }
   const namePool = NAMES_BY_CLASS[classId];
   const name = opts.forcedName ?? namePool[Math.floor(rng.chance() * namePool.length)];
   const preparedSpellIds = getTierUnlockedSpells(classId, level, subclassName, rng);
+  const currentSlots = getSlotsForClassLevel(classId, level, subclassName);
+  const classCharges = getDefaultClassCharges(classId, level, subclassName, stats.cha);
 
   return {
     id: `${opts.idPrefix ?? 'hero'}_${nextGenId++}_${classId}`,
@@ -628,6 +1002,8 @@ export function generateHero(
     raceName: race.name,
     classId,
     subclassName,
+    subclassOrigin,
+    subclassSourceClass,
     fightingStyle,
     visualKind: spec.visualKind,
     archetype: spec.archetype,
@@ -659,6 +1035,12 @@ export function generateHero(
       armor: null,
       attunement: [null, null, null],
     },
+    quickBelt: opts.starterBelt
+      ? [{ ...CONSUMABLES_BY_ID.potion_healing }, null]
+      : [null, null],
+    currentSlots,
+    classCharges,
+    woundedStacks: 0,
     stagedBuffs: [],
     alive: true,
     hireCostBasis: opts.hireCostBasis ?? 6 + level * 3,
@@ -666,22 +1048,71 @@ export function generateHero(
 }
 
 /**
- * Spawns the signature Level 3 starter party (Fighter, Cleric, Rogue, Wizard)
- * with procedural 4d6-drop-lowest stats, Alignment, Background, Trait, and Level 3 Subclass.
+ * Generates a named MTG-style Legendary Recruit with a distinct epithet, signature quirk,
+ * and 1 Bonus Feat above standard level progression! Excluded from run-start starter parties.
+ */
+export function generateLegendaryHero(
+  rng: SeededRng,
+  level: number,
+  excludeTemplateIds: string[] = [],
+  hireCostBasis?: number,
+): HeroCharacter {
+  const pool = LEGENDARY_RECRUITS.filter((t) => !excludeTemplateIds.includes(t.id));
+  const tpl =
+    pool.length > 0
+      ? pool[Math.floor(rng.chance() * pool.length)]
+      : LEGENDARY_RECRUITS[Math.floor(rng.chance() * LEGENDARY_RECRUITS.length)];
+
+  const h = generateHero(rng, {
+    level,
+    classId: tpl.classId,
+    idPrefix: 'legend',
+    hireCostBasis: hireCostBasis ?? Math.round((6 + level * 3) * 1.45),
+    forcedName: tpl.name,
+    forcedRaceId: tpl.raceId,
+    forcedBackground: tpl.background,
+    forcedTrait: tpl.trait,
+    forcedSubclass: tpl.subclassName,
+    starterBelt: true,
+  });
+
+  h.isLegendary = true;
+  h.legendaryTemplateId = tpl.id;
+  h.epithet = tpl.epithet;
+  h.signatureQuirk = tpl.signatureQuirk;
+  h.bonusFeat = tpl.bonusFeat;
+  if (!h.campFeats.includes(tpl.bonusFeat)) {
+    h.campFeats.push(tpl.bonusFeat);
+  }
+  // Ensure primary stat reflects legendary caliber (at least 16)
+  const primary = CLASS_SPECS[h.classId].primaryStat;
+  h.stats[primary] = Math.max(16, h.stats[primary]);
+  const sheet = computeEffectiveSheet(h);
+  h.maxHp = sheet.maxHp;
+  h.currentHp = sheet.maxHp;
+  h.subclassSwapUsed = true;
+  return h;
+}
+
+/**
+ * Draws 4 DISTINCT classes across ALL 12 D&D 5e classes at Level 3 with procedural
+ * 4d6-drop-lowest stats, Open Wildcard Subclass rolls (Unbound / Matching / Cross-Class),
+ * valid starting proficiencies/spells, and 1 Potion of Healing on each hero's Quick-Belt.
+ * Excludes Legendary Recruits.
  */
 export function createStarterLevel3Party(rng: SeededRng): HeroCharacter[] {
-  const starters: Array<{ classId: CoreClassId; name: string }> = [
-    { classId: 'fighter', name: 'Bram' },
-    { classId: 'cleric', name: 'Sister Hilde' },
-    { classId: 'rogue', name: 'Vex' },
-    { classId: 'wizard', name: 'Ozric' },
-  ];
-  return starters.map((s) =>
+  const shuffled = [...ALL_CLASS_IDS];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.chance() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const pickedClasses = shuffled.slice(0, 4);
+  return pickedClasses.map((classId) =>
     generateHero(rng, {
       level: 3,
-      classId: s.classId,
+      classId,
       idPrefix: 'starter',
-      forcedName: s.name,
+      starterBelt: true,
     }),
   );
 }
@@ -702,7 +1133,7 @@ export function createLevel12EndlessParty(rng: SeededRng): HeroCharacter[] {
     cast[Math.floor(rng.chance() * cast.length)],
   ];
   return picks.map((cls) => {
-    const h = generateHero(rng, { level: 12, classId: cls, idPrefix: 'endless' });
+    const h = generateHero(rng, { level: 12, classId: cls, idPrefix: 'endless', starterBelt: true });
     const f1 = CAMP_FEAT_POOL[Math.floor(rng.chance() * CAMP_FEAT_POOL.length)].id;
     const f2 =
       CAMP_FEAT_POOL.filter((f) => f.id !== f1)[
@@ -717,29 +1148,88 @@ export function createLevel12EndlessParty(rng: SeededRng): HeroCharacter[] {
   });
 }
 
-export function swapStarterSubclass(
+/**
+ * One-time free pre-Fight-1 Class & Subclass swap (supports swapping Base Class across all 12 classes
+ * and/or swapping Subclass to Unbound (null), Standard Matching, or any Cross-Class Wildcard!).
+ */
+export function swapStarterClassAndSubclass(
   hero: HeroCharacter,
-  newSubclass: string,
+  newClassId: AnyClassId,
+  newSubclass: string | null,
   blessings: BlessingId[] = [],
 ): boolean {
   if (hero.subclassSwapUsed) return false;
-  const valid = CLASS_SUBCLASSES[hero.classId] ?? [];
-  if (!valid.includes(newSubclass)) return false;
+  const spec = CLASS_SPECS[newClassId];
+  const race = RACES[hero.raceId];
+  const classChanged = hero.classId !== newClassId;
+
+  hero.classId = newClassId;
+  hero.visualKind = spec.visualKind;
+  hero.archetype = spec.archetype;
+  hero.saveProfs = [...spec.saveProfs];
   hero.subclassName = newSubclass;
-  hero.subclassSwapUsed = true;
-  if (newSubclass === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
-    hero.preparedSpellIds.push('fire_bolt', 'shield', 'magic_missile');
-  } else if (newSubclass === 'Arcane Trickster' && !hero.preparedSpellIds.includes('misty_step')) {
-    hero.preparedSpellIds.push('minor_illusion', 'shield', 'misty_step');
-  } else if (newSubclass === 'The Hexblade') {
-    for (const p of ['martial_weapons', 'medium_armor', 'shields'] as ProficiencyId[]) {
-      if (!hero.proficiencies.includes(p)) hero.proficiencies.push(p);
+
+  if (newSubclass === null) {
+    hero.subclassOrigin = 'unbound';
+    hero.subclassSourceClass = undefined;
+  } else {
+    const owner = findSubclassOwner(newSubclass);
+    hero.subclassOrigin = !owner || owner === newClassId ? 'matching' : 'cross_class';
+    hero.subclassSourceClass = owner ?? newClassId;
+  }
+
+  const profs = new Set<ProficiencyId>([...spec.proficiencies, ...race.bonusProfs]);
+  if (newSubclass === 'The Hexblade') {
+    profs.add('martial_weapons');
+    profs.add('medium_armor');
+    profs.add('shields');
+  }
+  hero.proficiencies = Array.from(profs);
+
+  if (spec.hasFightingStyle && !hero.fightingStyle) {
+    hero.fightingStyle = FIGHTING_STYLES[0].id;
+  } else if (!spec.hasFightingStyle) {
+    hero.fightingStyle = undefined;
+  }
+
+  if (classChanged) {
+    const conMod = mod(hero.stats.con);
+    hero.baseMaxHp = Math.max(
+      12,
+      spec.hitDie + conMod + (hero.level - 1) * (spec.hpPerLvl + conMod) + hero.level * race.bonusHpPerLevel,
+    );
+    let baseAc = spec.baseAc;
+    if (newClassId === 'rogue' || newClassId === 'bard' || newClassId === 'warlock') baseAc = 12 + mod(hero.stats.dex);
+    else if (newClassId === 'wizard' || newClassId === 'sorcerer') baseAc = 13 + mod(hero.stats.dex);
+    else if (newClassId === 'monk') baseAc = 10 + mod(hero.stats.dex) + mod(hero.stats.wis);
+    else if (newClassId === 'barbarian') baseAc = 10 + mod(hero.stats.dex) + mod(hero.stats.con);
+    else if (newClassId === 'ranger') baseAc = 13 + Math.min(2, mod(hero.stats.dex));
+    hero.baseAc = baseAc;
+    hero.preparedSpellIds = getTierUnlockedSpells(newClassId, hero.level, newSubclass, new SeededRng(hero.level * 37 + 11));
+  } else {
+    if (newSubclass === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
+      hero.preparedSpellIds.push('fire_bolt', 'shield', 'magic_missile');
+    } else if (newSubclass === 'Arcane Trickster' && !hero.preparedSpellIds.includes('misty_step')) {
+      hero.preparedSpellIds.push('minor_illusion', 'shield', 'misty_step');
     }
   }
+
+  hero.currentSlots = getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName, blessings);
+  hero.classCharges = getDefaultClassCharges(hero.classId, hero.level, hero.subclassName, hero.stats.cha, blessings);
+  hero.subclassSwapUsed = true;
+
   const sheet = computeEffectiveSheet(hero, blessings);
   hero.maxHp = sheet.maxHp;
-  hero.currentHp = Math.min(hero.currentHp, hero.maxHp);
+  hero.currentHp = hero.maxHp;
   return true;
+}
+
+export function swapStarterSubclass(
+  hero: HeroCharacter,
+  newSubclass: string | null,
+  blessings: BlessingId[] = [],
+): boolean {
+  return swapStarterClassAndSubclass(hero, hero.classId, newSubclass, blessings);
 }
 
 export function setHeroAiBias(hero: HeroCharacter, bias: AiBias): void {
@@ -862,6 +1352,7 @@ export function applyInteractiveLevelUp(
   const sheet = computeEffectiveSheet(hero, blessings);
   hero.maxHp = sheet.maxHp;
   hero.currentHp = hero.maxHp;
+  restoreHeroResources(hero, 'long', blessings);
 
   return {
     leveled: true,
@@ -1028,7 +1519,11 @@ export function computeEffectiveSheet(
       const { stat, value } = item.bonuses.setStat;
       if (stats[stat] < value) stats[stat] = value;
     }
-    if (item.proficiencyReq && !hero.proficiencies.includes(item.proficiencyReq)) {
+    if (
+      item.proficiencyReq &&
+      !item.universalMastery &&
+      !hero.proficiencies.includes(item.proficiencyReq)
+    ) {
       nonProficientPenalty = true;
       if (item.slot === 'armor' || item.proficiencyReq === 'shields') {
         nonProficientArmor = true;
@@ -1057,6 +1552,7 @@ export function computeEffectiveSheet(
   const armorItem = hero.equipment.armor;
   const armorBlockedByLoviatar =
     hasLoviatar &&
+    !armorItem?.universalMastery &&
     (armorItem?.proficiencyReq === 'medium_armor' || armorItem?.proficiencyReq === 'heavy_armor');
 
   if (armorItem?.bonuses.baseAc !== undefined && !armorBlockedByLoviatar) {
@@ -1069,7 +1565,6 @@ export function computeEffectiveSheet(
       ac += 2;
     }
   } else if (hasLoviatar && ['fighter', 'cleric', 'paladin', 'ranger'].includes(hero.classId)) {
-    // Loviatar strips base medium/heavy armor AC bonus
     ac = Math.min(ac, 11 + mod(stats.dex));
   }
 
@@ -1085,6 +1580,9 @@ export function computeEffectiveSheet(
   if (blessings.includes('blessing_war') && hero.archetype === 'frontliner') {
     ac += 1;
   }
+  if (blessings.includes('asc_domain_aegis')) {
+    ac += 2;
+  }
 
   // Max HP
   const conDiff = mod(stats.con) - mod(hero.stats.con);
@@ -1095,6 +1593,9 @@ export function computeEffectiveSheet(
   let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus);
   if (hasLoviatar) {
     maxHp = Math.max(8, Math.round(maxHp * 0.85));
+  }
+  if (blessings.includes('asc_domain_aegis')) {
+    maxHp = Math.max(8, Math.round(maxHp * 1.15));
   }
 
   let saveBonus = hero.alignment.law === 'lawful' ? 1 : 0;
@@ -1128,11 +1629,23 @@ export function computeEffectiveSheet(
   if (blessings.includes('blessing_bulwark')) saveBonus += 1;
   if (blessings.includes('vecna_severed_eye')) spellDcBonus += 2;
   if (blessings.includes('ilmater_martyrdom')) saveBonus += 3;
+  if (blessings.includes('asc_domain_wrath')) {
+    spellDcBonus += 2;
+    spellAttackBonus += 2;
+  }
+  if (blessings.includes('asc_domain_aegis')) saveBonus += 2;
+  if (blessings.includes('asc_pact_overload')) {
+    spellDcBonus += 3;
+    spellAttackBonus += 3;
+  }
 
   const castStat = CLASS_SPECS[hero.classId].castStat;
   const spellSaveDc = 8 + profBonus + mod(stats[castStat]) + spellDcBonus;
   const totalSpellAtk = profBonus + mod(stats[castStat]) + spellAttackBonus;
-  const maxAttunementSlots = blessings.includes('asmodeus_infernal_ledger') ? 4 : 3;
+  const maxAttunementSlots =
+    blessings.includes('asmodeus_infernal_ledger') || blessings.includes('asc_pact_treasury')
+      ? 4
+      : 3;
 
   return {
     stats,
@@ -1165,13 +1678,14 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   let wepAtkBonus = hero.campFeats.includes('Lucky') ? 1 : 0;
   let wepDmgBonus = 0;
   for (const item of items) {
-    if (item.slot === 'weapon') {
+    if (item.slot === 'weapon' || item.bonuses.specialEffect === 'quiver_infinite_stars') {
       wepAtkBonus += item.bonuses.attackBonus ?? 0;
       wepDmgBonus += item.bonuses.damageBonus ?? 0;
     }
   }
   if (
     hero.equipment.weapon?.proficiencyReq &&
+    !hero.equipment.weapon.universalMastery &&
     !hero.proficiencies.includes(hero.equipment.weapon.proficiencyReq)
   ) {
     wepAtkBonus -= sheet.profBonus;
@@ -1268,7 +1782,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     });
   };
 
-  // === ALL 12 CLASSES: WEAPONS & SIGNATURE FIGHTING SKILLS ===
+  // === ALL 12 CLASSES: WEAPONS & SIGNATURE FIGHTING SKILLS (Persistent Class Charges) ===
   switch (hero.classId) {
     case 'fighter': {
       pushMelee('longsword', 'Longsword', '1d8', 'slashing', strMod);
@@ -1290,8 +1804,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         effect: 'second_wind',
         healDice: '1d10',
         healFlat: hero.level,
-        perFightLimit: 1,
-        description: `Bonus Action (1/fight). Regain 1d10+${hero.level} HP.`,
+        chargeKey: 'second_wind',
+        restType: 'short',
+        description: `Bonus Action (Short Rest). Regain 1d10+${hero.level} HP.`,
       });
       list.push({
         id: 'action_surge',
@@ -1309,41 +1824,14 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         baseWeight: 8.2,
         avgDmg: 9 + strMod,
         effect: 'action_surge',
-        perFightLimit: 1,
+        chargeKey: 'action_surge',
+        restType: 'short',
         attackBonus: sheet.profBonus + strMod + wepAtkBonus,
         damageDice: `1d8${fmtMod(strMod + wepDmgBonus + styleMeleeDmg)}`,
         damageType: 'slashing',
         critMin,
-        description: '1/fight. Surge into an immediate extra melee strike!',
+        description: 'Short Rest. Surge into an immediate extra melee strike!',
       });
-      if (hero.subclassName === 'Battle Master') {
-        list.push({
-          id: 'trip_attack',
-          name: 'Trip Attack Maneuver',
-          kind: 'feature',
-          economy: 'action',
-          slotLevel: 0,
-          rangeFt: 5,
-          reachFt: 5,
-          isRanged: false,
-          concentration: false,
-          windup: 0.3,
-          targeting: 'enemy',
-          tags: ['damage', 'control', 'peel'],
-          baseWeight: 11,
-          avgDmg: 12 + strMod,
-          effect: 'maneuver_trip',
-          perFightLimit: 3,
-          attackBonus: sheet.profBonus + strMod + wepAtkBonus + 2,
-          damageDice: `1d8${fmtMod(strMod + wepDmgBonus + 4)}`,
-          damageType: 'slashing',
-          saveAbility: 'str',
-          saveDc: 8 + sheet.profBonus + strMod,
-          statusEffect: 'prone',
-          statusDuration: 6,
-          description: 'Battle Master Maneuver (3/fight): Precision +1d8 strike that knocks target Prone.',
-        });
-      }
       break;
     }
     case 'barbarian': {
@@ -1364,8 +1852,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         baseWeight: 10.5,
         avgDmg: 0,
         effect: 'barbarian_rage',
-        perFightLimit: 2,
-        description: 'Bonus Action: Enter Rage (+2 melee dmg, resistance to physical strikes for 24s).',
+        chargeKey: 'barbarian_rage',
+        restType: 'long',
+        description: 'Bonus Action (Long Rest charges): Enter Rage (+2 melee dmg & physical resistance).',
       });
       list.push({
         id: 'reckless_attack',
@@ -1387,6 +1876,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         damageDice: `1d12${fmtMod(strMod + wepDmgBonus + 2)}`,
         damageType: 'slashing',
         multiattack: extraAttacks,
+        critMin,
         description: 'Fierce reckless strike with Advantage & +2 Rage damage.',
       });
       break;
@@ -1412,6 +1902,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         attackBonus: sheet.profBonus + strMod + wepAtkBonus + 1,
         damageDice: `1d8${fmtMod(strMod + wepDmgBonus + styleMeleeDmg)}`,
         damageType: 'radiant',
+        critMin,
         description: 'L1 Slot: Channels +2d8 Radiant Smite into a melee weapon strike!',
       });
       list.push({
@@ -1432,8 +1923,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         effect: 'cure_wounds',
         healDice: '2d6',
         healFlat: hero.level * 3,
-        perFightLimit: 1,
-        description: `1/fight. Restores 2d6+${hero.level * 3} HP by touch.`,
+        chargeKey: 'lay_on_hands',
+        restType: 'long',
+        description: `Long Rest. Restores 2d6+${hero.level * 3} HP by touch.`,
       });
       break;
     }
@@ -1457,11 +1949,13 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         avgDmg: (4 + dexMod) * 2,
         effect: 'melee_attack',
         multiattack: 2,
-        perFightLimit: Math.max(3, hero.level),
+        chargeKey: 'ki',
+        restType: 'short',
         attackBonus: sheet.profBonus + dexMod + wepAtkBonus,
         damageDice: `${martialDie}${fmtMod(dexMod + wepDmgBonus)}`,
         damageType: 'bludgeoning',
-        description: 'Ki Bonus Action: Unleashes 2 rapid Martial Arts strikes!',
+        critMin,
+        description: '1 Ki (Short Rest): Unleashes 2 rapid Martial Arts strikes!',
       });
       list.push({
         id: 'patient_defense',
@@ -1479,8 +1973,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         baseWeight: 6.2,
         avgDmg: 0,
         effect: 'self_dodge',
-        perFightLimit: 3,
-        description: 'Ki Bonus Action: Take the Dodge action, imposing Disadvantage on attackers.',
+        chargeKey: 'ki',
+        restType: 'short',
+        description: '1 Ki (Short Rest): Take the Dodge action, imposing Disadvantage on attackers.',
       });
       break;
     }
@@ -1575,8 +2070,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         baseWeight: 8.6,
         avgDmg: 0,
         effect: 'bless_single',
-        perFightLimit: Math.max(3, chaMod),
-        description: 'Bonus Action (60 ft): Inspires an ally (+1d8/Bless bonus to attacks & saves).',
+        chargeKey: 'bardic_inspiration',
+        restType: hero.level >= 5 ? 'short' : 'long',
+        description: 'Bonus Action (60 ft): Inspires an ally (+1d4/Bless bonus to attacks & saves).',
       });
       break;
     }
@@ -1605,8 +2101,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         damageType: hero.subclassName === 'Tempest Domain' ? 'lightning' : 'radiant',
         saveAbility: 'con',
         saveDc: sheet.spellSaveDc,
-        perFightLimit: 1,
-        description: '1/fight. Channels divine power for mass healing or radiant/tempest burst.',
+        chargeKey: 'channel_divinity',
+        restType: 'short',
+        description: 'Short Rest. Channels divine power for mass healing or radiant/tempest burst.',
       });
       break;
     }
@@ -1630,14 +2127,15 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         effect: 'wild_shape',
         healDice: '2d8',
         healFlat: hero.level * 3,
-        perFightLimit: 1,
-        description: `1/fight. Assumes beast form, gaining 2d8+${hero.level * 3} beast HP & fierce claws.`,
+        chargeKey: 'wild_shape',
+        restType: 'short',
+        description: `Short Rest. Assumes beast form, gaining 2d8+${hero.level * 3} beast Temp HP.`,
       });
       break;
     }
     case 'warlock': {
-      if (hero.subclassName === 'The Hexblade') {
-        pushMelee('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', chaMod, 8.8);
+      if (hero.subclassName !== 'The Hexblade') {
+        pushMelee('warlock_dagger', 'Pact Dagger', '1d4', 'piercing', dexMod, 2.5);
       }
       break;
     }
@@ -1645,9 +2143,69 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     case 'wizard': {
       if (items.some((i) => i.bonuses.cursedLockMelee)) {
         pushMelee('cursed_axe', hero.equipment.weapon?.name ?? 'Axe', '1d8', 'slashing', strMod, 10);
+      } else {
+        pushMelee('arcane_staff_bonk', hero.equipment.weapon?.name ?? 'Quarterstaff', '1d6', 'bludgeoning', strMod, 2.2);
       }
       break;
     }
+  }
+
+  // === OPEN WILDCARD SUBCLASS FEATURES (Safe Cross-Class Resolution!) ===
+  if (hero.subclassName === 'The Hexblade') {
+    pushMelee('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', Math.max(chaMod, strMod), 9.4);
+  }
+  if (hero.subclassName === 'Battle Master') {
+    const maneuverStat = Math.max(strMod, dexMod);
+    list.push({
+      id: 'trip_attack',
+      name: 'Trip Attack Maneuver',
+      kind: 'feature',
+      economy: 'action',
+      slotLevel: 0,
+      rangeFt: 5,
+      reachFt: 5,
+      isRanged: false,
+      concentration: false,
+      windup: 0.3,
+      targeting: 'enemy',
+      tags: ['damage', 'control', 'peel'],
+      baseWeight: 11,
+      avgDmg: 12 + maneuverStat,
+      effect: 'maneuver_trip',
+      chargeKey: 'superiority',
+      restType: 'short',
+      attackBonus: sheet.profBonus + maneuverStat + wepAtkBonus + 2,
+      damageDice: `1d8${fmtMod(maneuverStat + wepDmgBonus + 4)}`,
+      damageType: 'slashing',
+      saveAbility: 'str',
+      saveDc: 8 + sheet.profBonus + maneuverStat,
+      statusEffect: 'prone',
+      statusDuration: 6,
+      critMin,
+      description: 'Battle Master Maneuver (Short Rest): Precision +1d8 strike that knocks target Prone.',
+    });
+  }
+  if (hero.subclassName === 'Way of Shadow') {
+    list.push({
+      id: 'shadow_step',
+      name: 'Shadow Step',
+      kind: 'feature',
+      economy: 'bonus',
+      slotLevel: 0,
+      rangeFt: 30,
+      reachFt: 0,
+      isRanged: false,
+      concentration: false,
+      windup: 0.25,
+      targeting: 'self',
+      tags: ['disengage', 'defensive'],
+      baseWeight: 7.4,
+      avgDmg: 0,
+      effect: 'misty_step',
+      chargeKey: 'shadow_step',
+      restType: 'short',
+      description: 'Way of Shadow (Short Rest): Teleport through shadows away from danger.',
+    });
   }
 
   // Add Prepared Spells (with Cantrip L5/L11 scaling, Spell Sniper range, and caster mod!)
@@ -1668,10 +2226,25 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       copy.rangeFt += 30;
     }
     if (copy.healFlat !== undefined && copy.effect !== 'heal_major') {
-      const lifeBonus = hero.classId === 'cleric' && hero.subclassName === 'Life Domain' ? 3 : 0;
+      const lifeBonus = hero.subclassName === 'Life Domain' ? 3 : 0;
       copy.healFlat = Math.max(1, castMod + lifeBonus);
     }
     list.push(copy);
+  }
+
+  // Add Wandering Spell-Stitcher Grafted Spell (1/combat free cast with slotLevel 0!)
+  if (hero.graftedSpellId && SPELLS[hero.graftedSpellId]) {
+    const gsp = SPELLS[hero.graftedSpellId];
+    list.push({
+      ...gsp,
+      id: `grafted_${gsp.id}`,
+      name: `${gsp.name} (Grafted)`,
+      slotLevel: 0,
+      perFightLimit: 1,
+      saveDc: gsp.saveDc !== undefined ? sheet.spellSaveDc : undefined,
+      attackBonus: gsp.attackBonus !== undefined ? sheet.spellAttackBonus : undefined,
+      description: `Spell-Stitcher Graft (1/combat, no slot): ${gsp.description}`,
+    });
   }
 
   return list.filter((ab) => !hero.trimmedAbilityIds.includes(ab.id));
@@ -1734,17 +2307,35 @@ export function heroToCombatUnit(
   if (blessings.includes('cyric_fractured_mind')) {
     basePeriod = Number((basePeriod * 0.65).toFixed(2));
   }
+  if (blessings.includes('asc_pact_overload')) {
+    basePeriod = Number((basePeriod * 0.75).toFixed(2));
+  }
 
-  const slots: UnitSlots = hero.sandboxSlotOverride
-    ? {
-        1: { ...hero.sandboxSlotOverride[1] },
-        2: { ...hero.sandboxSlotOverride[2] },
-        3: { ...hero.sandboxSlotOverride[3] },
-        4: hero.sandboxSlotOverride[4] ? { ...hero.sandboxSlotOverride[4] } : { max: 0, cur: 0 },
-        5: hero.sandboxSlotOverride[5] ? { ...hero.sandboxSlotOverride[5] } : { max: 0, cur: 0 },
-        6: hero.sandboxSlotOverride[6] ? { ...hero.sandboxSlotOverride[6] } : { max: 0, cur: 0 },
-      }
-    : getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName);
+  const maxSlots = getSlotsForClassLevel(hero.classId, hero.level, hero.subclassName, blessings);
+  let slots: UnitSlots;
+  if (hero.sandboxSlotOverride) {
+    slots = cloneSlots(hero.sandboxSlotOverride);
+  } else if (hero.currentSlots) {
+    slots = {
+      1: { max: maxSlots[1].max, cur: Math.min(maxSlots[1].max, hero.currentSlots[1]?.cur ?? maxSlots[1].max) },
+      2: { max: maxSlots[2].max, cur: Math.min(maxSlots[2].max, hero.currentSlots[2]?.cur ?? maxSlots[2].max) },
+      3: { max: maxSlots[3].max, cur: Math.min(maxSlots[3].max, hero.currentSlots[3]?.cur ?? maxSlots[3].max) },
+      4: { max: maxSlots[4]?.max ?? 0, cur: Math.min(maxSlots[4]?.max ?? 0, hero.currentSlots[4]?.cur ?? maxSlots[4]?.max ?? 0) },
+      5: { max: maxSlots[5]?.max ?? 0, cur: Math.min(maxSlots[5]?.max ?? 0, hero.currentSlots[5]?.cur ?? maxSlots[5]?.max ?? 0) },
+      6: { max: maxSlots[6]?.max ?? 0, cur: Math.min(maxSlots[6]?.max ?? 0, hero.currentSlots[6]?.cur ?? maxSlots[6]?.max ?? 0) },
+    };
+  } else {
+    slots = maxSlots;
+  }
+
+  const defaultCharges = getDefaultClassCharges(hero.classId, hero.level, hero.subclassName, sheet.stats.cha, blessings);
+  const classCharges: Record<string, ClassChargePool> = {};
+  for (const [k, def] of Object.entries(defaultCharges)) {
+    const existing = hero.classCharges?.[k];
+    classCharges[k] = existing
+      ? { ...def, cur: Math.min(def.max, existing.cur) }
+      : { ...def };
+  }
 
   const abilities = buildHeroAbilities(hero, sheet);
   const speedBonus = items.some((i) => i.id === 'boots_of_striding') ? 5 : 0;
@@ -1753,27 +2344,40 @@ export function heroToCombatUnit(
     items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1) *
     (bg.downedHealWeightMult ?? 1);
   const extraDiceItem = items.find((i) => i.bonuses.extraDamageDice);
+  const legendaryEffects = items
+    .map((i) => i.bonuses.specialEffect)
+    .filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const physicalDmgReduction = items.reduce((s, it) => s + (it.bonuses.physicalDmgReduction ?? 0), 0);
 
   const rawAcNoNeutral =
     hero.alignment.law === 'neutral' || hero.alignment.moral === 'neutral'
       ? sheet.ac - 1
       : sheet.ac;
 
+  const startWounded = (hero.woundedStacks ?? 0) + (blessings.includes('asc_pact_overload') ? 1 : 0);
+  const effectiveMaxHp =
+    startWounded > 0
+      ? Math.max(1, Math.floor(sheet.maxHp * Math.max(0.4, 1 - 0.1 * startWounded)))
+      : sheet.maxHp;
+  const startTempHp =
+    (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0 ? hero.tempHpFights.amount : 0) +
+    (blessings.includes('asc_domain_aegis') ? 12 : 0);
+
   return {
     id: hero.id,
     name: hero.name,
     displayTitle: hero.classId.toUpperCase(),
-    classOrKind: `Lvl ${hero.level} ${hero.raceName} ${hero.subclassName}`,
+    classOrKind: `Lvl ${hero.level} ${hero.raceName} ${getHeroSubclassLabel(hero)}`,
     visualKind: hero.visualKind,
     team: 'hero',
     archetype: hero.archetype,
     stats: { ...sheet.stats },
     saveProfs: [...hero.saveProfs],
     prof: sheet.profBonus,
-    maxHp: sheet.maxHp,
+    maxHp: effectiveMaxHp,
     baseMaxHp: sheet.maxHp,
-    hp: clamp(hero.currentHp, 1, sheet.maxHp),
-    tempHp: 0,
+    hp: clamp(hero.currentHp, 1, effectiveMaxHp),
+    tempHp: startTempHp,
     ac: rawAcNoNeutral,
     speedFt: hero.speedFt + speedBonus,
     radius: 2.5,
@@ -1785,7 +2389,18 @@ export function heroToCombatUnit(
     slots,
     concentration: null,
     reactionAvailable: true,
-    statuses: [],
+    statuses:
+      startWounded > 0
+        ? [
+            {
+              id: `st_wounded_init_${hero.id}`,
+              kind: 'wounded',
+              sourceId: hero.id,
+              expiresAt: 9999,
+              stacks: startWounded,
+            },
+          ]
+        : [],
     deathSaves: { s: 0, f: 0 },
     trait: hero.trait,
     alignment: { ...hero.alignment },
@@ -1820,6 +2435,9 @@ export function heroToCombatUnit(
     heroCharacterId: hero.id,
     classId: hero.classId,
     subclassName: hero.subclassName,
+    subclassOrigin: hero.subclassOrigin,
+    isLegendary: hero.isLegendary,
+    epithet: hero.epithet,
     fightingStyle: hero.fightingStyle,
     feats: [...hero.campFeats],
     sneakDice: hero.classId === 'rogue' ? Math.min(6, Math.ceil(hero.level / 2)) : 0,
@@ -1834,6 +2452,17 @@ export function heroToCombatUnit(
     actionsThisFight: 0,
     spellsCastThisFight: 0,
     bloodrushUsed: false,
+    classCharges,
+    quickBelt: (hero.quickBelt ?? [null, null]).map((c) => (c ? { ...c } : null)),
+    potionsDrunkThisFight: 0,
+    legendaryEffects,
+    ignoreRangedMeleeDisadv: items.some((i) => i.bonuses.ignoreRangedMeleeDisadv),
+    immuneProneRestrained: items.some((i) => i.bonuses.immuneProneRestrained),
+    physicalDmgReduction,
+    concAdvantage: items.some((i) => i.bonuses.concAdvantage),
+    timeSlipUsed: false,
+    firstStrikeSurgeUsed: false,
+    bastionReflectUsedThisCycle: false,
   };
 }
 
@@ -1861,13 +2490,16 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
     const classId = classMap[tpl.id];
     const raceId = raceMap[tpl.id];
     const spec = CLASS_SPECS[classId];
+    const sub = CLASS_SUBCLASSES[classId][0];
     return {
       id: tpl.id,
       name: tpl.name,
       raceId,
       raceName: RACES[raceId].name,
       classId,
-      subclassName: CLASS_SUBCLASSES[classId][0],
+      subclassName: sub,
+      subclassOrigin: 'matching' as const,
+      subclassSourceClass: classId,
       fightingStyle: classId === 'fighter' ? 'Dueling' : undefined,
       visualKind: tpl.visualKind,
       archetype: tpl.archetype,
@@ -1899,6 +2531,10 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
         armor: null,
         attunement: [null, null, null],
       },
+      quickBelt: [{ ...CONSUMABLES_BY_ID.potion_healing }, null],
+      currentSlots: getSlotsForClassLevel(classId, 3, sub),
+      classCharges: getDefaultClassCharges(classId, 3, sub, tpl.stats.cha),
+      woundedStacks: 0,
       stagedBuffs: [],
       alive: true,
       hireCostBasis: 10,

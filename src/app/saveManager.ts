@@ -166,6 +166,8 @@ export class SaveManager {
         renown: Number(parsed.renown ?? 0),
         unlocks: Array.isArray(parsed.unlocks) ? parsed.unlocks : def.unlocks,
         bestiary: parsed.bestiary && typeof parsed.bestiary === 'object' ? parsed.bestiary : {},
+        highestEndlessWave: Number(parsed.highestEndlessWave ?? 0),
+        endlessUnlocked: Boolean(parsed.endlessUnlocked),
       };
     } catch {
       return def;

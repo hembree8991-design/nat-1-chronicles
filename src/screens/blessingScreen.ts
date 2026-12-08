@@ -1,4 +1,9 @@
-import { pickBlessingChoices, type BlessingDef } from '../data/blessings.ts';
+import {
+  PATRON_PROFILES,
+  pickBlessingChoices,
+  pickPatronAscensionChoices,
+  type BlessingDef,
+} from '../data/blessings.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
@@ -34,7 +39,11 @@ export class BlessingScreen implements Screen {
     const rng = new SeededRng(
       run.seed + (this.phase === 'post_act' ? 9187 * run.act : this.phase === 'endless_pit' ? (run.endless?.wave ?? 1) * 613 : 313),
     );
-    this.choices = pickBlessingChoices(rng, run.blessings, 3);
+    if (this.phase === 'post_act' && run.selectedPatronId) {
+      this.choices = pickPatronAscensionChoices(rng, run.selectedPatronId, run.blessings);
+    } else {
+      this.choices = pickBlessingChoices(rng, run.blessings, 3);
+    }
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
@@ -57,29 +66,38 @@ export class BlessingScreen implements Screen {
     const run = this.getRunState();
     const isPost = this.phase === 'post_act';
     const isEndless = this.phase === 'endless_pit';
+    const patronProfile = run.selectedPatronId ? PATRON_PROFILES[run.selectedPatronId] : null;
     this.topBar?.syncRun(
       run,
       false,
       true,
       isEndless
         ? `Endless Wave ${run.endless?.wave ?? 1} · Astral Boon`
-        : isPost
-          ? `Act ${run.act} Conquered · Patron Visitation`
-          : 'God / Patron Visitation · Starting Boon',
+        : isPost && patronProfile
+          ? `Act ${run.act} Conquered · ${patronProfile.name} Ascension`
+          : isPost
+            ? `Act ${run.act} Conquered · Patron Visitation`
+            : 'God / Patron Visitation · Starting Boon',
     );
 
     const heading = isEndless
       ? `Endless Pit Stop — Claim an Astral Boon`
-      : isPost
-        ? `Act ${run.act} Conquered — Claim a New Godly Boon`
-        : 'God & Dark-God Visitation — Swear Your Starting Boon';
+      : isPost && patronProfile
+        ? `${patronProfile.name} Returns — Claim a Patron Ascension Blessing`
+        : isPost
+          ? `Act ${run.act} Conquered — Claim a New Godly Boon`
+          : 'God & Dark-God Visitation — Swear Your Starting Boon';
     const subtext = isEndless
       ? 'Choose one rule-bending Godly Boon or Sacrificial Dark-God Pact to fuel your escalating Endless run.'
-      : isPost
+      : isPost && patronProfile
         ? run.act < 3
-          ? `Your Level ${run.activeParty[0]?.level ?? 6} champions press onward into Act ${run.act + 1}. Choose a Godly Boon or risk a Sacrificial Pact.`
-          : 'The Obsidian Arch-Warlord has fallen! Claim your final Boon and seal your Level 12 Chronicle (unlocking Endless Mode!).'
-        : 'Your Level 3 Starter Party stands before the shrine. Every visitation offers at least one Rule-Bending Godly Boon and one Sacrificial Dark-God Pact.';
+          ? `Your bound Patron, <strong>${patronProfile.name}</strong> (${patronProfile.domain}), descends after your Act ${run.act} Boss triumph. Choose an Ascension Blessing before marching into Act ${run.act + 1}.`
+          : `<strong>${patronProfile.name}</strong> crowns your Level 12 champions! Claim your final Patron Ascension before sealing your Chronicle and unlocking Endless Wave Mode.`
+        : isPost
+          ? run.act < 3
+            ? `Your Level ${run.activeParty[0]?.level ?? 6} champions press onward into Act ${run.act + 1}. Choose a Godly Boon or risk a Sacrificial Pact.`
+            : 'The Obsidian Arch-Warlord has fallen! Claim your final Boon and seal your Level 12 Chronicle (unlocking Endless Mode!).'
+          : 'Your Level 3 Starter Party stands before the shrine. Your chosen Patron will remain bound to your party across all 3 Acts, returning after every Act Boss with Ascension Blessings.';
 
     this.root.innerHTML = '';
 
@@ -88,7 +106,7 @@ export class BlessingScreen implements Screen {
     shell.innerHTML = `
       <div class="altar-banner parchment">
         <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px;">
-          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost ? `ACT ${run.act} VICTORY VISITATION` : 'GOD / PATRON VISITATION'}</div>
+          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && patronProfile ? `${patronProfile.sigil} ${patronProfile.name.toUpperCase()} · ACT ${run.act} ASCENSION` : isPost ? `ACT ${run.act} VICTORY VISITATION` : 'GOD / PATRON VISITATION'}</div>
           <h1 class="title-font" style="margin:2px 0; font-size:22px;">${heading}</h1>
           <p style="margin:0; font-size:11.5px; color:var(--ink-muted); max-width:760px;">${subtext}</p>
         </div>
@@ -106,7 +124,7 @@ export class BlessingScreen implements Screen {
       const bodyHtml = b.sacrificial
         ? `
           <div class="pact-boon-block">
-            <div class="pact-label-gold">✦ BOON</div>
+            <div class="pact-label-gold">✦ ${isPost ? 'PATRON ASCENSION' : 'BOON'}</div>
             <div>${b.boonText}</div>
           </div>
           <div class="pact-price-block">
@@ -116,7 +134,7 @@ export class BlessingScreen implements Screen {
         `
         : `
           <div class="tarot-stat-callout">
-            <div class="pact-label-gold" style="margin-bottom:3px;">✦ GODLY BOON</div>
+            <div class="pact-label-gold" style="margin-bottom:3px;">✦ ${isPost ? 'PATRON ASCENSION BLESSING' : 'GODLY BOON'}</div>
             ${b.boonText}
           </div>
         `;
@@ -133,7 +151,7 @@ export class BlessingScreen implements Screen {
         ${bodyHtml}
         <div class="blessing-lore">“${b.lore}”</div>
         <button type="button" class="plaque-btn ${b.sacrificial ? 'plaque-crimson' : 'plaque-primary'}" style="width:100%; margin-top:auto; justify-content:center;">
-          ${b.sacrificial ? `Seal Dark Pact (${b.domain})` : `Swear ${b.domain} Oath`}
+          ${b.sacrificial ? `Seal Dark Pact (${b.domain})` : isPost ? `Accept Ascension (${b.domain})` : `Swear ${b.domain} Oath`}
         </button>
       `;
 
@@ -141,7 +159,7 @@ export class BlessingScreen implements Screen {
         const rng = new SeededRng(run.seed + run.blessings.length * 101 + 7);
         grantBlessing(run, b.id, rng);
         this.audio.play('nat20');
-        this.toast.show(`${b.sacrificial ? 'Dark Pact sealed:' : 'Blessed by'} ${b.name}!`);
+        this.toast.show(`${b.sacrificial ? 'Dark Pact sealed:' : isPost ? 'Patron Ascension claimed:' : 'Blessed by'} ${b.name}!`);
         if (this.phase === 'endless_pit') {
           this.router.goTo('CAMPFIRE', { endlessPit: true });
         } else if (this.phase === 'post_act') {

@@ -112,7 +112,7 @@ export function computeAttackAdvantage(
   if (hasStatus(target, 'dodging')) dis = true;
   if (hasStatus(target, 'invisible')) dis = true;
   if (target.attackersDisadvantage) dis = true;
-  if (isRanged && hasHostileWithinEdge(attacker, units, 5)) {
+  if (isRanged && !attacker.ignoreRangedMeleeDisadv && hasHostileWithinEdge(attacker, units, 5)) {
     dis = true;
   }
 
@@ -179,14 +179,19 @@ export function rollSave(
   unit: Unit,
   ability: AbilityScore,
   dc: number,
+  isConcentration = false,
 ): SaveRollResult {
   let bonus = mod(unit.stats[ability]) + (unit.saveProfs.includes(ability) ? unit.prof : 0);
   if (unit.alignment?.law === 'lawful') bonus += 1;
   if (unit.itemSaveBonus) bonus += unit.itemSaveBonus;
+  const hasConcAdv =
+    isConcentration &&
+    (unit.concAdvantage ||
+      Boolean(unit.feats?.some((f) => f === 'War Caster' || f.startsWith('War Caster'))));
   const advMode =
     unit.nonProficientArmor && (ability === 'str' || ability === 'dex')
       ? 'dis'
-      : ability === 'dex' && hasStatus(unit, 'hasted')
+      : hasConcAdv || (ability === 'dex' && hasStatus(unit, 'hasted'))
         ? 'adv'
         : 'normal';
   const { kept } = rng.d20(advMode);

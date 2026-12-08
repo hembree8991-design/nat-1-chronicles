@@ -15,7 +15,9 @@ import {
   computeEffectiveSheet,
   draftFeatOptionsForHero,
   draftSpellOptionsForHero,
+  getHeroSubclassLabel,
   getPendingLevelUps,
+  getSubclassAnomalyNote,
   isHeroCaster,
   learnDraftedSpell,
   setHeroAiBias,
@@ -39,11 +41,13 @@ import {
   performCampAction,
   performCampfireLongRest,
   rerollWaystation,
+  sellPackItem,
   swapActiveBench,
   togglePinContract,
   type CampfireRestReport,
   type RunState,
 } from '../sim/economy.ts';
+import { ACT_BACKDROPS } from '../sim/mapGen.ts';
 import type { AbilityScore, AiBias } from '../sim/types.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
@@ -168,7 +172,8 @@ export class CampfireScreen implements Screen {
 
     const heroBanner = document.createElement('div');
     heroBanner.className = 'scene-art-hero campfire-art';
-    heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(10,12,24,0.12) 0%, rgba(12,10,16,0.9) 100%), url('./assets/art/ui/camp_town_bg.png'), url('./assets/art/campfire_scene.png')`;
+    const actArt = ACT_BACKDROPS[run.act] ?? './assets/art/ui/camp_town_bg.png';
+    heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(10,12,24,0.14) 0%, rgba(12,10,16,0.92) 100%), url('${run.act === 1 ? './assets/art/ui/camp_town_bg.png' : actArt}'), url('./assets/art/campfire_scene.png')`;
 
     const actionBtnHtml = this.endlessPit
       ? `<button type="button" id="cf-endless-boon" class="plaque-btn">✦ Draft Endless Boon</button>
@@ -182,13 +187,13 @@ export class CampfireScreen implements Screen {
         <div>
           <span class="wax-seal gold">${this.endlessPit ? `ENDLESS PIT STOP · +35% HP HEALED` : `UNIFIED TOWN WAYSTATION · ACT ${run.act}/3`}</span>
           <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">
-            ${this.endlessPit ? 'Traveling Caravan Pit Stop' : 'Borderland Camp & Town Waystation'}
+            ${this.endlessPit ? 'Traveling Caravan Pit Stop' : run.act === 3 ? 'Abyssal Bastion Camp & Town' : run.act === 2 ? 'Ashen Marches Town Waystation' : 'Borderland Camp & Town Waystation'}
           </h1>
           <div style="font-size:11px; color:var(--ivory);">
             ${
               this.endlessPit
                 ? 'Party recovered 35% HP! Browse the Traveling Merchant, claim an Endless Boon, and launch the next wave.'
-                : 'Long Rest & Interactive Level-Up Folio, 12-Class Town Tavern, and Town Outfitter & Armory.'
+                : 'Long Rest & Interactive Level-Up Folio, 12-Class Wildcard Town Tavern, and Town Outfitter & Armory.'
             }
           </div>
         </div>
@@ -200,7 +205,7 @@ export class CampfireScreen implements Screen {
       this.restReports = performCampfireLongRest(run);
       this.rested = true;
       this.audio.play('heal');
-      this.toast.show('Long Rest complete! Full HP restored & gold Level Up seals unlocked on your heroes!');
+      this.toast.show('Long Rest complete! Full HP, spell slots & class charges restored, and gold Level Up seals unlocked!');
       this.render();
     });
     heroBanner.querySelector('#cf-leave-btn')?.addEventListener('click', () => {
@@ -306,6 +311,17 @@ export class CampfireScreen implements Screen {
     this.root.appendChild(shell);
   }
 
+  private renderSubclassPill(h: HeroCharacter): string {
+    if (h.subclassOrigin === 'unbound' || !h.subclassName) {
+      return `<span class="sub-badge sub-badge-unbound">UNBOUND</span>`;
+    }
+    if (h.subclassOrigin === 'cross_class') {
+      const note = getSubclassAnomalyNote(h) ?? 'Cross-class wildcard subclass anomaly.';
+      return `<span class="sub-badge sub-badge-anomaly" title="${note}">⚡ ANOMALY: ${h.subclassName} (${(h.subclassSourceClass ?? '').toUpperCase()})</span>`;
+    }
+    return `<span class="sub-badge sub-badge-matching">${h.subclassName}</span>`;
+  }
+
   private renderRestTab(
     host: HTMLElement,
     run: RunState,
@@ -321,7 +337,7 @@ export class CampfireScreen implements Screen {
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:6px; margin-bottom:10px;">
         <div>
           <div class="title-font" style="font-size:16px;">Party Chronicle &amp; Level-Up Desk</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">Take a Long Rest to earn +1 Level on active heroes, then click the glowing gold <strong>Level Up</strong> seal to open each hero's Level-Up Folio!</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">Take a Long Rest to earn +1 Level on active heroes, restore Spell Slots &amp; Class Charges, then open each hero's Level-Up Folio!</div>
         </div>
       </div>
       <div class="camp-hero-cards-grid" id="cf-hero-cards"></div>
@@ -334,13 +350,16 @@ export class CampfireScreen implements Screen {
       const pendLvls = getPendingLevelUps(h);
       const hasDrafts = h.levelUpPoints > 0 || h.pendingSpellDrafts > 0;
       const card = document.createElement('div');
-      card.className = 'candidate-card parchment';
+      card.className = `candidate-card parchment ${h.isLegendary ? 'legendary-hero-card' : ''}`;
       card.innerHTML = `
         <div class="cand-head">
           <div class="cand-portrait" data-p></div>
           <div style="flex:1; min-width:0;">
-            <div class="title-font" style="font-size:13.5px;">${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
-            <div style="font-size:10px; color:var(--ink-muted);">${h.raceName} · ${h.subclassName}${h.fightingStyle ? ` · ${h.fightingStyle}` : ''}</div>
+            <div class="title-font" style="font-size:13.5px;">${h.isLegendary ? '👑 ' : ''}${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
+            <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">
+              <span style="font-size:10px; color:var(--ink-muted);">${h.raceName}</span>
+              ${this.renderSubclassPill(h)}
+            </div>
           </div>
           ${
             pendLvls > 0
@@ -350,6 +369,7 @@ export class CampfireScreen implements Screen {
                 : `<button type="button" class="retro-btn parchment-btn" data-folio style="font-size:10px; padding:3px 7px;">Folio / AI</button>`
           }
         </div>
+        ${h.isLegendary && h.epithet ? `<div style="font-size:9.5px; font-weight:700; color:#6d4400;">${h.epithet}${h.bonusFeat ? ` · ★ ${h.bonusFeat}` : ''}</div>` : ''}
         <div style="font-size:10.5px;">
           <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>Prof:</strong> +${sheet.profBonus} · <strong>DC:</strong> ${sheet.spellSaveDc}
         </div>
@@ -433,11 +453,11 @@ export class CampfireScreen implements Screen {
           .map(
             (r) =>
               `<div style="font-size:10.5px; padding:3px 0; border-bottom:1px dashed rgba(90,60,36,0.3);">
-                <strong>${r.heroName}</strong>: Full HP &amp; Wounded cleared${r.earnedInteractiveLevel ? ' · <span style="color:#b45309; font-weight:700;">★ LEVEL UP READY!</span>' : ''}
+                <strong>${r.heroName}</strong>: Full HP, Spell Slots &amp; Charges restored${r.earnedInteractiveLevel ? ' · <span style="color:#b45309; font-weight:700;">★ LEVEL UP READY!</span>' : ''}
               </div>`,
           )
           .join('')
-      : `<div style="font-size:11px; color:var(--ink-muted);">Click <strong>Take Long Rest</strong> above to restore 100% HP, clear Wounded stacks, refresh spell slots, and grant <strong>+1 Level</strong> to your active heroes!</div>`;
+      : `<div style="font-size:11px; color:var(--ink-muted);">Click <strong>Take Long Rest</strong> above to restore 100% HP, clear Wounded stacks, refresh all Spell Slots &amp; Class Charges, and grant <strong>+1 Level</strong> to your active heroes!</div>`;
 
     rightCol.innerHTML = `
       <h3 class="title-font" style="margin:0 0 6px; font-size:15px;">Long Rest Chronicle</h3>
@@ -453,7 +473,7 @@ export class CampfireScreen implements Screen {
       const actions: Array<{ id: 'sharpen' | 'briefing' | 'forage'; label: string; desc: string }> = [
         { id: 'sharpen', label: 'Sharpen Blades', desc: 'Oil of Sharpness (+2 Atk/Dmg) on all active heroes next fight.' },
         { id: 'briefing', label: 'Tactical Briefing', desc: `Refill DM Inspiration Auto-Safety Net to ${run.inspiration.max}/${run.inspiration.max}.` },
-        { id: 'forage', label: 'Forage & Brew', desc: 'Brew +1 Potion of Healing into Belt and gather +10 Gold.' },
+        { id: 'forage', label: 'Forage & Brew', desc: 'Brew +1 Potion of Healing into Pouch and gather +10 Gold.' },
       ];
       for (const a of actions) {
         const b = document.createElement('button');
@@ -508,7 +528,7 @@ export class CampfireScreen implements Screen {
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <span class="ribbon-banner">TABLETOP LEVEL-UP FOLIO</span>
-          <h2 class="title-font" style="margin:3px 0 0; font-size:20px;">${h.name} — Level ${h.level} ${h.classId.toUpperCase()} (${h.subclassName})</h2>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:20px;">${h.isLegendary ? '👑 ' : ''}${h.name} — Level ${h.level} ${h.classId.toUpperCase()} (${getHeroSubclassLabel(h)})</h2>
         </div>
         <button type="button" id="lf-close" class="retro-btn primary">Done &amp; Seal Folio</button>
       </div>
@@ -702,8 +722,8 @@ export class CampfireScreen implements Screen {
     wrap.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div class="title-font" style="font-size:16px;">Town Tavern — 12-Class Mercenary Board</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">All recruits roll at your current Party Level across all 12 D&amp;D classes, priced strictly by Level (4 Active + 2 Bench).</div>
+          <div class="title-font" style="font-size:16px;">Town Tavern — 12-Class Wildcard Mercenary Board</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">Recruits roll across all 12 classes with Unbound, Matching, or Cross-Class Anomaly subclasses—plus rare named <strong>Legendary Recruits</strong> carrying a Bonus Feat!</div>
         </div>
         <button type="button" id="ct-reroll" class="retro-btn parchment-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
           Reroll Tavern (${rerollCost === 0 ? 'FREE · Asmodeus' : `${rerollCost}G`})
@@ -730,17 +750,30 @@ export class CampfireScreen implements Screen {
       const bg = BACKGROUNDS[h.background];
       const trait = TRAITS[h.trait];
       const card = document.createElement('div');
-      card.className = 'candidate-card parchment';
+      card.className = `candidate-card parchment ${h.isLegendary ? 'legendary-hero-card' : ''}`;
       card.innerHTML = `
+        ${
+          h.isLegendary
+            ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px;">
+                 <span class="wax-seal gold">👑 LEGENDARY RECRUIT</span>
+                 ${h.bonusFeat ? `<span style="font-size:9.5px; font-weight:800; color:#6d4400;">★ +1 Bonus Feat: ${h.bonusFeat}</span>` : ''}
+               </div>`
+            : ''
+        }
         <div class="cand-head">
           <div class="cand-portrait"></div>
           <div style="flex:1; min-width:0;">
             <div class="title-font" style="font-size:12.5px;">${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
-            <div style="font-size:9.5px; color:var(--ink-muted);">${h.raceName} · ${h.subclassName} · ${alignmentLabel(h.alignment)}</div>
+            ${h.isLegendary && h.epithet ? `<div style="font-size:9.5px; font-style:italic; color:#6d4400; font-weight:700;">${h.epithet}</div>` : ''}
+            <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">
+              <span style="font-size:9.5px; color:var(--ink-muted);">${h.raceName}</span>
+              ${this.renderSubclassPill(h)}
+            </div>
           </div>
           <span class="wax-seal gold">${c.costGold}G</span>
         </div>
-        <div style="font-size:10px;"><strong>HP:</strong> ${h.maxHp} · <strong>AC:</strong> ${h.baseAc} · <strong>Trait:</strong> <span data-kw="${h.trait}">${trait.name}</span></div>
+        ${h.isLegendary && h.signatureQuirk ? `<div style="font-size:9.5px; color:#5a3300; background:rgba(245,196,67,0.16); padding:3px 6px; border-radius:4px;"><em>Quirk:</em> ${h.signatureQuirk}</div>` : ''}
+        <div style="font-size:10px;"><strong>HP:</strong> ${h.maxHp} · <strong>AC:</strong> ${h.baseAc} · <strong>Trait:</strong> <span data-kw="${h.trait}">${trait.name}</span> · ${alignmentLabel(h.alignment)}</div>
         <div style="font-size:9.5px;"><strong>Bg:</strong> ${bg.name} (${bg.perkLabel})</div>
         <div class="stat-grid-6">
           ${this.statBadge('STR', h.stats.str)}
@@ -790,7 +823,7 @@ export class CampfireScreen implements Screen {
       const chip = document.createElement('div');
       chip.className = 'camp-roster-chip';
       chip.innerHTML = `
-        <div><strong>[${item.zone === 'ACTIVE' ? `A${item.idx + 1}` : `B${item.idx + 1}`}] ${rh.name}</strong> · L${rh.level} ${rh.classId.toUpperCase()} (${rh.currentHp}/${rh.maxHp})</div>
+        <div><strong>[${item.zone === 'ACTIVE' ? `A${item.idx + 1}` : `B${item.idx + 1}`}] ${rh.isLegendary ? '👑 ' : ''}${rh.name}</strong> · L${rh.level} ${rh.classId.toUpperCase()} (${rh.currentHp}/${rh.maxHp})</div>
         <div style="display:flex; gap:4px;">
           ${item.zone === 'BENCH' && run.activeParty.length > 0 ? `<button type="button" class="retro-btn parchment-btn" data-swap style="font-size:9px; padding:2px 6px;">Swap Active</button>` : ''}
           ${allRoster.length > 1 ? `<button type="button" class="retro-btn parchment-btn" data-dis style="font-size:9px; padding:2px 6px;">Dismiss (+${refund}G)</button>` : ''}
@@ -828,11 +861,15 @@ export class CampfireScreen implements Screen {
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <div class="title-font" style="font-size:16px;">Town Outfitter &amp; Armory</div>
-          <div style="font-size:10.5px; color:var(--ink-muted);">Stocked with +1/+2 weapons, shields, Light/Medium/Heavy armor, arcane foci, magic trinkets &amp; consumables (Belt: <strong>${beltUsed}/4</strong>).</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">100% Unweighted Gear Stock across all 12 classes &amp; rarity tiers (including rare golden <strong>Legendary Relics</strong>) + Potions &amp; Scrolls (Pouch: <strong>${beltUsed}/4</strong>).</div>
         </div>
-        <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Belt [I]</button>
+        <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Quick-Belts [I]</button>
       </div>
       <div class="camp-outfitter-grid" id="ct-services"></div>
+      <div style="margin-top:12px; padding-top:8px; border-top:2px solid #5a3c24;">
+        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; margin-bottom:5px;">Sell Spare Gear from Party Pack (+50% Gold)</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;" id="ct-sell-row"></div>
+      </div>
     `;
     wrap.querySelector('#ct-open-items')?.addEventListener('click', () => {
       this.audio.play('blip');
@@ -842,8 +879,9 @@ export class CampfireScreen implements Screen {
     const sHost = wrap.querySelector('#ct-services')!;
     for (const svc of ws.services) {
       const itemDef = svc.itemId ? ITEMS_BY_ID[svc.itemId] : null;
+      const isLeg = itemDef?.rarity === 'legendary';
       let profTagHtml = '';
-      if (itemDef?.proficiencyReq) {
+      if (itemDef?.proficiencyReq && !itemDef.universalMastery) {
         const profHeroes = run.activeParty.filter((h) => h.proficiencies.includes(itemDef.proficiencyReq!));
         profTagHtml =
           profHeroes.length > 0
@@ -852,13 +890,14 @@ export class CampfireScreen implements Screen {
       }
 
       const row = document.createElement('div');
-      row.className = 'event-choice-btn';
+      row.className = `event-choice-btn ${isLeg ? 'legendary-card-glow' : ''}`;
       row.style.cursor = 'default';
       row.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <strong style="font-size:12px;">${svc.name}</strong>
+          <strong style="font-size:12px; ${isLeg ? 'color:#6d4400;' : ''}">${isLeg ? '✦ ' : ''}${svc.name}</strong>
           <span class="wax-seal gold">${svc.costGold}G</span>
         </div>
+        ${isLeg ? `<div style="font-size:9.5px; font-weight:800; color:#8a5200; margin-top:2px;">LEGENDARY RELIC · BUILD-DEFINING ABILITY</div>` : ''}
         <div style="font-size:10.5px; color:var(--ink-muted); margin:4px 0 4px;">${svc.description}</div>
         ${profTagHtml ? `<div style="margin-bottom:6px;">${profTagHtml}</div>` : ''}
         <button type="button" class="retro-btn ${svc.purchased ? 'parchment-btn' : 'primary'}" ${svc.purchased || run.gold < svc.costGold ? 'disabled' : ''}>
@@ -872,6 +911,32 @@ export class CampfireScreen implements Screen {
         this.render();
       });
       sHost.appendChild(row);
+    }
+
+    const sellRow = wrap.querySelector('#ct-sell-row')!;
+    if (run.partyPack.length === 0) {
+      sellRow.innerHTML = `<span style="font-size:10.5px; color:var(--ink-muted);">Party Pack has no spare gear to sell.</span>`;
+    } else {
+      run.partyPack.forEach((it, idx) => {
+        const val = Math.max(4, Math.floor(it.costGold * 0.5));
+        const sb = document.createElement('button');
+        sb.type = 'button';
+        sb.className = `retro-btn parchment-btn ${it.rarity === 'legendary' ? 'legendary-card-glow' : ''}`;
+        sb.style.fontSize = '10px';
+        sb.disabled = Boolean(it.soulbound);
+        sb.textContent = it.soulbound
+          ? `${it.name} (Soulbound)`
+          : `Sell ${it.name} (+${val}G)`;
+        sb.addEventListener('click', () => {
+          const res = sellPackItem(run, idx);
+          this.audio.play(res.ok ? 'loot' : 'blip');
+          this.toast.show(
+            res.ok ? `Sold ${res.name ?? it.name} for +${res.gold}G!` : 'Cannot sell this item.',
+          );
+          this.render();
+        });
+        sellRow.appendChild(sb);
+      });
     }
 
     host.appendChild(wrap);

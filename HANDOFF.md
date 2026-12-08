@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 3 + Tabletop Parchment UI & Recursive Audio Overhaul** *(pushed to `main`)* |
-| **Build & Test Status** | `tsc --noEmit` (`0` errors); `src/sim/` & combat rendering untouched; 5 tabletop UI artworks in `public/assets/art/ui/` & recursive `virtual:audio-manifest` scanner live |
+| **Current Milestone** | **Milestone 5 — 12-Class Wildcard Expansion, Legendaries, Patron Continuity, 45 Events & Persistent 5e Economy** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: 45 Act 1–3 events, 3 lockstep Town stops, 12-class starter & Wildcard subclasses, Legendary Recruits/Relics, Patron Ascensions, 10/10 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -34,14 +34,14 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, Tabletop Brain AI, Alignment perks, 3-Act bestiary, Patron Blessings, Campfire Level-Up Hub (no Guild Promotions), 100% hands-off Auto DM Inspiration, Difficulty Modes, Wave 1 tuning, Act 1 Map & Events.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Pointer-Events Layering Law, Viewport Safe-Zone Budget, 15 screens, custom art kit, recursive filename-first audio discovery.
-- [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–4 progress checklist and deliverables.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Patron Continuity & Ascensions, 3-Act campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, Wildcard Subclass badges, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–5 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
 1. **100% Client-Side, 100% Hands-Off Active Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player has **zero mid-fight clicking** on sprites, overhead bubbles, or action buttons (DM Inspiration operates exclusively as an automatic safety net inside `CombatEngine` vetoing catastrophic blunders). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
 2. **Headless Simulation Isolation:** `src/sim/` and `src/data/` must contain **zero** `three`, `document`, or `window` imports (enforced via `tsconfig.sim.json` and `rg`/`grep` checks).
-3. **Campfire Level-Up Hub & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Camp Feats, AI pruning, and Long Rests occur at Campfires, and every branch of Act 1 is guaranteed to visit **exact 2 Campfire ranks** (Rank 4 & Rank 8, enforced by `verifyAct1CampfireInvariant`).
+3. **Unified Town Waystation & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Feats, Spell Drafts, AI Bias, and Long Rests occur at unified Camp/Town Waystations, and every branch of every Act is guaranteed to visit **exact 3 lockstep Camp/Town stops** (Ranks 3, 6 & 9, enforced by `verifyAct1CampfireInvariant`).
 4. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.callout-bubble.hero-windup`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs) keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons work cleanly.
 5. **Viewport Safe-Zone Budget:** Top Bar max `48px * var(--ui-scale)`, Bottom HUD max `155px * var(--ui-scale)`, `.roll-init-cta` cleared cleanly above `.hud-dock`, Combat Log collapsed by default (`Log [L]`), and `.tavern-bottom-dock` wrapping cleanly at `1280x800`.
 6. **GitHub Pages Relative Asset Base:** `vite.config.ts` keeps `base: './'` and all public art/audio paths use relative URLs (`./assets/art/...`, `./assets/audio/...`) so deployed assets resolve cleanly under `https://hembree8991-design.github.io/nat-1-chronicles/`.
@@ -51,6 +51,24 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 5: 12-Class Wildcard Subclasses, Named Legendary Recruits & Golden Relics, Patron Continuity, 45 Non-Repeating Events & Persistent 5e Action Economy (`main`)
+- **All 12 Starting Classes & Open Wildcard Subclass Pool (`src/sim/characterGen.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/campfireScreen.ts`):**
+  - Replaced hardcoded 4-class run-start party generation with a 4-distinct-class random draw across all 12 D&D 5e classes (`createStarterLevel3Party`, excluding Legendary Recruits) plus a one-time free Pre-Fight-1 **Class & Subclass Swap** on the `[I]` Roster Drawer.
+  - Decoupled subclasses into an Open Wildcard Pool (`Unbound / null`, `Standard Matching`, or `Cross-Class Anomaly`), safely gating parent-class resources (Ki/Rage/Wild Shape) so cross-class synergies (e.g., Fighter + *Hexblade*, Rogue + *Way of Shadow*) and cursed mismatches resolve cleanly without crashing, tagged with color-coded badges (`UNBOUND`, Standard, amber/crimson `⚡ ANOMALY`).
+- **Named Legendary Recruits & Golden-Hue Legendary Equipment (`src/data/items.ts`, `src/sim/characterGen.ts`, `src/sim/economy.ts`, `src/sim/combatEngine.ts`, `src/style.css`):**
+  - Added 12 MTG-style named `LEGENDARY_RECRUITS` (proper name + epithet, signature quirk, +1 Bonus Feat) appearing rarely in Town Tavern boards, Patron Ascensions, and `?` events, rendered with golden crown frames and callouts.
+  - Added 8 build-defining named Legendary Relics (`sunblade_dawn`, `bloodreaver_scythe`, `aegis_eternal_bastion`, `mantle_spell_sovereign`, `chronomancer_astrolabe`, `plate_unbroken_titan`, `quiver_infinite_stars`, `grimoire_shattered_weave`) integrated into 100% unweighted `pickUnweightedRandomGear`, styled with a distinct warm gold glow (`#f5c443` / `#ffd76b`), plus Outfitter +50% Pack sellback.
+- **Patron Continuity Across Acts 1–3 & 45 Non-Repeating `?` Events (`src/data/blessings.ts`, `src/data/events.ts`, `src/sim/eventResolver.ts`, `src/sim/mapGen.ts`, `src/screens/blessingScreen.ts`, `src/screens/actMapScreen.ts`, `src/screens/eventScreen.ts`, `src/app/saveManager.ts`, `public/assets/art/`):**
+  - Locked `selectedPatronId` on run start; Post-Boss Visitations (`phase: 'post_act'`) now present 2–3 exclusive **Patron Ascension Blessings** from that same chosen Patron after Act 1, Act 2, and Act 3 Bosses before advancing Acts or entering Endless Mode.
+  - Added 15 non-repeating `?` events per Act (45 total, deduplicated via `seenEventIds`), disposition wax-seal badges (`Fortune`, `Peril`, `Crossroads`, `Skill Check`), custom Act 1–3 & Event artwork (`public/assets/art/acts/`, `public/assets/art/events/`), inline interactive panels (Mirror stat swap, Profane Anvil mastery/melt, Spell-Stitcher graft, Crossroads Peddler upgrade), Blood-Ink cross-lane map paths, and Ambush encounters (`mimic_ambush`, `toll_bandits`). Fixed `SaveManager.loadMeta()` to preserve `highestEndlessWave` and `endlessUnlocked`.
+- **Persistent 5e Action Economy, 2-Slot Hero Quick-Belts, Hard/Hell Resource Punishments & Pre-Fight AI Resource Stance (`src/sim/types.ts`, `src/sim/rules5e.ts`, `src/sim/ai.ts`, `src/sim/combatEngine.ts`, `src/ui/stagingBar.ts`, `src/screens/combatScreen.ts`, `src/ui/hud.ts`, `src/ui/postCombatModal.ts`):**
+  - Persisted L1–6 Spell Slots, Warlock Pact Slots, and Class Charges across fights until Short/Long Rest; wired auto-triggered 2-slot Hero Combat Quick-Belts, Reactions (*Shield*, *Counterspell*, *Uncanny Dodge*, *Riposte*, Opportunity Attacks), and Concentration Advantage.
+  - Added Hard/Hell punishments: Reinforcement Waves (`<=50%` enemy HP/count on Elite/Boss encounters), Phase-2 Boss Enrage (`<=40%` Boss HP + Legendary surge), Arcane Backlash Aura (`20 ft`, `1d6 * slotLevel` Psychic recoil on L3+ spells), Grievous Wounds (`-50%` healing for 1 cycle), and Potion Sickness (`-50%` healing after >1 potion).
+  - Added 3-way Pre-Fight **AI Resource Stance** toggle (`Unleash All` | `Balanced` | `Cantrips & Steel`) on `StagingBarUI`, L1–6 spell slot pips, and `GRIEVOUS WOUNDS` / `POTION SICKNESS` HUD chips.
+- **Docs & Verification (`docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`, `scripts/simSmoke.ts`, `HANDOFF.md`):**
+  - Synced all design/UI/roadmap docs and `scripts/simSmoke.ts`.
+  - `npm run typecheck`: `0` errors; `npm test`: all passed (45 Act 1–3 events, 3 lockstep Town stops, 12-class starter, Wildcard subclasses, Legendary Recruits/Relics, Patron Ascensions, 10/10 Act 1 Story E2E Boss clear); `npm run build`: `84 modules` built cleanly; decoupling check: `0` violations.
 
 ### 2026-12-08 — Tabletop Parchment & Wax-Seal UI Overhaul + Recursive Audio Discovery (`main`)
 - **Tabletop UI Art & Texture Kit (`public/assets/art/ui/`):** Generated 5 painted/HD-2D assets (`title_backdrop.png`, seamless `parchment_tile.png`, `altar_visitation.png`, `map_parchment.png`, `camp_town_bg.png`).
@@ -121,31 +139,33 @@ Full design and UI specifications live in the repository:
 
 ## 5. Current Status & Open Checklist
 
-### Milestones 1, 1.5, 2 & 3 (Act 1 Demo) Deliverables
-- [x] Master Specs synced (`docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`)
+### Milestones 1–5 Deliverables
+- [x] Master Specs synced (`docs/GDD.md`, `docs/UI_SPEC.md`, `docs/ROADMAP.md`, `HANDOFF.md`)
 - [x] Pure TypeScript 5e Simulation & Decoupled Data (`src/sim/`, `src/data/`, `0` Three.js/DOM imports)
-- [x] HD-2D Retro Dioramas & Pixel Sprites (`arena`, `courtyard`, `tavern`, `waystation`) + 11 Custom Fantasy Artworks (`public/assets/art/`)
-- [x] Title Theme Music (`public/assets/audio/music/title theme/first_light_particles.wav`) integrated
-- [x] Wave 1 gentle opener (`wave1`) & 4 Difficulty Modes (`Story` default, `Normal`, `Hard`, `Hell`)
-- [x] Guild Promotions removed; **Campfire Level-Up Hub** (`CAMPFIRE`: Long Rest XP cash-in, `+2` ASI, Camp Feats, AI Pruning, Camp Actions) with **exact 2 guaranteed Campfire ranks per Act 1 branch**
-- [x] **Patron Blessings** (`BLESSING_SELECT` at Run Start & Post-Act Boss Victory; 6 Blessings wired into `src/sim/`, Top Bar, and Character Sheet)
-- [x] **Full 9-Rank Act 1 Branching Map (`ACT_MAP`)**, **6 Act 1 `?` Events (`EVENT`)**, **Act 1 Boss (`Bugbear War-Chief`)**, and **Chronicle Summary (`RUN_SUMMARY`)**
-- [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net (zero mid-fight clicking)
+- [x] **12-Class Run-Start Party & Open Wildcard Subclass Pool** (4 distinct classes at L3 + Pre-Fight-1 free Class/Subclass Swap + Unbound / Matching / Cross-Class Anomaly subclasses)
+- [x] **Named Legendary Recruits (+1 Bonus Feat) & Golden-Hue Legendary Relics** integrated with 100% unweighted loot & Outfitter stock (+50% Pack sellback)
+- [x] **Same-Patron Continuity & Post-Boss Patron Ascension Visitations** across Acts 1–3 (`Level 3 → 12`, 3 lockstep Town stops per Act) + Endless Wave Simulator with persistent `highestEndlessWave`
+- [x] **45 Non-Repeating `?` Events (15 per Act)** with disposition seals, custom Act/Event art, inline interactive panels, Blood-Ink paths, and ambush battles
+- [x] **Persistent 5e Action Economy, 2-Slot Hero Quick-Belts, Reactions, Hard/Hell Resource Punishments & Pre-Fight AI Resource Stance Toggle** (`Unleash All` / `Balanced` / `Cantrips & Steel`)
+- [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of full Act 1 Demo on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 5 expansion on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **User Live Testing of Full Act 1 Demo on GitHub Pages:**
-   - User tests the complete Act 1 Demo loop (`New Run` → `Tavern Draft` → `Starting Patron Blessing` → `Act 1 Branching Map` → `Wave 1 & 2` → `? Events` & `Outpost` → `2 Guaranteed Campfires` with Leveling/ASI/Feats/AI Prune → `Act 1 Boss` → `Post-Act Blessing` → `Run Summary`) on `https://hembree8991-design.github.io/nat-1-chronicles/`.
-2. **Proceed to Milestone 4 — Acts 2–3, Persistent Save/Continue & Meta-Progression (`docs/ROADMAP.md`):**
-   - Implement `Continue Run` mid-Act run-state serialization in `SaveManager`.
-   - Build Acts 2 (`Sunken Catacombs`, Lvls 5–8) & 3 (`Obsidian Spire`, Lvls 9–12) maps, Bestiary, Bosses, and `RELIC_DRAFT`.
-   - Build `GUILD_HUB`, full `BESTIARY` (`B`), Ascension Tiers 1–10, and additional combat/campfire audio tracks.
+1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
+   - Verify 12-class random Level 3 starter party, Wildcard Subclass badges, and one-time Pre-Fight-1 Class/Subclass swap on `[I]` Roster Drawer.
+   - Verify Named Legendary Recruits in Town Tavern, Golden-Hue Legendary Relics in loot/Outfitter/Roster, and 2-slot Hero Quick-Belts + Pre-Fight AI Resource Stance toggle.
+   - Verify Patron Continuity across Acts 1–3 (`Post-Boss Patron Ascension Visitation`), 15 non-repeating `?` events with inline interactive panels, Hard/Hell resource punishments, and Endless Wave Simulator.
+2. **Future Polish Backlog (`docs/ROADMAP.md`):**
+   - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
+   - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.
+   - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.
+
 
 ---
 

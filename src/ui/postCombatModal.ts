@@ -1,3 +1,4 @@
+import type { GearItemDef } from '../data/items.ts';
 import type { BattleStatsTracker, UnitBattleStats } from '../sim/battleStats.ts';
 import { DIFFICULTIES, type DifficultyId } from '../sim/difficulty.ts';
 
@@ -71,6 +72,7 @@ export class PostCombatModalUI {
       xpEarned: number;
       strippedFallenCount: number;
       droppedItemName?: string;
+      droppedItem?: GearItemDef;
     } | null,
     difficulty: DifficultyId = 'story',
     ctx?: {
@@ -104,14 +106,29 @@ export class PostCombatModalUI {
             : 'PARTY WIPED';
     const titleColor = result === 'victory' ? '#3a1f0d' : 'var(--crimson)';
 
+    const isLegDrop = lootSummary?.droppedItem?.rarity === 'legendary';
+    const droppedStr = lootSummary?.droppedItemName
+      ? isLegDrop
+        ? ` · <span class="legendary-loot-pill">✦ LEGENDARY: ${lootSummary.droppedItemName}</span>`
+        : ` · Found ${lootSummary.droppedItemName}`
+      : '';
+
     const lootLine = lootSummary
-      ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} Roster XP${lootSummary.droppedItemName ? ` · Found ${lootSummary.droppedItemName}` : ''}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
+      ? `<strong>Spoils (${diffCfg.label}):</strong> +${lootSummary.goldEarned} Gold · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
       : 'Roster synced to Party Pack.';
+
+    const legCalloutHtml =
+      isLegDrop && lootSummary?.droppedItem
+        ? `<div class="legendary-card-glow" style="margin:6px 0 8px; padding:7px 10px; border-radius:4px;">
+             <div style="font-size:11.5px; font-weight:800; color:#6d4400;">✦ LEGENDARY RELIC DROPPED: ${lootSummary.droppedItem.name}</div>
+             <div style="font-size:10.5px; color:#3d2400;">${lootSummary.droppedItem.summary}</div>
+           </div>`
+        : '';
 
     const bossBannerHtml =
       bossCleared && mode === 'run'
         ? `<div class="post-boss-banner" style="background-image: linear-gradient(180deg, rgba(14,10,12,0.18), rgba(14,10,12,0.86)), url('./assets/art/boss_banner.png');">
-             <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Act ${actNum} Conquered — Claim Your Godly Boon Visitation!</span>
+             <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Act ${actNum} Conquered — Your Bound Patron Descends with Ascension Blessings!</span>
            </div>`
         : '';
 
@@ -126,7 +143,7 @@ export class PostCombatModalUI {
         : mode === 'run'
           ? result === 'victory'
             ? bossCleared
-              ? `<button type="button" id="pc-boss-blessing" class="retro-btn primary">Claim Act ${actNum} Victory Boon ▶</button>`
+              ? `<button type="button" id="pc-boss-blessing" class="retro-btn primary">Patron Ascension Visitation ▶</button>`
               : `<button type="button" id="pc-map" class="retro-btn primary">Continue on Act ${actNum} Map ▶</button>`
             : `<button type="button" id="pc-retry" class="retro-btn parchment-btn">Retry Battle</button>
                <button type="button" id="pc-summary" class="retro-btn parchment-btn">Chronicle Summary</button>
@@ -154,6 +171,7 @@ export class PostCombatModalUI {
       <div class="ledger-tally-box">
         ${lootLine}
       </div>
+      ${legCalloutHtml}
       <button type="button" id="pc-stats-toggle" class="retro-btn parchment-btn" style="margin-bottom:4px;">
         ${this.statsOpen ? 'Battle Stats ▾' : 'Battle Stats ▸'}
       </button>

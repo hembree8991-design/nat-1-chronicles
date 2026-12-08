@@ -1,11 +1,26 @@
+import { BLESSINGS } from '../data/blessings.ts';
 import type { DungeonEventChoice, DungeonEventDef, EventOutcomeSpec } from '../data/events.ts';
-import { CONSUMABLES_BY_ID, pickRandomGear } from '../data/items.ts';
-import { computeEffectiveSheet, type HeroCharacter } from './characterGen.ts';
+import {
+  CONSUMABLES_BY_ID,
+  getNextHigherRarity,
+  pickRandomGear,
+  pickUnweightedRandomGear,
+  type GearItemDef,
+} from '../data/items.ts';
+import { SPELLS } from '../data/spells.ts';
+import {
+  CLASS_SPECS,
+  computeEffectiveSheet,
+  generateLegendaryHero,
+  isHeroCaster,
+  type HeroCharacter,
+} from './characterGen.ts';
 import { SeededRng } from './dice.ts';
 import { getDifficultyConfig } from './difficulty.ts';
-import type { RunState } from './economy.ts';
+import { getPartyLevel, performRoadShortRest, type RunState } from './economy.ts';
+import { enableBloodInkMap, rerollNextTwoMapRows } from './mapGen.ts';
 import { mod } from './rules5e.ts';
-import type { AbilityScore } from './types.ts';
+import type { AbilityScore, EncounterId } from './types.ts';
 
 export interface EventResolutionResult {
   ok: boolean;
@@ -20,6 +35,8 @@ export interface EventResolutionResult {
   skillLabel?: string;
   narrative: string;
   effectsSummary: string[];
+  triggeredEncounterId?: EncounterId;
+  droppedItem?: GearItemDef;
 }
 
 function findBestHeroForAbility(
@@ -40,6 +57,165 @@ function findBestHeroForAbility(
     }
   }
   return { hero: best, bonus: bestBonus };
+}
+
+function grantConsumableToRun(run: RunState, cid: string): string {
+  const cons = CONSUMABLES_BY_ID[cid];
+  if (!cons) return '';
+  const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
+  if (emptyIdx >= 0) {
+    run.consumableBelt[emptyIdx] = { ...cons };
+    return `Belt: +${cons.name}`;
+  }
+  for (const h of run.activeParty) {
+    if (!h.quickBelt) h.quickBelt = [null, null];
+    const hSlot = h.quickBelt.findIndex((c) => c === null);
+    if (hSlot >= 0) {
+      h.quickBelt[hSlot] = { ...cons };
+      return `${h.name}'s Quick-Belt: +${cons.name}`;
+    }
+  }
+  run.gold += 8;
+  return `Belts full (+8 Gold instead of ${cons.name})`;
+}
+
+// === INLINE INTERACTIVE EVENT RESOLVERS ===
+
+export function applyMirrorStatSwap(
+  hero: HeroCharacter,
+  statA: AbilityScore,
+  statB: AbilityScore,
+  run: RunState,
+): { ok: boolean; msg: string } {
+  if (statA === statB) return { ok: false, msg: 'Pick two different Ability Scores to swap.' };
+  const tmp = hero.stats[statA];
+  hero.stats[statA] = hero.stats[statB];
+  hero.stats[statB] = tmp;
+  const sheet = computeEffectiveSheet(hero, run.blessings);
+  hero.maxHp = sheet.maxHp;
+  hero.currentHp = Math.min(hero.currentHp, hero.maxHp);
+  return {
+    ok: true,
+    msg: `${hero.name} swapped ${statA.toUpperCase()} (${hero.stats[statA]}) ↔ ${statB.toUpperCase()} (${hero.stats[statB]})!`,
+  };
+}
+
+export function applyProfaneForgeMastery(
+  run: RunState,
+  packIdx: number,
+): EventResolutionResult {
+  const item = run.partyPack[packIdx];
+  if (!item) {
+    return { ok: false, error: 'Select a Party Pack item.', passed: false, autoPassed: false, narrative: '', effectsSummary: [] };
+  }
+  item.universalMastery = true;
+  item.soulbound = true;
+  item.proficiencyReq = undefined;
+  item.summary = `[Universal Mastery · Soulbound] ${item.summary}`;
+  return {
+    ok: true,
+    passed: true,
+    autoPassed: false,
+    droppedItem: item,
+    narrative: `Violet runes sear into ${item.name}! All class and proficiency barriers dissolve—any hero can now wield it without penalty.`,
+    effectsSummary: [`Universal Mastery: ${item.name} (Soulbound)`],
+  };
+}
+
+export function applyProfaneForgeMelt(
+  run: RunState,
+  packIdx: number,
+): EventResolutionResult {
+  const item = run.partyPack[packIdx];
+  if (!item) {
+    return { ok: false, error: 'Select a Party Pack item.', passed: false, autoPassed: false, narrative: '', effectsSummary: [] };
+  }
+  const payout = Math.max(16, item.costGold * 2);
+  run.partyPack.splice(packIdx, 1);
+  run.gold += payout;
+  return {
+    ok: true,
+    passed: true,
+    autoPassed: false,
+    narrative: `The Profane Anvil reduces ${item.name} into pure molten bullion worth ${payout} Gold!`,
+    effectsSummary: [`Melted ${item.name}`, `+${payout} Gold`],
+  };
+}
+
+export function applySpellStitcherGraft(
+  hero: HeroCharacter,
+  spellId: string,
+  run: RunState,
+): EventResolutionResult {
+  const sp = SPELLS[spellId];
+  if (!sp || !hero.alive) {
+    return { ok: false, error: 'Invalid hero or spell.', passed: false, autoPassed: false, narrative: '', effectsSummary: [] };
+  }
+  const hpLoss = Math.max(3, Math.round(hero.baseMaxHp * 0.2));
+  hero.baseMaxHp = Math.max(8, hero.baseMaxHp - hpLoss);
+  const sheet = computeEffectiveSheet(hero, run.blessings);
+  hero.maxHp = sheet.maxHp;
+  hero.currentHp = Math.min(hero.currentHp, hero.maxHp);
+
+  if (isHeroCaster(hero)) {
+    if (!hero.preparedSpellIds.includes(spellId)) {
+      hero.preparedSpellIds.push(spellId);
+    }
+    hero.graftedSpellId = spellId;
+    return {
+      ok: true,
+      passed: true,
+      autoPassed: false,
+      narrative: `Silver Weave needles stitch ${sp.name} directly into ${hero.name}'s grimoire (-${hpLoss} Max HP, +1 Prepared Spell & 1/combat free cast)!`,
+      effectsSummary: [`${hero.name}: -${hpLoss} Max HP`, `+${sp.name} (1/combat free + Prepared)`],
+    };
+  }
+  hero.graftedSpellId = spellId;
+  return {
+    ok: true,
+    passed: true,
+    autoPassed: false,
+    narrative: `Arcane thread binds ${sp.name} into ${hero.name}'s sinew (-${hpLoss} Max HP, 1/combat free cast)!`,
+    effectsSummary: [`${hero.name}: -${hpLoss} Max HP`, `Grafted ${sp.name} (1/combat)`],
+  };
+}
+
+export function applyPeddlerUpgradeTrade(
+  run: RunState,
+  packIdx: number,
+  rng: SeededRng,
+): EventResolutionResult {
+  const oldItem = run.partyPack[packIdx];
+  if (!oldItem) {
+    return { ok: false, error: 'Select a Party Pack item to trade.', passed: false, autoPassed: false, narrative: '', effectsSummary: [] };
+  }
+  const nextRarity = getNextHigherRarity(oldItem.rarity);
+  run.partyPack.splice(packIdx, 1);
+  const newItem = pickUnweightedRandomGear(
+    rng,
+    1,
+    [oldItem.id, ...run.partyPack.map((i) => i.id)],
+    nextRarity,
+  )[0];
+  if (!newItem) {
+    run.gold += 35;
+    return {
+      ok: true,
+      passed: true,
+      autoPassed: false,
+      narrative: 'The Peddler was out of higher-tier relics and paid 35 Gold instead.',
+      effectsSummary: [`Traded ${oldItem.name}`, '+35 Gold'],
+    };
+  }
+  run.partyPack.push(newItem);
+  return {
+    ok: true,
+    passed: true,
+    autoPassed: false,
+    droppedItem: newItem,
+    narrative: `The Crossroads Peddler snaps his trunk shut and hands you ${newItem.name} (${newItem.rarity.toUpperCase()}) in exchange for ${oldItem.name}!`,
+    effectsSummary: [`Traded ${oldItem.name}`, `Received ${newItem.name} (${newItem.rarity.toUpperCase()})`],
+  };
 }
 
 export function resolveDungeonEventChoice(
@@ -93,6 +269,8 @@ export function resolveDungeonEventChoice(
     passed || !choice.onFailure ? choice.onSuccess : choice.onFailure;
   const effects: string[] = [];
   const diff = getDifficultyConfig(run.difficulty);
+  let narrative = spec.narrative;
+  let droppedItem: GearItemDef | undefined;
 
   if (choice.costGold) {
     effects.push(`-${choice.costGold} Gold`);
@@ -125,6 +303,11 @@ export function resolveDungeonEventChoice(
     effects.push(`+${spec.maxHpBonusAll} Max HP (All Heroes)`);
   }
 
+  if (spec.shortRest) {
+    performRoadShortRest(run);
+    effects.push('Road Short Rest (+50% HP, Pact & Short-Rest Charges Restored)');
+  }
+
   if (spec.healPct && spec.healPct > 0) {
     for (const h of [...run.activeParty, ...run.bench]) {
       if (!h.alive) continue;
@@ -132,6 +315,15 @@ export function resolveDungeonEventChoice(
       h.currentHp = Math.min(h.maxHp, h.currentHp + amt);
     }
     effects.push(`Healed ${Math.round(spec.healPct * 100)}% HP`);
+  }
+
+  if (spec.hpPctCostAll && spec.hpPctCostAll > 0) {
+    for (const h of run.activeParty) {
+      if (!h.alive) continue;
+      const loss = Math.max(1, Math.round(h.currentHp * spec.hpPctCostAll));
+      h.currentHp = Math.max(1, h.currentHp - loss);
+    }
+    effects.push(`-${Math.round(spec.hpPctCostAll * 100)}% Current HP (Active Party)`);
   }
 
   if (spec.damageAll && spec.damageAll > 0) {
@@ -142,6 +334,59 @@ export function resolveDungeonEventChoice(
     effects.push(`-${spec.damageAll} HP (Active Party)`);
   }
 
+  if (spec.damageDiceAll) {
+    const dmg = rng.roll(spec.damageDiceAll).total;
+    for (const h of run.activeParty) {
+      if (!h.alive) continue;
+      h.currentHp = Math.max(1, h.currentHp - dmg);
+    }
+    effects.push(`-${dmg} Trap Damage (${spec.damageDiceAll}) across Party`);
+  }
+
+  if (spec.woundedAll && spec.woundedAll > 0) {
+    for (const h of run.activeParty) {
+      if (!h.alive) continue;
+      h.woundedStacks = (h.woundedStacks ?? 0) + spec.woundedAll;
+    }
+    effects.push(`+${spec.woundedAll} Wounded Stack (Active Party)`);
+  }
+
+  if (spec.clearWounded) {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      h.woundedStacks = 0;
+    }
+    effects.push('Cleared All Wounded Stacks');
+  }
+
+  if (spec.tempHpFights) {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (!h.alive) continue;
+      h.tempHpFights = { amount: spec.tempHpFights.amount, fightsLeft: spec.tempHpFights.fights };
+    }
+    effects.push(`+${spec.tempHpFights.amount} Temp HP for ${spec.tempHpFights.fights} Fights`);
+  }
+
+  if (spec.stagedBuffAll) {
+    for (const h of run.activeParty) {
+      if (h.alive && !h.stagedBuffs.includes(spec.stagedBuffAll)) {
+        h.stagedBuffs.push(spec.stagedBuffAll);
+      }
+    }
+    effects.push(`Staged Party Buff: ${spec.stagedBuffAll.replace(/_/g, ' ')}`);
+  }
+
+  if (spec.cleansePatron) {
+    const darkIdx = run.blessings.findIndex((id) => BLESSINGS[id]?.sacrificial);
+    if (darkIdx >= 0) {
+      const removed = BLESSINGS[run.blessings[darkIdx]];
+      run.blessings.splice(darkIdx, 1);
+      effects.push(`Cleansed Sacrificial Pact: ${removed?.name ?? 'Dark Pact'}`);
+    } else {
+      effects.push('No Sacrificial Pact active — Altar blessed party with +1 Inspiration');
+      run.inspiration.cur = Math.min(run.inspiration.max, run.inspiration.cur + 1);
+    }
+  }
+
   if (spec.inspirationDelta && spec.inspirationDelta > 0) {
     run.inspiration.cur = Math.min(
       run.inspiration.max,
@@ -150,7 +395,63 @@ export function resolveDungeonEventChoice(
     effects.push(`+${spec.inspirationDelta} DM Inspiration`);
   }
 
-  if (spec.grantGearRarity && spec.grantGearRarity.length > 0) {
+  if (spec.rerollNextTwoRows) {
+    const count = rerollNextTwoMapRows(run.actMap, rng, run.seenEventIds);
+    effects.push(`Rerolled ${count} Upcoming Map Nodes`);
+  }
+
+  if (spec.enableBloodInkMap) {
+    enableBloodInkMap(run.actMap);
+    effects.push('Unlocked Diagonal Cross-Lane Pathing & Revealed Node Rewards');
+  }
+
+  if (spec.gambleAlchemist) {
+    if (rng.chance() < 0.5) {
+      for (const h of run.activeParty) {
+        if (!h.alive) continue;
+        const primary = CLASS_SPECS[h.classId].primaryStat;
+        h.stats[primary] = Math.min(20, h.stats[primary] + 1);
+        const sheet = computeEffectiveSheet(h, run.blessings);
+        h.maxHp = sheet.maxHp;
+      }
+      narrative = 'Golden fire surges harmlessly through every hero—permanently granting +1 Primary Ability Score across the party!';
+      effects.push('+1 Primary Stat (Permanent, All Active Heroes!)');
+    } else {
+      for (const h of run.activeParty) {
+        if (!h.alive) continue;
+        h.currentHp = Math.max(1, h.currentHp - 15);
+        h.woundedStacks = (h.woundedStacks ?? 0) + 1;
+      }
+      narrative = 'Caustic bile erupts from the vial! Every hero suffers 15 Acid damage and toxic sickness (+1 Wounded).';
+      effects.push('-15 Acid Damage & Poisoned/Wounded across Party');
+      passed = false;
+    }
+  }
+
+  if (spec.grantLegendaryRecruit) {
+    const ownedLegends = [...run.activeParty, ...run.bench]
+      .map((h) => h.legendaryTemplateId)
+      .filter((x): x is string => Boolean(x));
+    const hero = generateLegendaryHero(rng, getPartyLevel(run.activeParty), ownedLegends);
+    if (run.activeParty.length < 4) run.activeParty.push(hero);
+    else if (run.bench.length < 2) run.bench.push(hero);
+    else run.bench[run.bench.length - 1] = hero;
+    effects.push(`Recruited Legendary Hero: ${hero.name}, ${hero.epithet} (+${hero.bonusFeat})`);
+  }
+
+  if (spec.unweightedGearCount && spec.unweightedGearCount > 0) {
+    const items = pickUnweightedRandomGear(
+      rng,
+      spec.unweightedGearCount,
+      run.partyPack.map((i) => i.id),
+      spec.unweightedMinRarity,
+    );
+    for (const item of items) {
+      run.partyPack.push(item);
+      droppedItem = item;
+      effects.push(`Found ${item.name} (${item.rarity.toUpperCase()})`);
+    }
+  } else if (spec.grantGearRarity && spec.grantGearRarity.length > 0) {
     const item = pickRandomGear(
       rng,
       spec.grantGearRarity,
@@ -159,22 +460,28 @@ export function resolveDungeonEventChoice(
     )[0];
     if (item) {
       run.partyPack.push(item);
-      effects.push(`Found ${item.name} (${item.rarity})`);
+      droppedItem = item;
+      effects.push(`Found ${item.name} (${item.rarity.toUpperCase()})`);
     }
   }
 
   if (spec.grantConsumableId) {
-    const cons = CONSUMABLES_BY_ID[spec.grantConsumableId];
-    if (cons) {
-      const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
-      if (emptyIdx >= 0) {
-        run.consumableBelt[emptyIdx] = { ...cons };
-        effects.push(`Belt: +${cons.name}`);
-      } else {
-        run.gold += 6;
-        effects.push(`Belt full (+6 Gold instead of ${cons.name})`);
-      }
+    const msg = grantConsumableToRun(run, spec.grantConsumableId);
+    if (msg) effects.push(msg);
+  }
+  if (spec.grantConsumableIds) {
+    for (const cid of spec.grantConsumableIds) {
+      const msg = grantConsumableToRun(run, cid);
+      if (msg) effects.push(msg);
     }
+  }
+
+  if (spec.triggerEncounterId) {
+    run.pendingEventEncounterReward = {
+      minRarity: spec.encounterRewardMinRarity ?? 'uncommon',
+      nodeId: run.activeNodeId,
+    };
+    effects.push(`Ambush Battle: ${spec.triggerEncounterId.replace(/_/g, ' ')}`);
   }
 
   return {
@@ -187,7 +494,9 @@ export function resolveDungeonEventChoice(
     total,
     dc: choice.dc,
     skillLabel: choice.skillLabel,
-    narrative: spec.narrative,
+    narrative,
     effectsSummary: effects,
+    triggeredEncounterId: spec.triggerEncounterId,
+    droppedItem,
   };
 }

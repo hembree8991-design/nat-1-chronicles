@@ -1,5 +1,24 @@
 import type { RngLike } from '../sim/types.ts';
 
+export type PatronId =
+  | 'tymora'
+  | 'beshaba'
+  | 'oghma'
+  | 'talona'
+  | 'kossuth'
+  | 'umberlee'
+  | 'myrkul'
+  | 'mask'
+  | 'helm'
+  | 'tempus'
+  | 'mystra'
+  | 'bhaal'
+  | 'loviatar'
+  | 'vecna'
+  | 'asmodeus'
+  | 'ilmater'
+  | 'cyric';
+
 export type BlessingId =
   // Standard Rule-Bending Godly Boons (11)
   | 'tymora_wild_reroll'
@@ -20,6 +39,14 @@ export type BlessingId =
   | 'asmodeus_infernal_ledger'
   | 'ilmater_martyrdom'
   | 'cyric_fractured_mind'
+  // Patron Ascension Blessings (Post-Boss Act 1 / Act 2 / Act 3 escalations)
+  | 'asc_domain_wrath'
+  | 'asc_domain_aegis'
+  | 'asc_domain_relic'
+  | 'asc_domain_champion'
+  | 'asc_pact_overload'
+  | 'asc_pact_dominion'
+  | 'asc_pact_treasury'
   // Legacy compatibility IDs (kept for older tests/saves)
   | 'blessing_shadow'
   | 'blessing_mercy'
@@ -30,22 +57,317 @@ export type BlessingId =
 
 export interface BlessingDef {
   id: BlessingId;
+  patronId: PatronId;
   name: string;
   patron: string;
   domain: string;
   sigil: string;
   accent: string;
   sacrificial: boolean;
+  isAscension?: boolean;
   boonText: string;
   priceText?: string;
   summary: string;
   lore: string;
 }
 
+export interface PatronProfile {
+  id: PatronId;
+  name: string;
+  domain: string;
+  sigil: string;
+  accent: string;
+  sacrificial: boolean;
+  startingBoonId: BlessingId;
+  ascensionFlavor: {
+    wrathName: string;
+    aegisName: string;
+    relicName: string;
+    championName: string;
+    lore: string;
+  };
+}
+
+export const PATRON_PROFILES: Record<PatronId, PatronProfile> = {
+  tymora: {
+    id: 'tymora',
+    name: 'Tymora, Lady Luck',
+    domain: 'FORTUNE',
+    sigil: '❂',
+    accent: '#fbbf24',
+    sacrificial: false,
+    startingBoonId: 'tymora_wild_reroll',
+    ascensionFlavor: {
+      wrathName: "Tymora's Golden Cascade",
+      aegisName: "Tymora's Charmed Ward",
+      relicName: "Tymora's Jackpot Vault",
+      championName: "Tymora's Fated Champion",
+      lore: 'Luck favors the bold who keep rolling after the boss falls.',
+    },
+  },
+  beshaba: {
+    id: 'beshaba',
+    name: 'Beshaba, Maid of Misfortune',
+    domain: 'MISFORTUNE',
+    sigil: '⚅',
+    accent: '#c084fc',
+    sacrificial: false,
+    startingBoonId: 'beshaba_loaded_dice',
+    ascensionFlavor: {
+      wrathName: "Beshaba's Jinxed Ruin",
+      aegisName: "Beshaba's Hex Barrier",
+      relicName: "Beshaba's Stolen Reliquary",
+      championName: "Beshaba's Cursed Outcast",
+      lore: 'Every shattered boss crown invites deeper misfortune upon your next foes.',
+    },
+  },
+  oghma: {
+    id: 'oghma',
+    name: 'Oghma, Lord of Knowledge',
+    domain: 'KNOWLEDGE',
+    sigil: '✦',
+    accent: '#38bdf8',
+    sacrificial: false,
+    startingBoonId: 'oghma_forbidden_grimoire',
+    ascensionFlavor: {
+      wrathName: "Oghma's Runic Mastery",
+      aegisName: "Oghma's Foresight Bulwark",
+      relicName: "Oghma's Vaulted Codex",
+      championName: "Oghma's Lorekeeper Champion",
+      lore: 'With each conquered Act, another sealed folio opens in starlight.',
+    },
+  },
+  talona: {
+    id: 'talona',
+    name: 'Talona, Lady of Poison',
+    domain: 'PLAGUE',
+    sigil: '☣',
+    accent: '#4ade80',
+    sacrificial: false,
+    startingBoonId: 'talona_virulent_plague',
+    ascensionFlavor: {
+      wrathName: "Talona's Pandemic Surge",
+      aegisName: "Talona's Venom-Hardened Carapace",
+      relicName: "Talona's Blighted Reliquary",
+      championName: "Talona's Plague-Bearer",
+      lore: 'The contagion mutates and sharpens as the march deepens.',
+    },
+  },
+  kossuth: {
+    id: 'kossuth',
+    name: 'Kossuth, Lord of Flames',
+    domain: 'PYRE',
+    sigil: '🔥',
+    accent: '#f97316',
+    sacrificial: false,
+    startingBoonId: 'kossuth_pyrebrand',
+    ascensionFlavor: {
+      wrathName: "Kossuth's Conflagration",
+      aegisName: "Kossuth's Cinder Aegis",
+      relicName: "Kossuth's Crucible Spoils",
+      championName: "Kossuth's Ashborn Champion",
+      lore: 'Purified in bossfire, your flames burn hotter than obsidian.',
+    },
+  },
+  umberlee: {
+    id: 'umberlee',
+    name: 'Umberlee, Bitch Queen',
+    domain: 'TEMPEST',
+    sigil: '〰',
+    accent: '#22d3ee',
+    sacrificial: false,
+    startingBoonId: 'umberlee_crashing_tide',
+    ascensionFlavor: {
+      wrathName: "Umberlee's Maelstrom",
+      aegisName: "Umberlee's Abyssal Undertow",
+      relicName: "Umberlee's Sunken Hoard",
+      championName: "Umberlee's Storm-Crowned Herald",
+      lore: 'The storm swells into a hurricane as you breach the next Act.',
+    },
+  },
+  myrkul: {
+    id: 'myrkul',
+    name: 'Myrkul, Lord of Bones',
+    domain: 'HARVEST',
+    sigil: '☠',
+    accent: '#a78bfa',
+    sacrificial: false,
+    startingBoonId: 'myrkul_death_harvest',
+    ascensionFlavor: {
+      wrathName: "Myrkul's Scythe Ascension",
+      aegisName: "Myrkul's Ossuary Shell",
+      relicName: "Myrkul's Tomb Reliquary",
+      championName: "Myrkul's Pale Revenant",
+      lore: 'Every fallen warlord feeds the ledger of the pale crown.',
+    },
+  },
+  mask: {
+    id: 'mask',
+    name: 'Mask, Lord of Shadows',
+    domain: 'SHADOW',
+    sigil: '◈',
+    accent: '#818cf8',
+    sacrificial: false,
+    startingBoonId: 'mask_shadow_twin',
+    ascensionFlavor: {
+      wrathName: "Mask's Nightblade Ascension",
+      aegisName: "Mask's Umbral Shroud",
+      relicName: "Mask's Vault Heist",
+      championName: "Mask's Phantom Operative",
+      lore: 'Step through the boss’s falling shadow into the next Act unseen.',
+    },
+  },
+  helm: {
+    id: 'helm',
+    name: 'Helm, The Vigilant One',
+    domain: 'BASTION',
+    sigil: '⛨',
+    accent: '#facc15',
+    sacrificial: false,
+    startingBoonId: 'helm_bastion_tether',
+    ascensionFlavor: {
+      wrathName: "Helm's Righteous Smite",
+      aegisName: "Helm's Unyielding Citadel",
+      relicName: "Helm's Armory Decree",
+      championName: "Helm's Sworn Sentinel",
+      lore: 'The Watchful Eye elevates those who never yielded the line.',
+    },
+  },
+  tempus: {
+    id: 'tempus',
+    name: 'Tempus, Lord of Battles',
+    domain: 'WAR',
+    sigil: '⚔',
+    accent: '#ef4444',
+    sacrificial: false,
+    startingBoonId: 'tempus_bloodrush',
+    ascensionFlavor: {
+      wrathName: "Tempus's Warlord Ascendancy",
+      aegisName: "Tempus's Iron Vanguard",
+      relicName: "Tempus's Spoils of Victory",
+      championName: "Tempus's Battle-Born Legend",
+      lore: 'Honorable blood spilled in conquest demands sharper steel ahead.',
+    },
+  },
+  mystra: {
+    id: 'mystra',
+    name: 'Mystra, Mother of All Magic',
+    domain: 'WEAVE',
+    sigil: '✧',
+    accent: '#60a5fa',
+    sacrificial: false,
+    startingBoonId: 'mystra_spell_echo',
+    ascensionFlavor: {
+      wrathName: "Mystra's Grand Resonance",
+      aegisName: "Mystra's Silver Mantle",
+      relicName: "Mystra's Mythallar Relic",
+      championName: "Mystra's Chosen Arcanist",
+      lore: 'The Weave sings in higher octaves for those who shatter Act Wardens.',
+    },
+  },
+  bhaal: {
+    id: 'bhaal',
+    name: 'Bhaal, Lord of Murder',
+    domain: 'MURDER PACT',
+    sigil: '🩸',
+    accent: '#dc2626',
+    sacrificial: true,
+    startingBoonId: 'bhaal_crimson_tithe',
+    ascensionFlavor: {
+      wrathName: "Bhaal's Slaughter Ascension",
+      aegisName: "Bhaal's Blood-Drink Dominion",
+      relicName: "Bhaal's Red Offering",
+      championName: "Bhaal's Murder-Born Legend",
+      lore: 'The Lord of Murder rewards a boss’s skull with hungrier blades.',
+    },
+  },
+  loviatar: {
+    id: 'loviatar',
+    name: 'Loviatar, Maiden of Pain',
+    domain: 'AGONY PACT',
+    sigil: '⛓',
+    accent: '#be123c',
+    sacrificial: true,
+    startingBoonId: 'loviatar_agony_pact',
+    ascensionFlavor: {
+      wrathName: "Loviatar's Ecstasy of Ruin",
+      aegisName: "Loviatar's Scourge Ward",
+      relicName: "Loviatar's Iron Reliquary",
+      championName: "Loviatar's Flagellant Legend",
+      lore: 'Endure the lash of one Act to wield sharper agony in the next.',
+    },
+  },
+  vecna: {
+    id: 'vecna',
+    name: 'Vecna, The Whispered One',
+    domain: 'LICH PACT',
+    sigil: '◉',
+    accent: '#9333ea',
+    sacrificial: true,
+    startingBoonId: 'vecna_severed_eye',
+    ascensionFlavor: {
+      wrathName: "Vecna's Whispered Dominion",
+      aegisName: "Vecna's Phylactery Veil",
+      relicName: "Vecna's Forbidden Artifact",
+      championName: "Vecna's Undying Scholar",
+      lore: 'Secrets torn from fallen Act Lords empower the Whispered One’s chosen.',
+    },
+  },
+  asmodeus: {
+    id: 'asmodeus',
+    name: 'Asmodeus, Archduke of Nessus',
+    domain: 'INFERNAL PACT',
+    sigil: '⚖',
+    accent: '#b91c1c',
+    sacrificial: true,
+    startingBoonId: 'asmodeus_infernal_ledger',
+    ascensionFlavor: {
+      wrathName: "Asmodeus's Hellfire Clause",
+      aegisName: "Asmodeus's Iron Contract",
+      relicName: "Asmodeus's Sovereign Vault",
+      championName: "Asmodeus's Infernal Contractor",
+      lore: 'Every conquered Act compounds your infernal dividend.',
+    },
+  },
+  ilmater: {
+    id: 'ilmater',
+    name: 'Ilmater, The Crying God',
+    domain: 'MARTYR PACT',
+    sigil: '✚',
+    accent: '#e11d48',
+    sacrificial: true,
+    startingBoonId: 'ilmater_martyrdom',
+    ascensionFlavor: {
+      wrathName: "Ilmater's Burden of Grace",
+      aegisName: "Ilmater's Unbreakable Vow",
+      relicName: "Ilmater's Sacred Reliquary",
+      championName: "Ilmater's Sworn Martyr",
+      lore: 'Those who bear the wounds of an Act receive deeper grace.',
+    },
+  },
+  cyric: {
+    id: 'cyric',
+    name: 'Cyric, Prince of Lies',
+    domain: 'MADNESS PACT',
+    sigil: '✺',
+    accent: '#991b1b',
+    sacrificial: true,
+    startingBoonId: 'cyric_fractured_mind',
+    ascensionFlavor: {
+      wrathName: "Cyric's Delirium Spike",
+      aegisName: "Cyric's Mirror Illusion",
+      relicName: "Cyric's Stolen Crown-Spoil",
+      championName: "Cyric's Unhinged Prodigy",
+      lore: 'Sanity fractures further—and strikes twice as fast.',
+    },
+  },
+};
+
 export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   // === 11 STANDARD RULE-BENDING GODLY BOONS ===
   tymora_wild_reroll: {
     id: 'tymora_wild_reroll',
+    patronId: 'tymora',
     name: "Tymora's Wild Re-Roll",
     patron: 'Tymora, Lady Luck',
     domain: 'FORTUNE',
@@ -60,6 +382,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   beshaba_loaded_dice: {
     id: 'beshaba_loaded_dice',
+    patronId: 'beshaba',
     name: "Beshaba's Loaded Dice",
     patron: 'Beshaba, Maid of Misfortune',
     domain: 'MISFORTUNE',
@@ -74,6 +397,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   oghma_forbidden_grimoire: {
     id: 'oghma_forbidden_grimoire',
+    patronId: 'oghma',
     name: "Oghma's Forbidden Grimoire",
     patron: 'Oghma, Lord of Knowledge',
     domain: 'KNOWLEDGE',
@@ -88,6 +412,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   talona_virulent_plague: {
     id: 'talona_virulent_plague',
+    patronId: 'talona',
     name: "Talona's Virulent Plague",
     patron: 'Talona, Lady of Poison',
     domain: 'PLAGUE',
@@ -102,6 +427,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   kossuth_pyrebrand: {
     id: 'kossuth_pyrebrand',
+    patronId: 'kossuth',
     name: "Kossuth's Pyrebrand",
     patron: 'Kossuth, Lord of Flames',
     domain: 'PYRE',
@@ -116,6 +442,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   umberlee_crashing_tide: {
     id: 'umberlee_crashing_tide',
+    patronId: 'umberlee',
     name: "Umberlee's Crashing Tide",
     patron: 'Umberlee, Bitch Queen',
     domain: 'TEMPEST',
@@ -130,6 +457,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   myrkul_death_harvest: {
     id: 'myrkul_death_harvest',
+    patronId: 'myrkul',
     name: "Myrkul's Death Harvest",
     patron: 'Myrkul, Lord of Bones',
     domain: 'HARVEST',
@@ -144,6 +472,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   mask_shadow_twin: {
     id: 'mask_shadow_twin',
+    patronId: 'mask',
     name: "Mask's Shadow Twin",
     patron: 'Mask, Lord of Shadows',
     domain: 'SHADOW',
@@ -158,6 +487,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   helm_bastion_tether: {
     id: 'helm_bastion_tether',
+    patronId: 'helm',
     name: "Helm's Bastion Tether",
     patron: 'Helm, The Vigilant One',
     domain: 'BASTION',
@@ -172,6 +502,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   tempus_bloodrush: {
     id: 'tempus_bloodrush',
+    patronId: 'tempus',
     name: "Tempus's Bloodrush",
     patron: 'Tempus, Lord of Battles',
     domain: 'WAR',
@@ -186,6 +517,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   mystra_spell_echo: {
     id: 'mystra_spell_echo',
+    patronId: 'mystra',
     name: "Mystra's Spell-Echo",
     patron: 'Mystra, Mother of All Magic',
     domain: 'WEAVE',
@@ -202,6 +534,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   // === 6 SACRIFICIAL DARK-GOD PACTS ===
   bhaal_crimson_tithe: {
     id: 'bhaal_crimson_tithe',
+    patronId: 'bhaal',
     name: "Bhaal's Crimson Tithe",
     patron: 'Bhaal, Lord of Murder',
     domain: 'MURDER PACT',
@@ -218,6 +551,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   loviatar_agony_pact: {
     id: 'loviatar_agony_pact',
+    patronId: 'loviatar',
     name: "Loviatar's Agony Pact",
     patron: 'Loviatar, Maiden of Pain',
     domain: 'AGONY PACT',
@@ -234,6 +568,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   vecna_severed_eye: {
     id: 'vecna_severed_eye',
+    patronId: 'vecna',
     name: "Vecna's Severed Eye",
     patron: 'Vecna, The Whispered One',
     domain: 'LICH PACT',
@@ -250,6 +585,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   asmodeus_infernal_ledger: {
     id: 'asmodeus_infernal_ledger',
+    patronId: 'asmodeus',
     name: "Asmodeus's Infernal Ledger",
     patron: 'Asmodeus, Archduke of Nessus',
     domain: 'INFERNAL PACT',
@@ -266,6 +602,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   ilmater_martyrdom: {
     id: 'ilmater_martyrdom',
+    patronId: 'ilmater',
     name: "Ilmater's Martyrdom",
     patron: 'Ilmater, The Crying God',
     domain: 'MARTYR PACT',
@@ -282,6 +619,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   cyric_fractured_mind: {
     id: 'cyric_fractured_mind',
+    patronId: 'cyric',
     name: "Cyric's Fractured Mind",
     patron: 'Cyric, Prince of Lies',
     domain: 'MADNESS PACT',
@@ -297,9 +635,123 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     lore: 'Speed beyond reason—and reason is the first casualty.',
   },
 
+  // === PATRON ASCENSION BLESSINGS (Post-Boss Same-Patron Escalations) ===
+  asc_domain_wrath: {
+    id: 'asc_domain_wrath',
+    patronId: 'tempus',
+    name: 'Patron Ascension: Domain Wrath',
+    patron: 'Chosen Patron',
+    domain: 'ASCENSION · WRATH',
+    sigil: '✦',
+    accent: '#f59e0b',
+    sacrificial: false,
+    isAscension: true,
+    boonText:
+      'Party permanently gains +2 Weapon & Spell Attack, +2 Spell Save DC, and +1d6 bonus damage on every attack & offensive spell.',
+    summary: '+2 Atk/Spell DC and +1d6 damage across the party.',
+    lore: 'Your Patron’s domain swells to overwhelm the next Act.',
+  },
+  asc_domain_aegis: {
+    id: 'asc_domain_aegis',
+    patronId: 'helm',
+    name: 'Patron Ascension: Sanctified Aegis',
+    patron: 'Chosen Patron',
+    domain: 'ASCENSION · AEGIS',
+    sigil: '⛨',
+    accent: '#38bdf8',
+    sacrificial: false,
+    isAscension: true,
+    boonText:
+      'All heroes gain +15% Max HP, +2 AC, +2 to all Saving Throws, +1 Max DM Inspiration, and begin every fight with +12 Temporary HP.',
+    summary: '+15% Max HP, +2 AC/Saves, +1 Max Inspiration & +12 Temp HP each fight.',
+    lore: 'Your Patron wraps your champions in an unyielding Mantle of Ascension.',
+  },
+  asc_domain_relic: {
+    id: 'asc_domain_relic',
+    patronId: 'tymora',
+    name: 'Patron Ascension: Vault of Legend',
+    patron: 'Chosen Patron',
+    domain: 'ASCENSION · RELIC',
+    sigil: '👑',
+    accent: '#f5c443',
+    sacrificial: false,
+    isAscension: true,
+    boonText:
+      'Immediately bestows 1 guaranteed Golden Legendary Equipment relic into your Party Pack, +85 Gold, and refills all Spell Slots & Class Charges.',
+    summary: 'Grants 1 Legendary Equipment item, +85 Gold, and full resource recovery.',
+    lore: 'A relic forged at your Patron’s altar drops into your hands.',
+  },
+  asc_domain_champion: {
+    id: 'asc_domain_champion',
+    patronId: 'oghma',
+    name: 'Patron Ascension: Herald of Legend',
+    patron: 'Chosen Patron',
+    domain: 'ASCENSION · HERALD',
+    sigil: '★',
+    accent: '#fbbf24',
+    sacrificial: false,
+    isAscension: true,
+    boonText:
+      'Summons a named Legendary Recruit (with a Bonus Feat) directly to your roster (or grants +1 Bonus Feat to every living hero if roster is full) & heals 100% HP.',
+    summary: 'Recruits a Legendary Champion (or grants +1 Bonus Feat to all heroes) + full heal.',
+    lore: 'A fabled servant of your Patron answers the trumpet of your victory.',
+  },
+  asc_pact_overload: {
+    id: 'asc_pact_overload',
+    patronId: 'bhaal',
+    name: 'Dark Pact Escalation: Blood Overload',
+    patron: 'Dark Patron',
+    domain: 'ASCENDED PACT',
+    sigil: '🩸',
+    accent: '#dc2626',
+    sacrificial: true,
+    isAscension: true,
+    boonText:
+      'All heroes gain +25% faster Action cycles, +3 Attack & Spell DC, and Crits on 19–20 across weapons & spells.',
+    priceText:
+      'All heroes start each battle with 1 Wounded stack (-10% Max HP) until healed at Town.',
+    summary: 'BOON: +25% speed, +3 Atk/DC, 19–20 Crits | PRICE: Start fights with 1 Wounded stack.',
+    lore: 'Sign the second clause in deeper crimson.',
+  },
+  asc_pact_dominion: {
+    id: 'asc_pact_dominion',
+    patronId: 'vecna',
+    name: 'Dark Pact Escalation: Eldritch Dominion',
+    patron: 'Dark Patron',
+    domain: 'ASCENDED PACT',
+    sigil: '◉',
+    accent: '#9333ea',
+    sacrificial: true,
+    isAscension: true,
+    boonText:
+      '+1 bonus Spell Slot of Levels 1–4 for all casters, +1 Class Charge max for all martials, and +2d6 Necrotic/Psychic on first hit each turn.',
+    priceText:
+      'Healing received in combat is reduced by 20%.',
+    summary: 'BOON: +1 Slots/Charges & +2d6 bonus dmg | PRICE: -20% healing received.',
+    lore: 'Forbidden power floods every vein of your warband.',
+  },
+  asc_pact_treasury: {
+    id: 'asc_pact_treasury',
+    patronId: 'asmodeus',
+    name: 'Dark Pact Escalation: Sovereign Tithe',
+    patron: 'Dark Patron',
+    domain: 'ASCENDED PACT',
+    sigil: '⚖',
+    accent: '#b91c1c',
+    sacrificial: true,
+    isAscension: true,
+    boonText:
+      'Immediately claims 1 Golden Legendary Equipment item + 140 Gold + 1 extra Attunement slot (up to 4).',
+    priceText:
+      'Enemies gain +10% damage against your party while you carry over 100 Gold.',
+    summary: 'BOON: 1 Legendary Item + 140G + 4th Attunement | PRICE: Foes deal +10% dmg if >100G.',
+    lore: 'Greed sharpens both blade and predator.',
+  },
+
   // === LEGACY COMPATIBILITY ALIASES ===
   blessing_shadow: {
     id: 'blessing_shadow',
+    patronId: 'mask',
     name: 'Boon of the Shadow Veil',
     patron: 'Lord of Shadows',
     domain: 'SHADOW',
@@ -312,6 +764,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   blessing_mercy: {
     id: 'blessing_mercy',
+    patronId: 'ilmater',
     name: 'Grace of the Silver Chalice',
     patron: 'Lady of Mercy',
     domain: 'MERCY',
@@ -324,6 +777,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   blessing_war: {
     id: 'blessing_war',
+    patronId: 'tempus',
     name: 'Fury of the Iron Banner',
     patron: 'Lord of Battles',
     domain: 'WAR',
@@ -336,6 +790,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   blessing_arcane: {
     id: 'blessing_arcane',
+    patronId: 'mystra',
     name: 'Spark of the Weave',
     patron: 'Mistress of Magic',
     domain: 'ARCANE',
@@ -348,6 +803,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   blessing_bulwark: {
     id: 'blessing_bulwark',
+    patronId: 'helm',
     name: 'Aegis of the Mountain',
     patron: 'Soulforger',
     domain: 'BULWARK',
@@ -360,6 +816,7 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
   },
   blessing_fortune: {
     id: 'blessing_fortune',
+    patronId: 'tymora',
     name: 'Favor of the Laughing Coin',
     patron: 'Lady Luck',
     domain: 'FORTUNE',
@@ -439,4 +896,49 @@ export function pickBlessingChoices(
     chosen.push(remainder.shift()!);
   }
   return shuffleWithRng(chosen, rng);
+}
+
+/**
+ * Post-Boss Patron Continuity: returns 3 Patron Ascension Blessings exclusively from the
+ * player's chosen Patron (thematic escalations of their God's domain or Dark-God Sacrificial Pact).
+ */
+export function pickPatronAscensionChoices(
+  rng: RngLike,
+  patronId: PatronId,
+  owned: BlessingId[],
+): BlessingDef[] {
+  const profile = PATRON_PROFILES[patronId] ?? PATRON_PROFILES.tymora;
+  const isDark = profile.sacrificial;
+
+  const baseCandidates: BlessingId[] = isDark
+    ? ['asc_pact_overload', 'asc_pact_dominion', 'asc_pact_treasury', 'asc_domain_champion']
+    : ['asc_domain_wrath', 'asc_domain_aegis', 'asc_domain_relic', 'asc_domain_champion'];
+
+  const unseen = baseCandidates.filter((id) => !owned.includes(id));
+  const poolIds = unseen.length >= 3 ? unseen : baseCandidates;
+  const pickedIds = shuffleWithRng(poolIds, rng).slice(0, 3);
+
+  return pickedIds.map((id) => {
+    const base = BLESSINGS[id];
+    let thematicName = base.name;
+    if (id === 'asc_domain_wrath' || id === 'asc_pact_overload') {
+      thematicName = profile.ascensionFlavor.wrathName;
+    } else if (id === 'asc_domain_aegis' || id === 'asc_pact_dominion') {
+      thematicName = profile.ascensionFlavor.aegisName;
+    } else if (id === 'asc_domain_relic' || id === 'asc_pact_treasury') {
+      thematicName = profile.ascensionFlavor.relicName;
+    } else if (id === 'asc_domain_champion') {
+      thematicName = profile.ascensionFlavor.championName;
+    }
+    return {
+      ...base,
+      patronId: profile.id,
+      name: thematicName,
+      patron: profile.name,
+      domain: `${profile.domain} · ASCENSION`,
+      sigil: profile.sigil,
+      accent: profile.accent,
+      lore: profile.ascensionFlavor.lore,
+    };
+  });
 }

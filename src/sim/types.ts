@@ -72,6 +72,8 @@ export type TraitId =
   | 'none';
 
 export type AiBias = 'aggressive' | 'balanced' | 'protective';
+export type ResourceStance = 'unleash' | 'balanced' | 'conserve';
+export type SubclassOrigin = 'unbound' | 'matching' | 'cross_class';
 
 export type AbilityTag =
   | 'damage'
@@ -105,7 +107,9 @@ export type StatusKind =
   | 'raging'
   | 'invisible'
   | 'marked'
-  | 'banished';
+  | 'banished'
+  | 'grievous_wounds'
+  | 'potion_sickness';
 
 export interface Vec2 {
   x: number;
@@ -113,6 +117,13 @@ export interface Vec2 {
 }
 
 export type SpellSlotLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface ClassChargePool {
+  cur: number;
+  max: number;
+  restType: 'short' | 'long';
+  label?: string;
+}
 
 export interface AbilityDef {
   id: string;
@@ -136,6 +147,8 @@ export interface AbilityDef {
   avgDmg: number;
   effect: string;
   perFightLimit?: number;
+  chargeKey?: string;
+  restType?: 'short' | 'long';
   cooldownTurns?: number;
   minTurn?: number;
   attackBonus?: number;
@@ -256,7 +269,10 @@ export interface Unit {
   stagedBuffs?: string[];
   heroCharacterId?: string;
   classId?: string;
-  subclassName?: string;
+  subclassName?: string | null;
+  subclassOrigin?: SubclassOrigin;
+  isLegendary?: boolean;
+  epithet?: string;
   fightingStyle?: string;
   feats?: string[];
   sneakDice?: number;
@@ -267,6 +283,18 @@ export interface Unit {
   spellsCastThisFight?: number;
   bloodrushUsed?: boolean;
   isShadowDecoy?: boolean;
+  classCharges?: Record<string, ClassChargePool>;
+  quickBelt?: Array<{ id: string; name: string; effect: string; summary: string; costGold: number } | null>;
+  potionsDrunkThisFight?: number;
+  legendaryEffects?: string[];
+  arcaneBacklashAura?: boolean;
+  ignoreRangedMeleeDisadv?: boolean;
+  immuneProneRestrained?: boolean;
+  physicalDmgReduction?: number;
+  concAdvantage?: boolean;
+  timeSlipUsed?: boolean;
+  firstStrikeSurgeUsed?: boolean;
+  bastionReflectUsedThisCycle?: boolean;
 }
 
 export interface Summon {
@@ -618,7 +646,9 @@ export type EncounterId =
   | 'act3_skirmish'
   | 'act3_elite'
   | 'act3_boss'
-  | 'endless_wave';
+  | 'endless_wave'
+  | 'mimic_ambush'
+  | 'toll_bandits';
 
 export interface EncounterDef {
   id: EncounterId;

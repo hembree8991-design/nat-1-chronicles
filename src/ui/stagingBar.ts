@@ -1,6 +1,6 @@
 import { ENCOUNTERS } from '../data/encounters.ts';
 import { FORMATIONS, type FormationId } from '../data/formations.ts';
-import type { EncounterId } from '../sim/types.ts';
+import type { EncounterId, ResourceStance } from '../sim/types.ts';
 
 export interface StagingBarCallbacks {
   onEncounterChange: (id: EncounterId) => void;
@@ -9,7 +9,26 @@ export interface StagingBarCallbacks {
   onWaystation?: () => void;
   onBackToMap?: () => void;
   onRollInitiative: () => void;
+  onResourceStanceChange?: (stance: ResourceStance) => void;
 }
+
+const STANCE_OPTIONS: Array<{ id: ResourceStance; label: string; tip: string }> = [
+  {
+    id: 'unleash',
+    label: 'Unleash All',
+    tip: 'Burn high-level spell slots, class charges & Quick-Belt scrolls aggressively.',
+  },
+  {
+    id: 'balanced',
+    label: 'Balanced',
+    tip: 'Use slots and class charges smartly when impactful; conserve for Elites/Bosses.',
+  },
+  {
+    id: 'conserve',
+    label: 'Cantrips & Steel',
+    tip: 'Save spell slots & class charges for later battles; only emergency heals or life-saving Shield.',
+  },
+];
 
 export class StagingBarUI {
   private readonly topEl: HTMLElement;
@@ -20,6 +39,7 @@ export class StagingBarUI {
   private readonly resetBtn: HTMLButtonElement;
   private readonly shopBtn: HTMLButtonElement;
   private readonly mapBtn: HTMLButtonElement;
+  private readonly stanceBtns = new Map<ResourceStance, HTMLButtonElement>();
 
   constructor(parent: HTMLElement, private readonly cb: StagingBarCallbacks) {
     this.topEl = document.createElement('div');
@@ -63,6 +83,26 @@ export class StagingBarUI {
       formWrap.appendChild(b);
     });
 
+    const stanceWrap = document.createElement('div');
+    stanceWrap.className = 'stance-toggle-group';
+    const stanceLbl = document.createElement('span');
+    stanceLbl.className = 'stance-toggle-label';
+    stanceLbl.textContent = 'AI Stance:';
+    stanceWrap.appendChild(stanceLbl);
+    for (const opt of STANCE_OPTIONS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'retro-btn stance-pill';
+      b.textContent = opt.label;
+      b.dataset.tip = opt.tip;
+      b.addEventListener('click', () => {
+        b.blur();
+        this.cb.onResourceStanceChange?.(opt.id);
+      });
+      this.stanceBtns.set(opt.id, b);
+      stanceWrap.appendChild(b);
+    }
+
     this.resetBtn = document.createElement('button');
     this.resetBtn.className = 'retro-btn';
     this.resetBtn.textContent = 'New Seed';
@@ -95,6 +135,7 @@ export class StagingBarUI {
       this.runTitleEl,
       this.selectEl,
       formWrap,
+      stanceWrap,
       this.resetBtn,
       this.shopBtn,
       this.mapBtn,
@@ -116,6 +157,8 @@ export class StagingBarUI {
     encounterId: EncounterId,
     showHint: boolean,
     mode: 'run' | 'sandbox' = 'run',
+    act: 1 | 2 | 3 = 1,
+    resourceStance: ResourceStance = 'balanced',
   ): void {
     this.topEl.style.display = visible ? 'flex' : 'none';
     this.ctaBtn.style.display = visible ? 'block' : 'none';
@@ -126,7 +169,11 @@ export class StagingBarUI {
     this.runTitleEl.style.display = mode === 'run' ? 'inline-flex' : 'none';
     this.runTitleEl.textContent = ENCOUNTERS[encounterId].name;
     this.mapBtn.style.display = mode === 'run' ? 'inline-block' : 'none';
+    this.mapBtn.textContent = `Act ${act} Map`;
     this.hintEl.style.display = showHint ? 'inline' : 'none';
+    for (const [id, btn] of this.stanceBtns.entries()) {
+      btn.classList.toggle('active', id === resourceStance);
+    }
   }
 
   public dispose(): void {

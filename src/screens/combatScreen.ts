@@ -1,4 +1,5 @@
 import { FORMATIONS, type FormationId } from '../data/formations.ts';
+import type { GearItemDef } from '../data/items.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
@@ -72,6 +73,7 @@ export class CombatScreen implements Screen {
     xpEarned: number;
     strippedFallenCount: number;
     droppedItemName?: string;
+    droppedItem?: GearItemDef;
   } | null = null;
   private consumablePickerEl: HTMLElement | null = null;
   private readonly FIXED_DT = 1 / 30;
@@ -95,6 +97,13 @@ export class CombatScreen implements Screen {
       this.buildCustomHeroUnits(initialRun),
       initialRun.difficulty,
       initialRun.blessings,
+      {
+        act: initialRun.act,
+        endlessWave: initialRun.mode === 'endless' ? (initialRun.endless?.wave ?? 1) : 0,
+        endlessHazard: initialRun.endless?.hazardName ?? '',
+        startingGold: initialRun.gold,
+        resourceStance: initialRun.resourceStance,
+      },
     );
     this.stats.seedUnits(this.engine.units);
   }
@@ -177,6 +186,19 @@ export class CombatScreen implements Screen {
       onWaystation: () => this.router.goTo('RECRUITMENT'),
       onBackToMap: () => this.router.goTo('ACT_MAP'),
       onRollInitiative: () => this.startCombat(),
+      onResourceStanceChange: (stance) => {
+        const run = this.getRunState();
+        run.resourceStance = stance;
+        this.audio.play('blip');
+        this.toast.show(
+          stance === 'unleash'
+            ? 'AI Stance: Unleash All (burn high slots & charges).'
+            : stance === 'conserve'
+              ? 'AI Stance: Cantrips & Steel Only (save slots for later).'
+              : 'AI Stance: Balanced.',
+        );
+        this.refreshFromRunState();
+      },
     });
 
     this.benchDrawer = new BenchDrawerUI(this.uiRoot, {
@@ -312,6 +334,7 @@ export class CombatScreen implements Screen {
         endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
+        resourceStance: run.resourceStance,
       },
     );
     this.engine.inspiration = { ...run.inspiration };
@@ -350,6 +373,13 @@ export class CombatScreen implements Screen {
       this.buildCustomHeroUnits(run, preserved),
       run.difficulty,
       run.blessings,
+      {
+        act: run.act,
+        endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
+        endlessHazard: run.endless?.hazardName ?? '',
+        startingGold: run.gold,
+        resourceStance: run.resourceStance,
+      },
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -457,6 +487,7 @@ export class CombatScreen implements Screen {
         endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
+        resourceStance: run.resourceStance,
       },
     );
     this.engine.inspiration = { ...run.inspiration };
@@ -827,6 +858,8 @@ export class CombatScreen implements Screen {
       this.engine.encounterId,
       showHint,
       run.mode === 'endless' ? 'run' : run.mode,
+      run.act,
+      run.resourceStance,
     );
     this.benchDrawer?.setVisible(this.activeSubState === 'STAGING');
     this.benchDrawer?.sync(run);

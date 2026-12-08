@@ -10,6 +10,16 @@ export type ProficiencyId =
   | 'heavy_armor'
   | 'shields';
 
+export type LegendaryEffectId =
+  | 'sunblade_dawn'
+  | 'bloodreaver_scythe'
+  | 'aegis_eternal_bastion'
+  | 'mantle_spell_sovereign'
+  | 'chronomancer_astrolabe'
+  | 'plate_unbroken_titan'
+  | 'quiver_infinite_stars'
+  | 'grimoire_shattered_weave';
+
 export interface GearBonuses {
   attackBonus?: number;
   damageBonus?: number;
@@ -26,6 +36,11 @@ export interface GearBonuses {
   suppressMelee?: boolean;
   cursedLockMelee?: boolean;
   attackersDisadvantage?: boolean;
+  specialEffect?: LegendaryEffectId;
+  physicalDmgReduction?: number;
+  concAdvantage?: boolean;
+  ignoreRangedMeleeDisadv?: boolean;
+  immuneProneRestrained?: boolean;
 }
 
 export interface GearItemDef {
@@ -37,6 +52,9 @@ export interface GearItemDef {
   costGold: number;
   proficiencyReq?: ProficiencyId;
   isMagicWeapon?: boolean;
+  universalMastery?: boolean;
+  soulbound?: boolean;
+  legendaryEffectName?: string;
   summary: string;
   bonuses: GearBonuses;
 }
@@ -342,6 +360,145 @@ export const ITEMS: GearItemDef[] = [
     summary: '+45% Healing AI priority and +1 Spell Save DC.',
     bonuses: { healWeightMult: 1.45, spellDcBonus: 1 },
   },
+  // === NAMED LEGENDARY EQUIPMENT (Golden Hue + Build-Defining Mechanics) ===
+  {
+    id: 'sunblade_dawn',
+    name: 'Sunblade of the First Dawn',
+    slot: 'weapon',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 52,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    legendaryEffectName: 'Solar Surge',
+    summary: '+3 Atk/Dmg, +2d6 Radiant on hits; Crits stun foes for 4s & first strike each battle surges Action Timer +30%.',
+    bonuses: {
+      attackBonus: 3,
+      damageBonus: 3,
+      extraDamageDice: '2d6',
+      extraDamageType: 'radiant',
+      specialEffect: 'sunblade_dawn',
+    },
+  },
+  {
+    id: 'bloodreaver_scythe',
+    name: 'Bloodreaver, Scythe of the Cinder Lord',
+    slot: 'weapon',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 54,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    legendaryEffectName: 'Cinder Reap',
+    summary: '+3 Atk/Dmg, +1d8 Necrotic; every kill refunds 50% Action Timer and heals bearer for 2d6 HP.',
+    bonuses: {
+      attackBonus: 3,
+      damageBonus: 3,
+      extraDamageDice: '1d8',
+      extraDamageType: 'necrotic',
+      specialEffect: 'bloodreaver_scythe',
+    },
+  },
+  {
+    id: 'aegis_eternal_bastion',
+    name: 'Aegis of the Eternal Bastion',
+    slot: 'attunement',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 48,
+    proficiencyReq: 'shields',
+    legendaryEffectName: 'Force Riposte',
+    summary: 'Legendary Shield: +3 AC, +2 Saves; reflects 1d8 Force damage back at melee attackers once per cycle.',
+    bonuses: {
+      acBonus: 3,
+      saveBonus: 2,
+      specialEffect: 'aegis_eternal_bastion',
+    },
+  },
+  {
+    id: 'mantle_spell_sovereign',
+    name: 'Mantle of the Spell-Sovereign',
+    slot: 'armor',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 50,
+    proficiencyReq: 'light_armor',
+    legendaryEffectName: 'Arcane Ward',
+    summary: 'Light Armor AC 15 + DEX, Advantage on Concentration saves, & casting L2+ spells grants 1d6+4 Temp HP.',
+    bonuses: {
+      baseAc: 15,
+      spellDcBonus: 1,
+      concAdvantage: true,
+      specialEffect: 'mantle_spell_sovereign',
+    },
+  },
+  {
+    id: 'chronomancer_astrolabe',
+    name: "Chronomancer's Pocket Astrolabe",
+    slot: 'attunement',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 50,
+    legendaryEffectName: 'Time Slip',
+    summary: 'Arcane Focus: +2 Spell Atk/DC, +4 Initiative; 1/fight Reaction Time Slip surges Action Timer +35% when struck.',
+    bonuses: {
+      attackBonus: 2,
+      spellDcBonus: 2,
+      initBonus: 4,
+      specialEffect: 'chronomancer_astrolabe',
+    },
+  },
+  {
+    id: 'plate_unbroken_titan',
+    name: 'Plate of the Unbroken Titan',
+    slot: 'armor',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 55,
+    proficiencyReq: 'heavy_armor',
+    legendaryEffectName: 'Juggernaut',
+    summary: 'Heavy Armor: Flat AC 21, reduces all physical damage by 4, and grants Immunity to Prone & Restrained.',
+    bonuses: {
+      baseAc: 21,
+      maxDexBonus: 0,
+      physicalDmgReduction: 4,
+      immuneProneRestrained: true,
+      specialEffect: 'plate_unbroken_titan',
+    },
+  },
+  {
+    id: 'quiver_infinite_stars',
+    name: 'Quiver of Infinite Stars',
+    slot: 'attunement',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 48,
+    legendaryEffectName: 'Starlight Volley',
+    summary: '+2 Atk, +1d8 Force on weapon hits, and ranged attacks ignore melee-range Disadvantage.',
+    bonuses: {
+      attackBonus: 2,
+      extraDamageDice: '1d8',
+      extraDamageType: 'force',
+      ignoreRangedMeleeDisadv: true,
+      specialEffect: 'quiver_infinite_stars',
+    },
+  },
+  {
+    id: 'grimoire_shattered_weave',
+    name: 'Grimoire of the Shattered Weave',
+    slot: 'attunement',
+    rarity: 'legendary',
+    requiresAttunement: true,
+    costGold: 54,
+    legendaryEffectName: 'Spell Preservation',
+    summary: 'Legendary Focus: +2 Spell Atk & DC; 25% chance on any Level 1–3 spell cast to refund the Spell Slot.',
+    bonuses: {
+      attackBonus: 2,
+      spellDcBonus: 2,
+      suppressMelee: true,
+      specialEffect: 'grimoire_shattered_weave',
+    },
+  },
   // Cursed
   {
     id: 'berserker_axe',
@@ -367,6 +524,10 @@ export const SAMPLE_ITEMS = ITEMS;
 export type ConsumableEffect =
   | 'heal'
   | 'greater_heal'
+  | 'superior_heal'
+  | 'antitoxin'
+  | 'scroll_fireball'
+  | 'scroll_healing'
   | 'speed'
   | 'oil_sharpness'
   | 'resist_fire'
@@ -386,35 +547,63 @@ export const CONSUMABLES: ConsumableDef[] = [
     name: 'Potion of Healing',
     costGold: 5,
     effect: 'heal',
-    summary: 'Staging: Immediately restores 2d4+2 HP (avg 7) to a hero.',
+    summary: 'Belt/Staging: Restores 2d4+2 HP (avg 7). Combat AI auto-drinks below 45% HP.',
   },
   {
     id: 'potion_greater_healing',
     name: 'Greater Healing Potion',
     costGold: 9,
     effect: 'greater_heal',
-    summary: 'Staging: Immediately restores 4d4+4 HP (avg 14) to a hero.',
+    summary: 'Belt/Staging: Restores 4d4+4 HP (avg 14). Combat AI auto-drinks below 45% HP.',
+  },
+  {
+    id: 'potion_superior_healing',
+    name: 'Superior Healing Potion',
+    costGold: 15,
+    effect: 'superior_heal',
+    summary: 'Belt/Staging: Restores 8d4+8 HP (avg 28). Combat AI auto-drinks in critical danger.',
+  },
+  {
+    id: 'antitoxin',
+    name: 'Vial of Antitoxin',
+    costGold: 7,
+    effect: 'antitoxin',
+    summary: 'Belt/Staging: Cleanses Poisoned and grants Poison Resistance for the battle.',
+  },
+  {
+    id: 'scroll_fireball',
+    name: 'Spell Scroll: Fireball',
+    costGold: 14,
+    effect: 'scroll_fireball',
+    summary: 'Hero Quick-Belt: Combat AI auto-casts a free 6d6 Fireball without using a spell slot.',
+  },
+  {
+    id: 'scroll_healing',
+    name: 'Spell Scroll: Mass Healing',
+    costGold: 12,
+    effect: 'scroll_healing',
+    summary: 'Hero Quick-Belt: Combat AI auto-casts a 2d6+4 party heal when allies fall below 50% HP.',
   },
   {
     id: 'potion_speed',
     name: 'Potion of Speed',
     costGold: 10,
     effect: 'speed',
-    summary: 'Staging: Grants non-Concentration Haste for the next fight.',
+    summary: 'Belt/Staging: Grants non-Concentration Haste for the next fight.',
   },
   {
     id: 'oil_sharpness',
     name: 'Oil of Sharpness',
     costGold: 8,
     effect: 'oil_sharpness',
-    summary: 'Staging: +2 weapon attack & damage for the next fight.',
+    summary: 'Belt/Staging: +2 weapon attack & damage for the next fight.',
   },
   {
     id: 'elixir_resist_fire',
-    name: 'Elixir of Fire Resistance',
+    name: 'Resistance Elixir',
     costGold: 8,
     effect: 'resist_fire',
-    summary: 'Staging: Grants Fire Resistance (half Fireball/breath damage) next fight.',
+    summary: 'Belt/Staging: Grants Fire & Elemental Resistance (half damage) for the fight.',
   },
   {
     id: 'diamond_300gp',
@@ -429,6 +618,21 @@ export const CONSUMABLES_BY_ID: Record<string, ConsumableDef> = Object.fromEntri
   CONSUMABLES.map((c) => [c.id, c]),
 );
 
+const RARITY_RANK: Record<ItemRarity, number> = {
+  common: 0,
+  uncommon: 1,
+  rare: 2,
+  'very-rare': 3,
+  legendary: 4,
+  cursed: 1,
+};
+
+export function getNextHigherRarity(r: ItemRarity): ItemRarity {
+  if (r === 'common' || r === 'cursed') return 'uncommon';
+  if (r === 'uncommon') return 'rare';
+  return 'legendary';
+}
+
 export function pickRandomGear(
   rng: RngLike,
   rarities: ItemRarity[],
@@ -442,7 +646,30 @@ export function pickRandomGear(
   const out: GearItemDef[] = [];
   while (out.length < count && copy.length > 0) {
     const idx = Math.floor(rng.chance() * copy.length);
-    out.push(copy.splice(idx, 1)[0]);
+    out.push({ ...copy.splice(idx, 1)[0] });
+  }
+  return out;
+}
+
+/**
+ * 100% Unweighted Random Loot across all 12 classes and rarity tiers (including early Legendary rolls!).
+ * Optional minRarity enforces a floor (e.g., Rare+ -> uniform across Rare & Legendary items).
+ */
+export function pickUnweightedRandomGear(
+  rng: RngLike,
+  count: number,
+  excludeIds: string[] = [],
+  minRarity?: ItemRarity,
+): GearItemDef[] {
+  const minRank = minRarity ? RARITY_RANK[minRarity] : -1;
+  const pool = ITEMS.filter(
+    (it) => !excludeIds.includes(it.id) && (minRank < 0 || RARITY_RANK[it.rarity] >= minRank),
+  );
+  const copy = [...pool];
+  const out: GearItemDef[] = [];
+  while (out.length < count && copy.length > 0) {
+    const idx = Math.floor(rng.chance() * copy.length);
+    out.push({ ...copy.splice(idx, 1)[0] });
   }
   return out;
 }

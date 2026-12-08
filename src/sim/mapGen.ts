@@ -1,4 +1,4 @@
-import { ACT1_EVENTS } from '../data/events.ts';
+import { EVENTS_BY_ACT } from '../data/events.ts';
 import { SeededRng } from './dice.ts';
 import type { EncounterId } from './types.ts';
 
@@ -21,6 +21,7 @@ export interface MapNode {
   nextIds: string[];
   encounterId?: EncounterId;
   eventId?: string;
+  hiddenRewardHint?: string;
 }
 
 export interface ActMapState {
@@ -30,18 +31,25 @@ export interface ActMapState {
   currentNodeId: string | null;
   visitedNodeIds: string[];
   bossDefeated: boolean;
+  bloodInkActive?: boolean;
 }
 
 export const ACT_NAMES: Record<1 | 2 | 3, string> = {
   1: 'Act 1: The Shattered Borderlands (Lvl 3 → 6)',
-  2: 'Act 2: The Sunken Catacombs (Lvl 6 → 9)',
-  3: 'Act 3: The Obsidian Spire (Lvl 9 → 12)',
+  2: 'Act 2: The Sunken & Ashen Marches (Lvl 6 → 9)',
+  3: 'Act 3: The Shattered Sanctum & Abyssal Spire (Lvl 9 → 12)',
+};
+
+export const ACT_BACKDROPS: Record<1 | 2 | 3, string> = {
+  1: './assets/art/acts/act1_backdrop.png',
+  2: './assets/art/acts/act2_backdrop.png',
+  3: './assets/art/acts/act3_backdrop.png',
 };
 
 const ACT_BOSS_META: Record<1 | 2 | 3, { label: string; subtitle: string; enc: EncounterId }> = {
   1: { label: 'Bugbear War-Chief', subtitle: 'Act 1 Boss · Shattered Citadel', enc: 'miniboss' },
-  2: { label: 'Ossuary Dread-Chief', subtitle: 'Act 2 Boss · Sunken Sepulcher', enc: 'act2_boss' },
-  3: { label: 'Obsidian Arch-Warlord', subtitle: 'Final Act 3 Boss · Unlocks Endless Mode', enc: 'act3_boss' },
+  2: { label: 'Ossuary Dread-Chief', subtitle: 'Act 2 Boss · Sunken & Ashen Marches', enc: 'act2_boss' },
+  3: { label: 'Obsidian Arch-Warlord', subtitle: 'Act 3 Final Boss · Abyssal Spire (Unlocks Endless)', enc: 'act3_boss' },
 };
 
 const ACT_TIER_ENC: Record<1 | 2 | 3, { opener1: EncounterId; opener2: EncounterId; std: EncounterId; stdAlt: EncounterId; elite: EncounterId }> = {
@@ -59,7 +67,7 @@ const ACT_TIER_ENC: Record<1 | 2 | 3, { opener1: EncounterId; opener2: Encounter
  */
 export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
   const rng = new SeededRng(seed ^ (0x51a7 * act));
-  const eventPool = [...ACT1_EVENTS];
+  const eventPool = [...EVENTS_BY_ACT[act]];
   for (let i = eventPool.length - 1; i > 0; i--) {
     const j = Math.floor(rng.chance() * (i + 1));
     [eventPool[i], eventPool[j]] = [eventPool[j], eventPool[i]];
@@ -334,7 +342,76 @@ export function getReachableNodeIds(map: ActMapState): string[] {
     return map.nodes.filter((n) => n.rank === 1).map((n) => n.id);
   }
   const cur = getMapNode(map, map.currentNodeId);
-  return cur ? [...cur.nextIds] : [];
+  if (!cur) return [];
+  if (map.bloodInkActive) {
+    // Cartographer's Blood-Ink enables full cross-lane diagonal pathing to ANY node on the next rank!
+    const nextRankNodes = map.nodes.filter((n) => n.rank === cur.rank + 1).map((n) => n.id);
+    if (nextRankNodes.length > 0) return nextRankNodes;
+  }
+  return [...cur.nextIds];
+}
+
+export function enableBloodInkMap(map: ActMapState): void {
+  map.bloodInkActive = true;
+  const byRank = new Map<number, MapNode[]>();
+  for (const n of map.nodes) {
+    const arr = byRank.get(n.rank) ?? [];
+    arr.push(n);
+    byRank.set(n.rank, arr);
+    if (n.type === 'elite') {
+      n.hiddenRewardHint = 'Guaranteed Unweighted Rare+ Magic/Legendary Relic + High Gold';
+    } else if (n.type === 'combat') {
+      n.hiddenRewardHint = 'Gold Spoils + Unweighted Gear / Belt Consumable Roll';
+    } else if (n.type === 'event') {
+      n.hiddenRewardHint = `Event: ${(n.eventId ?? 'Mystery').replace(/_/g, ' ')}`;
+    } else if (n.type === 'campfire') {
+      n.hiddenRewardHint = '+1 Party Level, Full HP/Slot Rest, 12-Class Tavern & Outfitter';
+    } else if (n.type === 'boss') {
+      n.hiddenRewardHint = 'Act Boss Victory + Patron Ascension Visitation';
+    }
+  }
+  // Connect cross-lane diagonal edges visibly on the map for all remaining ranks
+  for (const n of map.nodes) {
+    if (n.rank >= 10) continue;
+    const nextRank = byRank.get(n.rank + 1) ?? [];
+    const merged = new Set([...n.nextIds, ...nextRank.map((t) => t.id)]);
+    n.nextIds = Array.from(merged);
+  }
+}
+
+export function rerollNextTwoMapRows(map: ActMapState, rng: SeededRng, seenEventIds: string[]): number {
+  const cur = getMapNode(map, map.currentNodeId);
+  const startRank = cur ? cur.rank + 1 : 2;
+  const targetRanks = [startRank, startRank + 1].filter((r) => r >= 2 && r <= 8 && r !== 3 && r !== 6);
+  const encs = ACT_TIER_ENC[map.act];
+  const unseenEvents = EVENTS_BY_ACT[map.act].filter((e) => !seenEventIds.includes(e.id));
+  const poolEvents = unseenEvents.length > 0 ? [...unseenEvents] : [...EVENTS_BY_ACT[map.act]];
+  let changed = 0;
+
+  for (const r of targetRanks) {
+    const row = map.nodes.filter((n) => n.rank === r);
+    for (const node of row) {
+      if (node.type === 'campfire' || node.type === 'boss') continue;
+      const roll = rng.chance();
+      const nextType: MapNodeType = roll < 0.34 ? 'event' : roll < 0.67 ? 'elite' : 'combat';
+      const ev = poolEvents.length > 0 ? poolEvents[Math.floor(rng.chance() * poolEvents.length)] : undefined;
+      const rebuilt = makeBranchNode(
+        map.act,
+        node.rank,
+        node.lane,
+        nextType,
+        nextType === 'elite' ? encs.elite : rng.chance() < 0.5 ? encs.std : encs.stdAlt,
+        () => ev?.id ?? EVENTS_BY_ACT[map.act][0].id,
+      );
+      node.type = rebuilt.type;
+      node.label = rebuilt.label;
+      node.subtitle = rebuilt.subtitle;
+      node.encounterId = rebuilt.encounterId;
+      node.eventId = rebuilt.eventId;
+      changed++;
+    }
+  }
+  return changed;
 }
 
 /** Verifies every path from Rank 1 to Rank 10 Boss visits exact 3 Rest/Town hubs per Act. */

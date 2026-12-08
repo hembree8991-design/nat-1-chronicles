@@ -1,22 +1,31 @@
 import { BACKGROUNDS } from '../data/backgrounds.ts';
-import type { BlessingId } from '../data/blessings.ts';
+import {
+  BLESSINGS,
+  type BlessingId,
+  type PatronId,
+} from '../data/blessings.ts';
 import {
   CONSUMABLES,
   CONSUMABLES_BY_ID,
-  ITEMS,
   ITEMS_BY_ID,
   pickRandomGear,
+  pickUnweightedRandomGear,
   type ConsumableDef,
   type GearItemDef,
+  type ItemRarity,
 } from '../data/items.ts';
 import { ALL_HERO_SPELL_IDS, SPELLS } from '../data/spells.ts';
 import {
+  CAMP_FEAT_POOL,
+  cloneSlots,
   computeEffectiveSheet,
   createLevel12EndlessParty,
   generateHero,
+  generateLegendaryHero,
   getMaxCastableSlotLevel,
   isHeroCaster,
   rerollPartyTymora,
+  restoreHeroResources,
   type HeroCharacter,
 } from './characterGen.ts';
 import { SeededRng } from './dice.ts';
@@ -26,7 +35,7 @@ import {
   type DifficultyId,
 } from './difficulty.ts';
 import { generateActMap, type ActMapState } from './mapGen.ts';
-import type { EncounterId, Unit } from './types.ts';
+import type { EncounterId, ResourceStance, Unit } from './types.ts';
 
 export interface MercenaryContract {
   id: string;
@@ -70,7 +79,11 @@ export interface RunState {
   gold: number;
   guildTier: 1 | 2 | 3 | 4 | 5;
   inspiration: { cur: number; max: number };
+  selectedPatronId: PatronId | null;
   blessings: BlessingId[];
+  seenEventIds: string[];
+  resourceStance: ResourceStance;
+  pendingEventEncounterReward?: { minRarity: ItemRarity; nodeId: string | null } | null;
   actMap: ActMapState;
   activeNodeId: string | null;
   campfiresUsed: number;
@@ -111,8 +124,9 @@ export function calculateHireCost(
   level: number,
   _guildTier = 1,
   hasNoble = false,
+  isLegendary = false,
 ): number {
-  const base = 6 + level * 3;
+  const base = (6 + level * 3) * (isLegendary ? 1.45 : 1);
   return Math.max(4, Math.round(base * (hasNoble ? 0.85 : 1)));
 }
 
@@ -158,7 +172,8 @@ export function createRunFromDraft(
   mode: 'run' | 'sandbox' | 'endless' = 'run',
   difficulty: DifficultyId = DEFAULT_DIFFICULTY,
 ): RunState {
-  const starterGear = pickRandomGear(rng, ['common', 'uncommon'], 3);
+  // 100% Unweighted starter pack rolls across all 12 classes and rarity tiers!
+  const starterGear = pickUnweightedRandomGear(rng, 3);
   return {
     mode,
     difficulty,
@@ -169,7 +184,11 @@ export function createRunFromDraft(
     gold: 35,
     guildTier: 1,
     inspiration: { cur: 2, max: 2 },
+    selectedPatronId: null,
     blessings: [],
+    seenEventIds: [],
+    resourceStance: 'balanced',
+    pendingEventEncounterReward: null,
     actMap: generateActMap(1, seed),
     activeNodeId: null,
     campfiresUsed: 0,
@@ -198,7 +217,11 @@ export function createEndlessRun(
   existingRun?: RunState,
 ): RunState {
   const party = existingRun
-    ? existingRun.activeParty.map((h) => ({ ...h, currentHp: h.maxHp, alive: true }))
+    ? existingRun.activeParty.map((h) => {
+        const copy = { ...h, currentHp: h.maxHp, alive: true };
+        restoreHeroResources(copy, 'long', existingRun.blessings);
+        return copy;
+      })
     : createLevel12EndlessParty(rng);
   const base = existingRun
     ? {
@@ -213,7 +236,7 @@ export function createEndlessRun(
 
   if (!existingRun) {
     base.gold = 90;
-    base.partyPack = pickRandomGear(rng, ['uncommon', 'rare'], 4);
+    base.partyPack = pickUnweightedRandomGear(rng, 4, [], 'uncommon');
     base.firstCombatStarted = true;
   }
   base.endless = {
@@ -251,22 +274,65 @@ export function grantBlessing(
   blessingId: BlessingId,
   rng: SeededRng = new SeededRng(run.seed + run.blessings.length * 73 + 19),
 ): void {
-  if (run.blessings.includes(blessingId)) return;
-  run.blessings.push(blessingId);
+  const def = BLESSINGS[blessingId];
+  if (def && !run.selectedPatronId && !def.isAscension) {
+    run.selectedPatronId = def.patronId;
+  }
 
-  if (blessingId === 'blessing_fortune' || blessingId === 'tymora_wild_reroll') {
+  if (!run.blessings.includes(blessingId)) {
+    run.blessings.push(blessingId);
+  }
+
+  if (blessingId === 'blessing_fortune' || blessingId === 'tymora_wild_reroll' || blessingId === 'asc_domain_aegis') {
     run.inspiration.max += 1;
     run.inspiration.cur = Math.min(run.inspiration.max, run.inspiration.cur + 1);
   }
   if (blessingId === 'tymora_wild_reroll') {
     rerollPartyTymora([...run.activeParty, ...run.bench], rng);
   }
-  if (blessingId === 'asmodeus_infernal_ledger') {
-    run.gold += 120;
+  if (blessingId === 'asmodeus_infernal_ledger' || blessingId === 'asc_pact_treasury') {
+    run.gold += blessingId === 'asc_pact_treasury' ? 140 : 120;
     for (const h of [...run.activeParty, ...run.bench]) {
       while (h.equipment.attunement.length < 4) {
         h.equipment.attunement.push(null);
       }
+    }
+  }
+  if (blessingId === 'asc_domain_relic' || blessingId === 'asc_pact_treasury') {
+    if (blessingId === 'asc_domain_relic') {
+      run.gold += 85;
+      for (const h of [...run.activeParty, ...run.bench]) {
+        if (h.alive) restoreHeroResources(h, 'long', run.blessings);
+      }
+    }
+    const leg = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id), 'legendary')[0];
+    if (leg) run.partyPack.push(leg);
+  }
+  if (blessingId === 'asc_domain_champion') {
+    const ownedLegends = [...run.activeParty, ...run.bench]
+      .map((h) => h.legendaryTemplateId)
+      .filter((x): x is string => Boolean(x));
+    const totalRoster = run.activeParty.length + run.bench.length;
+    if (totalRoster < 6) {
+      const hero = generateLegendaryHero(rng, getPartyLevel(run.activeParty), ownedLegends);
+      if (run.activeParty.length < 4) run.activeParty.push(hero);
+      else run.bench.push(hero);
+    } else {
+      for (const h of [...run.activeParty, ...run.bench]) {
+        if (!h.alive) continue;
+        const avail = CAMP_FEAT_POOL.filter((f) => !h.campFeats.includes(f.id));
+        if (avail.length > 0) {
+          h.campFeats.push(avail[Math.floor(rng.chance() * avail.length)].id);
+        }
+      }
+    }
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (h.alive) h.currentHp = h.maxHp;
+    }
+  }
+  if (blessingId === 'asc_pact_dominion') {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (h.alive) restoreHeroResources(h, 'long', run.blessings);
     }
   }
   if (blessingId === 'oghma_forbidden_grimoire' || blessingId === 'vecna_severed_eye') {
@@ -286,7 +352,6 @@ export function grantBlessing(
     }
   }
   if (blessingId === 'ilmater_martyrdom') {
-    // Strip any magic weapons automatically back to Party Pack
     for (const h of [...run.activeParty, ...run.bench]) {
       if (h.equipment.weapon?.isMagicWeapon) {
         run.partyPack.push(h.equipment.weapon);
@@ -341,7 +406,7 @@ export interface CampfireRestReport {
 
 /**
  * Unified Long Rest inside Camp/Town Waystation:
- * - Heals all living heroes to 100% HP and clears staged debuffs/Wounded stacks.
+ * - Restores 100% HP, clears all Wounded stacks, refills ALL Spell Slots (1-6), Pact Slots & Class Charges!
  * - Active heroes earn +1 interactive Level-Up (Level 3 -> 12 across 9 Rest/Town stops!).
  * - Bench heroes receive 80% passive XP catch-up (and earn a level when crossing threshold).
  */
@@ -358,6 +423,7 @@ export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
     h.maxHp = sheet.maxHp;
     h.currentHp = h.maxHp;
     h.stagedBuffs = [];
+    restoreHeroResources(h, 'long', run.blessings);
     reports.push({
       heroId: h.id,
       heroName: h.name,
@@ -383,6 +449,7 @@ export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
     h.maxHp = sheet.maxHp;
     h.currentHp = h.maxHp;
     h.stagedBuffs = [];
+    restoreHeroResources(h, 'long', run.blessings);
     reports.push({
       heroId: h.id,
       heroName: h.name,
@@ -400,10 +467,20 @@ export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
   return reports;
 }
 
+/** Road Short Rest (e.g., Hearth of the Silver Harp): 50% HP heal + Short-Rest & Pact slot recovery. */
+export function performRoadShortRest(run: RunState): void {
+  for (const h of [...run.activeParty, ...run.bench]) {
+    if (!h.alive) continue;
+    h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.5));
+    restoreHeroResources(h, 'short', run.blessings);
+  }
+}
+
 export function applyEndlessPitStopHeal(run: RunState): void {
   for (const h of [...run.activeParty, ...run.bench]) {
     if (!h.alive) continue;
     h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.35));
+    restoreHeroResources(h, 'short', run.blessings);
   }
 }
 
@@ -483,7 +560,10 @@ export function equipFromPack(
   }
 
   const { hero } = found;
-  const maxAttune = run.blessings.includes('asmodeus_infernal_ledger') ? 4 : 3;
+  const maxAttune =
+    run.blessings.includes('asmodeus_infernal_ledger') || run.blessings.includes('asc_pact_treasury')
+      ? 4
+      : 3;
   while (hero.equipment.attunement.length < maxAttune) {
     hero.equipment.attunement.push(null);
   }
@@ -553,6 +633,56 @@ export function unequipToPack(
   return false;
 }
 
+export function sellPackItem(run: RunState, packIdx: number): { ok: boolean; gold: number; name?: string } {
+  const item = run.partyPack[packIdx];
+  if (!item || item.soulbound) return { ok: false, gold: 0 };
+  const gold = Math.max(4, Math.floor(item.costGold * 0.5));
+  run.partyPack.splice(packIdx, 1);
+  run.gold += gold;
+  return { ok: true, gold, name: item.name };
+}
+
+export function assignConsumableToHeroBelt(
+  run: RunState,
+  partyBeltIdx: number,
+  heroId: string,
+  heroSlotIdx?: 0 | 1,
+): { ok: boolean; message: string } {
+  const item = run.consumableBelt[partyBeltIdx];
+  const found = findHeroInRun(run, heroId);
+  if (!item || !found) return { ok: false, message: 'No consumable or hero.' };
+  const { hero } = found;
+  if (!hero.quickBelt) hero.quickBelt = [null, null];
+  const targetSlot =
+    heroSlotIdx !== undefined
+      ? heroSlotIdx
+      : hero.quickBelt[0] === null
+        ? 0
+        : hero.quickBelt[1] === null
+          ? 1
+          : 0;
+  const displaced = hero.quickBelt[targetSlot];
+  hero.quickBelt[targetSlot] = { ...item };
+  run.consumableBelt[partyBeltIdx] = displaced ? { ...displaced } : null;
+  return { ok: true, message: `Loaded ${item.name} into ${hero.name}'s Quick-Belt Slot ${targetSlot + 1}.` };
+}
+
+export function unequipHeroBeltConsumable(
+  run: RunState,
+  heroId: string,
+  heroSlotIdx: 0 | 1,
+): { ok: boolean; message: string } {
+  const found = findHeroInRun(run, heroId);
+  if (!found) return { ok: false, message: 'Hero not found.' };
+  const item = found.hero.quickBelt?.[heroSlotIdx];
+  if (!item) return { ok: false, message: 'Quick-Belt slot is empty.' };
+  const emptyParty = run.consumableBelt.findIndex((c) => c === null);
+  if (emptyParty < 0) return { ok: false, message: 'Party Consumable Pouch is full (4/4).' };
+  run.consumableBelt[emptyParty] = { ...item };
+  found.hero.quickBelt[heroSlotIdx] = null;
+  return { ok: true, message: `Returned ${item.name} from ${found.hero.name}'s Quick-Belt.` };
+}
+
 export function swapActiveBench(run: RunState, activeIdx: number, benchIdx: number): boolean {
   const a = run.activeParty[activeIdx];
   const b = run.bench[benchIdx];
@@ -577,6 +707,9 @@ export function useConsumable(
   if (item.effect === 'diamond') {
     return { ok: false, message: '300gp Diamond is reserved for Revivify/Temple Revival.' };
   }
+  if (item.effect === 'scroll_fireball' || item.effect === 'scroll_healing') {
+    return assignConsumableToHeroBelt(run, beltIdx, heroId);
+  }
 
   run.consumableBelt[beltIdx] = null;
 
@@ -590,6 +723,15 @@ export function useConsumable(
     hero.currentHp = Math.min(hero.maxHp, hero.currentHp + amt);
     return { ok: true, message: `${hero.name} drank Greater Healing Potion (+${amt} HP).` };
   }
+  if (item.effect === 'superior_heal') {
+    const amt = rng.roll('8d4+8').total;
+    hero.currentHp = Math.min(hero.maxHp, hero.currentHp + amt);
+    return { ok: true, message: `${hero.name} drank Superior Healing Potion (+${amt} HP).` };
+  }
+  if (item.effect === 'antitoxin') {
+    if (!hero.stagedBuffs.includes('antitoxin')) hero.stagedBuffs.push('antitoxin');
+    return { ok: true, message: `${hero.name} prepared Antitoxin (Poison Resistance) for next fight!` };
+  }
   if (!hero.stagedBuffs.includes(item.effect)) {
     hero.stagedBuffs.push(item.effect);
   }
@@ -597,19 +739,37 @@ export function useConsumable(
 }
 
 /**
- * Generates unified Town Tavern (4-5 mercenaries across ALL 12 classes rolled at current party level)
- * and Town Outfitter & Armory (weapons, shields, armor, foci, trinkets & consumables).
+ * Generates unified Town Tavern (4-5 mercenaries across ALL 12 classes rolled at current party level,
+ * with Open Wildcard Subclasses AND rare Named Legendary Recruits!)
+ * and Town Outfitter & Armory (100% unweighted random loot including Legendary gear + consumables).
  */
 export function generateWaystation(run: RunState, rng: SeededRng): WaystationState {
   const flags = getPartyBackgroundFlags(run.activeParty);
   const partyLvl = getPartyLevel(run.activeParty);
   const targetCount = flags.hasCharlatan ? 5 : 4;
   const contracts: MercenaryContract[] = run.pinnedContracts.map((c) => ({ ...c, pinned: true }));
+  const ownedLegendIds = [
+    ...run.activeParty,
+    ...run.bench,
+    ...contracts.map((c) => c.hero),
+  ]
+    .map((h) => h.legendaryTemplateId)
+    .filter((id): id is string => Boolean(id));
+
+  let spawnedLegend = contracts.some((c) => c.hero.isLegendary);
+  const legendChance = run.act >= 3 ? 0.35 : run.act === 2 ? 0.28 : 0.22;
 
   while (contracts.length < targetCount) {
-    const costGold = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble);
-    const hero = generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: costGold });
-    if (run.blessings.includes('asmodeus_infernal_ledger')) {
+    const rollLegend = !spawnedLegend && rng.chance() < legendChance;
+    const costGold = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend);
+    const hero = rollLegend
+      ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, costGold)
+      : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: costGold });
+    if (rollLegend) {
+      spawnedLegend = true;
+      if (hero.legendaryTemplateId) ownedLegendIds.push(hero.legendaryTemplateId);
+    }
+    if (run.blessings.includes('asmodeus_infernal_ledger') || run.blessings.includes('asc_pact_treasury')) {
       while (hero.equipment.attunement.length < 4) hero.equipment.attunement.push(null);
     }
     contracts.push({
@@ -622,30 +782,8 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
   }
   run.pinnedContracts = [];
 
-  // Outfitter & Armory stock: 2 Weapons, 2 Armors, 2 Shields/Foci/Trinkets, 2 Consumables + Services
-  const rarities: Array<'common' | 'uncommon' | 'rare'> =
-    run.act >= 3 || run.mode === 'endless'
-      ? ['uncommon', 'rare']
-      : run.act === 2
-        ? ['common', 'uncommon', 'rare']
-        : ['common', 'uncommon'];
-
-  const pickBySlot = (slot: 'weapon' | 'armor' | 'attunement', n: number): GearItemDef[] => {
-    const pool = ITEMS.filter((it) => it.slot === slot && rarities.includes(it.rarity as 'common' | 'uncommon' | 'rare'));
-    const copy = [...pool];
-    const out: GearItemDef[] = [];
-    while (out.length < n && copy.length > 0) {
-      const idx = Math.floor(rng.chance() * copy.length);
-      out.push(copy.splice(idx, 1)[0]);
-    }
-    return out;
-  };
-
-  const armoryItems = [
-    ...pickBySlot('weapon', 2),
-    ...pickBySlot('armor', 2),
-    ...pickBySlot('attunement', 2),
-  ];
+  // Outfitter & Armory stock: 6 100% unweighted random gear items (can roll Legendary!) + 3 Consumables + Services
+  const armoryItems = pickUnweightedRandomGear(rng, 6);
 
   const services: GuildServiceOffer[] = [];
   for (const gear of armoryItems) {
@@ -660,8 +798,8 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     });
   }
 
-  const consPool = CONSUMABLES.slice(0, 5);
-  for (let i = 0; i < 2; i++) {
+  const consPool = CONSUMABLES.filter((c) => c.id !== 'diamond_300gp');
+  for (let i = 0; i < 3; i++) {
     const potOffer = consPool[(Math.floor(rng.chance() * consPool.length) + i) % consPool.length];
     services.push({
       id: `srv_cons_${nextEconId++}`,
@@ -713,10 +851,21 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
   const targetCount = flags.hasCharlatan ? 5 : 4;
   const pinned = run.waystation.contracts.filter((c) => c.pinned);
   const next: MercenaryContract[] = [...pinned];
+  const ownedLegendIds = [...run.activeParty, ...run.bench, ...pinned.map((c) => c.hero)]
+    .map((h) => h.legendaryTemplateId)
+    .filter((id): id is string => Boolean(id));
+  let spawnedLegend = pinned.some((c) => c.hero.isLegendary);
 
   while (next.length < targetCount) {
-    const hireCost = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble);
-    const hero = generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: hireCost });
+    const rollLegend = !spawnedLegend && rng.chance() < 0.25;
+    const hireCost = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend);
+    const hero = rollLegend
+      ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, hireCost)
+      : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: hireCost });
+    if (rollLegend) {
+      spawnedLegend = true;
+      if (hero.legendaryTemplateId) ownedLegendIds.push(hero.legendaryTemplateId);
+    }
     next.push({
       id: `ctr_${nextEconId++}`,
       hero,
@@ -823,14 +972,27 @@ export function buyGuildService(run: RunState, serviceId: string): { ok: boolean
   if (run.gold < srv.costGold) return { ok: false, msg: `Need ${srv.costGold}G.` };
 
   if (srv.kind === 'consumable' && srv.consumableId) {
-    const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
-    if (emptyIdx < 0) return { ok: false, msg: 'Consumable Belt is full (4/4)!' };
     const def = CONSUMABLES_BY_ID[srv.consumableId];
     if (!def) return { ok: false, msg: 'Unknown consumable.' };
-    run.gold -= srv.costGold;
-    srv.purchased = true;
-    run.consumableBelt[emptyIdx] = { ...def };
-    return { ok: true, msg: `Bought ${def.name} into Belt slot ${emptyIdx + 1}.` };
+    const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
+    if (emptyIdx >= 0) {
+      run.gold -= srv.costGold;
+      srv.purchased = true;
+      run.consumableBelt[emptyIdx] = { ...def };
+      return { ok: true, msg: `Bought ${def.name} into Party Pouch slot ${emptyIdx + 1}.` };
+    }
+    // Try placing directly into an active hero's 2-slot Quick-Belt if Party Pouch is full!
+    for (const h of run.activeParty) {
+      if (!h.quickBelt) h.quickBelt = [null, null];
+      const hSlot = h.quickBelt.findIndex((c) => c === null);
+      if (hSlot >= 0) {
+        run.gold -= srv.costGold;
+        srv.purchased = true;
+        h.quickBelt[hSlot] = { ...def };
+        return { ok: true, msg: `Loaded ${def.name} directly into ${h.name}'s Quick-Belt!` };
+      }
+    }
+    return { ok: false, msg: 'Party Pouch and all Hero Quick-Belts are full!' };
   }
 
   if (srv.kind === 'gear_crate' && srv.itemId) {
@@ -838,17 +1000,15 @@ export function buyGuildService(run: RunState, serviceId: string): { ok: boolean
     if (!def) return { ok: false, msg: 'Unknown item.' };
     run.gold -= srv.costGold;
     srv.purchased = true;
-    run.partyPack.push(def);
+    run.partyPack.push({ ...def });
     return { ok: true, msg: `Added ${def.name} to Party Pack.` };
   }
 
   if (srv.kind === 'inn_rest') {
     run.gold -= srv.costGold;
     srv.purchased = true;
-    for (const h of [...run.activeParty, ...run.bench]) {
-      if (h.alive) h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.5));
-    }
-    return { ok: true, msg: 'Field Medic patched the party (+50% HP).' };
+    performRoadShortRest(run);
+    return { ok: true, msg: 'Field Medic patched the party (+50% HP & Short-Rest charges).' };
   }
 
   if (srv.kind === 'temple_revive') {
@@ -858,7 +1018,8 @@ export function buyGuildService(run: RunState, serviceId: string): { ok: boolean
     srv.purchased = true;
     fallen.alive = true;
     fallen.currentHp = fallen.maxHp;
-    return { ok: true, msg: `${fallen.name} revived at full HP!` };
+    restoreHeroResources(fallen, 'long', run.blessings);
+    return { ok: true, msg: `${fallen.name} revived at full HP & resources!` };
   }
 
   return { ok: false, msg: 'Unsupported service.' };
@@ -870,7 +1031,13 @@ export function applyPostCombatSync(
   victory: boolean,
   rng: SeededRng,
   encounterId: EncounterId = 'wave1',
-): { goldEarned: number; xpEarned: number; strippedFallenCount: number; droppedItemName?: string } {
+): {
+  goldEarned: number;
+  xpEarned: number;
+  strippedFallenCount: number;
+  droppedItemName?: string;
+  droppedItem?: GearItemDef;
+} {
   run.firstCombatStarted = true;
   let strippedFallenCount = 0;
 
@@ -880,6 +1047,28 @@ export function applyPostCombatSync(
     if (!found) continue;
     const { hero } = found;
     hero.stagedBuffs = [];
+
+    // Persist remaining Spell Slots, Warlock Pact Slots, Class Charges, and 2-slot Quick-Belt!
+    if (run.mode !== 'sandbox') {
+      hero.currentSlots = cloneSlots(unit.slots);
+      if (unit.classCharges) {
+        hero.classCharges = Object.fromEntries(
+          Object.entries(unit.classCharges).map(([k, v]) => [k, { ...v }]),
+        );
+      }
+      if (unit.quickBelt) {
+        hero.quickBelt = unit.quickBelt.map((c) =>
+          c && CONSUMABLES_BY_ID[c.id] ? { ...CONSUMABLES_BY_ID[c.id] } : null,
+        );
+      }
+      const combatWounded = unit.statuses.find((s) => s.kind === 'wounded')?.stacks ?? 0;
+      const overloadWounded = run.blessings.includes('asc_pact_overload') ? 1 : 0;
+      hero.woundedStacks = Math.max(hero.woundedStacks ?? 0, Math.max(0, combatWounded - overloadWounded));
+      if (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0) {
+        hero.tempHpFights.fightsLeft -= 1;
+        if (hero.tempHpFights.fightsLeft <= 0) hero.tempHpFights = undefined;
+      }
+    }
 
     if (unit.state === 'dead') {
       hero.alive = false;
@@ -895,6 +1084,7 @@ export function applyPostCombatSync(
   let goldEarned = 0;
   let xpEarned = 0;
   let droppedItemName: string | undefined;
+  let droppedItem: GearItemDef | undefined;
 
   if (victory) {
     run.encountersWon += 1;
@@ -913,12 +1103,12 @@ export function applyPostCombatSync(
 
     const actGoldMult = 1 + (run.act - 1) * 0.35;
     const baseGold = isBoss
-      ? 36 + Math.floor(rng.chance() * 12)
+      ? 38 + Math.floor(rng.chance() * 14)
       : isElite
-        ? 22 + Math.floor(rng.chance() * 8)
+        ? 24 + Math.floor(rng.chance() * 8)
         : encounterId === 'wave1' || encounterId === 'wave2'
-          ? 12 + Math.floor(rng.chance() * 5)
-          : 16 + Math.floor(rng.chance() * 6);
+          ? 14 + Math.floor(rng.chance() * 5)
+          : 18 + Math.floor(rng.chance() * 6);
 
     goldEarned = Math.round(
       baseGold * actGoldMult * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult * fortuneMult,
@@ -936,27 +1126,45 @@ export function applyPostCombatSync(
       if (h.alive) h.xp += benchXp;
     }
 
-    if (isElite || isBoss) {
-      const rarities: Array<'uncommon' | 'rare'> = isBoss ? ['rare'] : ['uncommon', 'rare'];
-      const drop = pickRandomGear(rng, rarities, 1, run.partyPack.map((i) => i.id))[0];
+    // 100% Unweighted Random Loot across all 12 classes & rarity tiers!
+    if (run.pendingEventEncounterReward) {
+      const drop = pickUnweightedRandomGear(
+        rng,
+        1,
+        run.partyPack.map((i) => i.id),
+        run.pendingEventEncounterReward.minRarity,
+      )[0];
       if (drop) {
         run.partyPack.push(drop);
+        droppedItem = drop;
+        droppedItemName = drop.name;
+      }
+      run.pendingEventEncounterReward = null;
+    } else if (isElite || isBoss) {
+      const minR: ItemRarity = isBoss ? 'rare' : 'uncommon';
+      const drop = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id), minR)[0];
+      if (drop) {
+        run.partyPack.push(drop);
+        droppedItem = drop;
         droppedItemName = drop.name;
       }
     } else {
       const emptyBelt = run.consumableBelt.findIndex((c) => c === null);
-      if (emptyBelt >= 0 && rng.chance() < 0.5) {
+      if (emptyBelt >= 0 && rng.chance() < 0.38) {
         const pot = { ...CONSUMABLES_BY_ID.potion_healing };
         run.consumableBelt[emptyBelt] = pot;
         droppedItemName = pot.name;
       } else {
-        const drop = pickRandomGear(rng, ['common', 'uncommon'], 1, run.partyPack.map((i) => i.id))[0];
+        const drop = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id))[0];
         if (drop) {
           run.partyPack.push(drop);
+          droppedItem = drop;
           droppedItemName = drop.name;
         }
       }
     }
+  } else {
+    run.pendingEventEncounterReward = null;
   }
 
   // Asmodeus's Infernal Ledger Price: lose 15% of current Gold after every fight
@@ -965,5 +1173,7 @@ export function applyPostCombatSync(
     run.gold = Math.max(0, run.gold - tithe);
   }
 
-  return { goldEarned, xpEarned, strippedFallenCount, droppedItemName };
+  return { goldEarned, xpEarned, strippedFallenCount, droppedItemName, droppedItem };
 }
+
+export { pickRandomGear };

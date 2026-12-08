@@ -3059,3 +3059,138 @@ body {
   border: 1px solid #991b1b;
   color: #7f1d1d;
 }
+
+/* =====================================================================
+   EXPANSION STYLES: GOLDEN LEGENDARY HUE, WILDCARD SUBCLASSES,
+   INTERACTIVE EVENTS, RESOURCE CHIPS & AI RESOURCE STANCE TOGGLE
+   ===================================================================== */
+
+.wax-seal.arcane {
+  background: radial-gradient(circle at 34% 28%, #8b5cf6 0%, #5b21b6 68%, #2e1065 100%);
+  border-color: #240c4f;
+  color: #f5f3ff;
+}
+
+/* Golden Hue & Warm Gold Aura for Legendary Equipment & Relics */
+.inv-square-tile.rarity-legendary {
+  border: 2px solid #f5c443 !important;
+  background: linear-gradient(145deg, rgba(255, 244, 198, 0.96) 0%, rgba(245, 196, 67, 0.42) 65%, rgba(212, 146, 20, 0.48) 100%) !important;
+  box-shadow:
+    0 0 12px rgba(245, 196, 67, 0.78),
+    inset 0 0 8px rgba(255, 215, 107, 0.65) !important;
+  color: #422400;
+}
+
+.inv-square-tile.rarity-legendary .inv-square-tag {
+  color: #7a4a00;
+  font-weight: 800;
+}
+
+.legendary-card-glow {
+  border: 2px solid #f5c443 !important;
+  background: linear-gradient(180deg, rgba(255, 249, 224, 0.96) 0%, rgba(255, 232, 163, 0.76) 100%) !important;
+  box-shadow:
+    0 0 14px rgba(245, 196, 67, 0.65),
+    inset 0 0 10px rgba(255, 215, 107, 0.45) !important;
+}
+
+.legendary-hero-card {
+  border: 2.5px solid #f5c443 !important;
+  box-shadow:
+    0 0 16px rgba(245, 196, 67, 0.55),
+    inset 0 0 14px rgba(255, 215, 107, 0.35) !important;
+}
+
+.legendary-loot-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1.5px solid #f5c443;
+  background: linear-gradient(180deg, #fff5cc 0%, #f5c443 100%);
+  color: #3f2200;
+  font-weight: 800;
+  box-shadow: 0 0 8px rgba(245, 196, 67, 0.7);
+}
+
+/* Open Wildcard Subclass Status Badges */
+.sub-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sub-badge-unbound {
+  background: rgba(71, 85, 105, 0.16);
+  border: 1px solid #64748b;
+  color: #334155;
+}
+
+.sub-badge-matching {
+  background: rgba(22, 101, 52, 0.14);
+  border: 1px solid #15803d;
+  color: #14532d;
+}
+
+.sub-badge-anomaly {
+  background: linear-gradient(180deg, rgba(254, 215, 170, 0.85) 0%, rgba(254, 202, 202, 0.85) 100%);
+  border: 1px solid #b91c1c;
+  color: #7f1d1d;
+  box-shadow: 0 0 6px rgba(217, 119, 6, 0.35);
+}
+
+/* Persistent Spell Slot & Class Charge Chips in Roster Drawer */
+.resource-chip {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(30, 58, 138, 0.12);
+  border: 1px solid #3b82f6;
+  color: #1e3a8a;
+}
+
+.resource-chip.charge {
+  background: rgba(180, 83, 9, 0.14);
+  border-color: #b45309;
+  color: #78350f;
+}
+
+/* Event Interactive Selector Box */
+.event-interactive-panel {
+  padding: 9px 11px;
+  border: 2px dashed #7c3aed;
+  background: rgba(245, 240, 255, 0.72);
+  border-radius: 5px;
+}
+
+/* Pre-Fight AI Resource Stance Toggle in Staging Bar */
+.stance-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1px solid rgba(216, 180, 106, 0.45);
+  border-radius: 4px;
+  background: rgba(12, 14, 24, 0.55);
+}
+
+.stance-toggle-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+  margin-right: 2px;
+}
+
+.stance-pill {
+  font-size: 9.5px !important;
+  padding: 2px 6px !important;
+}
+

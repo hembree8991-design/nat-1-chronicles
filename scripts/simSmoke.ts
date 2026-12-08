@@ -1,14 +1,22 @@
 import { AppStateMachine } from '../src/app/stateMachine.ts';
-import { BLESSING_LIST, pickBlessingChoices } from '../src/data/blessings.ts';
-import { ACT1_EVENTS } from '../src/data/events.ts';
-import { ITEMS_BY_ID } from '../src/data/items.ts';
+import {
+  BLESSING_LIST,
+  pickBlessingChoices,
+  pickPatronAscensionChoices,
+} from '../src/data/blessings.ts';
+import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
+import { ITEMS_BY_ID, pickUnweightedRandomGear } from '../src/data/items.ts';
 import { BattleStatsTracker } from '../src/sim/battleStats.ts';
 import {
+  applyInteractiveLevelUp,
   buildHeroAbilities,
   CAMP_FEAT_POOL,
   computeBehaviorBar,
   computeEffectiveSheet,
+  createStarterLevel3Party,
   generateHero,
+  generateLegendaryHero,
+  getPendingLevelUps,
   heroToCombatUnit,
   pruneHeroAbility,
   roll4d6DropLowest,
@@ -394,28 +402,28 @@ console.log('Difficulty Modes (Story/Normal/Hard/Hell) & Wave 1 balance checks p
 
 // === Act 1 Demo Checks: Map Campfire Invariant, Blessings, 6 Events, Campfire Leveling, Full Act 1 Run ===
 
-// 1. Verify Act 1 Map guarantees EXACTLY 2 Campfire ranks across every branch on 20 seeds
+// 1. Verify Act 1 Map guarantees EXACTLY 3 lockstep Camp/Town ranks across every branch on 20 seeds
 for (let s = 1; s <= 20; s++) {
   const map = generateAct1Map(10000 + s * 97);
   const inv = verifyAct1CampfireInvariant(map);
-  if (!inv.ok || inv.minCampfires !== 2 || inv.maxCampfires !== 2) {
+  if (!inv.ok || inv.minCampfires !== 3 || inv.maxCampfires !== 3) {
     throw new Error(`Act 1 Campfire invariant violated for seed ${s}: ${JSON.stringify(inv)}`);
   }
 }
-console.log('Act 1 Map Campfire Invariant (exact 2 Campfires per branch across 20 seeds) passed!');
+console.log('Act 1 Map Campfire Invariant (exact 3 Camp/Town stops per branch across 20 seeds) passed!');
 
-// 2. Verify Blessings Pool & Combat/Economy Hooks
-if (BLESSING_LIST.length < 6) {
-  throw new Error(`Expected >= 6 blessings, found ${BLESSING_LIST.length}`);
+// 2. Verify Blessings Pool, Patron Continuity & Combat/Economy Hooks
+if (BLESSING_LIST.length < 17) {
+  throw new Error(`Expected >= 17 blessings, found ${BLESSING_LIST.length}`);
 }
 const bRng = new SeededRng(7001);
 const bChoices = pickBlessingChoices(bRng, [], 3);
 if (bChoices.length !== 3) throw new Error('pickBlessingChoices should return 3 distinct blessings');
 const bParty = [
-  generateHero(bRng, { level: 2, classId: 'fighter' }),
-  generateHero(bRng, { level: 2, classId: 'cleric' }),
-  generateHero(bRng, { level: 2, classId: 'rogue' }),
-  generateHero(bRng, { level: 2, classId: 'wizard' }),
+  generateHero(bRng, { level: 3, classId: 'fighter' }),
+  generateHero(bRng, { level: 3, classId: 'cleric' }),
+  generateHero(bRng, { level: 3, classId: 'rogue' }),
+  generateHero(bRng, { level: 3, classId: 'wizard' }),
 ];
 const baseHeroUnits = bParty.map((h, i) => heroToCombatUnit(h, { x: 14 + i * 6, y: 0 }, 0, []));
 const bulwarkUnits = bParty.map((h, i) => heroToCombatUnit(h, { x: 14 + i * 6, y: 0 }, 0, ['blessing_bulwark']));
@@ -449,69 +457,98 @@ const shadowSheet = computeEffectiveSheet(bParty[2], ['blessing_shadow']);
 if (shadowSheet.initBonus <= baseShadowSheet.initBonus) {
   throw new Error('Blessing of Shadow must boost skirmisher initiative');
 }
-// Ensure Shadow unit initializes cleanly in CombatEngine
 if (shadowEng.units[2].hp <= 0) {
   throw new Error('Shadow combat unit failed to initialize');
 }
-const fortRunA = createRunFromDraft(702, [generateHero(new SeededRng(702), { level: 1, classId: 'fighter' })], new SeededRng(702), 'run', 'normal');
+const fortRunA = createRunFromDraft(702, [generateHero(new SeededRng(702), { level: 3, classId: 'fighter' })], new SeededRng(702), 'run', 'normal');
 fortRunA.activeParty[0].background = 'soldier';
-const fortRunB = createRunFromDraft(702, [generateHero(new SeededRng(702), { level: 1, classId: 'fighter' })], new SeededRng(702), 'run', 'normal');
+const fortRunB = createRunFromDraft(702, [generateHero(new SeededRng(702), { level: 3, classId: 'fighter' })], new SeededRng(702), 'run', 'normal');
 fortRunB.activeParty[0].background = 'soldier';
 grantBlessing(fortRunB, 'blessing_fortune');
+if (!fortRunB.selectedPatronId) {
+  throw new Error('grantBlessing must lock selectedPatronId');
+}
+const ascChoices = pickPatronAscensionChoices(new SeededRng(703), fortRunB.selectedPatronId, fortRunB.blessings);
+if (ascChoices.length < 2) {
+  throw new Error('pickPatronAscensionChoices must return >= 2 Patron Ascension blessings');
+}
 const fortA = applyPostCombatSync(fortRunA, [heroToCombatUnit(fortRunA.activeParty[0], { x: 14, y: 0 }, 0)], true, new SeededRng(99), 'wave2');
 const fortB = applyPostCombatSync(fortRunB, [heroToCombatUnit(fortRunB.activeParty[0], { x: 14, y: 0 }, 0)], true, new SeededRng(99), 'wave2');
 if (fortB.goldEarned <= fortA.goldEarned) {
   throw new Error('Blessing of Fortune must increase Gold rewards');
 }
-console.log('All 6 Patron Blessings verified!');
+console.log('Patron Blessings & Same-Patron Ascension Continuity verified!');
 
-// 3. Verify all 6 Act 1 '?' Events resolve cleanly
-if (ACT1_EVENTS.length < 5) {
-  throw new Error(`Expected >= 5 Act 1 events, found ${ACT1_EVENTS.length}`);
+// 3. Verify 15 Events per Act (45 total) resolve cleanly
+if (EVENTS_BY_ACT[1].length !== 15 || EVENTS_BY_ACT[2].length !== 15 || EVENTS_BY_ACT[3].length !== 15) {
+  throw new Error(`Expected 15 events per Act, found ${EVENTS_BY_ACT[1].length}/${EVENTS_BY_ACT[2].length}/${EVENTS_BY_ACT[3].length}`);
 }
-for (const ev of ACT1_EVENTS) {
-  const eRng = new SeededRng(9001);
-  const evParty = [
-    generateHero(eRng, { level: 1, classId: 'fighter' }),
-    generateHero(eRng, { level: 1, classId: 'cleric' }),
-    generateHero(eRng, { level: 1, classId: 'rogue' }),
-    generateHero(eRng, { level: 1, classId: 'wizard' }),
-  ];
-  const evRun = createRunFromDraft(9001, evParty, eRng, 'run', 'story');
-  evRun.gold = 50; // ensure gold-gated choices can also be exercised
-  for (const ch of ev.choices) {
-    const res = resolveDungeonEventChoice(evRun, ev, ch, eRng);
-    if (!res.ok || !res.narrative) {
-      throw new Error(`Event ${ev.id} choice ${ch.id} failed resolution: ${res.error ?? 'empty narrative'}`);
+for (const actNum of [1, 2, 3] as const) {
+  for (const ev of EVENTS_BY_ACT[actNum]) {
+    const eRng = new SeededRng(9000 + actNum * 100);
+    const evParty = createStarterLevel3Party(eRng);
+    const evRun = createRunFromDraft(9001, evParty, eRng, 'run', 'story');
+    evRun.gold = 200;
+    for (const ch of ev.choices) {
+      const res = resolveDungeonEventChoice(evRun, ev, ch, eRng);
+      if (!res.ok || !res.narrative) {
+        throw new Error(`Act ${actNum} Event ${ev.id} choice ${ch.id} failed resolution: ${res.error ?? 'empty narrative'}`);
+      }
     }
   }
 }
-console.log(`All ${ACT1_EVENTS.length} Act 1 '?' Events verified!`);
+console.log(`All 45 Act 1–3 '?' Events (15 per Act) verified!`);
 
-// 4. Verify Campfire Level-Up Hub (Long Rest, XP cash-in, Stat/Feat Spend, AI Prune, Camp Action)
+// 4. Verify 12-Class Starter Party, Wildcard Subclasses, Legendary Recruits & Unweighted Legendary Loot
+{
+  const wRng = new SeededRng(4242);
+  const starter = createStarterLevel3Party(wRng);
+  const distinctClasses = new Set(starter.map((h) => h.classId));
+  if (starter.length !== 4 || distinctClasses.size !== 4) {
+    throw new Error('Starter party must have 4 distinct classes');
+  }
+  if (starter.some((h) => h.isLegendary)) {
+    throw new Error('Starter party must exclude Legendary Recruits');
+  }
+  const legHero = generateLegendaryHero(wRng, 6);
+  if (!legHero.isLegendary || !legHero.epithet || !legHero.bonusFeat || !legHero.campFeats.includes(legHero.bonusFeat)) {
+    throw new Error('Legendary Recruit must have epithet and +1 Bonus Feat');
+  }
+  const legGear = pickUnweightedRandomGear(wRng, 2, [], 'legendary');
+  if (legGear.length < 1 || legGear[0].rarity !== 'legendary') {
+    throw new Error('Unweighted gear pool must include named Legendary items');
+  }
+}
+console.log('12-Class Starter Party, Wildcard Subclasses, Legendary Recruits & Legendary Equipment verified!');
+
+// 5. Verify Campfire Level-Up Hub (Long Rest, Interactive Level-Up L3 -> L4, ASI/Feats, Prune, Camp Action)
 {
   const cRng = new SeededRng(5050);
   const cParty = [
-    generateHero(cRng, { level: 1, classId: 'fighter' }),
-    generateHero(cRng, { level: 1, classId: 'cleric' }),
-    generateHero(cRng, { level: 1, classId: 'rogue' }),
-    generateHero(cRng, { level: 1, classId: 'wizard' }),
+    generateHero(cRng, { level: 3, classId: 'fighter' }),
+    generateHero(cRng, { level: 3, classId: 'cleric' }),
+    generateHero(cRng, { level: 3, classId: 'rogue' }),
+    generateHero(cRng, { level: 3, classId: 'wizard' }),
   ];
   const cRun = createRunFromDraft(5050, cParty, cRng, 'run', 'story');
   cRun.activeParty[0].currentHp = 4;
-  cRun.activeParty.forEach((h) => (h.xp = 320)); // enough for Level 1 -> Level 3 (+2 Level-Up Points)
   const reports = performCampfireLongRest(cRun);
-  if (reports.length !== 4 || cRun.activeParty[0].level !== 3 || cRun.activeParty[0].levelUpPoints !== 2) {
-    throw new Error(`Campfire Long Rest leveling mismatch: ${JSON.stringify(reports[0])}`);
+  if (reports.length !== 4 || !reports[0].earnedInteractiveLevel) {
+    throw new Error(`Campfire Long Rest report mismatch: ${JSON.stringify(reports[0])}`);
   }
   if (cRun.activeParty[0].currentHp !== cRun.activeParty[0].maxHp) {
     throw new Error('Campfire Long Rest must heal to full HP');
+  }
+  const lvlRes = applyInteractiveLevelUp(cRun.activeParty[0], cRun.blessings, cRng);
+  if (lvlRes.newLevel !== 4 || cRun.activeParty[0].levelUpPoints < 1) {
+    throw new Error(`Interactive Level Up to L4 mismatch: ${JSON.stringify(lvlRes)}`);
   }
   cRun.activeParty[0].stats.str = 14;
   const strBefore = cRun.activeParty[0].stats.str;
   if (!spendLevelUpStat(cRun.activeParty[0], 'str') || cRun.activeParty[0].stats.str !== strBefore + 2) {
     throw new Error('spendLevelUpStat failed');
   }
+  cRun.activeParty[0].levelUpPoints += 1;
   if (!spendLevelUpFeat(cRun.activeParty[0], CAMP_FEAT_POOL[0].id) || !cRun.activeParty[0].campFeats.includes(CAMP_FEAT_POOL[0].id)) {
     throw new Error('spendLevelUpFeat failed');
   }
@@ -526,16 +563,16 @@ console.log(`All ${ACT1_EVENTS.length} Act 1 '?' Events verified!`);
     throw new Error('performCampAction sharpen failed');
   }
 }
-console.log('Campfire Level-Up Hub (Long Rest, ASI, Feats, Prune, Camp Action) verified!');
+console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, Prune, Camp Action) verified!');
 
-// 5. Full Act 1 Story Mode E2E Playthrough (Rank 1 -> 2 Campfires -> Rank 9 Act 1 Boss -> Post-Act Blessing)
+// 6. Full Act 1 Story Mode E2E Playthrough (Rank 1 -> 3 Town Stops -> Rank 10 Act 1 Boss -> Patron Ascension)
 {
   const e2eRng = new SeededRng(202604);
   const e2eParty = [
-    generateHero(e2eRng, { level: 1, classId: 'fighter' }),
-    generateHero(e2eRng, { level: 1, classId: 'cleric' }),
-    generateHero(e2eRng, { level: 1, classId: 'rogue' }),
-    generateHero(e2eRng, { level: 1, classId: 'wizard' }),
+    generateHero(e2eRng, { level: 3, classId: 'fighter' }),
+    generateHero(e2eRng, { level: 3, classId: 'cleric' }),
+    generateHero(e2eRng, { level: 3, classId: 'rogue' }),
+    generateHero(e2eRng, { level: 3, classId: 'wizard' }),
   ];
   const e2eRun = createRunFromDraft(202604, e2eParty, e2eRng, 'run', 'story');
   grantBlessing(e2eRun, 'blessing_war');
@@ -563,7 +600,10 @@ console.log('Campfire Level-Up Hub (Long Rest, ASI, Feats, Prune, Camp Action) v
       const units = e2eRun.activeParty.map((h, idx) =>
         heroToCombatUnit(h, slots[idx], 0, e2eRun.blessings),
       );
-      const eng = new CombatEngine(encId, 80000 + guard * 17, units, e2eRun.difficulty, e2eRun.blessings);
+      const eng = new CombatEngine(encId, 80000 + guard * 17, units, e2eRun.difficulty, e2eRun.blessings, {
+        act: e2eRun.act,
+        resourceStance: e2eRun.resourceStance,
+      });
       eng.inspiration.cur = e2eRun.inspiration.cur;
       eng.inspiration.max = e2eRun.inspiration.max;
       eng.startCombat();
@@ -582,8 +622,10 @@ console.log('Campfire Level-Up Hub (Long Rest, ASI, Feats, Prune, Camp Action) v
     } else if (node.type === 'campfire') {
       visitedCampfires++;
       performCampfireLongRest(e2eRun);
-      // Spend any level-up points on primary stats / CON / Tough feat
       for (const h of e2eRun.activeParty) {
+        if (getPendingLevelUps(h) > 0) {
+          applyInteractiveLevelUp(h, e2eRun.blessings, e2eRng);
+        }
         while (h.levelUpPoints > 0) {
           const primaryStat =
             h.classId === 'fighter' ? 'str' : h.classId === 'cleric' ? 'wis' : h.classId === 'rogue' ? 'dex' : 'int';
@@ -598,7 +640,7 @@ console.log('Campfire Level-Up Hub (Long Rest, ASI, Feats, Prune, Camp Action) v
       nodesCleared++;
     } else if (node.type === 'event') {
       const ev = ACT1_EVENTS.find((e) => e.id === node.eventId) ?? ACT1_EVENTS[0];
-      resolveDungeonEventChoice(e2eRun, ev, ev.choices[0], e2eRng);
+      resolveDungeonEventChoice(e2eRun, ev, ev.choices[ev.choices.length - 1], e2eRng);
       completeMapNode(e2eRun, nextId);
       nodesCleared++;
     } else if (node.type === 'outpost') {
@@ -608,17 +650,19 @@ console.log('Campfire Level-Up Hub (Long Rest, ASI, Feats, Prune, Camp Action) v
     }
   }
 
-  if (!e2eRun.act1Cleared || visitedCampfires !== 2 || nodesCleared !== 9) {
+  if (!e2eRun.act1Cleared || visitedCampfires !== 3 || nodesCleared !== 10) {
     throw new Error(
       `Act 1 E2E failed: cleared=${e2eRun.act1Cleared}, campfires=${visitedCampfires}, nodes=${nodesCleared}`,
     );
   }
-  grantBlessing(e2eRun, 'blessing_mercy');
+  const patronChoices = pickPatronAscensionChoices(e2eRng, e2eRun.selectedPatronId!, e2eRun.blessings);
+  grantBlessing(e2eRun, patronChoices[0].id, e2eRng);
   if (e2eRun.blessings.length !== 2) {
-    throw new Error('Expected 2 Blessings after Act 1 Boss Victory');
+    throw new Error('Expected 2 Blessings after Act 1 Boss Victory Patron Ascension');
   }
   console.log(
-    `Full Act 1 Story Mode E2E Playthrough PASSED! (9/9 nodes, ${visitedCampfires} Campfires, Final Levels: ${e2eRun.activeParty.map((h) => h.level).join('/')}, Gold: ${e2eRun.gold}g, Blessings: ${e2eRun.blessings.join(', ')})`,
+    `Full Act 1 Story Mode E2E Playthrough PASSED! (10/10 nodes, ${visitedCampfires} Town Stops, Final Levels: ${e2eRun.activeParty.map((h) => h.level).join('/')}, Gold: ${e2eRun.gold}g, Blessings: ${e2eRun.blessings.join(', ')})`,
   );
 }
+
 

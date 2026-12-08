@@ -148,4 +148,26 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
       { templateId: 'goblin_shaman', pos: { x: -40, y: -14 }, label: 'War Shaman' },
     ],
   },
+  // === EVENT AMBUSH ENCOUNTERS ===
+  mimic_ambush: {
+    id: 'mimic_ambush',
+    name: "The Mimic's Banquet",
+    subtitle: 'Event Ambush — Ravenous Banquet Mimic & Maw-Hounds (Guaranteed Rare+ Unweighted Drop)',
+    enemies: [
+      { templateId: 'mimic_chest', pos: { x: -14, y: 0 }, label: 'Gilded Banquet Mimic' },
+      { templateId: 'dire_wolf', pos: { x: -20, y: 14 }, label: 'Cellar Maw-Hound' },
+      { templateId: 'goblin_shaman', pos: { x: -36, y: -12 }, label: 'Cultist Steward' },
+    ],
+  },
+  toll_bandits: {
+    id: 'toll_bandits',
+    name: 'Ambush at the Sunken Toll',
+    subtitle: 'Event Ambush — Sunken Toll Highwaymen (Guaranteed Uncommon+ Drop)',
+    enemies: [
+      { templateId: 'toll_bandit', pos: { x: -16, y: 8 }, label: 'Toll Enforcer' },
+      { templateId: 'toll_bandit', pos: { x: -16, y: -8 }, label: 'Toll Cutthroat' },
+      { templateId: 'goblin_archer', pos: { x: -42, y: 12 }, label: 'Bridge Crossbowman' },
+      { templateId: 'goblin_shaman', pos: { x: -38, y: -10 }, label: 'Hex-Peddler' },
+    ],
+  },
 };

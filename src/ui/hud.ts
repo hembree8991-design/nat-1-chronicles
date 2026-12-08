@@ -201,7 +201,7 @@ export class HudUI {
       refs.timerFill.style.width = `${Math.min(100, Math.max(0, h.timer * 100))}%`;
 
       // Rebuild subrow only when signature changes (prevents tooltip flicker)
-      const slotSig = `${h.slots[1].cur}/${h.slots[2].cur}/${h.slots[3].cur}`;
+      const slotSig = `${h.slots[1].cur}/${h.slots[2].cur}/${h.slots[3].cur}/${h.slots[4]?.cur ?? 0}/${h.slots[5]?.cur ?? 0}/${h.slots[6]?.cur ?? 0}`;
       const concSig = h.concentration?.spellName ?? '';
       const stSig = h.statuses.map((s) => `${s.kind}:${s.stacks ?? 1}`).join(',');
       const dsSig = `${h.state}:${h.deathSaves.s}:${h.deathSaves.f}`;
@@ -251,9 +251,9 @@ export class HudUI {
       return;
     }
 
-    for (const lvl of [1, 2, 3] as const) {
+    for (const lvl of [1, 2, 3, 4, 5, 6] as const) {
       const pool = h.slots[lvl];
-      if (pool.max === 0) continue;
+      if (!pool || pool.max === 0) continue;
       const sg = document.createElement('span');
       sg.className = 'slot-group';
       sg.dataset.kw = 'spell_slots';
@@ -283,14 +283,14 @@ export class HudUI {
         st.kind === 'wounded' ||
         st.kind === 'lethargic' ||
         st.kind === 'restrained' ||
-        st.kind === 'prone';
+        st.kind === 'prone' ||
+        st.kind === 'grievous_wounds' ||
+        st.kind === 'potion_sickness';
       chip.className = `status-chip ${warn ? 'warn' : ''}`;
       const kw = statusToKeyword(st.kind);
       if (kw) chip.dataset.kw = kw;
-      chip.textContent =
-        st.stacks && st.stacks > 1
-          ? `${st.kind.toUpperCase()} x${st.stacks}`
-          : st.kind.toUpperCase();
+      const label = st.kind.replace('_', ' ').toUpperCase();
+      chip.textContent = st.stacks && st.stacks > 1 ? `${label} x${st.stacks}` : label;
       sub.appendChild(chip);
     }
   }
