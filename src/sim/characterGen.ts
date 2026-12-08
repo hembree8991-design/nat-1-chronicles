@@ -87,34 +87,105 @@ export function findSubclassOwner(subclassName: string | null | undefined): AnyC
   return ALL_SUBCLASSES.find((s) => s.name === subclassName)?.ownerClass;
 }
 
+export const SUBCLASS_DESCRIPTIONS: Record<string, string> = {
+  // Barbarian
+  'Path of the Berserker': 'Frenzied strikes channel Rage into relentless extra melee momentum and brutal heavy blows. (Requires Barbarian Rage.)',
+  'Path of the Totem Warrior': 'Spirit-warded Rage toughens defenses against nearly all incoming battlefield damage. (Requires Barbarian Rage.)',
+  'Path of Wild Magic': 'Entering Rage unleashes unpredictable arcane surges that bolster strikes and disrupt nearby foes. (Requires Barbarian Rage.)',
+  // Bard
+  'College of Lore': 'Master of arcane secrets and Cutting Words — bolsters spellcasting versatility and tactical disruption.',
+  'College of Valor': 'Skald of the frontline — blends martial poise, shields, and rallying combat inspiration.',
+  'College of Swords': 'Flourishing blade dancer weaving steel strikes seamlessly alongside Bardic spellcraft.',
+  // Cleric
+  'Life Domain': 'Empowers healing magic and Preserve Life Channel Divinity to keep frontline allies standing through lethal bursts.',
+  'Light Domain': 'Wields searing solar radiance, burning AoE spells, and warding flashes against attackers.',
+  'War Domain': 'Battlefield zealot combining heavy martial strikes with divine buffs and frontline resilience.',
+  'Tempest Domain': 'Commands thunder and lightning blasts that punish enemies who dare strike in melee.',
+  // Druid
+  'Circle of the Land': 'Deepens druidic spellcasting reserves and battlefield control over vines, storms, and terrain.',
+  'Circle of the Moon': 'Empowers Wild Shape transformations into durable frontline beasts. (Requires Druid Wild Shape.)',
+  'Circle of Spores': 'Surrounds the hero with toxic fungal spores that sap nearby foes and fortify vitality.',
+  // Fighter
+  'Battle Master': 'Grants 3 Superiority Dice (Short Rest) for Trip Attack maneuvers (+1d8 damage & knock targets Prone) and Riposte.',
+  'Champion': 'Superior martial precision expands weapon Critical Hit range to 19–20 on attack rolls.',
+  'Eldritch Knight': 'Weaves abjuration and evocation into martial combat — grants arcane Spell Slots plus Shield & Misty Step.',
+  // Monk
+  'Way of the Open Hand': 'Channels Ki into staggering palm strikes that knock foes Prone or break their guard. (Requires Monk Ki.)',
+  'Way of Shadow': 'Grants Shadow Step (1/Short Rest Bonus Action) to teleport 30 ft through shadow and flank high-value targets.',
+  'Way of Mercy': 'Balances Hands of Healing and Hands of Harm to mend allies or inflict necrotic trauma.',
+  // Paladin
+  'Oath of Devotion': 'Radiant bastion of sacred vows — reinforces weapon accuracy, saves, and protective auras.',
+  'Oath of Vengeance': 'Relentless hunter of bosses and elites, focusing single-target burst and Divine Smite pressure.',
+  'Oath of the Ancients': 'Wards allies with primal resilience against hostile spellcasters and dark magic.',
+  // Ranger
+  'Hunter': 'Honed slayer tactics delivering reliable extra weapon damage against wounded or clustered foes.',
+  'Gloom Stalker': 'Ambusher of the dark — grants +3 Initiative for dominant opening turns and decisive alpha strikes.',
+  'Beast Master': 'Disciplined skirmisher coordinating flanking pressure and sustained ranged/melee volleys.',
+  // Rogue
+  'Thief': 'Nimble opportunist excelling at fast positioning, quick item use, and lethal Sneak Attacks.',
+  'Assassin': 'Lethal ambusher built to punish enemies before they act with high-impact opening strikes.',
+  'Arcane Trickster': 'Blends illusion and utility magic with Sneak Attack — grants arcane Spell Slots plus Shield & Misty Step.',
+  // Sorcerer
+  'Draconic Bloodline': 'Draconic scales fortify innate resilience and infuse elemental spells with raw draconic potency.',
+  'Wild Magic': 'Taps chaotic surges of the Weave to bend spell accuracy and unleash volatile magic.',
+  'Storm Sorcery': 'Crackling tempest magic empowering lightning/thunder spells and agile storm-step repositioning.',
+  // Warlock
+  'The Fiend': 'Infernal pact siphoning vitality from fallen foes while fueling scorching blast spells.',
+  'The Great Old One': 'Eldritch mind magic sowing psychic dread and eerie battlefield control.',
+  'The Hexblade': 'Grants proficiency with Martial Weapons, Medium Armor & Shields, and channels CHA-empowered Greatsword strikes.',
+  // Wizard
+  'School of Evocation': 'Sculpts destructive elemental spells like Fireball and Magic Missile for maximum impact.',
+  'School of Abjuration': 'Reinforces protective wards, Shield, and Counterspell to shut down enemy casters.',
+  'School of Illusion': 'Bends sight and positioning with deceptive arcane tricks and evasive spellwork.',
+};
+
+export const CLASS_CHARGE_DESCRIPTIONS: Record<string, string> = {
+  second_wind: 'Bonus Action: Regain 1d10 + Hero Level HP in combat when wounded. Recharges on a Short Rest.',
+  action_surge: 'Surge forward in combat to take an extra full Action immediately on your turn. Recharges on a Short Rest.',
+  barbarian_rage: 'Bonus Action: Enter a battle Rage for resistance to physical weapon damage and bonus melee damage. Recharges on a Long Rest.',
+  channel_divinity: 'Invoke divine power for Preserve Life AoE healing or radiant bursts. Recharges on a Short Rest.',
+  wild_shape: 'Bonus Action: Shift into a durable beast form with temporary HP and primal strikes. Recharges on a Short Rest.',
+  lay_on_hands: 'Action: Touch a wounded ally to restore HP from your sacred healing pool (5 × Level). Recharges on a Long Rest.',
+  ki: 'Spend Ki Points on Flurry of Blows extra strikes, Stunning Strike, or Patient Defense. Recharges on a Short Rest.',
+  bardic_inspiration: 'Bonus Action: Inspire an ally with a bonus die (+1d6/+1d8) for attacks and saving throws.',
+  superiority: 'Fuel Battle Master maneuvers such as Trip Attack (+1d8 damage & knock Prone) and Riposte. Recharges on a Short Rest.',
+  shadow_step: 'Bonus Action: Teleport up to 30 ft through shadow to flank backline foes. Recharges on a Short Rest.',
+  sorcery_points: 'Shape and empower spells with Metamagic surges. Recharges on a Long Rest.',
+};
+
+export function getClassChargeTooltip(key: string, pool: ClassChargePool): string {
+  const base = CLASS_CHARGE_DESCRIPTIONS[key] ?? 'Class combat resource used automatically by hero AI when impactful.';
+  const restText = pool.restType === 'short' ? 'Short Rest (SR) or Long Rest' : 'Long Rest (LR) at Town';
+  return `${base} Remaining: ${pool.cur}/${pool.max} · Recovers on ${restText}.`;
+}
+
 export function getHeroSubclassLabel(hero: Pick<HeroCharacter, 'subclassName' | 'subclassOrigin' | 'subclassSourceClass'>): string {
   if (!hero.subclassName || hero.subclassOrigin === 'unbound') {
-    return 'Unbound (No Subclass)';
-  }
-  if (hero.subclassOrigin === 'cross_class' && hero.subclassSourceClass) {
-    return `${hero.subclassName} [${hero.subclassSourceClass.toUpperCase()} Anomaly]`;
+    return 'No Subclass';
   }
   return hero.subclassName;
 }
 
-export function getSubclassAnomalyNote(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'subclassOrigin'>): string {
+export function getSubclassTooltip(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'subclassOrigin'>): string {
   if (!hero.subclassName || hero.subclassOrigin === 'unbound') {
-    return 'Pure Base Class — relies entirely on base kit and ability scores.';
+    return 'No subclass specialization — relies purely on base class kit, spells/skills, and rolled ability scores.';
   }
-  if (hero.subclassOrigin !== 'cross_class') {
-    return 'Standard Class Subclass.';
-  }
+  const desc = SUBCLASS_DESCRIPTIONS[hero.subclassName] ?? 'Specialized martial or arcane discipline shaping combat tactics.';
   const s = hero.subclassName;
-  if (s === 'The Hexblade') return 'Cross-Class Synergy: Grants Martial Weapons, Medium Armor, Shields & CHA Greatsword!';
-  if (s === 'Way of Shadow') return 'Cross-Class Synergy: Grants 1/fight Bonus Action Shadow Step teleport!';
-  if (s === 'Battle Master') return 'Cross-Class Synergy: Grants Trip Attack Maneuvers (3/short rest)!';
-  if (s === 'Champion') return 'Cross-Class Synergy: Expands weapon Crit range to 19–20!';
-  if (s === 'Gloom Stalker') return 'Cross-Class Synergy: +3 Initiative for alpha-strike positioning!';
-  if (s === 'Eldritch Knight' || s === 'Arcane Trickster') return 'Cross-Class Synergy: Grants arcane spell slots & Shield/Misty Step!';
-  if (s.startsWith('Path of the') && hero.classId !== 'barbarian') return 'Cursed Mismatch: Lacks Barbarian Rage — subclass features remain inert.';
-  if (s.startsWith('Way of the Open') && hero.classId !== 'monk') return 'Cursed Mismatch: Lacks Monk Ki Pool — unarmed palm procs remain inert.';
-  if (s.startsWith('Circle of the Moon') && hero.classId !== 'druid') return 'Cursed Mismatch: Lacks Druid Wild Shape — beast morph features remain inert.';
-  return 'Cross-Class Wildcard Anomaly — adapts cross-discipline tactics where compatible.';
+  if (s.startsWith('Path of the') && hero.classId !== 'barbarian') {
+    return `${desc} Note: This hero lacks Barbarian Rage, so Rage-dependent features remain inactive.`;
+  }
+  if (s.startsWith('Way of the Open') && hero.classId !== 'monk') {
+    return `${desc} Note: This hero lacks a Monk Ki Pool, so Ki-dependent features remain inactive.`;
+  }
+  if (s === 'Circle of the Moon' && hero.classId !== 'druid') {
+    return `${desc} Note: This hero lacks Druid Wild Shape, so beast-form features remain inactive.`;
+  }
+  return desc;
+}
+
+export function getSubclassAnomalyNote(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'subclassOrigin'>): string {
+  return getSubclassTooltip(hero);
 }
 
 export interface LegendaryRecruitTemplate {

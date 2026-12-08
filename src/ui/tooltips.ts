@@ -19,12 +19,15 @@ export class TooltipUI {
     if (!target) return;
     const kwKey = target.dataset.kw;
     const rawTip = target.dataset.tip;
+    const rawTitle = target.dataset.tipTitle;
 
     if (kwKey && KEYWORDS[kwKey]) {
       const kw = KEYWORDS[kwKey];
       this.el.innerHTML = `<div class="kw-title">${kw.title}</div><div class="kw-body">${kw.body}</div>`;
     } else if (rawTip) {
-      this.el.innerHTML = `<div class="kw-body">${rawTip}</div>`;
+      this.el.innerHTML = rawTitle
+        ? `<div class="kw-title">${rawTitle}</div><div class="kw-body">${rawTip}</div>`
+        : `<div class="kw-body">${rawTip}</div>`;
     } else {
       return;
     }
@@ -53,10 +56,10 @@ export class TooltipUI {
     const y = cy / scale;
     const vw = window.innerWidth / scale;
     const vh = window.innerHeight / scale;
-    const w = 250;
-    const h = 110;
-    const left = Math.min(vw - w - 10, Math.max(10, x + 14));
-    const top = Math.min(vh - h - 10, Math.max(10, y + 14));
+    const w = Math.max(220, this.el.offsetWidth || 260);
+    const h = Math.max(60, this.el.offsetHeight || 110);
+    const left = x + 14 + w > vw - 10 ? Math.max(10, x - w - 14) : Math.max(10, x + 14);
+    const top = y + 14 + h > vh - 10 ? Math.max(10, y - h - 14) : Math.max(10, y + 14);
     this.el.style.left = `${left}px`;
     this.el.style.top = `${top}px`;
   }

@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 5.2 — Combat Music Playback Fix, Drag-and-Drop Bench-to-Battlefield Roster & Formation Persistence** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 5.3 — Clean Subclass Display, Boon-Gated Free Swap & Comprehensive Character Sheet Hover Tooltips** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed: StS rarity pity `0%` early Legendaries & reset on drop, 45 Act 1–3 events, 3 lockstep Town stops at Ranks 4/8/12, 13/13 Act 1 E2E Boss clear); `npm run build` (`84 modules`); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
@@ -35,7 +35,7 @@ Every contributor or session working on this repository in the cloud environment
 
 Full design and UI specifications live in the repository:
 - [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Open Wildcard Subclass pool, Named Legendary Recruits & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, Patron Continuity & Ascensions, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 45 non-repeating `?` events, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, Wildcard Subclass badges, scrollable Roster & Items drawer, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
+- [docs/UI_SPEC.md](docs/UI_SPEC.md) — Unified Tabletop Parchment & Illuminated Tome UI bible, Golden Legendary hue, clean subclass badges & comprehensive hover tooltips, scrollable Roster & Items drawer, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget, zero-clutter `#efe2c4` map surface with `#111111` ink lines.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–5 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
@@ -51,6 +51,16 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 5.3: Clean Subclass Display, Boon-Gated Free Swap & Comprehensive Hover Tooltips (`main`)
+- **Clean Subclass Presentation (`src/sim/characterGen.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/campfireScreen.ts`, `src/style.css`):**
+  - Removed all "Standard Subclass", "⚡ ANOMALY", and "UNBOUND" classification tags and callout banners from the Character Sheet and Camp/Town/Tavern cards.
+  - Added full descriptions for all 37 subclasses (`SUBCLASS_DESCRIPTIONS` + `getSubclassTooltip`) displayed cleanly on hover over each hero's subclass pill.
+- **Boon-Gated Pre-Fight-1 Class/Subclass Swap (`src/screens/rosterDrawerOverlay.ts`, `src/data/blessings.ts`):**
+  - Gated the one-time free Pre-Fight-1 Class & Subclass Swap strictly behind choosing *Tymora's Wild Re-Roll* (`tymora_wild_reroll`) as your starting boon, and updated the boon's description accordingly.
+- **Comprehensive Hover Tooltips Across All Skills, Spells, Items, Feats & Stats (`src/ui/tooltips.ts`, `src/sim/characterGen.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/style.css`):**
+  - Upgraded `TooltipUI` with `data-tip-title` headers, `z-index: 500` above all modals, and dynamic viewport edge-clamping.
+  - Added `CLASS_CHARGE_DESCRIPTIONS` (`getClassChargeTooltip`) and wired rich hover tooltips to *Second Wind*, *Action Surge*, *Rage*, *Channel Divinity*, *Wild Shape*, *Lay on Hands*, *Ki Points*, *Bardic Inspiration*, *Superiority Dice*, *Shadow Step*, Spell Slots, Prepared Spells/Cantrips, Fighting Styles, Feats, Live AI Action Weights rows, Stats (`STR`–`CHA`), HP/AC/SPD/Prof/DC, Alignment, AI Bias, Background, Proficiencies, Active Blessings, Equipped Gear, and Hero Quick-Belt consumables.
 
 ### 2026-12-08 — Milestone 5.2: Combat Music Playback Fix, Drag-and-Drop Bench-to-Battlefield Roster & Formation Persistence (`main`)
 - **Combat Music Playback Fix (`src/audio/audioManager.ts`, `src/screens/combatScreen.ts` — zero audio files modified):**
@@ -177,11 +187,12 @@ Full design and UI specifications live in the repository:
 - [x] **Persistent 5e Action Economy, 2-Slot Hero Quick-Belts, Reactions, Hard/Hell Resource Punishments & Pre-Fight AI Resource Stance Toggle** (`Unleash All` / `Balanced` / `Cantrips & Steel`)
 - [x] **Combat Music Playback Fix:** Eliminated duplicate `enter()`/`reset()` `playMusic` abort race, fixed mid-crossfade idempotency, preserved blob MIME types, and added direct-URL / browser-codec fallback without modifying any audio files
 - [x] **Bottom-Bar Drag-and-Drop Reserve Bench & Last Formation Persistence:** Drag bench hero cards from the bottom tray onto the 3D battlefield (RED model on empty ground when 4/4 full, GREEN model + swap ring over any battlefield hero to swap bench ↔ field, GREEN deploy on open `<4` slot); next skirmish automatically restores your last saved formation
+- [x] **Clean Subclass Presentation, Boon-Gated Swap & Comprehensive Tooltips:** Removed Standard/Anomaly/Unbound meta-labels, gated Pre-Fight-1 free swap strictly behind *Tymora's Wild Re-Roll*, and added rich parchment hover tooltips (`z-index: 500`, edge-clamped) across all 37 subclasses, class charges (*Second Wind*, *Action Surge*, *Rage*, *Ki*, etc.), spell slots, prepared spells, fighting styles, feats, Live AI Action Weights, stats, proficiencies, blessings, gear, and Quick-Belt items
 - [x] **Scrollable `[I]` Roster & Items Drawer (`.roster-scroll-body`)** with mouse-wheel parchment scrollbar so hero details and inventory tiles are never cut off
 - [x] **100% Hands-Off Active Combat** with Automatic DM Inspiration Safety Net & clean unmarked `#efe2c4` parchment map with `#111111` ink lines preserved
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 5.2 combat music, drag-and-drop bench roster & formation persistence on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 5.3 character sheet tooltips, clean subclass display & boon-gated swap on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -189,9 +200,9 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify combat music plays reliably on entering and starting Skirmish, Elite, and Boss battles.
-   - Verify dragging a reserve hero card from the bottom Reserve Bench tray onto the battlefield: RED model when 4/4 full on empty ground, GREEN model + swap ring over any hero on the field to swap bench ↔ battlefield, and GREEN deploy when `<4` active slots are filled.
-   - Verify repositioning heroes / swapping bench heroes persists your exact formation into the next skirmish.
+   - Verify character sheet & tavern cards display clean subclass names (no "Standard" / "Anomaly" tags) with full hover tooltips explaining each subclass.
+   - Verify Pre-Fight-1 free Class/Subclass Swap ONLY appears when *Tymora's Wild Re-Roll* is chosen as the starting boon.
+   - Verify hover tooltips appear cleanly across *Second Wind*, *Action Surge*, class charges, spell slots, prepared spells, fighting styles, feats, Live AI Action Weights, ability scores, blessings, gear, and Quick-Belt items.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Bespoke Act 2 and Act 3 3D diorama lighting/props and enemy sprite variants.

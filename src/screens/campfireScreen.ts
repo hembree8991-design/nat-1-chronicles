@@ -17,7 +17,7 @@ import {
   draftSpellOptionsForHero,
   getHeroSubclassLabel,
   getPendingLevelUps,
-  getSubclassAnomalyNote,
+  getSubclassTooltip,
   isHeroCaster,
   learnDraftedSpell,
   setHeroAiBias,
@@ -312,14 +312,11 @@ export class CampfireScreen implements Screen {
   }
 
   private renderSubclassPill(h: HeroCharacter): string {
-    if (h.subclassOrigin === 'unbound' || !h.subclassName) {
-      return `<span class="sub-badge sub-badge-unbound">UNBOUND</span>`;
+    const tip = getSubclassTooltip(h).replace(/"/g, '&quot;');
+    if (!h.subclassName || h.subclassOrigin === 'unbound') {
+      return `<span class="sub-badge sub-badge-none" data-tip-title="No Subclass" data-tip="${tip}">No Subclass</span>`;
     }
-    if (h.subclassOrigin === 'cross_class') {
-      const note = getSubclassAnomalyNote(h) ?? 'Cross-class wildcard subclass anomaly.';
-      return `<span class="sub-badge sub-badge-anomaly" title="${note}">⚡ ANOMALY: ${h.subclassName} (${(h.subclassSourceClass ?? '').toUpperCase()})</span>`;
-    }
-    return `<span class="sub-badge sub-badge-matching">${h.subclassName}</span>`;
+    return `<span class="sub-badge sub-badge-clean" data-tip-title="${h.subclassName.replace(/"/g, '&quot;')}" data-tip="${tip}">${h.subclassName}</span>`;
   }
 
   private renderRestTab(

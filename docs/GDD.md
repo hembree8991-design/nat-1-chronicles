@@ -9,7 +9,7 @@
 
 ## 2. All 12 Starting Classes & Open Wildcard Subclass Pool
 - **12-Class Run-Start Party Generation:** Clicking **Start Adventure** draws 4 distinct **Level 3** heroes randomly across **all 12 D&D 5e classes** (`Barbarian`, `Bard`, `Cleric`, `Druid`, `Fighter`, `Monk`, `Paladin`, `Ranger`, `Rogue`, `Sorcerer`, `Warlock`, `Wizard`) with valid starting gear, proficiencies, spells/fighting skills, and `4d6 drop lowest` ability scores. Legendary Recruits are excluded from the run-start party.
-- **One-Time Free Pre-Fight-1 Swap:** Before entering the first combat, each starter hero gets a one-time free **Class & Subclass Swap** directly on their parchment sheet (`[I] Roster & Items`).
+- **Tymora's Wild Re-Roll Pre-Fight-1 Swap:** Choosing the *Tymora's Wild Re-Roll* starting boon unlocks a one-time free **Class & Subclass Swap** before the first combat directly on each starter hero's parchment sheet (`[I] Roster & Items`).
 - **Open Wildcard Subclass Pool (Unbound / Matching / Cross-Class Anomaly):**
   - Both starting heroes and Town Tavern recruits roll across three outcomes:
     1. **Unbound (No Subclass / `null`):** Pure base class relying on core kit and rolled ability scores.

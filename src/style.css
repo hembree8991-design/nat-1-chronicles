@@ -1313,14 +1313,16 @@ body.bench-dragging * {
 
 /* Tooltips & Toasts */
 .kw-tooltip {
-  position: absolute;
-  z-index: 60;
-  width: 245px;
-  padding: 7px 9px;
+  position: fixed;
+  z-index: 500;
+  max-width: 285px;
+  min-width: 190px;
+  padding: 8px 10px;
   pointer-events: none;
   display: none;
   font-size: 10.5px;
-  line-height: 1.35;
+  line-height: 1.38;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 .kw-tooltip.visible {
@@ -1331,7 +1333,7 @@ body.bench-dragging * {
   font-weight: 700;
   color: var(--crimson);
   text-transform: uppercase;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 .retro-toast {
@@ -3285,33 +3287,27 @@ body.bench-dragging * {
   align-items: center;
   padding: 1px 6px;
   border-radius: 3px;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   white-space: nowrap;
+  cursor: help;
 }
 
-.sub-badge-unbound {
-  background: rgba(71, 85, 105, 0.16);
-  border: 1px solid #64748b;
-  color: #334155;
+.sub-badge-clean {
+  background: rgba(90, 60, 36, 0.14);
+  border: 1px solid #785232;
+  color: #3d2410;
 }
 
-.sub-badge-matching {
-  background: rgba(22, 101, 52, 0.14);
-  border: 1px solid #15803d;
-  color: #14532d;
+.sub-badge-none {
+  background: rgba(71, 85, 105, 0.12);
+  border: 1px dashed #64748b;
+  color: #475569;
+  font-weight: 700;
 }
 
-.sub-badge-anomaly {
-  background: linear-gradient(180deg, rgba(254, 215, 170, 0.85) 0%, rgba(254, 202, 202, 0.85) 100%);
-  border: 1px solid #b91c1c;
-  color: #7f1d1d;
-  box-shadow: 0 0 6px rgba(217, 119, 6, 0.35);
-}
-
-/* Persistent Spell Slot & Class Charge Chips in Roster Drawer */
+/* Persistent Spell Slot, Class Charge, Spell & Feat Chips in Roster Drawer */
 .resource-chip {
   display: inline-block;
   font-size: 9.5px;
@@ -3321,12 +3317,43 @@ body.bench-dragging * {
   background: rgba(30, 58, 138, 0.12);
   border: 1px solid #3b82f6;
   color: #1e3a8a;
+  cursor: help;
 }
 
 .resource-chip.charge {
   background: rgba(180, 83, 9, 0.14);
   border-color: #b45309;
   color: #78350f;
+}
+
+.sheet-chip {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(91, 33, 182, 0.1);
+  border: 1px solid rgba(109, 40, 217, 0.45);
+  color: #4c1d95;
+  cursor: help;
+}
+
+.sheet-chip.feat {
+  background: rgba(161, 98, 7, 0.14);
+  border-color: rgba(180, 83, 9, 0.5);
+  color: #713f12;
+}
+
+.sheet-chip.style {
+  background: rgba(22, 101, 52, 0.12);
+  border-color: rgba(21, 128, 61, 0.45);
+  color: #14532d;
+}
+
+.has-tip {
+  cursor: help;
+  text-decoration: underline dotted rgba(90, 60, 36, 0.55);
+  text-underline-offset: 2px;
 }
 
 /* Event Interactive Selector Box */

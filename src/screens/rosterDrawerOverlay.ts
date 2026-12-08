@@ -2,6 +2,7 @@ import { alignmentLabel, alignmentSummary } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
 import { BLESSINGS } from '../data/blessings.ts';
 import type { ConsumableDef, GearItemDef } from '../data/items.ts';
+import { SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Overlay, Router } from '../app/router.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
@@ -9,13 +10,16 @@ import { getSpriteSet } from '../render/spriteFactory.ts';
 import { previewActionOdds } from '../sim/ai.ts';
 import {
   ALL_SUBCLASSES,
+  CAMP_FEAT_POOL,
   CLASS_SPECS,
   computeBehaviorBar,
   computeEffectiveSheet,
+  FIGHTING_STYLES,
+  getClassChargeTooltip,
   getHeroSubclassLabel,
   getNextLevelXp,
   getPendingLevelUps,
-  getSubclassAnomalyNote,
+  getSubclassTooltip,
   heroToCombatUnit,
   swapStarterClassAndSubclass,
   type CoreClassId,
@@ -32,21 +36,67 @@ import {
   useConsumable,
   type RunState,
 } from '../sim/economy.ts';
+import { mod } from '../sim/rules5e.ts';
+import type { AbilityDef } from '../sim/types.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
 type DrawerTab = 'roster' | 'items';
 
 const ALL_CLASS_IDS: CoreClassId[] = Object.keys(CLASS_SPECS) as CoreClassId[];
 
+const STAT_HELP: Record<string, string> = {
+  STR: 'Strength — governs melee weapon attack rolls, melee damage, heavy armor, and Athletics checks.',
+  DEX: 'Dexterity — governs AC, Initiative order, ranged & finesse weapons, Acrobatics, and DEX saving throws.',
+  CON: 'Constitution — governs Max HP per level and Concentration saving throws when struck while maintaining spells.',
+  INT: 'Intelligence — governs Wizard/Eldritch Knight/Arcane Trickster Spell Attack & Save DC, and Investigation/Arcana checks.',
+  WIS: 'Wisdom — governs Cleric/Druid/Ranger/Monk Spell Attack & Save DC, Perception, and WIS saving throws.',
+  CHA: 'Charisma — governs Bard/Paladin/Sorcerer/Warlock/Hexblade Spell Attack & Save DC, and Persuasion/Intimidation checks.',
+};
+
+const AI_BIAS_HELP: Record<string, string> = {
+  aggressive: 'Aggressive AI Bias — favors high-damage strikes, AoE spells, and finishing wounded foes.',
+  balanced: 'Balanced AI Bias — weighs offense, healing, crowd control, and survival evenly.',
+  protective: 'Protective AI Bias — prioritizes healing wounded allies, buffs, defensive wards, and peeling threats.',
+};
+
+const PROFICIENCY_HELP: Record<string, string> = {
+  simple_weapons: 'Proficient with Simple Weapons (daggers, clubs, spears, javelins, light crossbows).',
+  martial_weapons: 'Proficient with Martial Weapons (longswords, greatswords, warhammers, longbows, rapiers).',
+  light_armor: 'Proficient with Light Armor (Leather, Studded Leather) with full DEX bonus to AC.',
+  medium_armor: 'Proficient with Medium Armor (Hide, Chain Shirt, Breastplate, Half Plate) with up to +2 DEX bonus.',
+  heavy_armor: 'Proficient with Heavy Armor (Ring Mail, Chain Mail, Splint, Plate) for high flat AC without penalty.',
+  shields: 'Proficient with Shields (+2 AC and special shield relics without penalty).',
+};
+
+function escAttr(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function formatAbilityTooltip(ab: AbilityDef): string {
+  const parts: string[] = [];
+  parts.push(ab.economy === 'bonus' ? 'Bonus Action' : ab.economy === 'reaction' ? 'Reaction' : 'Action');
+  if (ab.slotLevel > 0) parts.push(`Level ${ab.slotLevel} Spell Slot`);
+  else if (ab.kind === 'spell') parts.push('Cantrip (Free)');
+  if (ab.rangeFt > 0) parts.push(`Range ${ab.rangeFt} ft`);
+  if (ab.aoe) parts.push(`${ab.aoe.radius} ft ${ab.aoe.shape === 'cone' ? 'Cone' : 'AoE'}`);
+  if (ab.damageDice) parts.push(`${ab.damageDice}${ab.damageType ? ` ${ab.damageType}` : ''} dmg`);
+  if (ab.healDice) parts.push(`Heals ${ab.healDice}${ab.healFlat ? `+${ab.healFlat}` : ''}`);
+  if (ab.saveAbility) parts.push(`${ab.saveAbility.toUpperCase()} Save`);
+  if (ab.concentration) parts.push('Concentration');
+  if (ab.perFightLimit) parts.push(`${ab.perFightLimit}/fight`);
+  return ab.description ? `${parts.join(' · ')} — ${ab.description}` : parts.join(' · ');
+}
+
 function subclassBadgeHtml(h: HeroCharacter): string {
-  if (h.subclassOrigin === 'unbound' || !h.subclassName) {
-    return `<span class="sub-badge sub-badge-unbound" title="Pure base class with no subclass features.">UNBOUND (NO SUBCLASS)</span>`;
+  const tip = escAttr(getSubclassTooltip(h));
+  if (!h.subclassName || h.subclassOrigin === 'unbound') {
+    return `<span class="sub-badge sub-badge-none" data-tip-title="No Subclass" data-tip="${tip}">No Subclass</span>`;
   }
-  if (h.subclassOrigin === 'cross_class') {
-    const src = h.subclassSourceClass ? h.subclassSourceClass.toUpperCase() : 'ANOMALY';
-    return `<span class="sub-badge sub-badge-anomaly" title="${getSubclassAnomalyNote(h) ?? 'Cross-class wildcard subclass anomaly.'}">⚡ ANOMALY: ${h.subclassName} (${src})</span>`;
-  }
-  return `<span class="sub-badge sub-badge-matching">${h.subclassName}</span>`;
+  return `<span class="sub-badge sub-badge-clean" data-tip-title="${escAttr(h.subclassName)}" data-tip="${tip}">${h.subclassName}</span>`;
 }
 
 /** Custom crisp SVG item icons for square inventory boxes */
@@ -139,7 +189,10 @@ export class RosterDrawerOverlay implements Overlay {
 
   private statHtml(label: string, val: number): string {
     const cls = val >= 16 ? 'stat-high' : val <= 8 ? 'stat-low' : '';
-    return `<span class="${cls}">${label}: ${val}</span>`;
+    const m = mod(val);
+    const modStr = m >= 0 ? `+${m}` : `${m}`;
+    const tip = escAttr(`${label} ${val} (${modStr}): ${STAT_HELP[label] ?? ''}`);
+    return `<span class="${cls} has-tip" data-tip-title="${label} (${modStr})" data-tip="${tip}">${label}: ${val}</span>`;
   }
 
   private render(): void {
@@ -163,7 +216,7 @@ export class RosterDrawerOverlay implements Overlay {
         ? `<div class="sheet-blessings-strip">${run.blessings
             .map((bid) => {
               const b = BLESSINGS[bid];
-              return `<span class="sheet-blessing-chip" style="border-color:${b.accent};" title="${b.summary}"><strong>${b.sigil} ${b.name}:</strong> ${b.summary}</span>`;
+              return `<span class="sheet-blessing-chip has-tip" style="border-color:${b.accent};" data-tip-title="${escAttr(`${b.sigil} ${b.name}`)}" data-tip="${escAttr(b.boonText + (b.priceText ? ` Price: ${b.priceText}` : ''))}"><strong>${b.sigil} ${b.name}:</strong> ${b.summary}</span>`;
             })
             .join('')}</div>`
         : '';
@@ -239,7 +292,6 @@ export class RosterDrawerOverlay implements Overlay {
     const trait = TRAITS[h.trait];
     const nextXp = getNextLevelXp(h.level);
     const pendLvls = getPendingLevelUps(h);
-    const anomalyNote = getSubclassAnomalyNote(h);
 
     const panes = document.createElement('div');
     panes.className = 'roster-panes';
@@ -250,35 +302,90 @@ export class RosterDrawerOverlay implements Overlay {
 
     const oddsRows = odds.action
       .slice(0, 4)
-      .map(
-        (o) => `
-        <div class="odds-row">
+      .map((o) => {
+        const ab = unitPreview.abilities.find((a) => a.name === o.abilityName);
+        const tip = ab ? escAttr(formatAbilityTooltip(ab)) : 'Primary combat action chosen automatically by hero AI.';
+        return `
+        <div class="odds-row has-tip" data-tip-title="${escAttr(o.abilityName)}" data-tip="${tip}">
           <span style="min-width:105px;">${o.abilityName}</span>
           <div class="odds-bar-track"><div class="odds-bar-fill" style="width:${o.pct}%"></div></div>
           <span style="min-width:30px; text-align:right; font-weight:700;">${o.pct}%</span>
-        </div>`,
-      )
+        </div>`;
+      })
       .join('');
 
-    const canSwapPreFight1 = !inCombat && !run.firstCombatStarted && !h.subclassSwapUsed;
+    // Free Pre-Fight-1 Class/Subclass swap is unlocked ONLY when the player selected Tymora's Wild Re-Roll starting boon!
+    const canSwapPreFight1 =
+      !inCombat &&
+      !run.firstCombatStarted &&
+      !h.subclassSwapUsed &&
+      run.blessings.includes('tymora_wild_reroll');
 
-    // Persistent Spell Slots & Class Charges summary
+    // Persistent Spell Slots & Class Charges summary with rich hover tooltips
+    const isPactCaster = CLASS_SPECS[h.classId].casterType === 'pact';
     const slotBadges: string[] = [];
     for (const lvl of [1, 2, 3, 4, 5, 6] as const) {
       const pool = unitPreview.slots[lvl];
       if (pool && pool.max > 0) {
-        slotBadges.push(`<span class="resource-chip">L${lvl}: ${pool.cur}/${pool.max}</span>`);
+        const restInfo = isPactCaster
+          ? 'Warlock Pact Slots recover on every Short Rest or Town Long Rest.'
+          : 'Spell Slots persist across battles and fully recover on a Town Long Rest.';
+        const tip = escAttr(`Level ${lvl} Spell Slots (${pool.cur}/${pool.max} remaining). Used to cast Level ${lvl} spells. ${restInfo}`);
+        slotBadges.push(
+          `<span class="resource-chip" data-tip-title="Level ${lvl} Spell Slots" data-tip="${tip}">L${lvl}: ${pool.cur}/${pool.max}</span>`,
+        );
       }
     }
     const chargeBadges: string[] = [];
     if (h.classCharges) {
       for (const [key, pool] of Object.entries(h.classCharges)) {
+        const label = pool.label ?? key;
+        const tip = escAttr(getClassChargeTooltip(key, pool));
         chargeBadges.push(
-          `<span class="resource-chip charge">${pool.label ?? key}: ${pool.cur}/${pool.max} (${pool.restType === 'short' ? 'SR' : 'LR'})</span>`,
+          `<span class="resource-chip charge" data-tip-title="${escAttr(label)}" data-tip="${tip}">${label}: ${pool.cur}/${pool.max} (${pool.restType === 'short' ? 'SR' : 'LR'})</span>`,
         );
       }
     }
 
+    // Fighting style chip with hover tooltip
+    const styleDef = h.fightingStyle
+      ? FIGHTING_STYLES.find((s) => s.id === h.fightingStyle || s.label === h.fightingStyle)
+      : undefined;
+    const styleChipHtml = h.fightingStyle
+      ? `<span class="sheet-chip style" data-tip-title="Fighting Style: ${escAttr(h.fightingStyle)}" data-tip="${escAttr(styleDef?.summary ?? 'Specialized martial combat training.')}">${h.fightingStyle}</span>`
+      : '';
+
+    // Prepared Spells & Cantrips chips with full spell hover tooltips
+    const spellChipsHtml = h.preparedSpellIds
+      .map((sid) => {
+        const sp = SPELLS[sid];
+        if (!sp) return '';
+        const tip = escAttr(formatAbilityTooltip(sp));
+        return `<span class="sheet-chip" data-tip-title="${escAttr(sp.name)}" data-tip="${tip}">${sp.name}${sp.slotLevel > 0 ? ` (L${sp.slotLevel})` : ''}</span>`;
+      })
+      .filter(Boolean)
+      .join(' ');
+
+    // Feats chips with hover tooltips
+    const allFeatNames = [...new Set([...(h.campFeats ?? []), ...(h.bonusFeat ? [h.bonusFeat] : [])])];
+    const featChipsHtml = allFeatNames
+      .map((fname) => {
+        const fd = CAMP_FEAT_POOL.find((f) => f.id === fname || f.label === fname);
+        const tip = escAttr(fd?.summary ?? 'Permanent heroic feat enhancing combat performance.');
+        return `<span class="sheet-chip feat" data-tip-title="Feat: ${escAttr(fname)}" data-tip="${tip}">${fname}</span>`;
+      })
+      .join(' ');
+
+    // Proficiencies chips with hover tooltips
+    const profsHtml = h.proficiencies
+      .map((p) => {
+        const label = p.replace(/_/g, ' ');
+        const tip = escAttr(PROFICIENCY_HELP[p] ?? `Proficient with ${label}.`);
+        return `<span class="has-tip" data-tip-title="${escAttr(label.toUpperCase())}" data-tip="${tip}">${label}</span>`;
+      })
+      .join(', ');
+
+    const bonusFeatDef = h.bonusFeat ? CAMP_FEAT_POOL.find((f) => f.id === h.bonusFeat || f.label === h.bonusFeat) : undefined;
     const legBannerHtml = h.isLegendary
       ? `<div class="legendary-card-glow" style="padding:6px 8px; border-radius:4px; margin-bottom:4px;">
            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -286,7 +393,11 @@ export class RosterDrawerOverlay implements Overlay {
              <strong style="font-size:11px; color:#5a3300;">${h.epithet ?? ''}</strong>
            </div>
            ${h.signatureQuirk ? `<div style="font-size:10px; color:#3d2400; margin-top:2px;"><em>Quirk:</em> ${h.signatureQuirk}</div>` : ''}
-           ${h.bonusFeat ? `<div style="font-size:10px; font-weight:700; color:#6d4400; margin-top:2px;">★ Bonus Legendary Feat: ${h.bonusFeat}</div>` : ''}
+           ${
+             h.bonusFeat
+               ? `<div style="font-size:10px; font-weight:700; color:#6d4400; margin-top:2px;"><span class="has-tip" data-tip-title="Bonus Legendary Feat: ${escAttr(h.bonusFeat)}" data-tip="${escAttr(bonusFeatDef?.summary ?? 'Signature bonus feat granted above standard level progression.')}">★ Bonus Legendary Feat: ${h.bonusFeat}</span></div>`
+               : ''
+           }
          </div>`
       : '';
 
@@ -299,27 +410,26 @@ export class RosterDrawerOverlay implements Overlay {
           <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:2px;">
             <span style="font-size:10.5px; color:var(--ink-muted);">${h.raceName}</span>
             ${subclassBadgeHtml(h)}
-            ${h.fightingStyle ? `<span style="font-size:10px; color:var(--ink-muted);">· ${h.fightingStyle}</span>` : ''}
+            ${styleChipHtml}
           </div>
           <div style="font-size:10px; color:var(--ink-muted); margin-top:2px;">
             XP ${h.xp}/${nextXp}${pendLvls > 0 ? ' · <strong style="color:#1e6b38;">READY TO LEVEL IN TOWN!</strong>' : ''}
           </div>
         </div>
       </div>
-      ${anomalyNote ? `<div style="font-size:10px; color:#8b2c0b; background:rgba(217,119,6,0.12); border:1px solid rgba(180,83,9,0.4); border-radius:4px; padding:4px 7px;">⚡ ${anomalyNote}</div>` : ''}
       ${
         canSwapPreFight1
           ? `<div class="subclass-swap-box">
-              <div style="font-size:10px; font-weight:700; color:#8b1e1e; margin-bottom:4px;">★ One-Time Free Pre-Fight-1 Class &amp; Subclass Swap:</div>
+              <div style="font-size:10px; font-weight:700; color:#8b1e1e; margin-bottom:4px;">❂ Tymora's Wild Re-Roll — One-Time Free Pre-Fight-1 Class &amp; Subclass Swap:</div>
               <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
                 <select id="rd-swap-class" class="retro-select" style="font-size:10.5px;">
                   ${ALL_CLASS_IDS.map((cid) => `<option value="${cid}" ${cid === h.classId ? 'selected' : ''}>${cid.toUpperCase()}</option>`).join('')}
                 </select>
                 <select id="rd-swap-sub" class="retro-select" style="font-size:10.5px; max-width:200px;">
-                  <option value="__UNBOUND__" ${h.subclassName === null ? 'selected' : ''}>Unbound (No Subclass)</option>
+                  <option value="__UNBOUND__" ${h.subclassName === null ? 'selected' : ''}>No Subclass</option>
                   ${ALL_SUBCLASSES.map(
                     (sc) =>
-                      `<option value="${sc.name}" ${sc.name === h.subclassName ? 'selected' : ''}>${sc.name} (${sc.ownerClass.toUpperCase()})</option>`,
+                      `<option value="${sc.name}" ${sc.name === h.subclassName ? 'selected' : ''}>${sc.name}</option>`,
                   ).join('')}
                 </select>
                 <button type="button" id="rd-apply-swap" class="retro-btn primary" style="font-size:10px; padding:3px 8px;">Apply Free Swap</button>
@@ -328,7 +438,11 @@ export class RosterDrawerOverlay implements Overlay {
           : ''
       }
       <div style="font-size:11px;">
-        <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>SPD:</strong> ${unitPreview.speedFt} ft · <strong>Prof:</strong> +${sheet.profBonus} · <strong>DC:</strong> ${sheet.spellSaveDc}
+        <span class="has-tip" data-tip-title="Hit Points" data-tip="Current / Maximum Hit Points. Drops to 0 to fall Unconscious; recovers on Short/Long Rests or healing."><strong>HP:</strong> ${h.currentHp}/${sheet.maxHp}</span> ·
+        <span class="has-tip" data-tip-title="Armor Class" data-tip="Enemy attack rolls must meet or exceed AC ${sheet.ac} to hit ${escAttr(h.name)}."><strong>AC:</strong> ${sheet.ac}</span> ·
+        <span class="has-tip" data-tip-title="Movement Speed" data-tip="How fast ${escAttr(h.name)} traverses the battlefield (${unitPreview.speedFt} ft per cycle)."><strong>SPD:</strong> ${unitPreview.speedFt} ft</span> ·
+        <span class="has-tip" data-tip-title="Proficiency Bonus" data-tip="Added to proficient weapon attacks, spell attacks, saving throws, and Spell Save DC (+${sheet.profBonus} at Level ${h.level})."><strong>Prof:</strong> +${sheet.profBonus}</span> ·
+        <span class="has-tip" data-tip-title="Spell Save DC" data-tip="Enemies must roll ${sheet.spellSaveDc} or higher on saving throws to resist ${escAttr(h.name)}'s spells and maneuvers."><strong>DC:</strong> ${sheet.spellSaveDc}</span>
       </div>
       ${
         slotBadges.length > 0 || chargeBadges.length > 0
@@ -346,12 +460,14 @@ export class RosterDrawerOverlay implements Overlay {
         ${this.statHtml('WIS', sheet.stats.wis)}
         ${this.statHtml('CHA', sheet.stats.cha)}
       </div>
-      <div style="font-size:10.5px;">
-        <strong>Alignment:</strong> <span title="${alignmentSummary(h.alignment)}">${alignmentLabel(h.alignment)}</span> · <strong>AI Bias:</strong> ${h.aiBias.toUpperCase()}<br/>
-        <strong>Background:</strong> ${bg.name} — ${bg.summary}<br/>
-        <strong>Trait:</strong> <span data-kw="${h.trait}" style="text-decoration:underline dotted; cursor:help;">${trait.name}</span> — ${trait.summary}<br/>
-        <strong>Proficiencies:</strong> ${h.proficiencies.map((p) => p.replace('_', ' ')).join(', ')}
-        ${h.campFeats.length ? `<br/><strong>Feats:</strong> ${h.campFeats.join(', ')}` : ''}
+      <div style="font-size:10.5px; line-height:1.45;">
+        <strong>Alignment:</strong> <span class="has-tip" data-tip-title="${escAttr(alignmentLabel(h.alignment))}" data-tip="${escAttr(alignmentSummary(h.alignment))}">${alignmentLabel(h.alignment)}</span> ·
+        <strong>AI Bias:</strong> <span class="has-tip" data-tip-title="AI Bias: ${h.aiBias.toUpperCase()}" data-tip="${escAttr(AI_BIAS_HELP[h.aiBias] ?? '')}">${h.aiBias.toUpperCase()}</span><br/>
+        <strong>Background:</strong> <span class="has-tip" data-tip-title="${escAttr(bg.name)}" data-tip="${escAttr(bg.summary)}">${bg.name}</span> — ${bg.summary}<br/>
+        <strong>Trait:</strong> <span data-kw="${h.trait}" class="has-tip">${trait.name}</span> — ${trait.summary}<br/>
+        <strong>Proficiencies:</strong> ${profsHtml}
+        ${featChipsHtml ? `<div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;"><strong>Feats:</strong> ${featChipsHtml}</div>` : ''}
+        ${spellChipsHtml ? `<div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;"><strong>Spells:</strong> ${spellChipsHtml}</div>` : ''}
       </div>
       <div>
         <div style="font-size:10px; font-weight:700; text-transform:uppercase;">Behavior Tendency Bar</div>
@@ -548,6 +664,10 @@ export class RosterDrawerOverlay implements Overlay {
       slotBtn.className = 'event-choice-btn';
       slotBtn.style.cssText = 'flex:1; padding:5px 7px; font-size:10px;';
       slotBtn.disabled = inCombat || !cons;
+      slotBtn.dataset.tipTitle = cons ? `Quick-Belt ${sIdx + 1}: ${cons.name}` : `Quick-Belt Slot ${sIdx + 1}`;
+      slotBtn.dataset.tip = cons
+        ? `${cons.summary} (Auto-triggered by hero AI in combat. Click to return to Party Pouch.)`
+        : 'Empty Quick-Belt slot — load Potions, Antitoxins, Oils, or Scrolls from the Items & Quick-Belts tab.';
       slotBtn.innerHTML = cons
         ? `<strong>Belt ${sIdx + 1}: ${cons.name}</strong><div style="font-size:9px; color:var(--ink-muted);">Click to return to Party Pouch</div>`
         : `<strong style="color:var(--ink-muted);">Belt ${sIdx + 1}: Empty</strong><div style="font-size:9px; color:var(--ink-muted);">Load from Items &amp; Quick-Belts tab</div>`;
@@ -613,6 +733,8 @@ export class RosterDrawerOverlay implements Overlay {
       const box = document.createElement('div');
       box.className = `belt-square-card ${c ? 'filled' : 'empty'}`;
       if (c) {
+        box.dataset.tipTitle = c.name;
+        box.dataset.tip = `${c.summary} (Auto-used by ${hero.name}'s AI during combat.)`;
         box.innerHTML = `
           <div class="inv-square-tile filled belt-icon-tile">
             <div class="inv-square-icon">${consumableIconSvg(c)}</div>
