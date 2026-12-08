@@ -10,12 +10,12 @@
 | :--- | :--- |
 | **Working Title** | *Nat 1 Chronicles* (`GAME_TITLE` in `src/app/config.ts`) |
 | **Tech Stack** | TypeScript, Vite 6, Three.js, tsx, Web Audio API |
-| **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, `main` live; `milestone-2` PR open against `main`)* |
+| **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, `main` pushed & live)* |
 | **GitHub Workflow** | `gh` CLI (`C:\Program Files\GitHub CLI\gh.exe`) over HTTPS via `gh auth setup-git` as `hembree8991-design` (`repo`, `workflow` scopes); auto-deploys via `.github/workflows/deploy.yml` |
-| **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(serves `main` via `.github/workflows/deploy.yml`; auto-updates on PR merge)* |
-| **Current Milestone** | **Milestone 2 — Character Sheet, Loot, Recruitment & Tavern Draft** *(implemented & verified locally on branch `milestone-2`; PR open against `main`)* |
+| **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
+| **Current Milestone** | **Milestone 2 — Character Sheet, Loot, Recruitment & Tavern Draft** *(merged/pushed to `main`, verified locally)* |
 | **Build & Test Status** | `npm ci` (`exit 0`), `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`), `npm test` (`tsx scripts/simSmoke.ts`, all checks passing), `npm run build` (`72 modules`, built in `1.74s`), decoupling check (`0` violations) |
-| **Live Browser QA Status** | **Milestone 2 E2E Verified Locally** (`http://localhost:5173`, `0` console/page errors across Main Menu + `first_light_particles.wav` title music, Settings volume/mute, Tavern Draft at `1280x800`, Roster Drawer, Consumable Belt, Recruitment Waystation, Bench Swap, and `2x` hands-off Combat); post-merge Pages smoke check pending |
+| **Live Browser QA Status** | **Milestone 2 E2E Verified Locally** (`http://localhost:5173`, `0` console/page errors across Main Menu + `first_light_particles.wav` title music, Settings volume/mute, Tavern Draft at `1280x800`, Roster Drawer, Consumable Belt, Recruitment Waystation, Bench Swap, and `2x` hands-off Combat); Pages smoke check next |
 | **Last Updated** | 2026-12-07 |
 
 ---
@@ -48,14 +48,14 @@ Full design and UI specifications live in the repository:
 
 ## 4. Project History & Changelog
 
-### 2026-12-07 — Milestone 1.5 & Milestone 2: HD-2D Shell, Title Music, Tavern Draft, Recruitment & Roster Drawer (`milestone-2` PR)
+### 2026-12-07 — Milestone 1.5 & Milestone 2: HD-2D Shell, Title Music, Tavern Draft, Recruitment & Roster Drawer (`main`)
 - **Title Music & Audio Pipeline (`src/audio/audioManager.ts`, `public/assets/audio/music/title theme/first_light_particles.wav`):** Added `first_light_particles.wav` (~24.1 MB) and wired looping `'title'` playback into `WebAudioManager` (`playMusic`, `getMusicState`), hooked up to `MAIN_MENU` with live Master/Music slider & Mute support and graceful fallbacks for unloaded tracks.
 - **HD-2D Retro App Shell (Milestone 1.5):** Upgraded to full 14-screen `AppStateMachine` + `Router` (`src/app/stateMachine.ts`, `src/app/router.ts`), persistent `SaveManager` (`localStorage`), global `hotkeys.ts`, global keyword tooltips (`tooltips.ts`), retro toast system (`toast.ts`), dual navy-gold (`#0d152a`) / aged parchment (`#efe2c4`) CSS theme (`src/style.css`), `UnitView` + procedural pixel sprites + lighting/particles/bloom (`src/render/`), `arenaDiorama`, `courtyardDiorama`, Boss HP strip, Pixel Dice Tray, clickable wind-up Inspiration bubbles + `1–4` hotkeys, `BattleStatsTracker` + worst `AI_BLUNDER` modal, and `75s` `SUDDEN_DEATH` stalemate fatigue.
 - **Procedural Character Gen, Gear & Economy (`src/data/races.ts`, `backgrounds.ts`, `items.ts`, `src/sim/characterGen.ts`, `economy.ts`):**
   - `4d6 drop lowest` stat generation with `16+` gold and `<=8` crimson highlights, 8 Races, 7 Backgrounds + party perks, proficiencies, Traits/Flaws, Alignments, 3-segment Tendency Bar, and live AI action odds.
   - 17 gear items (Common/Uncommon/Rare/Cursed) and 6 consumables, shared Party Pack, 4 Active + 2 Bench roster slots, Weapon/Armor/3 Attunement slots with proficiency checks/warnings, 4-slot Consumable Belt usable in Staging, strict Level + Guild Tier contract pricing, Pin/Lock, Rerolls, Guild Tier upgrades (`1–5`), Bronze → Silver → Gold Promotions + Feat + AI trim + 1-of-3 Magic Item Draft, `50%` Gold Severance Refund, and zero-loss gear return on dismissal or combat death.
 - **Milestone 2 Screens, Dioramas & HUD Wiring:** Built `tavernDiorama.ts`, `waystationDiorama.ts`, `TAVERN_DRAFT` (`tavernDraftScreen.ts`), `RECRUITMENT` (`recruitmentScreen.ts`), and `ROSTER_DRAWER` (`I` hotkey overlay in `rosterDrawerOverlay.ts`); wired live `RunState` across `topBar.ts`, `benchDrawer.ts`, `stagingBar.ts`, `postCombatModal.ts`, `combatScreen.ts`, and `main.ts` (`window.__game`).
-- **Verification & Build (`nat-1-chronicles` branch `milestone-2`):**
+- **Verification & Build (`nat-1-chronicles` on `main`):**
   - `npm ci`: `exit 0`.
   - `npm run typecheck` (`tsconfig.json` & `tsconfig.sim.json`): `0` errors.
   - `npm test` (`tsx scripts/simSmoke.ts`): passed (`Standard Skirmish` 77.5% win / `41.1s` avg; `Mini-Boss` 46.5% win / `38.2s` avg; determinism, `AppStateMachine`, and M2 CharacterGen/Loot/Bench/Promotion/Economy assertions all passing).
@@ -82,16 +82,16 @@ Full design and UI specifications live in the repository:
 - [x] Title Theme Music (`public/assets/audio/music/title theme/first_light_particles.wav`) integrated & verified
 - [x] Milestone 2 CharacterGen, Races, Backgrounds, Items/Consumables, Roster/Bench, Tavern Draft, Recruitment Waystation & Roster Drawer (`I`)
 - [x] `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, and Local Browser QA (`0` console errors)
-- [ ] **Merge `milestone-2` PR into `main` & verify post-deploy GitHub Pages URL (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [x] **Pushed Milestone 2 directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
+- [ ] **Smoke-check deployed GitHub Pages URL (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **Merge `milestone-2` PR -> `main` & Smoke-Test GitHub Pages:**
-   - Review/merge the open `milestone-2` PR on GitHub (`hembree8991-design/nat-1-chronicles`).
-   - Confirm `.github/workflows/deploy.yml` passes in GitHub Actions and smoke-check `https://hembree8991-design.github.io/nat-1-chronicles/` (specifically verifying relative title WAV loading and `1280x800` Tavern Draft -> Combat flow).
+1. **Smoke-Test Deployed GitHub Pages Site:**
+   - Confirm `.github/workflows/deploy.yml` completes cleanly in GitHub Actions and smoke-check `https://hembree8991-design.github.io/nat-1-chronicles/` (specifically verifying relative title WAV loading and `1280x800` Tavern Draft -> Combat flow).
 2. **Proceed to Milestone 3 — Campfire & Roster-Wide XP (`docs/ROADMAP.md`):**
    - Implement `CAMPFIRE` screen + Level-Up Desk (night campsite diorama, live Behavior Bar & cast odds, Level-Up Points, Subclasses at Lvl 3, ASIs/Feats at 4/8/12, Prepared Spell pruning).
    - Implement Short Rest + Camp Actions (*Prune AI*, *Tactical Briefing*, *Scout Ahead*) & Tactical Directives.
