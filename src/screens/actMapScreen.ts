@@ -36,7 +36,7 @@ const NODE_TAG: Record<MapNodeType, string> = {
   elite: 'ELITE',
   event: 'EVENT',
   outpost: 'OUTPOST',
-  campfire: 'CAMP & TOWN',
+  campfire: 'TOWN',
   boss: 'ACT BOSS',
 };
 
@@ -89,7 +89,6 @@ export class ActMapScreen implements Screen {
     this.audio.play('confirm');
 
     if (node.type === 'campfire') {
-      // Unified Campfire & Town Waystation on both guaranteed rest ranks (Rank 4 & Rank 8)
       run.waystation = null;
       this.router.goTo('CAMPFIRE', { nodeId: node.id });
     } else if (node.type === 'event') {
@@ -132,12 +131,12 @@ export class ActMapScreen implements Screen {
           <span class="title-font" style="font-size:19px;">${ACT_NAMES[map.act]}</span>
         </div>
         <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
-          Chart your course to the Citadel · Unified <strong>Campfire &amp; Town Waystations</strong> lockstep at <strong>Rank 4</strong> &amp; <strong>Rank 8</strong>
+          Chart your course to the Citadel · Guaranteed <strong>Town</strong> sanctuaries at <strong>Rank 4</strong> &amp; <strong>Rank 8</strong>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         ${readyCount > 0 ? `<span class="wax-seal emerald">${readyCount} Hero Ready to Level!</span>` : ''}
-        <button type="button" id="map-roster-btn" class="retro-btn parchment-btn">[I] Party &amp; Pack</button>
+        <button type="button" id="map-roster-btn" class="retro-btn parchment-btn">[I] Roster &amp; Items</button>
       </div>
     `;
     header.querySelector('#map-roster-btn')?.addEventListener('click', () => {
@@ -145,20 +144,20 @@ export class ActMapScreen implements Screen {
       this.router.openOverlay('ROSTER_DRAWER');
     });
 
-    // Antique Fantasy Cartography Board (map_parchment.png)
+    // Clean Aged Parchment Board (only trail lines between nodes — zero clutter!)
     const board = document.createElement('div');
     board.className = 'map-board';
-    board.style.backgroundImage = `url('./assets/art/ui/map_parchment.png'), url('./assets/art/act1_map_bg.png')`;
+    board.style.backgroundImage = `url('./assets/art/ui/map_parchment.png')`;
 
     const rankLabels = [
       'I · Wave 1',
       'II · Wave 2',
       'III · Trail',
-      'IV · Camp & Town',
+      'IV · Town',
       'V · Wilds',
       'VI · Crossing',
       'VII · Gate',
-      'VIII · Camp & Town',
+      'VIII · Town',
       'IX · CITADEL',
     ];
     rankLabels.forEach((lbl, idx) => {
@@ -169,7 +168,7 @@ export class ActMapScreen implements Screen {
       board.appendChild(tag);
     });
 
-    // Hand-inked dotted cartography trails (curved SVG paths)
+    // Clean Hand-Inked Node-to-Node Trail Paths (the ONLY lines on the map)
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('viewBox', '0 0 1000 500');
@@ -187,7 +186,7 @@ export class ActMapScreen implements Screen {
         const x2 = b.xPct * 10;
         const y2 = b.yPct * 5;
         const mx = (x1 + x2) * 0.5;
-        const my = (y1 + y2) * 0.5 + (node.lane === tgt.lane ? (node.rank % 2 === 0 ? -12 : 12) : 0);
+        const my = (y1 + y2) * 0.5;
 
         const path = document.createElementNS(svgNS, 'path');
         path.setAttribute('d', `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`);
@@ -198,14 +197,14 @@ export class ActMapScreen implements Screen {
 
         if (isNextEdge) {
           path.setAttribute('stroke', '#9b1c1c');
-          path.setAttribute('stroke-width', '4.5');
+          path.setAttribute('stroke-width', '4.2');
           path.setAttribute('stroke-dasharray', '10 6');
         } else if (isVisitedEdge) {
           path.setAttribute('stroke', '#3b2616');
-          path.setAttribute('stroke-width', '4');
+          path.setAttribute('stroke-width', '3.8');
         } else {
-          path.setAttribute('stroke', 'rgba(59, 38, 22, 0.48)');
-          path.setAttribute('stroke-width', '2.6');
+          path.setAttribute('stroke', 'rgba(59, 38, 22, 0.45)');
+          path.setAttribute('stroke-width', '2.5');
           path.setAttribute('stroke-dasharray', '5 7');
         }
         path.setAttribute('stroke-linecap', 'round');
@@ -274,15 +273,16 @@ export class ActMapScreen implements Screen {
         ? 'CLICK TO EMBARK'
         : `RANK ${preview.rank} (AHEAD)`;
     const sealTone = preview.type === 'campfire' ? 'gold' : preview.type === 'outpost' ? 'emerald' : 'crimson';
+    const titleLabel = preview.type === 'campfire' ? 'Borderland Town' : preview.label;
 
     el.innerHTML = `
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span class="wax-seal ${sealTone}">${NODE_TAG[preview.type]}</span>
-        <strong class="title-font" style="font-size:15px;">${preview.label}</strong>
+        <strong class="title-font" style="font-size:15px;">${titleLabel}</strong>
         <span style="font-size:10px; font-weight:700; color:${canGo ? '#1e6b38' : 'var(--ink-muted)'};">[${statusTxt}]</span>
       </div>
       <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
-        ${preview.type === 'campfire' ? 'Unified Rest & Town Hub: Long Rest, Level-Ups, Ability Points, Tavern Recruitment, Bench Swaps & Outfitter Supplies.' : preview.subtitle}
+        ${preview.type === 'campfire' ? 'Town Sanctuary: Long Rest & Level-Up, Tavern Recruiting, Outpost Services, and Roster & Inventory Management.' : preview.subtitle}
       </div>
     `;
   }
@@ -311,7 +311,6 @@ export class ActMapScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

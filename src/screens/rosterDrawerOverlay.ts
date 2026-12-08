@@ -1,6 +1,7 @@
 import { alignmentLabel, alignmentSummary } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
 import { BLESSINGS } from '../data/blessings.ts';
+import type { ConsumableDef, GearItemDef } from '../data/items.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Overlay, Router } from '../app/router.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
@@ -14,19 +15,72 @@ import {
   heroToCombatUnit,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
+import { SeededRng } from '../sim/dice.ts';
 import {
   equipFromPack,
   stripAllGear,
   swapActiveBench,
   unequipToPack,
+  useConsumable,
   type RunState,
 } from '../sim/economy.ts';
 import type { ToastUI } from '../ui/toast.ts';
+
+type DrawerTab = 'roster' | 'items';
+
+/** Custom crisp SVG item icons for square inventory boxes */
+function itemIconSvg(item: GearItemDef | null, fallbackSlot?: 'weapon' | 'armor' | 'attunement'): string {
+  const id = item?.id.toLowerCase() ?? '';
+  const slot = item?.slot ?? fallbackSlot ?? 'attunement';
+
+  if (id.includes('bow') || id.includes('crossbow')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M6 18C6 10 10 6 18 6M6 18L18 6M15 6h3v3M4 20l4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>`;
+  }
+  if (id.includes('staff') || id.includes('wand')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M5 19L16 8M15 5l4 4M18 4l2 2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none"/><circle cx="17.5" cy="6.5" r="2.2" fill="currentColor"/></svg>`;
+  }
+  if (slot === 'weapon' || id.includes('sword') || id.includes('axe') || id.includes('dagger') || id.includes('mace')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M19 5l-9 9m-2-2l4 4m-5 1l-3 3m11-15h4v4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+  }
+  if (id.includes('shield')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
+  }
+  if (slot === 'armor' || id.includes('mail') || id.includes('plate') || id.includes('leather')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M8 4l4 2 4-2 3 4-2 3v9H7v-9L5 8l3-4z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg>`;
+  }
+  if (id.includes('cloak') || id.includes('cape') || id.includes('mantle')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M8 5h8l3 15H5L8 5zm4 0v5" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg>`;
+  }
+  if (id.includes('boots') || id.includes('greaves')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M8 4h5v9l4 2v4H7V4h1z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg>`;
+  }
+  if (id.includes('ring')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><circle cx="12" cy="14" r="5.5" stroke="currentColor" stroke-width="2.1" fill="none"/><path d="M9.5 8.5L12 5l2.5 3.5" stroke="currentColor" stroke-width="1.9" fill="none"/></svg>`;
+  }
+  if (id.includes('amulet') || id.includes('periapt') || id.includes('talisman')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M7 4c0 4 2.2 6 5 6s5-2 5-6" stroke="currentColor" stroke-width="1.8" fill="none"/><polygon points="12,10 16,15 12,20 8,15" stroke="currentColor" stroke-width="1.9" fill="none"/></svg>`;
+  }
+  // Default arcane relic / gem
+  return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><polygon points="12,3 19,9 12,21 5,9" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M5 9h14" stroke="currentColor" stroke-width="1.6"/></svg>`;
+}
+
+function consumableIconSvg(item: ConsumableDef): string {
+  const id = item.id.toLowerCase();
+  if (id.includes('scroll')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><rect x="6" y="4" width="12" height="16" rx="2" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M9 9h6M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  }
+  if (id.includes('oil') || id.includes('flask')) {
+    return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M10 3h4v4l4 5a5.5 5.5 0 01-4.5 9h-3A5.5 5.5 0 016 12l4-5V3z" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M7.5 14h9" stroke="currentColor" stroke-width="1.8"/></svg>`;
+  }
+  // Classic healing/elixir potion bottle
+  return `<svg viewBox="0 0 24 24" class="inv-icon-svg"><path d="M10 3h4v3.5l4.2 5.2A5 5 0 0114.3 20H9.7a5 5 0 01-3.9-8.3L10 6.5V3z" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M8.5 14.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+}
 
 export class RosterDrawerOverlay implements Overlay {
   private el: HTMLElement | null = null;
   private selectedHeroId: string | null = null;
   private draggedPackIdx: number | null = null;
+  private activeTab: DrawerTab = 'roster';
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -37,8 +91,12 @@ export class RosterDrawerOverlay implements Overlay {
     private readonly onRosterChanged: () => void,
   ) {}
 
-  public open(): void {
-    if (this.el) return;
+  public open(initialTab?: DrawerTab): void {
+    if (initialTab) this.activeTab = initialTab;
+    if (this.el) {
+      this.render();
+      return;
+    }
     const run = this.getRunState();
     const all = [...run.activeParty, ...run.bench];
     if (!this.selectedHeroId || !all.some((h) => h.id === this.selectedHeroId)) {
@@ -78,13 +136,8 @@ export class RosterDrawerOverlay implements Overlay {
     this.selectedHeroId = selected.hero.id;
 
     const h = selected.hero;
-    const sheet = computeEffectiveSheet(h, run.blessings);
-    const beh = computeBehaviorBar(h);
-    const unitPreview = heroToCombatUnit(h, { x: 20, y: 0 }, 0, run.blessings);
-    const odds = previewActionOdds(unitPreview, [unitPreview], []);
-    const bg = BACKGROUNDS[h.background];
-    const trait = TRAITS[h.trait];
     const inCombat = this.router.machine.current === 'COMBAT';
+    const beltUsed = run.consumableBelt.filter(Boolean).length;
 
     const blessBarHtml =
       run.blessings.length > 0
@@ -97,30 +150,45 @@ export class RosterDrawerOverlay implements Overlay {
         : '';
 
     book.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <h2 class="title-font" style="margin:0; font-size:20px;">Roster &amp; Party Pack (I)</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h2 class="title-font" style="margin:0; font-size:20px;">Roster &amp; Inventory</h2>
+          <div class="roster-mode-tabs">
+            <button type="button" data-dtab="roster" class="plaque-btn ${this.activeTab === 'roster' ? 'selected' : ''}" style="padding:4px 11px; font-size:11.5px;">
+              ⚔ Hero Sheet &amp; Gear
+            </button>
+            <button type="button" data-dtab="items" class="plaque-btn ${this.activeTab === 'items' ? 'selected' : ''}" style="padding:4px 11px; font-size:11.5px;">
+              🎒 Items &amp; Potions (${beltUsed}/4 Belt · ${run.partyPack.length} Pack)
+            </button>
+          </div>
+        </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <span style="font-size:11px; font-weight:700;">GOLD: ${run.gold}G</span>
+          <span class="wax-seal gold">${run.gold} GOLD</span>
           <button type="button" id="rd-close" class="retro-btn parchment-btn">Close (Esc / I)</button>
         </div>
       </div>
       ${blessBarHtml}
       <div class="roster-tabs" id="rd-tabs"></div>
-      <div class="roster-panes">
-        <div class="roster-pane" id="rd-left"></div>
-        <div class="roster-pane" id="rd-right"></div>
-      </div>
+      <div id="rd-content"></div>
     `;
 
     book.querySelector('#rd-close')?.addEventListener('click', () => this.router.closeOverlay());
+    book.querySelectorAll<HTMLButtonElement>('[data-dtab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.activeTab = b.dataset.dtab as DrawerTab;
+        this.audio.play('blip');
+        this.render();
+      });
+    });
 
-    // Top Hero Tabs
+    // Top Hero Selector Bar (shared across both tabs so player knows who will receive equipped gear / potions!)
     const tabsEl = book.querySelector('#rd-tabs')!;
     for (const item of all) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = `retro-btn ${item.hero.id === h.id ? 'active' : 'parchment-btn'}`;
       const pend = getPendingLevelUps(item.hero);
-      b.textContent = `[${item.zone === 'ACTIVE' ? `A${item.index + 1}` : `B${item.index + 1}`}] ${item.hero.name} L${item.hero.level}${pend > 0 ? ' ★' : ''}`;
+      b.textContent = `[${item.zone === 'ACTIVE' ? `A${item.index + 1}` : `B${item.index + 1}`}] ${item.hero.name} L${item.hero.level} (${item.hero.currentHp}/${item.hero.maxHp})${pend > 0 ? ' ★' : ''}`;
       b.addEventListener('click', () => {
         this.selectedHeroId = item.hero.id;
         this.audio.play('blip');
@@ -129,10 +197,37 @@ export class RosterDrawerOverlay implements Overlay {
       tabsEl.appendChild(b);
     }
 
-    // Left Pane: Full Character Sheet + XP + Proficiencies + Behavior Bar + AI Odds
-    const left = book.querySelector('#rd-left')!;
+    const contentHost = book.querySelector<HTMLElement>('#rd-content')!;
+    if (this.activeTab === 'roster') {
+      this.renderHeroSheetTab(contentHost, run, selected, inCombat);
+    } else {
+      this.renderItemsTab(contentHost, run, h, inCombat);
+    }
+  }
+
+  private renderHeroSheetTab(
+    host: HTMLElement,
+    run: RunState,
+    selected: { hero: HeroCharacter; zone: 'ACTIVE' | 'BENCH'; index: number },
+    inCombat: boolean,
+  ): void {
+    const h = selected.hero;
+    const sheet = computeEffectiveSheet(h, run.blessings);
+    const beh = computeBehaviorBar(h);
+    const unitPreview = heroToCombatUnit(h, { x: 20, y: 0 }, 0, run.blessings);
+    const odds = previewActionOdds(unitPreview, [unitPreview], []);
+    const bg = BACKGROUNDS[h.background];
+    const trait = TRAITS[h.trait];
     const nextXp = getNextLevelXp(h.level);
     const pendLvls = getPendingLevelUps(h);
+
+    const panes = document.createElement('div');
+    panes.className = 'roster-panes';
+    const left = document.createElement('div');
+    left.className = 'roster-pane';
+    const right = document.createElement('div');
+    right.className = 'roster-pane';
+
     const oddsRows = odds.action
       .slice(0, 4)
       .map(
@@ -149,10 +244,10 @@ export class RosterDrawerOverlay implements Overlay {
       <div class="cand-head">
         <div class="cand-portrait" id="rd-portrait"></div>
         <div>
-          <div class="title-font" style="font-size:16px; color:#3a1f0d;">${h.name} — Lvl ${h.level} ${h.classId.toUpperCase()}</div>
+          <div class="title-font" style="font-size:16px;">${h.name} — Lvl ${h.level} ${h.classId.toUpperCase()}</div>
           <div style="font-size:10.5px; color:var(--ink-muted);">
             ${h.raceName} · ${h.subclassName} · XP ${h.xp}/${nextXp}
-            ${pendLvls > 0 ? '<strong style="color:#1e6b38;"> · READY TO LEVEL AT CAMPFIRE!</strong>' : ''}
+            ${pendLvls > 0 ? '<strong style="color:#1e6b38;"> · READY TO LEVEL IN TOWN!</strong>' : ''}
           </div>
         </div>
       </div>
@@ -172,7 +267,7 @@ export class RosterDrawerOverlay implements Overlay {
         <strong>Background:</strong> ${bg.name} — ${bg.summary}<br/>
         <strong>Trait:</strong> <span data-kw="${h.trait}" style="text-decoration:underline dotted; cursor:help;">${trait.name}</span> — ${trait.summary}<br/>
         <strong>Proficiencies:</strong> ${h.proficiencies.map((p) => p.replace('_', ' ')).join(', ')}
-        ${h.campFeats.length ? `<br/><strong>Campfire Feats:</strong> ${h.campFeats.join(', ')}` : ''}
+        ${h.campFeats.length ? `<br/><strong>Feats:</strong> ${h.campFeats.join(', ')}` : ''}
       </div>
       <div>
         <div style="font-size:10px; font-weight:700; text-transform:uppercase;">Behavior Tendency Bar</div>
@@ -203,13 +298,13 @@ export class RosterDrawerOverlay implements Overlay {
     pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
     left.querySelector('#rd-portrait')?.appendChild(pCanvas);
 
-    // Swap Active <-> Bench control when applicable
     if (!inCombat && run.bench.length > 0) {
       const swapWrap = document.createElement('div');
       swapWrap.style.marginTop = '4px';
       if (selected.zone === 'ACTIVE') {
         run.bench.forEach((bHero, bIdx) => {
           const sb = document.createElement('button');
+          sb.type = 'button';
           sb.className = 'retro-btn parchment-btn';
           sb.style.marginRight = '6px';
           sb.textContent = `Swap w/ Bench: ${bHero.name}`;
@@ -224,6 +319,7 @@ export class RosterDrawerOverlay implements Overlay {
       } else {
         run.activeParty.forEach((aHero, aIdx) => {
           const sb = document.createElement('button');
+          sb.type = 'button';
           sb.className = 'retro-btn parchment-btn';
           sb.style.marginRight = '4px';
           sb.style.marginBottom = '4px';
@@ -240,9 +336,7 @@ export class RosterDrawerOverlay implements Overlay {
       left.appendChild(swapWrap);
     }
 
-    // Right Pane: Equipment Slots + Proficiency Warnings + Strip All + Shared Party Pack
-    const right = book.querySelector('#rd-right')!;
-
+    // Right Pane: Equipped Square Icon Slots + Quick Pack Square Tiles
     if (sheet.proficiencyWarnings.length > 0) {
       const warn = document.createElement('div');
       warn.className = 'prof-warning';
@@ -254,11 +348,12 @@ export class RosterDrawerOverlay implements Overlay {
     eqHdr.style.display = 'flex';
     eqHdr.style.justifyContent = 'space-between';
     eqHdr.style.alignItems = 'center';
-    eqHdr.innerHTML = `<span style="font-size:11px; font-weight:700; text-transform:uppercase;">Equipped Gear (Click slot to unequip)</span>`;
+    eqHdr.innerHTML = `<span class="folio-section-label">Equipped Gear (Click to Unequip)</span>`;
 
     const stripBtn = document.createElement('button');
+    stripBtn.type = 'button';
     stripBtn.className = 'retro-btn parchment-btn';
-    stripBtn.textContent = 'Strip All Gear';
+    stripBtn.textContent = 'Strip All';
     stripBtn.disabled = inCombat;
     stripBtn.addEventListener('click', () => {
       const n = stripAllGear(h, run.partyPack);
@@ -270,21 +365,25 @@ export class RosterDrawerOverlay implements Overlay {
     eqHdr.appendChild(stripBtn);
     right.appendChild(eqHdr);
 
-    const slotsGrid = document.createElement('div');
-    slotsGrid.className = 'gear-slots-grid';
+    const equipSquares = document.createElement('div');
+    equipSquares.className = 'equip-square-row';
 
-    const makeSlotBox = (
+    const makeEquipSquare = (
       label: string,
       slotType: 'weapon' | 'armor' | 'attunement',
       item: HeroCharacter['equipment']['weapon'],
       attuneIdx?: 0 | 1 | 2,
     ) => {
       const box = document.createElement('div');
-      box.className = `gear-slot-box engraved-slot ${item ? 'filled' : ''}`;
-      box.innerHTML = item
-        ? `<div class="slot-engraving-lbl">${label}</div><div style="font-weight:700; font-size:10.5px;">${item.name}</div><div style="font-size:9px;">${item.summary}</div>`
-        : `<div class="slot-engraving-lbl">${label}</div><div style="font-size:10px; opacity:0.58; font-style:italic;">Empty Engraved Slot</div>`;
-
+      box.className = `inv-square-tile equip-slot ${item ? `filled rarity-${item.rarity}` : 'empty'}`;
+      box.dataset.tip = item
+        ? `${item.name} (${item.rarity.toUpperCase()} ${label}): ${item.summary} — Click to unequip`
+        : `${label} Slot (Empty) — Drag or click gear from Items to equip`;
+      box.innerHTML = `
+        <div class="inv-square-icon">${itemIconSvg(item, slotType)}</div>
+        <div class="inv-square-tag">${label}</div>
+        ${item ? `<div class="inv-square-name">${item.name}</div>` : `<div class="inv-square-empty">Empty</div>`}
+      `;
       box.addEventListener('click', () => {
         if (inCombat || !item) return;
         if (unequipToPack(run, h.id, slotType, attuneIdx)) {
@@ -293,7 +392,6 @@ export class RosterDrawerOverlay implements Overlay {
           this.render();
         }
       });
-
       box.addEventListener('dragover', (e) => {
         if (inCombat) return;
         e.preventDefault();
@@ -321,61 +419,170 @@ export class RosterDrawerOverlay implements Overlay {
       return box;
     };
 
-    slotsGrid.append(
-      makeSlotBox('WEAPON', 'weapon', h.equipment.weapon),
-      makeSlotBox('ARMOR', 'armor', h.equipment.armor),
-      makeSlotBox('ATTUNEMENT 1', 'attunement', h.equipment.attunement[0], 0),
-      makeSlotBox('ATTUNEMENT 2', 'attunement', h.equipment.attunement[1], 1),
-      makeSlotBox('ATTUNEMENT 3', 'attunement', h.equipment.attunement[2], 2),
+    equipSquares.append(
+      makeEquipSquare('WPN', 'weapon', h.equipment.weapon),
+      makeEquipSquare('ARM', 'armor', h.equipment.armor),
+      makeEquipSquare('ATT 1', 'attunement', h.equipment.attunement[0], 0),
+      makeEquipSquare('ATT 2', 'attunement', h.equipment.attunement[1], 1),
+      makeEquipSquare('ATT 3', 'attunement', h.equipment.attunement[2], 2),
     );
-    right.appendChild(slotsGrid);
+    right.appendChild(equipSquares);
 
-    const packTitle = document.createElement('div');
-    packTitle.style.fontSize = '11px';
-    packTitle.style.fontWeight = '700';
-    packTitle.style.marginTop = '4px';
-    packTitle.textContent = `Shared Party Pack (${run.partyPack.length} items) — Click or Drag to Equip`;
-    right.appendChild(packTitle);
+    // Quick-access square Pack preview + button to jump to full Items & Potions tab
+    const packHdr = document.createElement('div');
+    packHdr.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-top:6px;';
+    packHdr.innerHTML = `<span class="folio-section-label">Party Pack (${run.partyPack.length}) — Click or Drag to Equip</span>`;
+    const goItemsBtn = document.createElement('button');
+    goItemsBtn.type = 'button';
+    goItemsBtn.className = 'retro-btn parchment-btn';
+    goItemsBtn.textContent = `Open Items & Potions (${run.consumableBelt.filter(Boolean).length}/4)`;
+    goItemsBtn.addEventListener('click', () => {
+      this.activeTab = 'items';
+      this.audio.play('blip');
+      this.render();
+    });
+    packHdr.appendChild(goItemsBtn);
+    right.appendChild(packHdr);
 
+    right.appendChild(this.buildPackSquareGrid(run, h, inCombat));
+
+    panes.append(left, right);
+    host.appendChild(panes);
+  }
+
+  private renderItemsTab(
+    host: HTMLElement,
+    run: RunState,
+    hero: HeroCharacter,
+    inCombat: boolean,
+  ): void {
+    const beltUsed = run.consumableBelt.filter(Boolean).length;
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex; flex-direction:column; gap:12px;';
+
+    // Section 1: Consumable Belt (4 Clear Square Icon Slots with Use & Discard!)
+    const beltSec = document.createElement('div');
+    beltSec.className = 'inv-section-box';
+    beltSec.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div>
+          <div class="folio-section-label">Consumable Belt (${beltUsed} / 4 Slots Used)</div>
+          <div style="font-size:10px; color:var(--ink-muted);">
+            Target Hero: <strong>${hero.name}</strong> (${hero.currentHp}/${hero.maxHp} HP) · Use a potion/oil or Discard to free a belt slot for new purchases.
+          </div>
+        </div>
+        <span class="wax-seal ${beltUsed >= 4 ? 'crimson' : 'emerald'}">${beltUsed >= 4 ? 'BELT FULL (4/4)' : `${4 - beltUsed} OPEN`}</span>
+      </div>
+      <div class="belt-square-grid" id="inv-belt-grid"></div>
+    `;
+
+    const beltGrid = beltSec.querySelector('#inv-belt-grid')!;
+    run.consumableBelt.forEach((cons, idx) => {
+      const card = document.createElement('div');
+      card.className = `belt-square-card ${cons ? 'filled' : 'empty'}`;
+      if (cons) {
+        card.dataset.tip = `${cons.name}: ${cons.summary}`;
+        card.innerHTML = `
+          <div class="inv-square-tile filled belt-icon-tile">
+            <div class="inv-square-icon">${consumableIconSvg(cons)}</div>
+            <div class="inv-square-tag">SLOT ${idx + 1}</div>
+          </div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:700; font-size:11px; color:#2b180b;">${cons.name}</div>
+            <div style="font-size:9.5px; color:var(--ink-muted); line-height:1.3; margin:2px 0 6px;">${cons.summary}</div>
+            <div style="display:flex; gap:5px;">
+              <button type="button" class="retro-btn primary" data-use style="font-size:9.5px; padding:3px 7px;" ${inCombat ? 'disabled' : ''}>Use on ${hero.name}</button>
+              <button type="button" class="retro-btn parchment-btn" data-drop style="font-size:9.5px; padding:3px 7px;" ${inCombat ? 'disabled' : ''}>Discard</button>
+            </div>
+          </div>
+        `;
+        card.querySelector('[data-use]')?.addEventListener('click', () => {
+          if (inCombat) return;
+          const res = useConsumable(run, idx, hero.id, new SeededRng(Date.now()));
+          this.audio.play(res.ok ? 'heal' : 'blip');
+          this.toast.show(res.message);
+          this.onRosterChanged();
+          this.render();
+        });
+        card.querySelector('[data-drop]')?.addEventListener('click', () => {
+          if (inCombat) return;
+          const dropped = run.consumableBelt[idx];
+          run.consumableBelt[idx] = null;
+          this.audio.play('blip');
+          this.toast.show(`Discarded ${dropped?.name ?? 'consumable'} (Belt slot ${idx + 1} is now open).`);
+          this.onRosterChanged();
+          this.render();
+        });
+      } else {
+        card.innerHTML = `
+          <div class="inv-square-tile empty belt-icon-tile">
+            <div class="inv-square-tag">SLOT ${idx + 1}</div>
+            <div class="inv-square-empty">Empty</div>
+          </div>
+          <div style="font-size:10px; color:var(--ink-muted); font-style:italic;">Open Consumable Slot — buy Potions or Oils in Town Outpost Services.</div>
+        `;
+      }
+      beltGrid.appendChild(card);
+    });
+
+    // Section 2: Shared Party Pack Gear Grid (Small Square Icon Boxes!)
+    const packSec = document.createElement('div');
+    packSec.className = 'inv-section-box';
+    packSec.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div>
+          <div class="folio-section-label">Shared Party Pack — Gear Inventory (${run.partyPack.length} Items)</div>
+          <div style="font-size:10px; color:var(--ink-muted);">Click any square item icon to equip it directly onto <strong>${hero.name}</strong> (hover for full stats).</div>
+        </div>
+      </div>
+    `;
+    packSec.appendChild(this.buildPackSquareGrid(run, hero, inCombat));
+
+    wrap.append(beltSec, packSec);
+    host.appendChild(wrap);
+  }
+
+  private buildPackSquareGrid(run: RunState, h: HeroCharacter, inCombat: boolean): HTMLElement {
     const packGrid = document.createElement('div');
-    packGrid.className = 'pack-grid';
+    packGrid.className = 'inv-square-grid';
 
     if (run.partyPack.length === 0) {
-      packGrid.innerHTML = `<div style="font-size:10px; color:var(--ink-muted); padding:8px;">Party Pack is empty. Buy gear at Waystations or strip unused items!</div>`;
-    } else {
-      run.partyPack.forEach((item, pIdx) => {
-        const profOk = !item.proficiencyReq || h.proficiencies.includes(item.proficiencyReq);
-        const card = document.createElement('div');
-        card.className = 'pack-item-card';
-        card.draggable = !inCombat;
-        card.innerHTML = `
-          <div style="display:flex; justify-content:space-between; font-weight:700;">
-            <span>${item.name}</span>
-            <span style="text-transform:uppercase; font-size:8.5px; color:var(--stat-gold);">${item.slot}</span>
-          </div>
-          <div style="font-size:9px; color:var(--ink-muted);">${item.summary}</div>
-          ${!profOk ? `<div style="font-size:9px; color:var(--crimson); font-weight:700;">⚠ Not proficient</div>` : ''}
-        `;
-        card.addEventListener('dragstart', () => {
-          this.draggedPackIdx = pIdx;
-        });
-        card.addEventListener('click', () => {
-          if (inCombat) {
-            this.toast.show('Cannot swap gear during live combat!');
-            return;
-          }
-          const res = equipFromPack(run, h.id, pIdx);
-          if (res.ok) {
-            this.audio.play('equip');
-            if (res.warning) this.toast.show(`⚠ ${res.warning}`);
-            this.onRosterChanged();
-            this.render();
-          }
-        });
-        packGrid.appendChild(card);
-      });
+      packGrid.innerHTML = `<div style="grid-column:1/-1; font-size:10.5px; color:var(--ink-muted); padding:8px;">Party Pack is empty. Loot elites/bosses or buy Magic Gear at Town Outpost Services!</div>`;
+      return packGrid;
     }
-    right.appendChild(packGrid);
+
+    run.partyPack.forEach((item, pIdx) => {
+      const profOk = !item.proficiencyReq || h.proficiencies.includes(item.proficiencyReq);
+      const tile = document.createElement('div');
+      tile.className = `inv-square-tile filled rarity-${item.rarity} ${!profOk ? 'no-prof' : ''}`;
+      tile.draggable = !inCombat;
+      tile.dataset.tip = `${item.name} (${item.rarity.toUpperCase()} ${item.slot.toUpperCase()}): ${item.summary}${!profOk ? ' · ⚠ Not proficient' : ''} — Click to equip on ${h.name}`;
+      tile.innerHTML = `
+        <div class="inv-square-icon">${itemIconSvg(item)}</div>
+        <div class="inv-square-tag">${item.slot.slice(0, 3).toUpperCase()}</div>
+        <div class="inv-square-name">${item.name}</div>
+        ${!profOk ? `<span class="inv-warn-dot" title="Not proficient">!</span>` : ''}
+      `;
+      tile.addEventListener('dragstart', () => {
+        this.draggedPackIdx = pIdx;
+      });
+      tile.addEventListener('click', () => {
+        if (inCombat) {
+          this.toast.show('Cannot swap gear during live combat!');
+          return;
+        }
+        const res = equipFromPack(run, h.id, pIdx);
+        if (res.ok) {
+          this.audio.play('equip');
+          if (res.warning) this.toast.show(`⚠ ${res.warning}`);
+          this.onRosterChanged();
+          this.render();
+        }
+      });
+      packGrid.appendChild(tile);
+    });
+
+    return packGrid;
   }
 
   public onKey(e: KeyboardEvent): boolean {

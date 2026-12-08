@@ -336,7 +336,6 @@ export class MainMenuScreen implements Screen {
   }
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.hideCredits();
     this.root?.remove();
     this.root = null;

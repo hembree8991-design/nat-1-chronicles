@@ -181,7 +181,6 @@ export class EventScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

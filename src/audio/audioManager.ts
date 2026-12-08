@@ -22,7 +22,7 @@ import {
 export const PINNED_MUSIC: PinnedMusicMap = {
   title: '/assets/audio/music/title theme/first_light_particles.wav',
   map: '/assets/audio/music/map',
-  combat: '/assets/audio/music/act 1|/assets/audio/music/act_1|/assets/audio/music/combat',
+  combat: '/assets/audio/music/act 1|/assets/audio/music/act_1',
   boss: '/assets/audio/music/boss',
   campTown: '/assets/audio/music/camp_town',
   event: '/assets/audio/music/event',
@@ -111,6 +111,7 @@ export class WebAudioManager implements IAudioManager {
   private musicTrack: MusicTrackId = 'none';
   private activeChannel: MusicChannelId | null = null;
   private musicEl: HTMLAudioElement | null = null;
+  private fadingOutEl: HTMLAudioElement | null = null;
   private currentMusicUrl: string | null = null;
   private pendingMusicPlay = false;
   private fadeTimer: number | null = null;
@@ -208,7 +209,7 @@ export class WebAudioManager implements IAudioManager {
     }
     if (this.pendingMusicPlay && this.musicEl && this.currentMusicUrl) {
       this.pendingMusicPlay = false;
-      this.tryPlayMusicElement();
+      this.tryPlayMusicElement(this.musicEl);
     }
   }
 
@@ -258,6 +259,9 @@ export class WebAudioManager implements IAudioManager {
     if (this.musicEl && this.fadeTimer === null) {
       this.musicEl.volume = this.targetMusicVolume();
     }
+    if (this.muted && this.fadingOutEl) {
+      this.fadingOutEl.volume = 0;
+    }
     if (this.ambientEl) {
       this.ambientEl.volume = this.targetAmbientElVolume();
     }
@@ -274,6 +278,15 @@ export class WebAudioManager implements IAudioManager {
       window.clearInterval(this.fadeTimer);
       this.fadeTimer = null;
     }
+  }
+
+  private disposeAudioEl(el: HTMLAudioElement | null): void {
+    if (!el) return;
+    el.pause();
+    el.currentTime = 0;
+    el.volume = 0;
+    el.removeAttribute('src');
+    el.load();
   }
 
   /** Stop and disconnect every running Web Audio oscillator / BufferSource node cleanly. */
@@ -293,24 +306,10 @@ export class WebAudioManager implements IAudioManager {
     this.activeNodes.clear();
   }
 
-  /** Stop any currently playing music element cleanly so two tracks can never overlap. */
-  private stopMusicElement(): void {
-    this.clearFade();
-    this.pendingMusicPlay = false;
-    this.currentMusicUrl = null;
-    if (this.musicEl) {
-      this.musicEl.pause();
-      this.musicEl.currentTime = 0;
-      this.musicEl.volume = 0;
-      this.musicEl.removeAttribute('src');
-      this.musicEl.load();
-    }
-  }
-
   public playMusic(track: MusicTrackId): void {
     const channel = toMusicChannel(track);
 
-    // If this exact music channel is already playing cleanly (e.g. Staging -> Roll Initiative), keep playing seamlessly
+    // If this exact music channel is already playing cleanly (e.g. Tavern Draft -> Blessing, or Staging -> Roll Initiative), keep playing seamlessly!
     if (
       channel &&
       this.activeChannel === channel &&
@@ -326,7 +325,7 @@ export class WebAudioManager implements IAudioManager {
 
     const nextPublicUrl = this.resolveMusicPublicUrl(channel);
 
-    // If this exact file is already playing cleanly, keep playing seamlessly
+    // If this exact file URL is already playing cleanly, keep playing seamlessly without restarting
     if (
       nextPublicUrl &&
       this.currentMusicUrl === nextPublicUrl &&
@@ -343,49 +342,101 @@ export class WebAudioManager implements IAudioManager {
     const seq = ++this.transitionSeq;
     this.musicTrack = track;
     this.activeChannel = channel;
+    this.clearFade();
 
-    // Clean up any running Web Audio oscillators/sources and previous music before switching
+    // Clean up any stale fading-out track before moving current musicEl into the fade-out slot
+    if (this.fadingOutEl) {
+      this.disposeAudioEl(this.fadingOutEl);
+      this.fadingOutEl = null;
+    }
+
+    const prevEl = this.musicEl && !this.musicEl.paused && this.musicEl.volume > 0.005 ? this.musicEl : null;
+    const prevStartVol = prevEl ? prevEl.volume : 0;
+    if (prevEl) {
+      this.fadingOutEl = prevEl;
+      this.musicEl = null;
+    } else if (this.musicEl) {
+      this.disposeAudioEl(this.musicEl);
+      this.musicEl = null;
+    }
+
+    // Also clean up stray Web Audio oscillators on major track changes
     this.stopAllScheduledNodes();
-    this.stopMusicElement();
 
-    // No matched file for this music channel -> remain cleanly silent (never play weird synth music!)
+    // No matched file for this channel -> smoothly fade out old track to clean silence
     if (!nextPublicUrl) {
+      this.pendingMusicPlay = false;
+      this.currentMusicUrl = null;
+      if (this.fadingOutEl) {
+        let step = 0;
+        const steps = 16;
+        this.fadeTimer = window.setInterval(() => {
+          if (seq !== this.transitionSeq || !this.fadingOutEl) {
+            this.clearFade();
+            return;
+          }
+          step++;
+          const t = Math.min(1, step / steps);
+          this.fadingOutEl.volume = Math.max(0, prevStartVol * (1 - t));
+          if (step >= steps) {
+            this.clearFade();
+            this.disposeAudioEl(this.fadingOutEl);
+            this.fadingOutEl = null;
+          }
+        }, 30);
+      }
       return;
     }
 
-    if (!this.musicEl) {
-      this.musicEl = new Audio();
-      this.musicEl.loop = true;
-      this.musicEl.preload = 'auto';
-    }
+    // Create fresh HTMLAudioElement for the incoming track so we can TRUE crossfade (old fades out while new fades in!)
+    const nextEl = new Audio();
+    nextEl.loop = true;
+    nextEl.preload = 'auto';
+    nextEl.src = toRuntimeFetchUrl(nextPublicUrl);
+    nextEl.setAttribute('data-track', channel ?? 'none');
+    nextEl.currentTime = 0;
+    nextEl.volume = 0;
 
+    this.musicEl = nextEl;
     this.currentMusicUrl = nextPublicUrl;
-    this.musicEl.src = toRuntimeFetchUrl(nextPublicUrl);
-    this.musicEl.setAttribute('data-track', channel ?? 'none');
-    this.musicEl.currentTime = 0;
-    this.musicEl.volume = 0;
-    this.tryPlayMusicElement();
+    this.tryPlayMusicElement(nextEl);
 
-    // Smooth 220ms fade-in
+    // Smooth 540ms simultaneous crossfade (old track fades out while new track fades in)
     let step = 0;
-    const steps = 8;
+    const steps = 18;
     this.fadeTimer = window.setInterval(() => {
-      if (seq !== this.transitionSeq || !this.musicEl) {
+      if (seq !== this.transitionSeq) {
         this.clearFade();
         return;
       }
       step++;
-      this.musicEl.volume = this.targetMusicVolume() * Math.min(1, step / steps);
+      const t = Math.min(1, step / steps);
+      // Equal-power-inspired smooth curve
+      const fadeIn = Math.sin(t * Math.PI * 0.5);
+      const fadeOut = Math.cos(t * Math.PI * 0.5);
+
+      if (this.musicEl === nextEl) {
+        nextEl.volume = this.targetMusicVolume() * fadeIn;
+      }
+      if (this.fadingOutEl) {
+        this.fadingOutEl.volume = this.muted ? 0 : Math.max(0, prevStartVol * fadeOut);
+      }
+
       if (step >= steps) {
         this.clearFade();
-        this.musicEl.volume = this.targetMusicVolume();
+        if (this.musicEl === nextEl) {
+          nextEl.volume = this.targetMusicVolume();
+        }
+        if (this.fadingOutEl) {
+          this.disposeAudioEl(this.fadingOutEl);
+          this.fadingOutEl = null;
+        }
       }
-    }, 28);
+    }, 30);
   }
 
-  private tryPlayMusicElement(): void {
-    if (!this.musicEl) return;
-    const p = this.musicEl.play();
+  private tryPlayMusicElement(el: HTMLAudioElement): void {
+    const p = el.play();
     if (p && typeof p.catch === 'function') {
       p.catch(() => {
         // Browser autoplay blocked before first user gesture; retry in unlock()

@@ -391,7 +391,6 @@ export class TavernDraftScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.root?.remove();
     this.root = null;
   }

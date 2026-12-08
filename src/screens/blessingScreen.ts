@@ -33,8 +33,7 @@ export class BlessingScreen implements Screen {
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
-    this.audio.playMusic('music:npc');
-    this.audio.play('npc');
+    this.audio.playMusic(this.phase === 'start' ? 'music:camp_town' : 'music:npc');
 
     this.topBar = new TopBarUI(this.uiRoot, this.toast, {
       onMenu: () => this.router.openOverlay('PAUSE_MODAL'),
@@ -126,7 +125,6 @@ export class BlessingScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

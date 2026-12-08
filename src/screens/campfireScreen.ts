@@ -126,7 +126,7 @@ export class CampfireScreen implements Screen {
   private render(): void {
     if (!this.root) return;
     const run = this.getRunState();
-    this.topBar?.syncRun(run, false, true, 'Campfire & Town Waystation');
+    this.topBar?.syncRun(run, false, true, 'Borderland Town');
 
     const livingRoster = [...run.activeParty, ...run.bench].filter((h) => h.alive);
     const hero =
@@ -141,24 +141,24 @@ export class CampfireScreen implements Screen {
     const shell = document.createElement('div');
     shell.className = 'campfire-shell fantasy-wood-frame';
 
-    // Top Unified Camp & Outpost Courtyard Art Banner (camp_town_bg.png)
+    // Top Town Courtyard Art Banner (camp_town_bg.png)
     const heroBanner = document.createElement('div');
     heroBanner.className = 'scene-art-hero campfire-art';
     heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(10,12,24,0.12) 0%, rgba(12,10,16,0.9) 100%), url('./assets/art/ui/camp_town_bg.png'), url('./assets/art/campfire_scene.png')`;
     heroBanner.innerHTML = `
       <div class="scene-art-caption" style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; width:100%; flex-wrap:wrap;">
         <div>
-          <span class="wax-seal gold">REST SANCTUARY ${run.campfiresUsed + (this.rested ? 0 : 1)}/2 · ACT 1</span>
-          <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">Campfire &amp; Town Waystation</h1>
+          <span class="wax-seal gold">TOWN SANCTUARY ${run.campfiresUsed + (this.rested ? 0 : 1)}/2 · ACT 1</span>
+          <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">Borderland Town</h1>
           <div style="font-size:11px; color:var(--ivory);">
-            Rest &amp; Level Up by the hearth, hire Tavern mercenaries into your Bench, or visit the Outfitter before marching on.
+            Take a Long Rest &amp; Level Up, recruit mercenaries, visit Outpost Services, or manage your Roster &amp; Items.
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           ${
             !this.rested
               ? `<button type="button" id="cf-rest-btn" class="plaque-btn plaque-primary">🔥 Take Long Rest${totalPendingLvls > 0 ? ` (+${totalPendingLvls} Level-Ups!)` : ''}</button>`
-              : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Break Camp &amp; Return to Map ▶</button>`
+              : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Leave Town &amp; Return to Map ▶</button>`
           }
         </div>
       </div>
@@ -177,7 +177,7 @@ export class CampfireScreen implements Screen {
     });
     heroBanner.querySelector('#cf-leave-btn')?.addEventListener('click', () => {
       if (totalUnspentPts > 0) {
-        this.toast.show(`Reminder: ${totalUnspentPts} unspent Level-Up Point(s) remain — spendable at any Campfire.`);
+        this.toast.show(`Reminder: ${totalUnspentPts} unspent Level-Up Point(s) remain — spendable in Town.`);
       }
       run.waystation = null;
       completeMapNode(run, this.nodeId);
@@ -196,16 +196,18 @@ export class CampfireScreen implements Screen {
           🔥 Long Rest &amp; Level-Up ${totalUnspentPts > 0 ? `<span class="wax-seal emerald" style="margin-left:4px;">${totalUnspentPts} PT</span>` : ''}
         </button>
         <button type="button" data-ctab="tavern" class="plaque-btn ${this.tab === 'tavern' ? 'selected' : ''}">
-          🍺 Tavern Recruitment &amp; Bench (${wsCount})
+          🍺 Recruiting (${wsCount})
         </button>
         <button type="button" data-ctab="outfitter" class="plaque-btn ${this.tab === 'outfitter' ? 'selected' : ''}">
-          ⚖ Outfitter Supplies (${svcCount})
+          ⚖ Outpost Services (${svcCount})
+        </button>
+        <button type="button" id="ct-roster" class="plaque-btn">
+          🎒 Roster &amp; Items [I]
         </button>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
         <span class="wax-seal gold">${run.gold} GOLD</span>
         <span class="wax-seal">GUILD TIER ${run.guildTier}/5</span>
-        <button type="button" id="ct-roster" class="retro-btn parchment-btn">[I] Pack</button>
       </div>
     `;
     tabBar.querySelectorAll<HTMLButtonElement>('[data-ctab]').forEach((b) => {
@@ -520,16 +522,24 @@ export class CampfireScreen implements Screen {
     const ws = run.waystation;
     if (!ws) return;
 
+    const beltUsed = run.consumableBelt.filter(Boolean).length;
     const wrap = document.createElement('div');
     wrap.className = 'parchment';
     wrap.style.padding = '12px 14px';
     wrap.innerHTML = `
-      <div style="border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
-        <div class="title-font" style="font-size:16px;">Outfitter Supplies &amp; Field Services</div>
-        <div style="font-size:10.5px; color:var(--ink-muted);">Purchase Magic Gear (sent to Party Pack [I]), Consumables, and Field Medic services.</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:2px solid #5a3c24; padding-bottom:8px; margin-bottom:10px;">
+        <div>
+          <div class="title-font" style="font-size:16px;">Outpost Services &amp; Supplies</div>
+          <div style="font-size:10.5px; color:var(--ink-muted);">Purchase Magic Gear (sent to Items [I]), Potions/Consumables (Belt: <strong>${beltUsed}/4</strong>), and Field Medic services.</div>
+        </div>
+        <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Manage Belt &amp; Items [I] (${beltUsed}/4)</button>
       </div>
       <div class="camp-outfitter-grid" id="ct-services"></div>
     `;
+    wrap.querySelector('#ct-open-items')?.addEventListener('click', () => {
+      this.audio.play('blip');
+      this.router.openOverlay('ROSTER_DRAWER');
+    });
 
     const sHost = wrap.querySelector('#ct-services')!;
     for (const svc of ws.services) {
@@ -690,7 +700,6 @@ export class CampfireScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

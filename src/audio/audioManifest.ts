@@ -579,11 +579,11 @@ function lookupPinnedMusic(
   const normRelNoExt = normRel.replace(/\.[a-z0-9]+$/i, '');
   const normStem = normalizeAudioName(file.stem);
   const normFolders = file.folders.map((f) => normalizeAudioName(f));
+  const inMusicRoot = normFolders[0] === 'music';
 
   for (const [key, channel] of PINNED_KEY_TO_CHANNEL) {
     const rawPinSpec = pinned[key]?.trim();
     if (!rawPinSpec) continue;
-    // Allow pipe-separated fallback folder/file pins (e.g. "/assets/audio/music/act 1|/assets/audio/music/combat")
     const candidates = rawPinSpec.split('|').map((s) => s.trim()).filter(Boolean);
     for (const rawPin of candidates) {
       const pinRel = normalizeAudioRelPath(rawPin);
@@ -597,10 +597,13 @@ function lookupPinnedMusic(
       if (pinRel && normRel.startsWith(pinRel + '/')) {
         return channel;
       }
-      // 3. Normalized folder-segment match (e.g. folder named "camp_town" or "act 1" anywhere under audio/)
-      const pinLastSeg = normalizeAudioName(pinRel.split('/').pop() ?? '');
-      if (pinLastSeg && normFolders.includes(pinLastSeg)) {
-        return channel;
+      // 3. Normalized folder-segment match ONLY for files inside `public/assets/audio/music/`
+      //    so SFX folders like `public/assets/audio/combat/` NEVER get mistaken for music!
+      if (inMusicRoot) {
+        const pinLastSeg = normalizeAudioName(pinRel.split('/').pop() ?? '');
+        if (pinLastSeg && normFolders.includes(pinLastSeg)) {
+          return channel;
+        }
       }
       // 4. Exact normalized filename stem match (when pin has no slashes)
       if (!pinRel.includes('/') && normalizeAudioName(rawPin) === normStem) {

@@ -764,7 +764,6 @@ export class CombatScreen implements Screen {
   }
 
   public exit(): void {
-    this.audio.playMusic('none');
     this.closeConsumablePicker();
     this.postCombatTimer = null;
     this.vfx?.clearAll();
