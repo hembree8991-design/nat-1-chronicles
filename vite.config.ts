@@ -7,6 +7,7 @@ const VIRTUAL_AUDIO_ID = 'virtual:audio-manifest';
 const RESOLVED_VIRTUAL_AUDIO_ID = '\0' + VIRTUAL_AUDIO_ID;
 
 interface RawAudioEntry {
+  /** Canonical Vite public URL: always starts with `/assets/audio/...` (never `/public/assets/audio/...`). */
   url: string;
   relPath: string;
   filename: string;
@@ -41,7 +42,7 @@ function scanAudioDir(rootDir: string): RawAudioEntry[] {
           encodeURIComponent(seg),
         );
         entries.push({
-          url: './' + encodedParts.join('/'),
+          url: '/' + encodedParts.join('/'),
           relPath,
           filename: item.name,
           stem,

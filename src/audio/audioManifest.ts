@@ -48,12 +48,23 @@ export type LogicalAudioChannel =
   | `sfx:${SfxId}`
   | 'ambient:fire';
 
+export interface PinnedMusicMap {
+  title: string;
+  map: string;
+  combat: string;
+  boss: string;
+  campTown: string;
+  event: string;
+  npc: string;
+}
+
 export interface DiscoveredAudioResolution {
   relPath: string;
+  /** Canonical public URL starting with `/assets/audio/...` */
   url: string;
   normalizedStem: string;
   channel: LogicalAudioChannel | 'unmatched';
-  reason: 'explicit-path' | 'explicit-name' | 'filename-heuristic' | 'folder-heuristic' | 'none';
+  reason: 'pinned' | 'explicit-path' | 'explicit-name' | 'music-folder' | 'filename-heuristic' | 'folder-heuristic' | 'none';
 }
 
 export interface ResolvedAudioRouting {
@@ -65,24 +76,14 @@ export interface ResolvedAudioRouting {
 }
 
 /**
- * Explicit override / pinning map checked BEFORE all keyword or folder heuristics.
- * Keys may be EITHER:
- *   1. Exact relative path under `public/assets/audio/` (case-insensitive, forward slashes), e.g.:
- *      'world/sound effects/map_theme.wav': 'music:map'
- *      'music/title theme/first_light_particles.wav': 'music:title'
- *   2. Exact normalized filename stem (ignoring extension, spaces/hyphens/underscores unified), e.g.:
- *      'map theme': 'music:map'
- *      'battle theme': 'music:combat'
+ * Additional explicit overrides checked right after PINNED_MUSIC and before heuristics.
  */
 export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
-  // Title music
   'music/title theme/first_light_particles.wav': 'music:title',
   'first light particles': 'music:title',
   'title theme': 'music:title',
   'main title': 'music:title',
   'main menu theme': 'music:title',
-
-  // Map / overworld music (wins even if placed inside "world/sound effects/" or "misc/")
   'map theme': 'music:map',
   'world map': 'music:map',
   'act map': 'music:map',
@@ -91,8 +92,6 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'overworld theme': 'music:map',
   'exploration': 'music:map',
   'exploration theme': 'music:map',
-
-  // Combat & Boss music
   'battle theme': 'music:combat',
   'battle music': 'music:combat',
   'combat theme': 'music:combat',
@@ -105,8 +104,6 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'boss music': 'music:boss',
   'boss battle': 'music:boss',
   'boss fight': 'music:boss',
-
-  // Campfire / Town Waystation / Tavern music
   'camp theme': 'music:camp_town',
   'campfire theme': 'music:camp_town',
   'town theme': 'music:camp_town',
@@ -114,8 +111,6 @@ export const EXPLICIT_AUDIO_ROUTES: Record<string, LogicalAudioChannel> = {
   'waystation theme': 'music:camp_town',
   'outpost theme': 'music:camp_town',
   'camp town': 'music:camp_town',
-
-  // Event & Patron / NPC music
   'event theme': 'music:event',
   'event music': 'music:event',
   'altar theme': 'music:npc',
@@ -135,9 +130,37 @@ export function normalizeAudioName(raw: string): string {
     .trim();
 }
 
-/** Normalize a relative path under public/assets/audio/ for exact override lookups. */
-export function normalizeAudioRelPath(relPath: string): string {
-  return relPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().trim();
+/** Normalize any path (/public/assets/audio/..., /assets/audio/..., or relative) to relative lowercase path under public/assets/audio/. */
+export function normalizeAudioRelPath(rawPath: string): string {
+  return rawPath
+    .replace(/\\/g, '/')
+    .replace(/^.*\/public\/assets\/audio\//i, '')
+    .replace(/^\/?public\/assets\/audio\//i, '')
+    .replace(/^\/?assets\/audio\//i, '')
+    .replace(/^\.\/assets\/audio\//i, '')
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .toLowerCase()
+    .trim();
+}
+
+/** Ensure any public URL uses `/assets/audio/...` (never `/public/assets/audio/...`). */
+export function sanitizePublicAudioUrl(raw: string): string {
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const rel = normalizeAudioRelPath(raw);
+  if (!rel) return '';
+  const encoded = rel
+    .split('/')
+    .map((seg) => {
+      try {
+        return encodeURIComponent(decodeURIComponent(seg));
+      } catch {
+        return encodeURIComponent(seg);
+      }
+    })
+    .join('/');
+  return '/assets/audio/' + encoded;
 }
 
 /** Map shorthand track IDs onto canonical music channels. */
@@ -206,7 +229,6 @@ const MUSIC_STRONG_WORDS = [
   'particles',
 ];
 
-/** Comprehensive SFX token guard so short/generic words in SFX never hijack music channels. */
 const SFX_GUARD_WORDS = [
   'sfx',
   'fx',
@@ -300,11 +322,8 @@ const SFX_GUARD_WORDS = [
 
 interface MusicRule {
   channel: MusicChannelId;
-  /** High-priority explicit normalized filename phrases (always win over folder). */
   filenameStrong: string[];
-  /** Secondary filename cues (only win when paired with music indicator or non-SFX context). */
   filenameWords: string[];
-  /** Folder hints (used ONLY when filename does not look like SFX). */
   folderHints: string[];
 }
 
@@ -324,7 +343,7 @@ const MUSIC_RULES: MusicRule[] = [
       'map music',
     ],
     filenameWords: ['map', 'overworld', 'exploration', 'journey', 'travel', 'atlas'],
-    folderHints: ['world', 'map'],
+    folderHints: ['world', 'map', 'overworld'],
   },
   {
     channel: 'music:boss',
@@ -355,7 +374,7 @@ const MUSIC_RULES: MusicRule[] = [
       'war drums',
     ],
     filenameWords: ['battle', 'combat', 'fight', 'skirmish', 'encounter', 'clash'],
-    folderHints: ['combat', 'battle'],
+    folderHints: ['combat', 'battle', 'fight'],
   },
   {
     channel: 'music:title',
@@ -377,6 +396,7 @@ const MUSIC_RULES: MusicRule[] = [
       'camp theme',
       'campfire theme',
       'camp music',
+      'camp town',
       'rest theme',
       'town theme',
       'town music',
@@ -390,7 +410,7 @@ const MUSIC_RULES: MusicRule[] = [
       'safe haven',
     ],
     filenameWords: ['campfire', 'camp', 'tavern', 'town', 'waystation', 'outpost', 'village', 'inn', 'hearth', 'lute', 'bard'],
-    folderHints: ['camp', 'campfire', 'tavern', 'town', 'waystation', 'outpost'],
+    folderHints: ['camp town', 'camp', 'campfire', 'tavern', 'town', 'waystation', 'outpost'],
   },
   {
     channel: 'music:event',
@@ -512,6 +532,48 @@ const SFX_RULES: SfxRule[] = [
   },
 ];
 
+const PINNED_KEY_TO_CHANNEL: Array<[keyof PinnedMusicMap, MusicChannelId]> = [
+  ['title', 'music:title'],
+  ['map', 'music:map'],
+  ['combat', 'music:combat'],
+  ['boss', 'music:boss'],
+  ['campTown', 'music:camp_town'],
+  ['event', 'music:event'],
+  ['npc', 'music:npc'],
+];
+
+/** Match a file against PINNED_MUSIC (supports exact file path, folder prefix like "/assets/audio/music/camp_town", or exact filename/stem). */
+function lookupPinnedMusic(
+  file: DiscoveredAudioFile,
+  pinned?: Partial<PinnedMusicMap>,
+): MusicChannelId | null {
+  if (!pinned) return null;
+  const normRel = normalizeAudioRelPath(file.relPath);
+  const normRelNoExt = normRel.replace(/\.[a-z0-9]+$/i, '');
+  const normStem = normalizeAudioName(file.stem);
+
+  for (const [key, channel] of PINNED_KEY_TO_CHANNEL) {
+    const rawPin = pinned[key]?.trim();
+    if (!rawPin) continue;
+    const pinRel = normalizeAudioRelPath(rawPin);
+    const pinRelNoExt = pinRel.replace(/\.[a-z0-9]+$/i, '');
+
+    // 1. Exact relative path match (with or without extension)
+    if (pinRel === normRel || pinRelNoExt === normRelNoExt) {
+      return channel;
+    }
+    // 2. Folder prefix match (e.g. "/assets/audio/music/camp_town" matches any audio file inside music/camp_town/)
+    if (pinRel && normRel.startsWith(pinRel + '/')) {
+      return channel;
+    }
+    // 3. Exact normalized filename stem match (when pin has no slashes)
+    if (!pinRel.includes('/') && normalizeAudioName(rawPin) === normStem) {
+      return channel;
+    }
+  }
+  return null;
+}
+
 function lookupExplicitOverride(
   file: DiscoveredAudioFile,
   overrides: Record<string, LogicalAudioChannel>,
@@ -527,7 +589,6 @@ function lookupExplicitOverride(
     }
   }
   for (const [rawKey, channel] of Object.entries(overrides)) {
-    // Only treat keys without '/' as filename-stem overrides
     if (rawKey.includes('/') || rawKey.includes('\\')) continue;
     if (normalizeAudioName(rawKey) === normStem) {
       return { channel, reason: 'explicit-name' };
@@ -539,7 +600,7 @@ function lookupExplicitOverride(
 function scoreMusicMatch(
   file: DiscoveredAudioFile,
   rule: MusicRule,
-): { score: number; viaFolderOnly: boolean } {
+): { score: number; reason: 'music-folder' | 'filename-heuristic' | 'folder-heuristic' } {
   const normName = normalizeAudioName(file.stem);
   const nameWords = new Set(normName.split(' ').filter(Boolean));
   const normPath = normalizeAudioName(file.folders.join(' '));
@@ -547,52 +608,47 @@ function scoreMusicMatch(
 
   const hasMusicCueWord = hasAnyWord(nameWords, MUSIC_STRONG_WORDS);
   const hasSfxGuardWord = hasAnyWord(nameWords, SFX_GUARD_WORDS);
-  const inMusicFolder =
-    pathWords.has('music') ||
-    normPath.includes('title theme') ||
-    normPath.includes('title menu');
+  const inMusicFolder = pathWords.has('music');
   const inSfxFolder = normPath.includes('sound effects') || pathWords.has('sfx');
+  const folderMatches = hasAnyPhrase(normPath, rule.folderHints);
+
+  // 0. If the file lives explicitly under `public/assets/audio/music/<matching-folder>/`, ALWAYS trust the folder!
+  if (inMusicFolder && folderMatches && !inSfxFolder) {
+    return { score: 170, reason: 'music-folder' };
+  }
 
   // 1. Primary: Strong explicit music phrase in filename (wins even inside "world/sound effects/")
   if (hasAnyPhrase(normName, rule.filenameStrong)) {
     if (hasSfxGuardWord && !hasMusicCueWord) {
-      // e.g. "overworld_footstep.wav" shouldn't beat SFX guard unless it says theme/music/loop
-      return { score: 0, viaFolderOnly: false };
+      return { score: 0, reason: 'filename-heuristic' };
     }
     let score = 150;
     if (hasMusicCueWord) score += 25;
-    if (hasAnyPhrase(normPath, rule.folderHints)) score += 15;
-    return { score, viaFolderOnly: false };
+    if (folderMatches) score += 15;
+    return { score, reason: 'filename-heuristic' };
   }
 
-  // Never let an SFX-looking filename hijack music via weak keywords or folder names
+  // Never let an SFX-looking filename outside `music/` hijack a music channel
   if (hasSfxGuardWord && !hasMusicCueWord) {
-    return { score: 0, viaFolderOnly: false };
+    return { score: 0, reason: 'filename-heuristic' };
   }
 
-  // 2. Secondary filename word match (requires music cue word OR music folder OR non-SFX folder)
+  // 2. Secondary filename word match
   if (hasAnyWord(nameWords, rule.filenameWords)) {
     if (hasMusicCueWord) {
-      return { score: 115 + (hasAnyPhrase(normPath, rule.folderHints) ? 15 : 0), viaFolderOnly: false };
+      return { score: 115 + (folderMatches ? 15 : 0), reason: 'filename-heuristic' };
     }
-    if (!inSfxFolder && (inMusicFolder || hasAnyPhrase(normPath, rule.folderHints))) {
-      return { score: 85, viaFolderOnly: false };
-    }
-    // Single bare word like "battle.mp3" or "map.ogg" with no SFX words & outside SFX folder
-    if (!inSfxFolder && nameWords.size <= 2) {
-      return { score: 75, viaFolderOnly: false };
+    if (!inSfxFolder && (inMusicFolder || folderMatches || nameWords.size <= 2)) {
+      return { score: 85, reason: 'filename-heuristic' };
     }
   }
 
-  // 3. Tertiary: Folder hint ONLY when track is clearly music (e.g. "first_light_particles.wav" in "music/title theme/")
-  const folderMatches = hasAnyPhrase(normPath, rule.folderHints);
-  if (folderMatches && !inSfxFolder) {
-    if (inMusicFolder || hasMusicCueWord) {
-      return { score: 60, viaFolderOnly: true };
-    }
+  // 3. Tertiary: Folder hint ONLY when track is clearly music and not in an SFX folder
+  if (folderMatches && !inSfxFolder && (inMusicFolder || hasMusicCueWord)) {
+    return { score: 60, reason: 'folder-heuristic' };
   }
 
-  return { score: 0, viaFolderOnly: false };
+  return { score: 0, reason: 'filename-heuristic' };
 }
 
 function scoreSfxMatch(
@@ -604,7 +660,6 @@ function scoreSfxMatch(
   const normPath = normalizeAudioName(file.folders.join(' '));
   const pathWords = new Set(normPath.split(' ').filter(Boolean));
 
-  // Do not route clear music loops to one-shot SFX
   if (
     hasAnyWord(nameWords, ['theme', 'bgm', 'ost', 'music', 'overture', 'song']) ||
     pathWords.has('music')
@@ -635,6 +690,7 @@ function scoreSfxMatch(
 export function buildAudioRouting(
   files: DiscoveredAudioFile[] = DISCOVERED_AUDIO_FILES,
   overrides: Record<string, LogicalAudioChannel> = EXPLICIT_AUDIO_ROUTES,
+  pinned?: Partial<PinnedMusicMap>,
 ): ResolvedAudioRouting {
   const music: Record<MusicChannelId, string[]> = {
     'music:title': [],
@@ -667,24 +723,38 @@ export function buildAudioRouting(
   const resolutions: DiscoveredAudioResolution[] = [];
 
   for (const file of files) {
+    const cleanUrl = sanitizePublicAudioUrl(file.url);
     const normStem = normalizeAudioName(file.stem);
 
-    // STEP 1: Check EXPLICIT_AUDIO_ROUTES first (exact path OR exact normalized filename)
+    // STEP 0: Check PINNED_MUSIC first (zero guessing!)
+    const pinnedCh = lookupPinnedMusic(file, pinned);
+    if (pinnedCh) {
+      music[pinnedCh].unshift(cleanUrl);
+      resolutions.push({
+        relPath: file.relPath,
+        url: cleanUrl,
+        normalizedStem: normStem,
+        channel: pinnedCh,
+        reason: 'pinned',
+      });
+      continue;
+    }
+
+    // STEP 1: Check EXPLICIT_AUDIO_ROUTES
     const explicit = lookupExplicitOverride(file, overrides);
     if (explicit) {
       const ch = explicit.channel;
       if (ch === 'ambient:fire') {
-        ambientFire.push(file.url);
+        ambientFire.push(cleanUrl);
       } else if (ch.startsWith('music:')) {
-        // Explicit pins go to the FRONT of the channel list so they always win
-        music[ch as MusicChannelId].unshift(file.url);
+        music[ch as MusicChannelId].unshift(cleanUrl);
       } else if (ch.startsWith('sfx:')) {
         const sfxId = ch.slice(4) as SfxId;
-        if (sfx[sfxId]) sfx[sfxId].unshift(file.url);
+        if (sfx[sfxId]) sfx[sfxId].unshift(cleanUrl);
       }
       resolutions.push({
         relPath: file.relPath,
-        url: file.url,
+        url: cleanUrl,
         normalizedStem: normStem,
         channel: ch,
         reason: explicit.reason,
@@ -692,15 +762,15 @@ export function buildAudioRouting(
       continue;
     }
 
-    // STEP 2: Ambient fire loop detection
+    // STEP 2: Ambient fire loop detection (only real ambient loop files)
     if (
       (normStem.includes('fire') || normStem.includes('campfire') || normStem.includes('hearth')) &&
       (normStem.includes('ambient') || normStem.includes('loop') || normStem.includes('crackle'))
     ) {
-      ambientFire.push(file.url);
+      ambientFire.push(cleanUrl);
       resolutions.push({
         relPath: file.relPath,
-        url: file.url,
+        url: cleanUrl,
         normalizedStem: normStem,
         channel: 'ambient:fire',
         reason: 'filename-heuristic',
@@ -708,26 +778,26 @@ export function buildAudioRouting(
       continue;
     }
 
-    // STEP 3: Smarter music heuristic matching (map & battle cues prioritized, SFX guarded)
+    // STEP 3: Smarter music matching (music/<folder>/ + explicit cues; SFX guarded)
     let bestMusic: MusicChannelId | null = null;
     let bestMusicScore = 54;
-    let bestMusicFolderOnly = false;
+    let bestMusicReason: 'music-folder' | 'filename-heuristic' | 'folder-heuristic' = 'filename-heuristic';
     for (const rule of MUSIC_RULES) {
       const res = scoreMusicMatch(file, rule);
       if (res.score > bestMusicScore) {
         bestMusicScore = res.score;
         bestMusic = rule.channel;
-        bestMusicFolderOnly = res.viaFolderOnly;
+        bestMusicReason = res.reason;
       }
     }
     if (bestMusic) {
-      music[bestMusic].push(file.url);
+      music[bestMusic].push(cleanUrl);
       resolutions.push({
         relPath: file.relPath,
-        url: file.url,
+        url: cleanUrl,
         normalizedStem: normStem,
         channel: bestMusic,
-        reason: bestMusicFolderOnly ? 'folder-heuristic' : 'filename-heuristic',
+        reason: bestMusicReason,
       });
       continue;
     }
@@ -745,10 +815,10 @@ export function buildAudioRouting(
       }
     }
     if (bestSfx) {
-      sfx[bestSfx].push(file.url);
+      sfx[bestSfx].push(cleanUrl);
       resolutions.push({
         relPath: file.relPath,
-        url: file.url,
+        url: cleanUrl,
         normalizedStem: normStem,
         channel: `sfx:${bestSfx}`,
         reason: bestSfxFolderOnly ? 'folder-heuristic' : 'filename-heuristic',
@@ -758,28 +828,17 @@ export function buildAudioRouting(
 
     resolutions.push({
       relPath: file.relPath,
-      url: file.url,
+      url: cleanUrl,
       normalizedStem: normStem,
       channel: 'unmatched',
       reason: 'none',
     });
   }
 
-  // Dedicated Boss falls back to Combat music when no dedicated boss track exists
+  // Only allow Boss to fall back to Combat music when no dedicated boss track exists.
+  // All other unmatched music channels intentionally remain empty (clean silence — no wrong-track guessing!).
   if (music['music:boss'].length === 0 && music['music:combat'].length > 0) {
     music['music:boss'].push(...music['music:combat']);
-  }
-  // Camp/Town falls back to Map music only if no dedicated camp/town track exists
-  if (music['music:camp_town'].length === 0 && music['music:map'].length > 0) {
-    music['music:camp_town'].push(...music['music:map']);
-  }
-  // Event falls back to Map music if no dedicated event track exists
-  if (music['music:event'].length === 0 && music['music:map'].length > 0) {
-    music['music:event'].push(...music['music:map']);
-  }
-  // NPC/Altar falls back to Event or Camp/Town if no dedicated NPC track exists
-  if (music['music:npc'].length === 0) {
-    music['music:npc'].push(...music['music:event'], ...music['music:camp_town']);
   }
 
   return {
