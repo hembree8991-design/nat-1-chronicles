@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 10.2 — Post-Combat Spoils Hover Tooltips, Proficiency-Filtered Direct Equip Dropdown, Side-by-Side Build Comparison Popover (Green `+` / Red `−`) & 100% Shared Party EXP for Non-Participating Bench Members** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 10.2 suite: 100% shared bench XP, proficiency filtering, build-aware gear comparison & spoils equip); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 10.3 — Subclass-Perfect Legendary Stat Arrays (`[20, 18, 16, 14, 12, 10]` + Lv.4+ ASIs) With Randomized Cantrips, Spells & Traits** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 10.3 suite verifying perfect subclass stat arrays across all 12 classes/104 subclasses + 20/20 randomized Wizard spell loadouts); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,15 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 10.3: Subclass-Perfect Legendary Stat Arrays With Randomized Cantrips & Spells (`main`)
+- **Perfect Subclass-Tailored Stat Arrays for Legendary Units (`src/sim/characterGen.ts`):**
+  - Added `LEGENDARY_PERFECT_STAT_ARRAY = [20, 18, 16, 14, 12, 10]`, `getSubclassStatPriority` (covering all 12 classes & 104 subclasses, including bespoke priorities for *Bladesinging*, *Eldritch Knight*, *Psi Warrior*, *Arcane Archer*, *Samurai*, *Arcane Trickster*, *Swashbuckler*, *Inquisitive*, *Mastermind*, *College of Swords/Valor*, *Way of the Astral Self*, *Fey Wanderer*, *Knowledge/Light/Trickery/Grave/Peace* vs heavy-armor Clerics, and *Oath of Vengeance/Glory* vs Aura Paladins), and `buildPerfectSubclassStats` (applying Lv.4+ 5e ASIs down the subclass priority order).
+  - Updated `generateHero` & `generateLegendaryHero` to roll `subclassName` and `fightingStyle` before finalizing stats so every Named, Procedural, and Natural-20 Legendary spawns with the exact perfect stat array tailored to its subclass (while Ao's custom Mortal Avatar keeps player-entered stats).
+  - Updated `buildHeroAbilities` so *Arcane Archer* / *Archery* Fighters attack with `Math.max(STR, DEX)` (plus ranged Arcane Longbow) and *Way of the Astral Self* Monks attack with `Math.max(DEX, WIS)`, and unified `getClassStatPriority` with `getSubclassStatPriority`.
+- **Everything Else Stays Random — Including Cantrips & Spells (`src/sim/characterGen.ts`):**
+  - Updated `getTierUnlockedSpells` (`randomizeSpells = true` for Legendary heroes) so Legendary casters randomly draw their starting cantrips and leveled spells from `CLASS_SPELL_LISTS` (or Wizard list for Eldritch Knight / Arcane Trickster) while preserving subclass bonus spells, racial cantrips, and full randomization of race, background, trait, alignment, skills, fighting style, and bonus feat.
+- **Verification:** `npm run typecheck`, `npm test` (including Milestone 10.3 suite verifying exact `[20,18,16,14,12,10]` subclass arrays across all 36 random Legendaries, 6 iconic subclasses, and 20/20 unique randomized Wizard spell loadouts), `npm run build`, and decoupling check all passed (`0` errors).
 
 ### 2026-12-09 — Milestone 10.2: Post-Combat Spoils Hover Tooltips, Proficiency Equip Dropdown, Side-by-Side Build Gear Comparison (Green `+` / Red `−`) & 100% Shared Bench EXP (`main`)
 - **Post-Combat Item Spoils Hover Tooltips (`src/ui/postCombatModal.ts`, `src/ui/gearComparePopover.ts`, `src/sim/economy.ts`, `src/style.css`):**
@@ -471,9 +480,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 10 — 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities, 1 per 5e Damage Type, guaranteed 1 per starting draft) & 27 Damage-Type Combo Payoff/Enabler Items (283 Total Items) with Party Hit/Kill Tracking & In-Combat Bounty Gold**
 - [x] **Milestone 10.1 — Boss Fight Full Heal, Strict Arena Bounds Containment (`ARENA_BOUNDS` enforced across spawns/AI/movement/knockbacks/formations/staging), Auto-Swap Reserve Bench Matchup Optimizer (`⚡ Auto-Matchup` + `Auto-Swap: ON/OFF`), Complete Wounded System Removal & Town Outfitter Overhaul (1W/1OH/1A/3Att + Static Act Potions + Escalating Reroll)**
 - [x] **Milestone 10.2 — Post-Combat Spoils Hover Tooltips, Proficiency-Filtered Direct Equip Dropdown (`Equip to Party ▾`), Side-by-Side Build Comparison Popover (Green `+` / Red `−`) & 100% Shared Party EXP for Non-Participating Bench Members**
+- [x] **Milestone 10.3 — Subclass-Perfect Legendary Stat Arrays (`[20, 18, 16, 14, 12, 10]` + Lv.4+ ASIs across all 12 classes / 104 subclasses) With Randomized Cantrips, Spells & Traits**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestones 10, 10.1 & 10.2 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestones 10–10.3 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -484,6 +494,7 @@ Full design and UI specifications live in the repository:
    - **Milestone 10:** Test the **13 Damage-Type Synergy Engine Starting Boons** (e.g., *Azuth's Force Bounty* +5G Force kills & Gold-scaled Force damage, *Akadi's First Thunder* battle-start AoE Thunder Strike + *Stormcaller's Tuning Fork* Thunder hit counter scaling) and the **27 new Combo Payoff/Enabler items**.
    - **Milestone 10.1:** Verify units stay strictly inside the visible arena during combat (including kiting, knockbacks, leaps, and boss fights), confirm full HP heal across party + bench after Boss fights, try the **`⚡ Auto-Matchup`** button & **`Auto-Swap: ON/OFF`** bench toggle before fights, confirm zero Wounded UI/stacks remain, and test the **Town Outfitter** guaranteed slots (1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements + static Act healing potion) and **Reroll Outfitter** button.
    - **Milestone 10.2:** After a battle victory, hover item spoils to inspect full item info, open **`Equip to Party ▾`** to see proficient party members, hover any hero in the dropdown to view the side-by-side comparison card with **green `+` / red `−`** party-build indicators, equip directly from the spoils screen, and confirm bench heroes receive 100% shared party EXP.
+   - **Milestone 10.3:** Inspect Legendary recruits in the Tavern / Recruitment Office (and any natural-20 Legendaries) to verify they spawn with the exact `[20, 18, 16, 14, 12, 10]` stat array tailored to their subclass while still rolling random cantrips, spells, traits, and races.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.

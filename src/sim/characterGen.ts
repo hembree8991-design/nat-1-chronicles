@@ -1164,16 +1164,190 @@ export function restoreHeroResources(
   }
 }
 
+export const LEGENDARY_PERFECT_STAT_ARRAY = [20, 18, 16, 14, 12, 10] as const;
+
+/**
+ * Returns the optimal D&D 5e 6-stat priority order for any of the 12 classes & 104 subclasses.
+ */
+export function getSubclassStatPriority(
+  classId: AnyClassId,
+  subclassName: string | null,
+  fightingStyle?: string,
+  existingStats?: Record<AbilityScore, number>,
+): AbilityScore[] {
+  switch (classId) {
+    case 'barbarian':
+      return ['str', 'con', 'dex', 'wis', 'cha', 'int'];
+    case 'bard':
+      if (subclassName === 'College of Swords' || subclassName === 'College of Valor') {
+        return ['cha', 'dex', 'con', 'wis', 'int', 'str'];
+      }
+      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
+    case 'cleric':
+      if (subclassName === 'Knowledge Domain') {
+        return ['wis', 'con', 'int', 'dex', 'cha', 'str'];
+      }
+      if (
+        subclassName === 'Light Domain' ||
+        subclassName === 'Trickery Domain' ||
+        subclassName === 'Grave Domain' ||
+        subclassName === 'Peace Domain'
+      ) {
+        return ['wis', 'con', 'dex', 'cha', 'int', 'str'];
+      }
+      // Heavy-armor frontline domains (Life, War, Tempest, Forge, Nature, Order, Twilight)
+      return ['wis', 'con', 'str', 'dex', 'cha', 'int'];
+    case 'druid':
+      if (subclassName === 'Circle of the Moon' || subclassName === 'Circle of Spores') {
+        return ['wis', 'con', 'dex', 'str', 'int', 'cha'];
+      }
+      return ['wis', 'con', 'dex', 'int', 'cha', 'str'];
+    case 'fighter':
+      if (subclassName === 'Arcane Archer') {
+        return ['dex', 'int', 'con', 'wis', 'str', 'cha'];
+      }
+      if (
+        fightingStyle === 'Archery' ||
+        (existingStats && existingStats.dex > existingStats.str + 1)
+      ) {
+        return ['dex', 'con', 'wis', 'str', 'cha', 'int'];
+      }
+      if (subclassName === 'Eldritch Knight' || subclassName === 'Psi Warrior') {
+        return ['str', 'int', 'con', 'dex', 'wis', 'cha'];
+      }
+      if (subclassName === 'Samurai') {
+        return ['str', 'con', 'wis', 'dex', 'cha', 'int'];
+      }
+      return ['str', 'con', 'dex', 'wis', 'cha', 'int'];
+    case 'monk':
+      if (subclassName === 'Way of the Astral Self') {
+        return ['wis', 'dex', 'con', 'str', 'cha', 'int'];
+      }
+      if (
+        subclassName === 'Way of Mercy' ||
+        subclassName === 'Way of the Four Elements' ||
+        subclassName === 'Way of the Ascendant Dragon'
+      ) {
+        return ['dex', 'wis', 'con', 'str', 'cha', 'int'];
+      }
+      return ['dex', 'wis', 'con', 'str', 'int', 'cha'];
+    case 'paladin':
+      if (subclassName === 'Oath of Vengeance' || subclassName === 'Oath of Glory') {
+        return ['str', 'con', 'cha', 'dex', 'wis', 'int'];
+      }
+      return ['str', 'cha', 'con', 'wis', 'dex', 'int'];
+    case 'ranger':
+      if (subclassName === 'Fey Wanderer') {
+        return ['dex', 'wis', 'con', 'cha', 'str', 'int'];
+      }
+      return ['dex', 'wis', 'con', 'str', 'int', 'cha'];
+    case 'rogue':
+      if (subclassName === 'Arcane Trickster') {
+        return ['dex', 'int', 'con', 'wis', 'cha', 'str'];
+      }
+      if (subclassName === 'Swashbuckler') {
+        return ['dex', 'cha', 'con', 'wis', 'int', 'str'];
+      }
+      if (subclassName === 'Inquisitive') {
+        return ['dex', 'wis', 'con', 'int', 'cha', 'str'];
+      }
+      if (subclassName === 'Mastermind') {
+        return ['dex', 'con', 'cha', 'int', 'wis', 'str'];
+      }
+      return ['dex', 'con', 'wis', 'cha', 'int', 'str'];
+    case 'sorcerer':
+      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
+    case 'warlock':
+      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
+    case 'wizard':
+      if (subclassName === 'Bladesinging') {
+        return ['int', 'dex', 'con', 'wis', 'cha', 'str'];
+      }
+      return ['int', 'con', 'dex', 'wis', 'cha', 'str'];
+  }
+}
+
+/**
+ * Builds the exact perfect Legendary stat array ([20, 18, 16, 14, 12, 10] + Lv.4+ ASI scaling)
+ * mapped strictly to the hero's exact subclass stat priority order.
+ */
+export function buildPerfectSubclassStats(
+  classId: AnyClassId,
+  subclassName: string | null,
+  fightingStyle: string | undefined,
+  level: number,
+): Record<AbilityScore, number> {
+  const priority = getSubclassStatPriority(classId, subclassName, fightingStyle);
+  const stats = {} as Record<AbilityScore, number>;
+  priority.forEach((key, idx) => {
+    stats[key] = LEGENDARY_PERFECT_STAT_ARRAY[idx] ?? 10;
+  });
+
+  const asiCount =
+    (level >= 4 ? 1 : 0) +
+    (level >= 6 && classId === 'fighter' ? 1 : 0) +
+    (level >= 8 ? 1 : 0) +
+    (level >= 10 && classId === 'rogue' ? 1 : 0) +
+    (level >= 12 ? 1 : 0);
+
+  for (let i = 0; i < asiCount; i++) {
+    for (const key of priority) {
+      if (stats[key] < 20) {
+        stats[key] = Math.min(20, stats[key] + 2);
+        break;
+      }
+    }
+  }
+  return stats;
+}
+
 function getTierUnlockedSpells(
   classId: AnyClassId,
   level: number,
   subclassName: string | null,
   rng: SeededRng,
   raceId?: RaceId,
+  randomizeSpells = false,
 ): string[] {
-  const base = [...CLASS_SPECS[classId].defaultSpellsL3];
+  const defaultList = CLASS_SPECS[classId].defaultSpellsL3;
   const subDef = getSubclassDef(subclassName);
   const maxSlot = getMaxCastableSlotLevel(classId, level, subclassName);
+  const base: string[] = [];
+
+  if (randomizeSpells && maxSlot > 0) {
+    // Keep cantrips & leveled spells truly random from the class's spell list (or Wizard list for EK/AT)
+    const spellPoolKey =
+      (classId === 'fighter' && subclassName === 'Eldritch Knight') ||
+      (classId === 'rogue' && subclassName === 'Arcane Trickster')
+        ? 'wizard'
+        : classId;
+    const classPool = CLASS_SPELL_LISTS[spellPoolKey] ?? [];
+
+    const defaultCantripCount =
+      defaultList.filter((sid) => SPELLS[sid]?.slotLevel === 0).length ||
+      (spellPoolKey === 'wizard' && (classId === 'fighter' || classId === 'rogue') ? 1 : 0);
+    const defaultLeveledCount =
+      defaultList.filter((sid) => (SPELLS[sid]?.slotLevel ?? 0) > 0).length ||
+      (spellPoolKey === 'wizard' && (classId === 'fighter' || classId === 'rogue') ? 2 : 0);
+
+    const cantripPool = classPool.filter((sid) => SPELLS[sid]?.slotLevel === 0);
+    for (let i = 0; i < defaultCantripCount && cantripPool.length > 0; i++) {
+      const idx = Math.floor(rng.chance() * cantripPool.length);
+      base.push(cantripPool.splice(idx, 1)[0]);
+    }
+
+    const leveledPool = classPool.filter((sid) => {
+      const sp = SPELLS[sid];
+      return sp && sp.slotLevel > 0 && sp.slotLevel <= maxSlot;
+    });
+    for (let i = 0; i < defaultLeveledCount && leveledPool.length > 0; i++) {
+      const idx = Math.floor(rng.chance() * leveledPool.length);
+      base.push(leveledPool.splice(idx, 1)[0]);
+    }
+  } else {
+    base.push(...defaultList);
+  }
+
   if (subDef?.bonusSpells) {
     for (const sid of subDef.bonusSpells) {
       const sp = SPELLS[sid];
@@ -1191,16 +1365,26 @@ function getTierUnlockedSpells(
 
   // Only actual spellcasters (or Eldritch Knight / Arcane Trickster) unlock class spells on higher levels!
   if (maxSlot > 0) {
-    const pool = CLASS_SPELL_LISTS[classId] ?? [];
+    const spellPoolKey =
+      (classId === 'fighter' && subclassName === 'Eldritch Knight') ||
+      (classId === 'rogue' && subclassName === 'Arcane Trickster')
+        ? 'wizard'
+        : classId;
+    const pool = CLASS_SPELL_LISTS[spellPoolKey] ?? [];
     const eligible = pool.filter((sid) => {
       const sp = SPELLS[sid];
       return sp && sp.slotLevel <= maxSlot && !base.includes(sid);
     });
     const extraCount = Math.max(0, Math.floor((level - 3) / 2));
     for (let i = 0; i < extraCount && eligible.length > 0; i++) {
-      eligible.sort((a, b) => (SPELLS[b]?.slotLevel ?? 0) - (SPELLS[a]?.slotLevel ?? 0));
-      const pickIdx = Math.min(eligible.length - 1, Math.floor(rng.chance() * Math.min(3, eligible.length)));
-      base.push(eligible.splice(pickIdx, 1)[0]);
+      if (randomizeSpells) {
+        const pickIdx = Math.floor(rng.chance() * eligible.length);
+        base.push(eligible.splice(pickIdx, 1)[0]);
+      } else {
+        eligible.sort((a, b) => (SPELLS[b]?.slotLevel ?? 0) - (SPELLS[a]?.slotLevel ?? 0));
+        const pickIdx = Math.min(eligible.length - 1, Math.floor(rng.chance() * Math.min(3, eligible.length)));
+        base.push(eligible.splice(pickIdx, 1)[0]);
+      }
     }
   }
   return Array.from(new Set(base));
@@ -1254,6 +1438,7 @@ export function generateHero(
   const classId =
     opts.classId ?? ALL_CLASS_IDS[Math.floor(rng.chance() * ALL_CLASS_IDS.length)];
   const spec = CLASS_SPECS[classId];
+  const level = Math.max(1, Math.min(12, opts.level));
   const race = opts.forcedRaceId
     ? RACES[opts.forcedRaceId]
     : RACE_LIST[Math.floor(rng.chance() * RACE_LIST.length)];
@@ -1266,80 +1451,7 @@ export function generateHero(
     moral: MORAL_AXES[Math.floor(rng.chance() * MORAL_AXES.length)],
   };
 
-  const isLegendaryRoll = opts.rollMode === 'legendary';
-  const rolled = isLegendaryRoll
-    ? rollHighRolled4d6Array(rng, 4)
-    : [
-        roll4d6DropLowest(rng),
-        roll4d6DropLowest(rng),
-        roll4d6DropLowest(rng),
-        roll4d6DropLowest(rng),
-        roll4d6DropLowest(rng),
-        roll4d6DropLowest(rng),
-      ];
-
-  const keys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-  const stats = {} as Record<AbilityScore, number>;
-
-  // Always place top two 4d6-drop-lowest rolls into the class's natural primary & secondary ability scores
-  const sorted = [...rolled].sort((a, b) => b - a);
-  stats[spec.primaryStat] = sorted[0];
-  stats[spec.secondaryStat] = sorted[1];
-  const remStats = keys.filter((k) => k !== spec.primaryStat && k !== spec.secondaryStat);
-  const remRolls = sorted.slice(2);
-  for (let i = remRolls.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.chance() * (i + 1));
-    [remRolls[i], remRolls[j]] = [remRolls[j], remRolls[i]];
-  }
-  remStats.forEach((k, i) => {
-    stats[k] = remRolls[i];
-  });
-
-  for (const k of keys) {
-    stats[k] = Math.min(20, stats[k] + (race.statBonuses[k] ?? 0));
-  }
-
-  // Ensure the class's most relevant stat stays the hero's highest stat even after racial bonuses
-  let highestKey: AbilityScore = spec.primaryStat;
-  for (const k of keys) {
-    if (stats[k] > stats[highestKey]) {
-      highestKey = k;
-    }
-  }
-  if (highestKey !== spec.primaryStat) {
-    const tmp = stats[spec.primaryStat];
-    stats[spec.primaryStat] = stats[highestKey];
-    stats[highestKey] = tmp;
-  }
-
-  if (isLegendaryRoll) {
-    stats[spec.primaryStat] = 20;
-  }
-
-  // Natural 20 check BEFORE Level 4+ ASIs: any naturally generated sheet that rolls a 20 is Legendary (+1 Bonus Feat)
-  const naturalLegendary = !isLegendaryRoll && stats[spec.primaryStat] >= 20;
-  const naturalBonusFeat = naturalLegendary ? pickNaturalLegendaryFeat(classId, rng) : undefined;
-  const naturalEpithet = naturalLegendary
-    ? rng.chance() < 0.75
-      ? generateProceduralEpithet(rng, classId)
-      : NATURAL_LEGENDARY_EPITHETS[Math.floor(rng.chance() * NATURAL_LEGENDARY_EPITHETS.length)]
-    : undefined;
-
-  const level = Math.max(1, Math.min(12, opts.level));
-  const asiCount =
-    (level >= 4 ? 1 : 0) +
-    (level >= 6 && classId === 'fighter' ? 1 : 0) +
-    (level >= 8 ? 1 : 0) +
-    (level >= 10 && classId === 'rogue' ? 1 : 0) +
-    (level >= 12 ? 1 : 0);
-  for (let i = 0; i < asiCount; i++) {
-    if (stats[spec.primaryStat] < 20) {
-      stats[spec.primaryStat] = Math.min(20, stats[spec.primaryStat] + 2);
-    } else if (stats[spec.secondaryStat] < 20) {
-      stats[spec.secondaryStat] = Math.min(20, stats[spec.secondaryStat] + 2);
-    }
-  }
-
+  // Roll subclass & fighting style first so Legendary perfect stat arrays tailor to the exact subclass!
   const subRoll = rollClassSubclass(classId, level, rng, opts.forcedSubclass);
   const { subclassName, subclassOrigin, subclassSourceClass } = subRoll;
 
@@ -1347,6 +1459,84 @@ export function generateHero(
     spec.hasFightingStyle || subclassName === 'College of Swords'
       ? pickFightingStyleForClass(classId, rng)
       : undefined;
+
+  const isLegendaryRoll = opts.rollMode === 'legendary';
+  const keys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  let stats = {} as Record<AbilityScore, number>;
+  let naturalLegendary = false;
+
+  if (isLegendaryRoll) {
+    // Legendary recruits spawn with the exact perfect stat array tailored to their subclass
+    stats = buildPerfectSubclassStats(classId, subclassName, fightingStyle, level);
+  } else {
+    const rolled = [
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+    ];
+
+    // Always place top two 4d6-drop-lowest rolls into the class's natural primary & secondary ability scores
+    const sorted = [...rolled].sort((a, b) => b - a);
+    stats[spec.primaryStat] = sorted[0];
+    stats[spec.secondaryStat] = sorted[1];
+    const remStats = keys.filter((k) => k !== spec.primaryStat && k !== spec.secondaryStat);
+    const remRolls = sorted.slice(2);
+    for (let i = remRolls.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.chance() * (i + 1));
+      [remRolls[i], remRolls[j]] = [remRolls[j], remRolls[i]];
+    }
+    remStats.forEach((k, i) => {
+      stats[k] = remRolls[i];
+    });
+
+    for (const k of keys) {
+      stats[k] = Math.min(20, stats[k] + (race.statBonuses[k] ?? 0));
+    }
+
+    // Ensure the class's most relevant stat stays the hero's highest stat even after racial bonuses
+    let highestKey: AbilityScore = spec.primaryStat;
+    for (const k of keys) {
+      if (stats[k] > stats[highestKey]) {
+        highestKey = k;
+      }
+    }
+    if (highestKey !== spec.primaryStat) {
+      const tmp = stats[spec.primaryStat];
+      stats[spec.primaryStat] = stats[highestKey];
+      stats[highestKey] = tmp;
+    }
+
+    // Natural 20 check BEFORE Level 4+ ASIs: any naturally generated sheet that rolls a 20 is promoted to Legendary
+    // and receives the perfect stat array for its subclass (+1 Bonus Feat)!
+    naturalLegendary = stats[spec.primaryStat] >= 20;
+    if (naturalLegendary) {
+      stats = buildPerfectSubclassStats(classId, subclassName, fightingStyle, level);
+    } else {
+      const asiCount =
+        (level >= 4 ? 1 : 0) +
+        (level >= 6 && classId === 'fighter' ? 1 : 0) +
+        (level >= 8 ? 1 : 0) +
+        (level >= 10 && classId === 'rogue' ? 1 : 0) +
+        (level >= 12 ? 1 : 0);
+      for (let i = 0; i < asiCount; i++) {
+        if (stats[spec.primaryStat] < 20) {
+          stats[spec.primaryStat] = Math.min(20, stats[spec.primaryStat] + 2);
+        } else if (stats[spec.secondaryStat] < 20) {
+          stats[spec.secondaryStat] = Math.min(20, stats[spec.secondaryStat] + 2);
+        }
+      }
+    }
+  }
+
+  const naturalBonusFeat = naturalLegendary ? pickNaturalLegendaryFeat(classId, rng) : undefined;
+  const naturalEpithet = naturalLegendary
+    ? rng.chance() < 0.75
+      ? generateProceduralEpithet(rng, classId)
+      : NATURAL_LEGENDARY_EPITHETS[Math.floor(rng.chance() * NATURAL_LEGENDARY_EPITHETS.length)]
+    : undefined;
 
   const conMod = mod(stats.con);
   const maxHp = Math.max(
@@ -1381,7 +1571,15 @@ export function generateHero(
     (savedClassName && savedClassName.trim().length > 0
       ? savedClassName.trim()
       : namePool[Math.floor(rng.chance() * namePool.length)]);
-  const preparedSpellIds = getTierUnlockedSpells(classId, level, subclassName, rng, race.id);
+  // Legendary heroes get randomized cantrips & leveled spells from their class spell list!
+  const preparedSpellIds = getTierUnlockedSpells(
+    classId,
+    level,
+    subclassName,
+    rng,
+    race.id,
+    isLegendaryRoll || naturalLegendary,
+  );
   if (fightingStyle === 'Blessed Warrior') {
     for (const sid of ['sacred_flame', 'guidance']) {
       if (SPELLS[sid] && !preparedSpellIds.includes(sid)) preparedSpellIds.push(sid);
@@ -1444,7 +1642,7 @@ export function generateHero(
     isLegendary: naturalLegendary || undefined,
     epithet: naturalEpithet,
     signatureQuirk: naturalLegendary
-      ? 'Naturally rolled a 20 in their signature ability score.'
+      ? 'Born with a legendary array of stats tailored to their subclass.'
       : undefined,
     bonusFeat: naturalBonusFeat,
   };
@@ -1460,9 +1658,8 @@ export function generateHero(
 
 /**
  * Generates a named Legendary Recruit with a distinct epithet, signature quirk,
- * naturally high-rolled 4d6-drop-lowest stat sheet, guaranteed 20 in their class's primary stat,
- * and 1 Bonus Feat above standard level progression! Uses procedural legendary name/epithet
- * generation alongside curated iconic legends so recruits remain varied across runs.
+ * the perfect stat array tailored to their exact subclass ([20, 18, 16, 14, 12, 10] + Lv.4+ ASIs),
+ * randomized cantrips/spells/traits/race/background, and 1 Bonus Feat above standard level progression!
  */
 export function generateLegendaryHero(
   rng: SeededRng,
@@ -1501,8 +1698,6 @@ export function generateLegendaryHero(
     if (!h.campFeats.includes(bonusFeat)) {
       h.campFeats.push(bonusFeat);
     }
-    const primary = CLASS_SPECS[h.classId].primaryStat;
-    h.stats[primary] = 20;
     const sheet = computeEffectiveSheet(h);
     h.maxHp = sheet.maxHp;
     h.currentHp = sheet.maxHp;
@@ -1534,8 +1729,6 @@ export function generateLegendaryHero(
   if (!h.campFeats.includes(tpl.bonusFeat)) {
     h.campFeats.push(tpl.bonusFeat);
   }
-  const primary = CLASS_SPECS[h.classId].primaryStat;
-  h.stats[primary] = 20;
   const sheet = computeEffectiveSheet(h);
   h.maxHp = sheet.maxHp;
   h.currentHp = sheet.maxHp;
@@ -2655,7 +2848,16 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   // === ALL 12 CLASSES: WEAPONS & SIGNATURE FIGHTING SKILLS (Persistent Class Charges) ===
   switch (hero.classId) {
     case 'fighter': {
-      pushMelee('longsword', 'Longsword', '1d8', 'slashing', strMod);
+      const ftrMod =
+        hero.subclassName === 'Arcane Archer' || hero.fightingStyle === 'Archery'
+          ? Math.max(strMod, dexMod)
+          : strMod;
+      if (hero.subclassName === 'Arcane Archer') {
+        pushRanged('arcane_longbow', 'Arcane Longbow', '1d8', 80, ftrMod, 10.5);
+        pushMelee('longsword', 'Longsword', '1d8', 'slashing', ftrMod, 7.5);
+      } else {
+        pushMelee('longsword', 'Longsword', '1d8', 'slashing', ftrMod);
+      }
       list.push({
         id: 'second_wind',
         name: 'Second Wind',
@@ -2692,12 +2894,12 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         targeting: 'enemy',
         tags: ['damage', 'finisher', 'peel'],
         baseWeight: 8.2,
-        avgDmg: 9 + strMod,
+        avgDmg: 9 + ftrMod,
         effect: 'action_surge',
         chargeKey: 'action_surge',
         restType: 'short',
-        attackBonus: sheet.profBonus + strMod + wepAtkBonus,
-        damageDice: `1d8${fmtMod(strMod + wepDmgBonus + styleMeleeDmg)}`,
+        attackBonus: sheet.profBonus + ftrMod + wepAtkBonus,
+        damageDice: `1d8${fmtMod(ftrMod + wepDmgBonus + styleMeleeDmg)}`,
         damageType: 'slashing',
         critMin,
         description: 'Short Rest. Surge into an immediate extra melee strike!',
@@ -2801,7 +3003,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     }
     case 'monk': {
       const martialDie = hero.level >= 11 ? '1d8' : hero.level >= 5 ? '1d6' : '1d4';
-      pushMelee('unarmed_strike', 'Martial Arts Strike', martialDie, 'bludgeoning', dexMod, 10);
+      const monkMod =
+        hero.subclassName === 'Way of the Astral Self' ? Math.max(dexMod, wisMod) : dexMod;
+      pushMelee('unarmed_strike', 'Martial Arts Strike', martialDie, 'bludgeoning', monkMod, 10);
       list.push({
         id: 'flurry_of_blows',
         name: 'Ki: Flurry of Blows',
@@ -2816,13 +3020,13 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         targeting: 'enemy',
         tags: ['damage', 'finisher'],
         baseWeight: 10.5,
-        avgDmg: (4 + dexMod) * 2,
+        avgDmg: (4 + monkMod) * 2,
         effect: 'melee_attack',
         multiattack: 2,
         chargeKey: 'ki',
         restType: 'short',
-        attackBonus: sheet.profBonus + dexMod + wepAtkBonus,
-        damageDice: `${martialDie}${fmtMod(dexMod + wepDmgBonus)}`,
+        attackBonus: sheet.profBonus + monkMod + wepAtkBonus,
+        damageDice: `${martialDie}${fmtMod(monkMod + wepDmgBonus)}`,
         damageType: 'bludgeoning',
         critMin,
         description: '1 Ki (Short Rest): Unleashes 2 rapid Martial Arts strikes!',
@@ -3837,41 +4041,7 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
  * fighting style, and subclass (following 5e optimization guides).
  */
 export function getClassStatPriority(hero: Pick<HeroCharacter, 'classId' | 'subclassName' | 'fightingStyle' | 'stats'>): AbilityScore[] {
-  switch (hero.classId) {
-    case 'barbarian':
-      return ['str', 'con', 'dex', 'wis', 'cha', 'int'];
-    case 'bard':
-      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
-    case 'cleric':
-      return ['wis', 'con', 'str', 'dex', 'cha', 'int'];
-    case 'druid':
-      return ['wis', 'con', 'dex', 'int', 'cha', 'str'];
-    case 'fighter':
-      if (hero.fightingStyle === 'Archery' || hero.stats.dex > hero.stats.str + 1) {
-        return ['dex', 'con', 'wis', 'str', 'cha', 'int'];
-      }
-      if (hero.subclassName === 'Eldritch Knight') {
-        return ['str', 'con', 'int', 'dex', 'wis', 'cha'];
-      }
-      return ['str', 'con', 'dex', 'wis', 'cha', 'int'];
-    case 'monk':
-      return ['dex', 'wis', 'con', 'str', 'int', 'cha'];
-    case 'paladin':
-      return ['str', 'cha', 'con', 'wis', 'dex', 'int'];
-    case 'ranger':
-      return ['dex', 'wis', 'con', 'str', 'int', 'cha'];
-    case 'rogue':
-      if (hero.subclassName === 'Arcane Trickster') {
-        return ['dex', 'con', 'int', 'wis', 'cha', 'str'];
-      }
-      return ['dex', 'con', 'wis', 'cha', 'int', 'str'];
-    case 'sorcerer':
-      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
-    case 'warlock':
-      return ['cha', 'con', 'dex', 'wis', 'int', 'str'];
-    case 'wizard':
-      return ['int', 'con', 'dex', 'wis', 'cha', 'str'];
-  }
+  return getSubclassStatPriority(hero.classId, hero.subclassName, hero.fightingStyle, hero.stats);
 }
 
 /** Scores how valuable a drafted D&D 5e Feat is for this specific hero build. */

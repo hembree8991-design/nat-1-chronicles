@@ -42,8 +42,10 @@ import {
   getHeroClassSummary,
   getHeroSpellSource,
   getPendingLevelUps,
+  getSubclassStatPriority,
   heroToCombatUnit,
   isAsiLevel,
+  LEGENDARY_PERFECT_STAT_ARRAY,
   LEGENDARY_RECRUITS,
   POINT_BUY_BUDGET,
   previewNextLevelUnlocks,
@@ -1111,33 +1113,42 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         throw new Error(`Rogue Lv.9->10 must grant 5e ASI, got gainedAsi=${res10.gainedAsi}, pts=${lv9Rog.levelUpPoints}`);
       }
 
-      // Verify Named Legendaries always have 20 primary stat + bonus feat, and standard natural-20 rolls promote to Legendary
+      // Verify Named Legendaries always spawn with perfect subclass stat arrays + bonus feat, and standard natural-20 rolls promote to Legendary
       const statKeysAll: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 36; i++) {
         const leg = generateLegendaryHero(asiRng, 3);
-        const pri = CLASS_SPECS[leg.classId].primaryStat;
-        if (leg.stats[pri] !== 20 || !leg.isLegendary || !leg.bonusFeat || !leg.campFeats.includes(leg.bonusFeat)) {
-          throw new Error(`Named Legendary ${leg.name} must have primary ${pri}=20 and bonus feat, got ${leg.stats[pri]} / ${leg.bonusFeat}`);
+        const prio = getSubclassStatPriority(leg.classId, leg.subclassName, leg.fightingStyle);
+        const actualArr = prio.map((k) => leg.stats[k]);
+        const matchesPerfect = LEGENDARY_PERFECT_STAT_ARRAY.every((v, idx) => actualArr[idx] === v);
+        if (!matchesPerfect || !leg.isLegendary || !leg.bonusFeat || !leg.campFeats.includes(leg.bonusFeat)) {
+          throw new Error(
+            `Named Legendary ${leg.name} (${leg.classId}/${leg.subclassName}) expected perfect array [${LEGENDARY_PERFECT_STAT_ARRAY.join(',')}] for [${prio.join(',')}], got [${actualArr.join(',')}]`,
+          );
         }
       }
       let naturalLegCount = 0;
       let standardNonLegCount = 0;
       for (let i = 0; i < 600; i++) {
         const h = generateHero(asiRng, { level: 3 });
-        const pri = CLASS_SPECS[h.classId].primaryStat;
+        const pri = h.isLegendary
+          ? getSubclassStatPriority(h.classId, h.subclassName, h.fightingStyle)[0]
+          : CLASS_SPECS[h.classId].primaryStat;
         const maxStat = Math.max(...statKeysAll.map((k) => h.stats[k]));
         if (h.stats[pri] < maxStat) {
-          throw new Error(`Standard hero ${h.name} (${h.classId}) primary ${pri}=${h.stats[pri]} < max ${maxStat}`);
+          throw new Error(`Hero ${h.name} (${h.classId}/${h.subclassName}) primary ${pri}=${h.stats[pri]} < max ${maxStat}`);
         }
-        if (h.stats[pri] === 20) {
+        if (h.isLegendary) {
           naturalLegCount++;
-          if (!h.isLegendary || !h.bonusFeat || !h.campFeats.includes(h.bonusFeat)) {
-            throw new Error(`Natural-20 hero ${h.name} must be promoted to Legendary with +1 Bonus Feat`);
+          const prio = getSubclassStatPriority(h.classId, h.subclassName, h.fightingStyle);
+          const actualArr = prio.map((k) => h.stats[k]);
+          const matchesPerfect = LEGENDARY_PERFECT_STAT_ARRAY.every((v, idx) => actualArr[idx] === v);
+          if (!matchesPerfect || !h.bonusFeat || !h.campFeats.includes(h.bonusFeat)) {
+            throw new Error(`Natural-20 Legendary ${h.name} must have perfect subclass stats & +1 Bonus Feat`);
           }
         } else {
           standardNonLegCount++;
-          if (h.isLegendary) {
-            throw new Error(`Non-20 hero ${h.name} (${pri}=${h.stats[pri]}) must NOT be marked Legendary`);
+          if (h.stats[pri] === 20) {
+            throw new Error(`Natural-20 hero ${h.name} (${pri}=20) must be promoted to Legendary`);
           }
         }
       }
@@ -1753,6 +1764,70 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       console.log(
         'Milestone 10.2 Full Suite PASSED! (100% Shared Party EXP to Bench, Proficiency Filtering, Side-by-Side Build Gear Evaluator w/ Party Boon Synergy, Direct Spoils Equip & Re-assign)',
       );
+
+      // === MILESTONE 10.3 VERIFICATION SUITE ===
+      // (Perfect Subclass Stat Arrays for Legendaries while Keeping Cantrips, Spells & Traits Random)
+      {
+        const m103Rng = new SeededRng(103030);
+        const subclassCases: Array<{
+          classId: (typeof ALL_CLASS_IDS)[number];
+          subclassName: string;
+          expectedTop3: [AbilityScore, AbilityScore, AbilityScore];
+        }> = [
+          { classId: 'wizard', subclassName: 'Bladesinging', expectedTop3: ['int', 'dex', 'con'] },
+          { classId: 'fighter', subclassName: 'Eldritch Knight', expectedTop3: ['str', 'int', 'con'] },
+          { classId: 'fighter', subclassName: 'Arcane Archer', expectedTop3: ['dex', 'int', 'con'] },
+          { classId: 'rogue', subclassName: 'Swashbuckler', expectedTop3: ['dex', 'cha', 'con'] },
+          { classId: 'monk', subclassName: 'Way of the Astral Self', expectedTop3: ['wis', 'dex', 'con'] },
+          { classId: 'bard', subclassName: 'College of Swords', expectedTop3: ['cha', 'dex', 'con'] },
+        ];
+        for (const tc of subclassCases) {
+          const leg = generateHero(m103Rng, {
+            level: 3,
+            classId: tc.classId,
+            forcedSubclass: tc.subclassName,
+            rollMode: 'legendary',
+          });
+          const [s1, s2, s3] = tc.expectedTop3;
+          if (leg.stats[s1] !== 20 || leg.stats[s2] !== 18 || leg.stats[s3] !== 16) {
+            throw new Error(
+              `Legendary ${tc.classId}/${tc.subclassName} expected ${s1}=20, ${s2}=18, ${s3}=16, got ${JSON.stringify(leg.stats)}`,
+            );
+          }
+        }
+
+        // Verify Legendary casters still roll random cantrips & spells while keeping perfect subclass stats
+        const spellSignatures = new Set<string>();
+        const raceIdsSeen = new Set<string>();
+        for (let i = 0; i < 20; i++) {
+          const wiz = generateHero(m103Rng, {
+            level: 3,
+            classId: 'wizard',
+            forcedSubclass: 'School of Evocation',
+            rollMode: 'legendary',
+          });
+          if (
+            wiz.stats.int !== 20 ||
+            wiz.stats.con !== 18 ||
+            wiz.stats.dex !== 16 ||
+            wiz.stats.wis !== 14 ||
+            wiz.stats.cha !== 12 ||
+            wiz.stats.str !== 10
+          ) {
+            throw new Error(`Legendary Evoker Wizard stat array mismatch: ${JSON.stringify(wiz.stats)}`);
+          }
+          spellSignatures.add([...wiz.preparedSpellIds].sort().join(','));
+          raceIdsSeen.add(wiz.raceId);
+        }
+        if (spellSignatures.size < 6 || raceIdsSeen.size < 4) {
+          throw new Error(
+            `Expected randomized spells & races on Legendary Wizards, got ${spellSignatures.size} spell sets and ${raceIdsSeen.size} races`,
+          );
+        }
+        console.log(
+          `Milestone 10.3 PASSED! (Perfect Subclass Stat Arrays [20,18,16,14,12,10] + Randomized Cantrips/Spells: ${spellSignatures.size}/20 unique Wizard loadouts)`,
+        );
+      }
     }
   }
 }
