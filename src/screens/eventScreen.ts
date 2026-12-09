@@ -17,7 +17,9 @@ import {
   applyProfaneForgeMastery,
   applyProfaneForgeMelt,
   applySpellStitcherGraft,
+  findMatchingAffinityHero,
   resolveDungeonEventChoice,
+  rollEventChoiceAffinity,
   type EventResolutionResult,
 } from '../sim/eventResolver.ts';
 import type { AbilityScore } from '../sim/types.ts';
@@ -367,6 +369,11 @@ export class EventScreen implements Screen {
             run.activeParty.some((h) => h.alive && h.background === ch.autoPassBackground),
         );
         const canAfford = !ch.costGold || run.gold >= ch.costGold;
+        const affinity =
+          ch.checkAbility && ch.dc !== undefined
+            ? rollEventChoiceAffinity(this.eventDef.id, ch.id, run.seed + run.act * 911)
+            : null;
+        const matchedHero = affinity ? findMatchingAffinityHero(run.activeParty, affinity) : null;
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -381,12 +388,20 @@ export class EventScreen implements Screen {
             ? `<span class="ev-tag cost">${ch.costGold} GOLD</span>`
             : `<span class="ev-tag safe">SAFE</span>`;
 
+        const affinityLine =
+          affinity && !hasAuto
+            ? matchedHero
+              ? `<div style="font-size:10px; color:#1f6a3b; font-weight:700; margin-top:3px;">🎲 Wild Affinity: ${affinity.label} — Matched by ${matchedHero.name} (Adv +2!)</div>`
+              : `<div style="font-size:10px; color:#7c4a1d; margin-top:3px;">🎲 Wild Affinity: ${affinity.label} — No party match (Random hero rolls)</div>`
+            : '';
+
         btn.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <strong style="font-size:12.5px; color:#2b180b;">${ch.label}</strong>
             ${tagHtml}
           </div>
           <div style="font-size:10.5px; color:var(--ink-muted); margin-top:3px;">${ch.summary}</div>
+          ${affinityLine}
         `;
         btn.addEventListener('click', () => {
           const res = resolveDungeonEventChoice(run, this.eventDef, ch, this.rng);
@@ -416,7 +431,12 @@ export class EventScreen implements Screen {
         checkLine = `<div class="ev-roll-line"><strong>BACKGROUND AUTO-PASS</strong> — ${r.heroName} handled it effortlessly!</div>`;
       } else if (r.roll !== undefined && r.dc !== undefined) {
         const sign = (r.bonus ?? 0) >= 0 ? `+${r.bonus ?? 0}` : `${r.bonus ?? 0}`;
-        checkLine = `<div class="ev-roll-line"><strong>${r.skillLabel ?? 'Check'} (${r.heroName}):</strong> d20 (${r.roll}) ${sign} = <strong>${r.total}</strong> vs DC ${r.dc} — <strong>${r.passed ? 'SUCCESS!' : 'FAILED'}</strong></div>`;
+        const affinityNote = r.affinity
+          ? r.affinityMatched
+            ? ` · ✦ ${r.affinity.label} Matched (Adv +2)`
+            : ` · 🎲 ${r.affinity.label} (Unmatched — Random Hero)`
+          : '';
+        checkLine = `<div class="ev-roll-line"><strong>${r.skillLabel ?? 'Check'} (${r.heroName}):</strong> d20${r.rolledWithAdvantage ? ' [ADV]' : ''} (${r.roll}) ${sign} = <strong>${r.total}</strong> vs DC ${r.dc} — <strong>${r.passed ? 'SUCCESS!' : 'FAILED'}</strong>${affinityNote}</div>`;
       }
 
       const isLegDrop = r.droppedItem?.rarity === 'legendary';

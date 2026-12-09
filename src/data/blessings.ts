@@ -1821,3 +1821,85 @@ export function pickPatronAscensionChoices(
     };
   });
 }
+
+/**
+ * Static Act II and Act III Boon choices (always the same 3 Act-tier boons
+ * regardless of starting patron or blessing). Paired in BlessingScreen with
+ * a 4th option to pivot/reroll the player's starting build-defining boon.
+ */
+export function getStaticActBoons(act: 1 | 2 | 3): BlessingDef[] {
+  if (act === 2) {
+    return [
+      {
+        ...BLESSINGS.asc_domain_wrath,
+        name: 'Act II · Vanguard of Wrath',
+        patron: 'Borderlands Sanctum · Act II Boon',
+        domain: 'ACT II · OFFENSE',
+        sigil: '⚔',
+        accent: '#f97316',
+        sacrificial: false,
+        isAscension: true,
+        lore: 'Static Act II blessing forged for warbands breaching the mid-campaign.',
+      },
+      {
+        ...BLESSINGS.asc_domain_aegis,
+        name: 'Act II · Bastion of Endurance',
+        patron: 'Borderlands Sanctum · Act II Boon',
+        domain: 'ACT II · DEFENSE',
+        sigil: '⛨',
+        accent: '#38bdf8',
+        sacrificial: false,
+        isAscension: true,
+        lore: 'Static Act II blessing tempering every adventurer for sustained dungeon delves.',
+      },
+      {
+        ...BLESSINGS.asc_domain_relic,
+        name: 'Act II · Reliquary of Spoils',
+        patron: 'Borderlands Sanctum · Act II Boon',
+        domain: 'ACT II · TREASURY',
+        sigil: '✦',
+        accent: '#fbbf24',
+        sacrificial: false,
+        isAscension: true,
+        lore: 'Static Act II blessing unlocking rare arms and warband coffers.',
+      },
+    ];
+  }
+
+  return [
+    {
+      ...BLESSINGS.asc_domain_champion,
+      name: 'Act III · Crown of the Champion',
+      patron: 'Citadel Sanctum · Act III Boon',
+      domain: 'ACT III · ASCENSION',
+      sigil: '👑',
+      accent: '#eab308',
+      sacrificial: false,
+      isAscension: true,
+      lore: 'Static Act III blessing crowning your party for the Obsidian Citadel assault.',
+    },
+    {
+      ...BLESSINGS.asc_pact_dominion,
+      name: 'Act III · Iron Dominion',
+      patron: 'Citadel Sanctum · Act III Boon',
+      domain: 'ACT III · DOMINION',
+      sigil: '⛨',
+      accent: '#c084fc',
+      sacrificial: true,
+      isAscension: true,
+      lore: 'Static Act III pact trading flesh for unbreakable steel and lethal momentum.',
+    },
+    {
+      ...BLESSINGS.asc_pact_overload,
+      name: 'Act III · Cataclysm Overload',
+      patron: 'Citadel Sanctum · Act III Boon',
+      domain: 'ACT III · CATACLYSM',
+      sigil: '🔥',
+      accent: '#f43f5e',
+      sacrificial: true,
+      isAscension: true,
+      lore: 'Static Act III pact unleashing overwhelming destructive power against the final boss.',
+    },
+  ];
+}
+

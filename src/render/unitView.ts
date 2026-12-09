@@ -46,6 +46,7 @@ export class UnitView {
   private readonly reactionMat: THREE.MeshStandardMaterial;
   private readonly castRing: THREE.Mesh;
   private readonly auraRing: THREE.Mesh;
+  private readonly bossSigilGroup: THREE.Group | null = null;
   private readonly shards: ShardQuad[] = [];
 
   private facingDir: 'left' | 'right';
@@ -62,8 +63,9 @@ export class UnitView {
     this.sprites = getSpriteSet(unit.visualKind);
     this.facingDir = unit.team === 'hero' ? 'left' : 'right';
 
-    const worldW = this.sprites.w * 0.3;
-    const worldH = this.sprites.h * 0.3;
+    const bossScale = unit.isBoss ? 1.15 : 1.0;
+    const worldW = this.sprites.w * 0.3 * bossScale;
+    const worldH = this.sprites.h * 0.3 * bossScale;
     this.height = worldH;
 
     this.group = new THREE.Group();
@@ -109,6 +111,54 @@ export class UnitView {
     this.teamRing.position.y = 0.06;
     this.teamRing.userData.unitId = unit.id;
     this.group.add(this.teamRing);
+
+    // Unique Rotating Boss Runic Pedestal & Crown Sigil
+    if (unit.isBoss) {
+      const bossColor =
+        unit.bossKind === 'dreadlord'
+          ? 0x34d399
+          : unit.bossKind === 'archwarlord'
+            ? 0xf97316
+            : 0xf59e0b;
+      const bossTrim =
+        unit.bossKind === 'dreadlord'
+          ? 0x7c3aed
+          : unit.bossKind === 'archwarlord'
+            ? 0xdc2626
+            : 0xb91c1c;
+      const sigil = new THREE.Group();
+      sigil.position.y = 0.07;
+
+      const outerRing = new THREE.Mesh(
+        new THREE.RingGeometry(unit.radius * 1.24, unit.radius * 1.42, 32),
+        new THREE.MeshBasicMaterial({
+          color: bossColor,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.78,
+        }),
+      );
+      outerRing.rotation.x = -Math.PI / 2;
+      sigil.add(outerRing);
+
+      const spikeMat = new THREE.MeshBasicMaterial({
+        color: bossTrim,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+      });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const arc = new THREE.Mesh(
+          new THREE.RingGeometry(unit.radius * 1.42, unit.radius * 1.66, 4, 1, a, Math.PI / 10),
+          spikeMat,
+        );
+        arc.rotation.x = -Math.PI / 2;
+        sigil.add(arc);
+      }
+      this.group.add(sigil);
+      this.bossSigilGroup = sigil;
+    }
 
     // Reaction Diamond Pip (front-right of ring)
     this.reactionMat = new THREE.MeshStandardMaterial({
@@ -284,6 +334,15 @@ export class UnitView {
 
     // Ground Indicators
     const alive = unit.state !== 'dead' && unit.state !== 'downed' && unit.state !== 'stable';
+    if (this.bossSigilGroup) {
+      this.bossSigilGroup.visible = alive;
+      if (alive) {
+        const isP2 = Boolean(unit.legendary?.phase2Triggered);
+        this.bossSigilGroup.rotation.y += dt * (isP2 ? 1.85 : 0.75);
+        const pulse = isP2 ? 1 + 0.08 * Math.sin(this.elapsed * 7) : 1 + 0.03 * Math.sin(this.elapsed * 3);
+        this.bossSigilGroup.scale.setScalar(pulse);
+      }
+    }
     this.concHalo.visible = Boolean(unit.concentration && alive);
     if (this.concHalo.visible) {
       this.concHalo.rotation.y += dt * 2.2;

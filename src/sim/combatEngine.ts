@@ -380,9 +380,19 @@ export class CombatEngine {
             : undefined,
         arcaneBacklashAura:
           tpl.arcaneBacklashAura ||
+          tpl.enemyTraits?.includes('anti_mage_ward') ||
           ((this.difficulty === 'hard' || this.difficulty === 'hell') &&
             tpl.isBoss &&
             this.actNumber >= 2),
+        resistances: tpl.resistances ? [...tpl.resistances] : undefined,
+        immunities: tpl.immunities ? [...tpl.immunities] : undefined,
+        vulnerabilities: tpl.vulnerabilities ? [...tpl.vulnerabilities] : undefined,
+        enemyTraits: tpl.enemyTraits ? [...tpl.enemyTraits] : undefined,
+        tacticalNote: tpl.tacticalNote,
+        bossKind: tpl.bossKind,
+        bossPhase1Name: tpl.bossPhase1Name,
+        bossPhase2Name: tpl.bossPhase2Name,
+        bossLegActionName: tpl.bossLegActionName,
       });
     });
 
@@ -1279,7 +1289,7 @@ export class CombatEngine {
         u.legendary.actionTimer += dt;
         if (u.legendary.actionTimer >= u.legendary.actionPeriod) {
           u.legendary.actionTimer = 0;
-          this.triggerLegendaryWarHowl(u);
+          this.triggerBossLegendaryAction(u);
         }
       }
     }
@@ -1591,6 +1601,31 @@ export class CombatEngine {
     unit.vetoedThisTurn = [];
     unit.turnsTaken += 1;
 
+    // Equipment Regeneration per cycle (Ring of Regeneration, Periapt, Ioun Stone, Trollblood Talisman, etc.)
+    if (unit.team === 'hero' && (unit.regenPerCycle ?? 0) > 0 && unit.hp < unit.maxHp && isConscious(unit)) {
+      this.applyHealing(unit, unit, unit.regenPerCycle!, 'Regeneration');
+    }
+
+    // Enemy Regenerator trait (e.g. Mire-Troll): heals 4 + 2*(Act-1) HP/cycle unless seared by Fire/Acid/Radiant!
+    if (
+      unit.team === 'enemy' &&
+      unit.enemyTraits?.includes('regenerator') &&
+      unit.hp < unit.maxHp &&
+      isConscious(unit) &&
+      (unit.regenSuppressedUntil ?? 0) <= this.time
+    ) {
+      const regenAmt = 4 + (this.actNumber - 1) * 2;
+      this.applyHealing(unit, unit, regenAmt, 'Foul Regeneration');
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: unit.id,
+        team: unit.team,
+        text: `REGEN +${regenAmt}`,
+        style: 'danger',
+      });
+    }
+
     if (unit.team === 'enemy' && this.hasBlessing('talona_virulent_plague') && hasStatus(unit, 'poisoned')) {
       this.applyDamage(unit, unit, this.rng.d(6), 'necrotic', false, "Talona's Rot");
       if (!isConscious(unit)) return;
@@ -1892,12 +1927,13 @@ export class CombatEngine {
     if (ab.slotLevel >= 1 && ab.slotLevel <= 6) {
       const pool = unit.slots[ab.slotLevel as 1 | 2 | 3 | 4 | 5 | 6];
       if (pool && pool.cur > 0) {
-        // Grimoire of the Shattered Weave: 25% chance to preserve L1-3 slot
-        if (
-          ab.slotLevel <= 3 &&
-          unit.legendaryEffects?.includes('grimoire_shattered_weave') &&
-          this.rng.chance() < 0.25
-        ) {
+        // Grimoire of the Shattered Weave + Item Spell Slot Refund (Ring of Spell Storing, Pearl of Power, Staff of the Magi, etc.)
+        const refundChance = Math.min(
+          0.75,
+          (unit.legendaryEffects?.includes('grimoire_shattered_weave') ? 0.25 : 0) +
+            (unit.spellSlotRefundChance ?? 0),
+        );
+        if (ab.slotLevel <= 3 && refundChance > 0 && this.rng.chance() < refundChance) {
           this.events.push({
             t: this.time,
             type: 'CALLOUT',
@@ -1921,6 +1957,29 @@ export class CombatEngine {
     }
     unit.abilityLastTurn[ab.id] = unit.turnsTaken;
     unit.actionsThisFight = (unit.actionsThisFight ?? 0) + 1;
+
+    // Anti-Mage Ward (Enemy Composition Counter): casting leveled spells within 45 ft triggers Force Spell-Punish!
+    if (unit.team === 'hero' && ab.kind === 'spell' && ab.slotLevel >= 1 && isConscious(unit)) {
+      const mageBane = this.units.find(
+        (e) =>
+          e.team === 'enemy' &&
+          isConscious(e) &&
+          e.enemyTraits?.includes('anti_mage_ward') &&
+          edgeDistance(unit, e) <= 45,
+      );
+      if (mageBane) {
+        const lashDmg = this.rng.d(6) + this.actNumber;
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'MAGE-BANE LASH!',
+          style: 'danger',
+        });
+        this.applyDamage(mageBane, unit, lashDmg, 'force', false, 'Mage-Bane Ward');
+      }
+    }
 
     // Mantle of the Spell-Sovereign: casting a L2+ spell grants 1d6+4 Temp HP
     if (
@@ -2300,8 +2359,9 @@ export class CombatEngine {
         });
         for (const u of this.units) {
           if (u.team !== unit.team && isConscious(u) && dist(foe.pos, u.pos) <= 15 + u.radius * 0.5) {
-            const save = rollSave(this.rng, u, 'dex', dc);
-            const dmg = save.success ? Math.floor(baseDmg / 2) : baseDmg;
+            const save = rollSave(this.rng, u, 'dex', dc, false, true);
+            const evaded = save.success && Boolean(u.enemyTraits?.includes('skirmisher_evasion'));
+            const dmg = evaded ? 0 : save.success ? Math.floor(baseDmg / 2) : baseDmg;
             if (dmg > 0) this.applyDamage(unit, u, dmg, 'fire', false, 'Scroll of Fireball');
           }
         }
@@ -2520,7 +2580,7 @@ export class CombatEngine {
         const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
         if (!tgt) return;
         const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
-        const save = rollSave(this.rng, tgt, ab.saveAbility ?? 'wis', dc);
+        const save = rollSave(this.rng, tgt, ab.saveAbility ?? 'wis', dc, false, true);
         this.events.push({
           t: this.time,
           type: 'SAVE_ROLLED',
@@ -2554,13 +2614,19 @@ export class CombatEngine {
         const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
         const baseDmg = ab.damageDice ? Math.max(1, Math.round(this.rng.roll(ab.damageDice).total * totalMult)) : 0;
         const enemiesOnly = ab.effect === 'aoe_save_enemies_only';
+        const saveAbil = ab.saveAbility ?? 'dex';
+        const isSpellAbility = Boolean(ab.slotLevel || ab.kind === 'spell');
         for (const u of this.units) {
           if (!isConscious(u)) continue;
           if (enemiesOnly && u.team === unit.team) continue;
           if (dist(center, u.pos) <= radius + u.radius * 0.5) {
-            const save = rollSave(this.rng, u, ab.saveAbility ?? 'dex', dc);
+            const save = rollSave(this.rng, u, saveAbil, dc, false, isSpellAbility);
             if (baseDmg > 0) {
-              const dmg = save.success ? Math.floor(baseDmg / 2) : baseDmg;
+              const evaded =
+                save.success &&
+                saveAbil === 'dex' &&
+                Boolean(u.enemyTraits?.includes('skirmisher_evasion'));
+              const dmg = evaded ? 0 : save.success ? Math.floor(baseDmg / 2) : baseDmg;
               if (dmg > 0) this.applyDamage(unit, u, dmg, ab.damageType ?? 'force', false, ab.name);
             }
             if (!save.success && ab.statusEffect && isConscious(u)) {
@@ -2637,7 +2703,7 @@ export class CombatEngine {
           targetId: tgt.id,
         });
         const dc = ab.saveDc ?? unit.spellSaveDc ?? 13;
-        const save = rollSave(this.rng, tgt, 'dex', dc);
+        const save = rollSave(this.rng, tgt, 'dex', dc, false, true);
         this.events.push({
           t: this.time,
           type: 'SAVE_ROLLED',
@@ -2782,7 +2848,7 @@ export class CombatEngine {
         for (const u of this.units) {
           if (!isConscious(u)) continue;
           if (dist(point, u.pos) <= radius + u.radius * 0.5) {
-            const save = rollSave(this.rng, u, 'dex', dc);
+            const save = rollSave(this.rng, u, 'dex', dc, false, true);
             this.events.push({
               t: this.time,
               type: 'SAVE_ROLLED',
@@ -2797,7 +2863,8 @@ export class CombatEngine {
               success: save.success,
               sourceName: ab.name,
             });
-            const dmg = save.success ? Math.floor(baseDmg / 2) : baseDmg;
+            const evaded = save.success && Boolean(u.enemyTraits?.includes('skirmisher_evasion'));
+            const dmg = evaded ? 0 : save.success ? Math.floor(baseDmg / 2) : baseDmg;
             if (dmg > 0) {
               const isFriendly = u.team === unit.team;
               this.applyDamage(
@@ -2898,6 +2965,148 @@ export class CombatEngine {
       }
       case 'brutal_cleave': {
         // Damage happens in stepTelegraphs() at resolveAt!
+        break;
+      }
+      case 'earthshaker_leap': {
+        // Act 1 Boss (Krag-Maw): Leaps onto the target cluster, dealing 2d8+3 Bludgeoning + DC 14 STR save or Prone!
+        const dst = point ?? unit.pos;
+        unit.pos.x = clamp(dst.x, -54, 54);
+        unit.pos.y = clamp(dst.y, -26, 26);
+        const rad = ab.aoe?.radius ?? 14;
+        const dc = ab.saveDc ?? 14;
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'EARTHSHAKER LEAP!',
+          style: 'danger',
+          isBanner: true,
+        });
+        for (const h of this.units) {
+          if (h.team === unit.team || !isConscious(h)) continue;
+          if (dist(unit.pos, h.pos) <= rad + h.radius * 0.5) {
+            const raw = this.rng.roll(ab.damageDice ?? '2d8+3').total;
+            const save = rollSave(this.rng, h, 'str', dc);
+            this.events.push({
+              t: this.time,
+              type: 'SAVE_ROLLED',
+              unitId: h.id,
+              unitName: h.name,
+              ability: 'str',
+              roll: save.roll,
+              blessBonus: save.blessBonus,
+              bonus: save.bonus,
+              total: save.total,
+              dc,
+              success: save.success,
+              sourceName: ab.name,
+            });
+            const dealt = save.success ? Math.floor(raw / 2) : raw;
+            this.applyDamage(unit, h, dealt, 'bludgeoning', false, ab.name);
+            if (!save.success && isConscious(h) && !h.immuneProneRestrained) {
+              this.addStatus(h, 'prone', unit.id, 4);
+            }
+          }
+        }
+        break;
+      }
+      case 'soul_harvest_nova': {
+        // Act 2 Boss (Malakor): 18 ft Necrotic Nova, DC 15 CON or 3d6 Necrotic + Grievous Wounds, heals boss 4 HP/hero hit!
+        const center = point ?? unit.pos;
+        const rad = ab.aoe?.radius ?? 18;
+        const dc = ab.saveDc ?? 15;
+        let hitCount = 0;
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'SOUL HARVEST NOVA!',
+          style: 'danger',
+          isBanner: true,
+        });
+        for (const h of this.units) {
+          if (h.team === unit.team || !isConscious(h)) continue;
+          if (dist(center, h.pos) <= rad + h.radius * 0.5) {
+            hitCount++;
+            const raw = this.rng.roll(ab.damageDice ?? '3d6').total;
+            const save = rollSave(this.rng, h, 'con', dc);
+            this.events.push({
+              t: this.time,
+              type: 'SAVE_ROLLED',
+              unitId: h.id,
+              unitName: h.name,
+              ability: 'con',
+              roll: save.roll,
+              blessBonus: save.blessBonus,
+              bonus: save.bonus,
+              total: save.total,
+              dc,
+              success: save.success,
+              sourceName: ab.name,
+            });
+            const dealt = save.success ? Math.floor(raw / 2) : raw;
+            this.applyDamage(unit, h, dealt, 'necrotic', false, ab.name);
+            if (!save.success && isConscious(h)) {
+              this.addStatus(h, 'grievous_wounds', unit.id, 6);
+            }
+          }
+        }
+        if (hitCount > 0 && isConscious(unit)) {
+          this.applyHealing(unit, unit, hitCount * 4, 'Soul Harvest');
+        }
+        break;
+      }
+      case 'meteor_rupture': {
+        // Act 3 Final Boss (Ignis-Vael): Calls a blazing Obsidian Meteor onto the hero cluster!
+        const center = point ?? unit.pos;
+        const rad = ab.aoe?.radius ?? 14;
+        const dc = ab.saveDc ?? 16;
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...unit.pos },
+          to: { ...center },
+          kind: 'fireball',
+          aoeRadius: rad,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'METEOR RUPTURE!',
+          style: 'danger',
+          isBanner: true,
+        });
+        for (const h of this.units) {
+          if (h.team === unit.team || !isConscious(h)) continue;
+          if (dist(center, h.pos) <= rad + h.radius * 0.5) {
+            const raw = this.rng.roll(ab.damageDice ?? '4d6+4').total;
+            const save = rollSave(this.rng, h, 'dex', dc);
+            this.events.push({
+              t: this.time,
+              type: 'SAVE_ROLLED',
+              unitId: h.id,
+              unitName: h.name,
+              ability: 'dex',
+              roll: save.roll,
+              blessBonus: save.blessBonus,
+              bonus: save.bonus,
+              total: save.total,
+              dc,
+              success: save.success,
+              sourceName: ab.name,
+            });
+            const dealt = save.success ? Math.floor(raw / 2) : raw;
+            this.applyDamage(unit, h, dealt, 'fire', false, ab.name);
+            if (!save.success && isConscious(h)) {
+              this.addStatus(h, 'burning', unit.id, 6);
+              if (!h.immuneProneRestrained) this.addStatus(h, 'prone', unit.id, 4);
+            }
+          }
+        }
         break;
       }
     }
@@ -3177,8 +3386,11 @@ export class CombatEngine {
     }
 
     if (atk.result === 'hit' || atk.result === 'crit') {
-      const isCrit = atk.result === 'crit';
+      const isCrit = atk.result === 'crit' && !target.critImmune;
       let dmg = this.rng.roll(ab.damageDice ?? '1d6', isCrit).total + oilBonus;
+      if (isCrit && attacker.critExtraDice) {
+        dmg += this.rng.roll(attacker.critExtraDice).total;
+      }
       if (attacker.team === 'hero' && !ab.isRanged && this.hasBlessing('blessing_war')) {
         dmg += 2;
       }
@@ -3196,6 +3408,20 @@ export class CombatEngine {
         this.dominionBonusUsedThisTurn.add(attacker.id);
         dmg += this.rng.roll('2d6', isCrit).total;
       }
+      // Hero Aura Damage bonuses from nearby allies (Marshal's Signet, Horn of Valhalla, Choir-Bell, etc.)
+      if (attacker.team === 'hero') {
+        for (const ally of this.units) {
+          if (
+            ally.team === 'hero' &&
+            ally.id !== attacker.id &&
+            isConscious(ally) &&
+            (ally.auraAllyDamage ?? 0) > 0 &&
+            dist(attacker.pos, ally.pos) <= 18
+          ) {
+            dmg += ally.auraAllyDamage!;
+          }
+        }
+      }
       if (!ab.isRanged && hasStatus(attacker, 'raging')) {
         dmg += 2;
       }
@@ -3212,6 +3438,43 @@ export class CombatEngine {
         dmg += 1;
       }
       let extraNote = '';
+
+      // Enemy Composition-Countering Traits: Backline Predator (Anti-Squishy) & Armor Sunder (Anti-Tank)
+      if (attacker.team === 'enemy' && attacker.enemyTraits?.length) {
+        if (
+          attacker.enemyTraits.includes('sniper_hunter') &&
+          (effectiveAc(target) <= 14 || Boolean(target.concentration))
+        ) {
+          dmg += this.rng.d(6);
+          extraNote = extraNote || 'Backline Predator';
+        }
+        if (attacker.enemyTraits.includes('armor_shredder') && effectiveAc(target) >= 17) {
+          dmg += this.rng.d(6);
+          this.addStatus(target, 'marked', attacker.id, 6);
+          extraNote = extraNote || 'Armor Sunder';
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: target.id,
+            team: target.team,
+            text: 'ARMOR SUNDERED!',
+            style: 'danger',
+          });
+        }
+      }
+
+      // Enemy Iron Phalanx (Anti-Frontline): reduces melee weapon damage by 3 + (act-1) & reflects thorns when 2+ heroes in melee!
+      if (!ab.isRanged && target.team === 'enemy' && target.enemyTraits?.includes('phalanx_bulwark')) {
+        const dr = 3 + (this.actNumber - 1);
+        dmg = Math.max(1, dmg - dr);
+        const adjacentHeroes = this.units.filter(
+          (u) => u.team === 'hero' && isConscious(u) && edgeDistance(u, target) <= 8,
+        ).length;
+        if (adjacentHeroes >= 2 && isConscious(attacker)) {
+          const thornDmg = this.rng.d(4) + this.actNumber;
+          this.applyDamage(target, attacker, thornDmg, 'piercing', false, 'Iron Phalanx');
+        }
+      }
 
       // Sneak Attack (Rogue: scales 2d6..6d6; Mask's Shadow Twin allows solo Sneak Attack!)
       const isRogueUnit = attacker.classId === 'rogue' || (attacker.visualKind === 'rogue' && !attacker.classId && !attacker.isShadowDecoy);
@@ -3247,7 +3510,7 @@ export class CombatEngine {
       }
 
       // Surprise Attack (Bugbear War-Chief)
-      if (attacker.visualKind === 'bugbear_warchief' && !attacker.surpriseUsed) {
+      if ((attacker.visualKind === 'bugbear_warchief' || attacker.bossKind === 'warchief') && !attacker.surpriseUsed) {
         attacker.surpriseUsed = true;
         dmg += this.rng.roll('2d6', isCrit).total;
         extraNote = 'Surprise Attack!';
@@ -3298,6 +3561,82 @@ export class CombatEngine {
         isCrit,
         extraNote || ab.name,
       );
+
+      // Act 2 Boss (Ossuary Dread-Lord): Soulreaver drains 30% life into Boss!
+      if (attacker.bossKind === 'dreadlord' && isConscious(attacker) && dmg > 0) {
+        const drain = Math.max(2, Math.round(dmg * 0.3));
+        this.applyHealing(attacker, attacker, drain, 'Soulreaver Drain');
+      }
+
+      // Enemy Sweeping Cleave (Anti-Cluster Frontline): splashes 50% damage to another hero within 7 ft!
+      if (!ab.isRanged && attacker.team === 'enemy' && attacker.enemyTraits?.includes('reckless_cleaver') && dmg >= 2) {
+        const splashTarget = this.units.find(
+          (u) => u.team === 'hero' && u.id !== target.id && isConscious(u) && dist(u.pos, target.pos) <= 7,
+        );
+        if (splashTarget) {
+          this.applyDamage(
+            attacker,
+            splashTarget,
+            Math.max(1, Math.floor(dmg * 0.5)),
+            ab.damageType ?? 'slashing',
+            false,
+            'Sweeping Cleave',
+          );
+        }
+      }
+
+      // Equipment Thorns (Spiked Battlerager Mail, Dragonscale, Briar Ring, Frostheart Pendant, etc.)
+      if (!ab.isRanged && (target.thornsDamage ?? 0) > 0 && isConscious(target) && isConscious(attacker)) {
+        this.applyDamage(
+          target,
+          attacker,
+          target.thornsDamage!,
+          target.thornsDamageType ?? 'piercing',
+          false,
+          'Thorns',
+        );
+      }
+
+      // Off-Hand extra elemental damage dice & on-hit status when using offhand_strike
+      if (ab.id === 'offhand_strike' && isConscious(target)) {
+        if (attacker.offhandExtraDmgDice) {
+          const ex = this.rng.roll(attacker.offhandExtraDmgDice, isCrit).total;
+          this.applyDamage(attacker, target, ex, attacker.offhandExtraDmgType ?? 'force', isCrit, 'Off-Hand Bonus');
+        }
+        if (attacker.offhandOnHitStatus && this.rng.chance() < attacker.offhandOnHitStatus.chance && isConscious(target)) {
+          if (!(target.immuneProneRestrained && (attacker.offhandOnHitStatus.kind === 'prone' || attacker.offhandOnHitStatus.kind === 'restrained'))) {
+            this.addStatus(target, attacker.offhandOnHitStatus.kind, attacker.id, attacker.offhandOnHitStatus.duration);
+          }
+        }
+      }
+
+      // Equipment Synergy: Bonus Damage vs Status (Burning, Poisoned, Prone, Restrained, Frightened, Marked!)
+      if (attacker.bonusDamageVsStatuses?.length && isConscious(target)) {
+        for (const syn of attacker.bonusDamageVsStatuses) {
+          if (hasStatus(target, syn.status)) {
+            const synDmg = this.rng.roll(syn.dice, isCrit).total;
+            this.applyDamage(
+              attacker,
+              target,
+              synDmg,
+              syn.damageType ?? ab.damageType ?? 'force',
+              isCrit,
+              `Synergy (${syn.status})`,
+            );
+          }
+        }
+      }
+
+      // Equipment Synergy: On-Hit Status Procs (Rings, Gems, Weapons, Gauntlets!)
+      if (attacker.onHitStatuses?.length && isConscious(target)) {
+        for (const proc of attacker.onHitStatuses) {
+          if (this.rng.chance() < proc.chance && isConscious(target)) {
+            if (target.immuneProneRestrained && (proc.kind === 'prone' || proc.kind === 'restrained')) continue;
+            if (target.enemyTraits?.includes('undead_fortitude') && proc.kind === 'frightened') continue;
+            this.addStatus(target, proc.kind, attacker.id, proc.duration);
+          }
+        }
+      }
 
       // Sunblade of the First Dawn: first hit grants +30% timer surge; crits Stun 4s!
       if (attacker.legendaryEffects?.includes('sunblade_dawn')) {
@@ -3638,13 +3977,75 @@ export class CombatEngine {
       amount = Math.max(1, Math.round(amount * 0.75));
     }
 
+    const isPhysical =
+      damageType === 'slashing' || damageType === 'piercing' || damageType === 'bludgeoning';
+    const isElementalOrArcane =
+      damageType === 'fire' ||
+      damageType === 'cold' ||
+      damageType === 'lightning' ||
+      damageType === 'force' ||
+      damageType === 'acid' ||
+      damageType === 'thunder' ||
+      damageType === 'psychic' ||
+      damageType === 'radiant' ||
+      damageType === 'necrotic';
+
+    // Equipment Spell Damage Bonus on elemental/arcane spells
+    if (
+      source.team === 'hero' &&
+      !isPhysical &&
+      amount > 0 &&
+      (source.spellDamageBonus ?? 0) > 0 &&
+      extraNote !== 'Thorns'
+    ) {
+      amount += source.spellDamageBonus!;
+    }
+
+    // Enemy Mage-Bane Ward: -25% incoming elemental/arcane spell damage
+    if (
+      target.team === 'enemy' &&
+      !isPhysical &&
+      amount > 0 &&
+      target.enemyTraits?.includes('anti_mage_ward')
+    ) {
+      amount = Math.max(1, Math.round(amount * 0.75));
+    }
+
+    // Enemy Arcane Siphon (spell_absorber): Fire/Cold/Lightning/Force spell hits surge timer +12% & grant +4 Temp HP!
+    if (
+      target.team === 'enemy' &&
+      amount > 0 &&
+      target.enemyTraits?.includes('spell_absorber') &&
+      (damageType === 'fire' || damageType === 'cold' || damageType === 'lightning' || damageType === 'force') &&
+      isConscious(target)
+    ) {
+      target.timer = Math.min(0.95, target.timer + 0.12);
+      this.grantTempHp(target, 4);
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: target.id,
+        team: target.team,
+        text: 'ARCANE SIPHON!',
+        style: 'danger',
+      });
+    }
+
+    // Enemy Regenerator suppression: Fire, Acid, or Radiant halts regeneration for 7s!
+    if (
+      target.team === 'enemy' &&
+      amount > 0 &&
+      target.enemyTraits?.includes('regenerator') &&
+      (damageType === 'fire' || damageType === 'acid' || damageType === 'radiant')
+    ) {
+      target.regenSuppressedUntil = this.time + 7;
+    }
+
     // 12-Damage-Type Immunity / Resistance / Vulnerability Matrix
     const ignoresRes = false;
     if (target.immunities?.includes(damageType)) {
       amount = 0;
     } else {
-      const isPhysical =
-        damageType === 'slashing' || damageType === 'piercing' || damageType === 'bludgeoning';
       if (
         amount > 0 &&
         !ignoresRes &&
@@ -3661,6 +4062,21 @@ export class CombatEngine {
       if (amount > 0 && isPhysical && (target.physicalDmgReduction ?? 0) > 0) {
         amount = Math.max(1, amount - (target.physicalDmgReduction ?? 0));
       }
+    }
+
+    // Equipment Lifesteal (Bloodwell Vial, Sanguine Signet, Gloves of Soul Catching, etc.)
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      amount > 0 &&
+      (source.lifestealPct ?? 0) > 0 &&
+      isConscious(source) &&
+      source.hp < source.maxHp &&
+      extraNote !== 'Thorns' &&
+      (isPhysical || isElementalOrArcane)
+    ) {
+      const leech = Math.max(1, Math.round(amount * source.lifestealPct!));
+      this.applyHealing(source, source, leech, 'Lifesteal');
     }
 
     if (this.fatigueStacks > 0 && amount > 0) {
@@ -3949,7 +4365,7 @@ export class CombatEngine {
       }
     }
 
-    // Phase 2 Enrage check for Boss (<=40% HP on Hard/Hell with instant Legendary surge; <=50% on Story/Normal)
+    // Phase 2 Boss Transformation (<=40% HP on Hard/Hell with instant Legendary surge; <=50% on Story/Normal)
     const enrageFrac =
       this.difficulty === 'hard' || this.difficulty === 'hell' ? 0.4 : 0.5;
     if (
@@ -3964,19 +4380,53 @@ export class CombatEngine {
       if (this.difficulty === 'hard' || this.difficulty === 'hell') {
         target.legendary.actionTimer += target.legendary.actionPeriod * 0.5;
       }
+
+      let phaseLabel = target.bossPhase2Name ?? 'Phase 2: Enraged';
+      let bannerText = 'WAR-CHIEF ENTERS BLOOD-FRENZY!';
+      if (target.bossKind === 'dreadlord') {
+        bannerText = 'PHYLACTERY UNBOUND!';
+        this.grantTempHp(target, 25, true);
+        // Dread wave across heroes
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h)) {
+            const save = rollSave(this.rng, h, 'wis', 14);
+            if (!save.success) this.addStatus(h, 'frightened', target.id, 4);
+          }
+        }
+      } else if (target.bossKind === 'archwarlord') {
+        bannerText = 'CATACLYSM ASCENDANT!';
+        target.statuses = target.statuses.filter(
+          (s) => s.kind !== 'poisoned' && s.kind !== 'restrained' && s.kind !== 'prone' && s.kind !== 'frightened',
+        );
+        this.grantTempHp(target, 35, true);
+        target.legendary.actionPeriod = Math.max(6, target.legendary.actionPeriod * 0.8);
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h) && dist(target.pos, h.pos) <= 16) {
+            this.applyDamage(target, h, this.rng.d(8) + 2, 'fire', false, 'Cataclysm Ignition');
+            if (isConscious(h)) this.addStatus(h, 'burning', target.id, 6);
+          }
+        }
+      } else {
+        // Act 1 Bugbear War-Chief: summons a flanking wolf if fewer than 2 wolves alive!
+        const wolvesAlive = this.units.filter((u) => u.team === 'enemy' && u.visualKind === 'dire_wolf' && isConscious(u)).length;
+        if (wolvesAlive < 2) {
+          this.spawnBossMinion('dire_wolf', { x: clamp(target.pos.x - 4, -50, 50), y: clamp(target.pos.y + 10, -24, 24) }, 'Blood-Frenzy Wolf');
+        }
+      }
+
       this.events.push({
         t: this.time,
         type: 'PHASE_CHANGE',
         unitId: target.id,
         unitName: target.name,
-        phaseName: 'Phase 2: Enraged',
+        phaseName: phaseLabel,
       });
       this.events.push({
         t: this.time,
         type: 'CALLOUT',
         unitId: target.id,
         team: target.team,
-        text: 'WAR-CHIEF ENRAGES!',
+        text: bannerText,
         style: 'gold',
         isBanner: true,
       });
@@ -4101,6 +4551,23 @@ export class CombatEngine {
             text: 'CINDER REAP!',
             style: 'gold',
           });
+        }
+        // Equipment On-Kill Synergies (Executioner's Band, Grave-Warden Locket, Soul-Cage Crystal, Nine Lives Stealer)
+        if (source.team === 'hero' && isConscious(source)) {
+          if ((source.killActionSurge ?? 0) > 0) {
+            source.timer = Math.min(0.98, source.timer + source.killActionSurge!);
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: source.id,
+              team: 'hero',
+              text: 'KILL SURGE!',
+              style: 'gold',
+            });
+          }
+          if ((source.killHeal ?? 0) > 0) {
+            this.applyHealing(source, source, source.killHeal!, 'Soul Siphon');
+          }
         }
         // Bhaal's Crimson Tithe: full action reset on kill!
         if (source.team === 'hero' && this.hasBlessing('bhaal_crimson_tithe') && isConscious(source)) {
@@ -4318,6 +4785,9 @@ export class CombatEngine {
     if (target.state === 'dead') return;
     if (source.team === 'hero') {
       if (source.feats?.includes('Healer')) amount += 4;
+      if ((source.healingBonus ?? 0) > 0 && spellName !== 'Lifesteal' && spellName !== 'Regeneration' && spellName !== 'Soul Siphon') {
+        amount += source.healingBonus!;
+      }
       if (source.skills?.includes('medicine')) {
         amount += source.expertise?.includes('medicine') ? 4 : 2;
       }
@@ -4549,15 +5019,179 @@ export class CombatEngine {
     }
   }
 
-  private triggerLegendaryWarHowl(boss: Unit): void {
+  private spawnBossMinion(templateId: string, pos: Vec2, label: string): void {
+    const tpl = ENEMY_TEMPLATES[templateId];
+    if (!tpl) return;
+    const dc = this.difficultyConfig;
+    const dexMod = mod(tpl.stats.dex);
+    const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6) * dc.enemyTimerPeriodMult;
+    const scaledMaxHp = Math.max(8, Math.round(tpl.maxHp * dc.enemyHpMult * 0.7));
+    const idx = this.units.length;
+    this.units.push({
+      id: `enemy_${idx}_${tpl.templateId}_summon`,
+      name: label,
+      displayTitle: tpl.displayTitle,
+      classOrKind: tpl.classOrKind,
+      visualKind: tpl.visualKind,
+      team: 'enemy',
+      archetype: tpl.archetype,
+      stats: { ...tpl.stats },
+      saveProfs: [...tpl.saveProfs],
+      prof: tpl.prof,
+      maxHp: scaledMaxHp,
+      baseMaxHp: scaledMaxHp,
+      hp: scaledMaxHp,
+      ac: tpl.ac,
+      speedFt: tpl.speedFt,
+      radius: tpl.radius,
+      pos: { x: clamp(pos.x, -52, 52), y: clamp(pos.y, -24, 24) },
+      facing: 0,
+      state: 'idle',
+      timer: 0.35,
+      basePeriod,
+      slots: { 1: { max: 0, cur: 0 }, 2: { max: 0, cur: 0 }, 3: { max: 0, cur: 0 } },
+      concentration: null,
+      reactionAvailable: true,
+      statuses: [],
+      deathSaves: { s: 0, f: 0 },
+      trait: tpl.trait,
+      alignment: null,
+      abilities: tpl.abilities.map((a) => ({ ...a })),
+      perFightUses: {},
+      abilityLastTurn: {},
+      turnsTaken: 0,
+      sneakUsedThisTurn: false,
+      martialAdvantageUsedThisTurn: false,
+      surpriseUsed: false,
+      woundedSkipBonus: false,
+      skipNextTurn: false,
+      pendingAction: null,
+      windupRemaining: 0,
+      windupDuration: 0,
+      vetoedThisTurn: [],
+      desiredPoint: { ...pos },
+      isBoss: false,
+      initBonus: 0,
+      initRoll: 10,
+      resistances: tpl.resistances ? [...tpl.resistances] : undefined,
+      immunities: tpl.immunities ? [...tpl.immunities] : undefined,
+      vulnerabilities: tpl.vulnerabilities ? [...tpl.vulnerabilities] : undefined,
+      enemyTraits: tpl.enemyTraits ? [...tpl.enemyTraits] : undefined,
+      tacticalNote: tpl.tacticalNote,
+    });
+  }
+
+  private triggerBossLegendaryAction(boss: Unit): void {
+    const heroes = this.units.filter((u) => u.team === 'hero' && isConscious(u));
+
+    if (boss.bossKind === 'dreadlord') {
+      // Act 2 Boss (Malakor): Raise a Barrow Skeleton if <2 non-boss enemies alive, else Soul Drain lowest-HP hero!
+      const minionsAlive = this.units.filter(
+        (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+      ).length;
+      if (minionsAlive < 2) {
+        this.spawnBossMinion(
+          'skeleton_guard',
+          { x: boss.pos.x + 6, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), -22, 22) },
+          'Risen Ossuary Guard',
+        );
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Raise the Fallen',
+          detail: 'Summoned a Risen Ossuary Guard from the crypt floor!',
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: boss.id,
+          team: boss.team,
+          text: 'LEGENDARY: RAISE THE FALLEN!',
+          style: 'gold',
+          isBanner: true,
+        });
+      } else if (heroes.length > 0) {
+        const prey = [...heroes].sort((a, b) => a.hp - b.hp)[0];
+        const drain = this.rng.roll('2d6+2').total;
+        this.applyDamage(boss, prey, drain, 'necrotic', false, 'Soul Drain');
+        this.applyHealing(boss, boss, Math.ceil(drain * 0.6), 'Soul Drain');
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Soul Drain',
+          detail: `Siphoned ${drain} Necrotic life from ${prey.name}!`,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: boss.id,
+          team: boss.team,
+          text: 'LEGENDARY: SOUL DRAIN!',
+          style: 'gold',
+          isBanner: true,
+        });
+      }
+      return;
+    }
+
+    if (boss.bossKind === 'archwarlord') {
+      // Act 3 Final Boss (Ignis-Vael): Sovereign's Decree — Hellfire Bolts at 2 farthest heroes + 12 ft shockwave!
+      const farthest = [...heroes]
+        .sort((a, b) => edgeDistance(boss, b) - edgeDistance(boss, a))
+        .slice(0, 2);
+      for (const h of farthest) {
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...boss.pos },
+          to: { ...h.pos },
+          kind: 'firebolt',
+          targetId: h.id,
+        });
+        this.applyDamage(boss, h, this.rng.roll('2d6+3').total, 'fire', false, "Sovereign's Decree");
+      }
+      for (const h of heroes) {
+        if (dist(boss.pos, h.pos) <= 12 && !h.immuneProneRestrained) {
+          const dx = h.pos.x - boss.pos.x;
+          const dy = h.pos.y - boss.pos.y;
+          const d = Math.hypot(dx, dy) || 1;
+          h.pos.x = clamp(h.pos.x + (dx / d) * 8, -54, 54);
+          h.pos.y = clamp(h.pos.y + (dy / d) * 8, -25, 25);
+        }
+      }
+      this.events.push({
+        t: this.time,
+        type: 'LEGENDARY_ACTION',
+        unitId: boss.id,
+        unitName: boss.name,
+        actionName: "Sovereign's Decree",
+        detail: `Unleashed Hellfire Bolts at ${farthest.map((h) => h.name).join(' & ')} + 12 ft shockwave!`,
+      });
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: boss.id,
+        team: boss.team,
+        text: "LEGENDARY: SOVEREIGN'S DECREE!",
+        style: 'gold',
+        isBanner: true,
+      });
+      return;
+    }
+
+    // Act 1 Boss (Krag-Maw, Bugbear War-Chief): War Howl — Wolves surge (+45%), War-Chief advances 10 ft & gains +8 Temp HP!
     const wolves = this.units.filter(
       (u) => u.team === boss.team && u.visualKind === 'dire_wolf' && isConscious(u),
     );
     for (const w of wolves) {
-      w.timer = Math.min(0.98, w.timer + 0.4);
+      w.timer = Math.min(0.98, w.timer + 0.45);
     }
+    this.grantTempHp(boss, 8);
 
-    const heroes = this.units.filter((u) => u.team === 'hero' && isConscious(u));
     if (heroes.length > 0) {
       heroes.sort((a, b) => edgeDistance(boss, a) - edgeDistance(boss, b));
       const nearest = heroes[0];
@@ -4575,7 +5209,7 @@ export class CombatEngine {
       unitId: boss.id,
       unitName: boss.name,
       actionName: 'War Howl',
-      detail: 'Wolves surge (+40% timer) & War-Chief advances 10 ft!',
+      detail: 'Wolves surge (+45% timer), War-Chief charges 10 ft & gains +8 Temp HP!',
     });
     this.events.push({
       t: this.time,

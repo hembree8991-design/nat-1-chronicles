@@ -77,7 +77,24 @@ export type VisualKind =
   | 'gnoll_hunter'
   | 'undead_knight'
   | 'stone_golem'
-  | 'fiend_warden';
+  | 'fiend_warden'
+  | 'boss_warchief'
+  | 'boss_dreadlord'
+  | 'boss_archwarlord';
+
+export type OffhandFreq = 'never' | 'rare' | 'balanced' | 'often' | 'always';
+
+export type EnemyTraitId =
+  | 'anti_mage_ward'
+  | 'phalanx_bulwark'
+  | 'skirmisher_evasion'
+  | 'sniper_hunter'
+  | 'armor_shredder'
+  | 'regenerator'
+  | 'pack_frenzy'
+  | 'spell_absorber'
+  | 'reckless_cleaver'
+  | 'undead_fortitude';
 
 export type TraitId =
   | 'stalwart'
@@ -326,6 +343,36 @@ export interface Unit {
   skills?: string[];
   expertise?: string[];
   relentlessEnduranceUsed?: boolean;
+  /** Off-hand weapon usage frequency configured at Camp Sites */
+  offhandFreq?: OffhandFreq;
+  offhandExtraDmgDice?: string;
+  offhandExtraDmgType?: DamageType;
+  offhandCritMin?: number;
+  offhandOnHitStatus?: { kind: StatusKind; chance: number; duration: number };
+  /** Defined enemy tactical strengths/weaknesses & unique boss identities */
+  enemyTraits?: EnemyTraitId[];
+  tacticalNote?: string;
+  bossKind?: 'warchief' | 'dreadlord' | 'archwarlord';
+  bossPhase1Name?: string;
+  bossPhase2Name?: string;
+  bossLegActionName?: string;
+  regenSuppressedUntil?: number;
+  /** Equipment & attunement synergy hooks */
+  lifestealPct?: number;
+  regenPerCycle?: number;
+  thornsDamage?: number;
+  thornsDamageType?: DamageType;
+  onHitStatuses?: Array<{ kind: StatusKind; chance: number; duration: number }>;
+  spellDamageBonus?: number;
+  healingBonus?: number;
+  killActionSurge?: number;
+  killHeal?: number;
+  spellSlotRefundChance?: number;
+  bonusDamageVsStatuses?: Array<{ status: StatusKind; dice: string; damageType?: DamageType }>;
+  critExtraDice?: string;
+  critImmune?: boolean;
+  auraAllyAc?: number;
+  auraAllyDamage?: number;
 }
 
 export interface Summon {

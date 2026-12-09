@@ -1,7 +1,26 @@
-import type { AbilityScore, DamageType, RngLike } from '../sim/types.ts';
+import type { AbilityScore, DamageType, RngLike, StatusKind } from '../sim/types.ts';
+import { EXPANDED_ITEMS_CATALOG } from './itemsCatalog.ts';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'very-rare' | 'legendary' | 'cursed';
-export type GearSlot = 'weapon' | 'armor' | 'attunement';
+export type GearSlot = 'weapon' | 'offhand' | 'armor' | 'attunement';
+export type ItemCategory =
+  | 'weapon'
+  | 'offhand_weapon'
+  | 'shield'
+  | 'armor'
+  | 'ring'
+  | 'amulet'
+  | 'jewelry'
+  | 'gem'
+  | 'artifact'
+  | 'cloak'
+  | 'boots'
+  | 'gloves'
+  | 'helm'
+  | 'belt'
+  | 'wand'
+  | 'tome';
+
 export type ProficiencyId =
   | 'simple_weapons'
   | 'martial_weapons'
@@ -31,8 +50,14 @@ export interface GearBonuses {
   saveBonus?: number;
   initBonus?: number;
   spellDcBonus?: number;
+  spellAttackBonus?: number;
+  spellDamageBonus?: number;
+  healingBonus?: number;
   healWeightMult?: number;
   setStat?: { stat: AbilityScore; value: number };
+  statBonuses?: Partial<Record<AbilityScore, number>>;
+  maxHpBonus?: number;
+  speedBonusFt?: number;
   suppressMelee?: boolean;
   cursedLockMelee?: boolean;
   attackersDisadvantage?: boolean;
@@ -41,17 +66,45 @@ export interface GearBonuses {
   concAdvantage?: boolean;
   ignoreRangedMeleeDisadv?: boolean;
   immuneProneRestrained?: boolean;
+  critMin?: number;
+  critExtraDice?: string;
+  critImmune?: boolean;
+  resistances?: DamageType[];
+  lifestealPct?: number;
+  startTempHp?: number;
+  regenPerCycle?: number;
+  thornsDamage?: number;
+  thornsDamageType?: DamageType;
+  onHitStatus?: { kind: StatusKind; chance: number; duration: number };
+  actionSpeedMult?: number;
+  killActionSurge?: number;
+  killHeal?: number;
+  spellSlotRefundChance?: number;
+  bonusDamageVsStatus?: { status: StatusKind; dice: string; damageType?: DamageType };
+  offhandDamageBonus?: number;
+  offhandAttackBonus?: number;
+  offhandCritMin?: number;
+  auraAllyAc?: number;
+  auraAllyDamage?: number;
 }
 
 export interface GearItemDef {
   id: string;
   name: string;
   slot: GearSlot;
+  itemCategory?: ItemCategory;
   rarity: ItemRarity;
   requiresAttunement: boolean;
   costGold: number;
   proficiencyReq?: ProficiencyId;
   isMagicWeapon?: boolean;
+  /** True if this off-hand item can execute Bonus Action off-hand weapon attacks */
+  isOffhandWeapon?: boolean;
+  /** True if a main-hand light/one-handed weapon can also be equipped into the Off-Hand slot */
+  offhandCapable?: boolean;
+  offhandDamageDice?: string;
+  offhandDamageType?: DamageType;
+  offhandRangeFt?: number;
   universalMastery?: boolean;
   soulbound?: boolean;
   legendaryEffectName?: string;
@@ -208,6 +261,7 @@ export const BASIC_STARTER_ITEMS: Record<string, GearItemDef> = {
 
 export function getBasicStarterEquipment(classId: string): {
   weapon: GearItemDef | null;
+  offhand: GearItemDef | null;
   armor: GearItemDef | null;
   attunement: Array<GearItemDef | null>;
 } {
@@ -217,26 +271,26 @@ export function getBasicStarterEquipment(classId: string): {
   switch (classId) {
     case 'fighter':
     case 'paladin':
-      return { weapon: clone('basic_longsword'), armor: clone('basic_chain_mail'), attunement: [null, null, null] };
+      return { weapon: clone('basic_longsword'), offhand: null, armor: clone('basic_chain_mail'), attunement: [null, null, null] };
     case 'barbarian':
-      return { weapon: clone('basic_greataxe'), armor: null, attunement: [null, null, null] };
+      return { weapon: clone('basic_greataxe'), offhand: null, armor: null, attunement: [null, null, null] };
     case 'cleric':
-      return { weapon: clone('basic_mace'), armor: clone('basic_scale_mail'), attunement: [null, null, null] };
+      return { weapon: clone('basic_mace'), offhand: null, armor: clone('basic_scale_mail'), attunement: [null, null, null] };
     case 'druid':
-      return { weapon: clone('basic_quarterstaff'), armor: clone('basic_hide_armor'), attunement: [null, null, null] };
+      return { weapon: clone('basic_quarterstaff'), offhand: null, armor: clone('basic_hide_armor'), attunement: [null, null, null] };
     case 'ranger':
-      return { weapon: clone('basic_longbow'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+      return { weapon: clone('basic_longbow'), offhand: null, armor: clone('basic_leather_armor'), attunement: [null, null, null] };
     case 'rogue':
-      return { weapon: clone('basic_shortsword'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+      return { weapon: clone('basic_shortsword'), offhand: null, armor: clone('basic_leather_armor'), attunement: [null, null, null] };
     case 'bard':
-      return { weapon: clone('basic_rapier'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+      return { weapon: clone('basic_rapier'), offhand: null, armor: clone('basic_leather_armor'), attunement: [null, null, null] };
     case 'warlock':
-      return { weapon: clone('basic_dagger'), armor: clone('basic_leather_armor'), attunement: [null, null, null] };
+      return { weapon: clone('basic_dagger'), offhand: null, armor: clone('basic_leather_armor'), attunement: [null, null, null] };
     case 'monk':
     case 'wizard':
     case 'sorcerer':
     default:
-      return { weapon: clone('basic_quarterstaff'), armor: null, attunement: [null, null, null] };
+      return { weapon: clone('basic_quarterstaff'), offhand: null, armor: null, attunement: [null, null, null] };
   }
 }
 
@@ -693,6 +747,7 @@ export const ITEMS: GearItemDef[] = [
     summary: '+2 attack & +3 damage, but curses AI to lock onto basic melee attacks!',
     bonuses: { attackBonus: 2, damageBonus: 3, cursedLockMelee: true },
   },
+  ...EXPANDED_ITEMS_CATALOG,
 ];
 
 export const ITEMS_BY_ID: Record<string, GearItemDef> = Object.fromEntries(
@@ -811,6 +866,7 @@ const RARITY_RANK: Record<ItemRarity, number> = {
 export function getNextHigherRarity(r: ItemRarity): ItemRarity {
   if (r === 'common' || r === 'cursed') return 'uncommon';
   if (r === 'uncommon') return 'rare';
+  if (r === 'rare') return 'very-rare';
   return 'legendary';
 }
 
@@ -858,6 +914,7 @@ export function rollStsGearDrop(
 
   // Compute target rarity chances by source (Slay the Spire model)
   let legChance = 0;
+  let veryRareChance = 0;
   let rareChance = 0;
   let uncomChance = 0;
 
@@ -865,39 +922,47 @@ export function rollStsGearDrop(
     legChance = 1;
   } else if (source === 'starter') {
     legChance = 0;
+    veryRareChance = 0;
     rareChance = 0;
     uncomChance = 0.30;
   } else if (source === 'skirmish') {
     // 0% Legendary until pity offset climbs above 0 (takes ~4-5 floors!), just like StS
     legChance = Math.max(0, Math.min(0.35, 0.0 + rareOffset));
-    rareChance = Math.max(0.06, Math.min(0.28, 0.08 + Math.max(0, rareOffset * 0.5)));
+    veryRareChance = Math.max(0.02, Math.min(0.14, 0.03 + Math.max(0, rareOffset * 0.35)));
+    rareChance = Math.max(0.06, Math.min(0.24, 0.09 + Math.max(0, rareOffset * 0.4)));
     uncomChance = 0.42;
   } else if (source === 'elite') {
     legChance = Math.max(0, Math.min(0.40, 0.05 + rareOffset));
-    rareChance = 0.30;
-    uncomChance = 0.45;
+    veryRareChance = 0.14;
+    rareChance = 0.28;
+    uncomChance = 0.38;
   } else if (source === 'boss') {
     legChance = Math.max(0.15, Math.min(0.60, 0.25 + rareOffset));
-    rareChance = 0.45;
-    uncomChance = 0.30;
+    veryRareChance = 0.24;
+    rareChance = 0.36;
+    uncomChance = 0.15;
   } else if (source === 'shop') {
     legChance = Math.max(0.01, Math.min(0.18, 0.03 + Math.max(0, rareOffset * 0.5)));
+    veryRareChance = 0.10;
     rareChance = 0.22;
-    uncomChance = 0.45;
+    uncomChance = 0.40;
   } else {
     // 'event'
     legChance = Math.max(0, Math.min(0.32, 0.04 + rareOffset));
+    veryRareChance = 0.11;
     rareChance = 0.24;
-    uncomChance = 0.46;
+    uncomChance = 0.40;
   }
 
   const r = rng.chance();
   let chosenRarity: ItemRarity;
   if (r < legChance) {
     chosenRarity = 'legendary';
-  } else if (r < legChance + rareChance) {
+  } else if (r < legChance + veryRareChance) {
+    chosenRarity = 'very-rare';
+  } else if (r < legChance + veryRareChance + rareChance) {
     chosenRarity = 'rare';
-  } else if (r < legChance + rareChance + uncomChance) {
+  } else if (r < legChance + veryRareChance + rareChance + uncomChance) {
     chosenRarity = 'uncommon';
   } else {
     chosenRarity = 'common';

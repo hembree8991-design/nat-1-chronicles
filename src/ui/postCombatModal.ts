@@ -73,6 +73,8 @@ export class PostCombatModalUI {
       strippedFallenCount: number;
       droppedItemName?: string;
       droppedItem?: GearItemDef;
+      silvanusForaged?: { itemName: string; destination: string };
+      autoEquippedPotions?: string[];
       goldForfeitedByAvatar?: boolean;
       goldForfeitRemaining?: number;
     } | null,
@@ -119,8 +121,16 @@ export class PostCombatModalUI {
       ? `0 Gold <em>(Avatar Tithe${(lootSummary.goldForfeitRemaining ?? 0) > 0 ? ` — ${lootSummary.goldForfeitRemaining} fight left` : ' — fulfilled!'})</em>`
       : `+${lootSummary?.goldEarned ?? 0} Gold`;
 
+    const silvanusStr = lootSummary?.silvanusForaged
+      ? `<div style="margin-top:4px; font-size:11.5px; color:#1c5f32; font-weight:700;">🌿 Silvanus's Forager Pouch: +${lootSummary.silvanusForaged.itemName} → ${lootSummary.silvanusForaged.destination}</div>`
+      : '';
+    const autoPotionStr =
+      lootSummary?.autoEquippedPotions && lootSummary.autoEquippedPotions.length > 0
+        ? `<div style="margin-top:3px; font-size:11px; color:#6b3b09;">🧪 Auto-Equipped Potions: ${lootSummary.autoEquippedPotions.join(' · ')}</div>`
+        : '';
+
     const lootLine = lootSummary
-      ? `<strong>Spoils (${diffCfg.label}):</strong> ${goldPart} · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}`
+      ? `<strong>Spoils (${diffCfg.label}):</strong> ${goldPart} · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}${silvanusStr}${autoPotionStr}`
       : 'Roster synced to Party Pack.';
 
     const legCalloutHtml =
@@ -134,7 +144,7 @@ export class PostCombatModalUI {
     const bossBannerHtml =
       bossCleared && mode === 'run'
         ? `<div class="post-boss-banner" style="background-image: linear-gradient(180deg, rgba(14,10,12,0.18), rgba(14,10,12,0.86)), url('./assets/art/boss_banner.png');">
-             <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Act ${actNum} Conquered — Your Bound Patron Descends with Ascension Blessings!</span>
+             <span class="title-font" style="font-size:15px; color:var(--gold-bright);">Act ${actNum} Conquered — Claim a Static Act Boon or Pivot Your Starting Blessing!</span>
            </div>`
         : '';
 

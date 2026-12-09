@@ -28,6 +28,7 @@ import {
   learnDraftedSpell,
   previewNextLevelUnlocks,
   setHeroAiBias,
+  setHeroOffhandFreq,
   spendAsiSplit,
   spendLevelUpFeat,
   spendLevelUpStat,
@@ -57,7 +58,7 @@ import {
   type RunState,
 } from '../sim/economy.ts';
 import { ACT_BACKDROPS } from '../sim/mapGen.ts';
-import type { AbilityScore, AiBias } from '../sim/types.ts';
+import type { AbilityScore, AiBias, OffhandFreq } from '../sim/types.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
@@ -446,6 +447,25 @@ export class CampfireScreen implements Screen {
               .join('')}
           </div>
         </div>
+        <div class="ai-bias-row" style="margin-top:3px; flex-wrap:wrap;" title="Control how frequently this hero uses their Off-Hand weapon in combat">
+          <span class="ai-bias-lbl" style="white-space:nowrap;">🗡 Off-Hand${h.equipment.offhand ? ` (${h.equipment.offhand.name.slice(0, 14)})` : ''}:</span>
+          <div class="ai-bias-group">
+            ${(
+              [
+                ['never', 'Off'],
+                ['rare', 'Rare'],
+                ['balanced', '50%'],
+                ['often', 'Often'],
+                ['always', 'Always'],
+              ] as Array<[OffhandFreq, string]>
+            )
+              .map(
+                ([freq, lbl]) =>
+                  `<button type="button" data-offhand="${freq}" class="bias-pill ${(h.offhandFreq ?? 'balanced') === freq ? 'active' : ''}">${lbl}</button>`,
+              )
+              .join('')}
+          </div>
+        </div>
         <div class="behavior-bar" style="margin-top:3px;">
           <div class="seg-offense" style="width:${beh.offensePct}%"></div>
           <div class="seg-support" style="width:${beh.supportPct}%"></div>
@@ -487,6 +507,15 @@ export class CampfireScreen implements Screen {
         bb.addEventListener('click', () => {
           setHeroAiBias(h, bb.dataset.bias as AiBias);
           this.audio.play('blip');
+          this.render();
+        });
+      });
+      card.querySelectorAll<HTMLButtonElement>('[data-offhand]').forEach((ob) => {
+        ob.addEventListener('click', () => {
+          const freq = ob.dataset.offhand as OffhandFreq;
+          setHeroOffhandFreq(h, freq);
+          this.audio.play('blip');
+          this.toast.show(`${h.name} off-hand usage set to ${ob.textContent}.`);
           this.render();
         });
       });

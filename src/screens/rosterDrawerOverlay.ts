@@ -919,6 +919,7 @@ export class RosterDrawerOverlay implements Overlay {
     packIdx: number,
     inCombat: boolean,
     preferredAttuneIdx?: number,
+    targetSlot?: 'weapon' | 'offhand' | 'armor' | 'attunement',
   ): void {
     if (inCombat) {
       this.audio.play('blip');
@@ -928,7 +929,7 @@ export class RosterDrawerOverlay implements Overlay {
     const item = run.partyPack[packIdx];
     if (!item) return;
 
-    const res = equipFromPack(run, h.id, packIdx, preferredAttuneIdx);
+    const res = equipFromPack(run, h.id, packIdx, preferredAttuneIdx, targetSlot);
     this.draggedPackIdx = null;
     this.clearDropHighlights();
 
@@ -957,22 +958,36 @@ export class RosterDrawerOverlay implements Overlay {
     const list = document.createElement('div');
     list.className = 'paper-equip-list';
 
+    const offhandFreqLabel: Record<string, string> = {
+      never: 'Off',
+      rare: 'Rare',
+      balanced: '50%',
+      often: 'Often',
+      always: 'Always',
+    };
+
     const makeEquipLine = (
       label: string,
-      slotType: 'weapon' | 'armor' | 'attunement',
+      slotType: 'weapon' | 'offhand' | 'armor' | 'attunement',
       item: HeroCharacter['equipment']['weapon'],
       attuneIdx?: number,
     ) => {
       const row = document.createElement('div');
       row.className = `paper-equip-line equip-slot ${item && !inCombat ? 'clickable' : ''} ${item?.rarity === 'legendary' ? 'pencil-legendary' : ''}`;
       row.dataset.slotType = slotType;
+      const freqTag =
+        slotType === 'offhand'
+          ? ` · Use: ${offhandFreqLabel[h.offhandFreq ?? 'balanced'] ?? '50%'} (set at Camp)`
+          : '';
       row.dataset.tipTitle = item ? `${item.name} (${label})` : `${label} (Empty)`;
       row.dataset.tip = item
-        ? `${item.rarity.toUpperCase()} ${slotType.toUpperCase()}: ${item.summary} — Click to unequip.`
-        : `Click or drag any ${slotType === 'attunement' ? 'shield, ring, cloak, wand, or relic' : slotType} from Party Pack to equip.`;
+        ? `${item.rarity.toUpperCase()} ${slotType.toUpperCase()}: ${item.summary}${freqTag} — Click to unequip.`
+        : slotType === 'offhand'
+          ? `Drag an Off-Hand blade, buckler, focus, or Light weapon from Party Pack to equip.${freqTag}`
+          : `Click or drag any ${slotType === 'attunement' ? 'ring, amulet, gem, cloak, wand, or relic' : slotType} from Party Pack to equip.`;
       row.innerHTML = `
         <span class="paper-field-lbl">${label}</span>
-        <span class="pencil-text ${item ? '' : 'paper-empty-note'}">${item ? item.name : '—'}</span>
+        <span class="pencil-text ${item ? '' : 'paper-empty-note'}">${item ? item.name : '—'}${slotType === 'offhand' && item ? ` <small style="opacity:0.75;">(${offhandFreqLabel[h.offhandFreq ?? 'balanced'] ?? '50%'})</small>` : ''}</span>
       `;
       row.addEventListener('click', () => {
         if (inCombat || !item) return;
@@ -1006,13 +1021,14 @@ export class RosterDrawerOverlay implements Overlay {
         const pItem = run.partyPack[idx];
         if (!pItem) return;
         const targetAttune = pItem.slot === 'attunement' && slotType === 'attunement' ? attuneIdx : undefined;
-        this.tryEquipItem(run, h, idx, inCombat, targetAttune);
+        this.tryEquipItem(run, h, idx, inCombat, targetAttune, slotType);
       });
       return row;
     };
 
     list.append(
       makeEquipLine('WEAPON', 'weapon', h.equipment.weapon),
+      makeEquipLine('OFF-HAND', 'offhand', h.equipment.offhand),
       makeEquipLine('ARMOR', 'armor', h.equipment.armor),
       makeEquipLine('ATTUNE 1', 'attunement', h.equipment.attunement[0] ?? null, 0),
       makeEquipLine('ATTUNE 2', 'attunement', h.equipment.attunement[1] ?? null, 1),
@@ -1056,7 +1072,15 @@ export class RosterDrawerOverlay implements Overlay {
     run.partyPack.forEach((item, pIdx) => {
       const profOk = item.universalMastery || !item.proficiencyReq || h.proficiencies.includes(item.proficiencyReq);
       const slotLabel =
-        item.slot === 'weapon' ? 'Weapon' : item.slot === 'armor' ? 'Armor' : 'Attunement';
+        item.slot === 'weapon'
+          ? item.offhandCapable
+            ? 'Weapon / Off'
+            : 'Weapon'
+          : item.slot === 'offhand'
+            ? 'Off-Hand'
+            : item.slot === 'armor'
+              ? 'Armor'
+              : 'Attunement';
       const row = document.createElement('div');
       row.className = `paper-equip-line paper-pack-item ${!inCombat ? 'clickable' : ''} ${!profOk ? 'no-prof' : ''} ${item.rarity === 'legendary' ? 'pencil-legendary' : ''}`;
       row.draggable = !inCombat;
@@ -1079,6 +1103,11 @@ export class RosterDrawerOverlay implements Overlay {
         this.el?.querySelectorAll<HTMLElement>(`.equip-slot[data-slot-type="${item.slot}"]`).forEach((s) => {
           s.classList.add('drop-valid');
         });
+        if (item.slot === 'weapon' && item.offhandCapable) {
+          this.el?.querySelectorAll<HTMLElement>('.equip-slot[data-slot-type="offhand"]').forEach((s) => {
+            s.classList.add('drop-valid');
+          });
+        }
       });
       row.addEventListener('dragend', () => {
         this.draggedPackIdx = null;

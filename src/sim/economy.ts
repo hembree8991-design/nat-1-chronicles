@@ -110,6 +110,8 @@ export interface RunState {
   endless?: EndlessState;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
+  /** Hero IDs who participated in the most recent combat (used to auto-equip Healing Potions & Silvanus forage). */
+  lastCombatHeroIds?: string[];
   /** Last staged battlefield coordinates keyed by heroId and slot index ('slot_0'..'slot_3'). */
   savedFormationPositions?: Record<string, { x: number; y: number }>;
   partyPack: GearItemDef[];
@@ -455,6 +457,99 @@ export function grantBlessing(
 }
 
 /**
+ * Pivots the player off their starting (non-ascension) build-defining boon,
+ * replacing it with a freshly drafted starting boon and updating their Patron.
+ */
+export function swapStartingBoon(
+  run: RunState,
+  newBlessingId: BlessingId,
+  rng: SeededRng = new SeededRng(run.seed + run.blessings.length * 101 + 37),
+): { removedName?: string; grantedName: string } {
+  const startIdx = run.blessings.findIndex((id) => !BLESSINGS[id]?.isAscension);
+  let removedName: string | undefined;
+  if (startIdx >= 0) {
+    const oldId = run.blessings[startIdx];
+    removedName = BLESSINGS[oldId]?.name ?? oldId;
+    run.blessings.splice(startIdx, 1);
+  }
+  const nextDef = BLESSINGS[newBlessingId];
+  if (nextDef && !nextDef.isAscension) {
+    run.selectedPatronId = nextDef.patronId;
+  }
+  grantBlessing(run, newBlessingId, rng);
+  return {
+    removedName,
+    grantedName: nextDef?.name ?? newBlessingId,
+  };
+}
+
+export function isHealingPotion(def: ConsumableDef | null | undefined): boolean {
+  return Boolean(def && (def.id === 'potion_healing' || def.effect === 'heal'));
+}
+
+export function ensureHeroQuickBelt(hero: HeroCharacter): Array<ConsumableDef | null> {
+  if (!hero.quickBelt) hero.quickBelt = [null, null];
+  while (hero.quickBelt.length < 2) hero.quickBelt.push(null);
+  return hero.quickBelt;
+}
+
+/**
+ * Automatically equips a Potion of Healing onto a living party member who fought
+ * in the most recent combat (favoring fewest healing potions carried, then lowest HP%),
+ * falling back to any living active party member, then the Party Pouch.
+ */
+export function autoEquipHealingPotion(
+  run: RunState,
+  potion: ConsumableDef,
+): { ok: boolean; equippedToHero: boolean; heroName?: string; destination: string } {
+  const rankCandidates = (heroes: HeroCharacter[]): HeroCharacter[] =>
+    heroes
+      .filter((h) => h.alive)
+      .filter((h) => ensureHeroQuickBelt(h).some((c) => c === null))
+      .sort((a, b) => {
+        const aPots = ensureHeroQuickBelt(a).filter((c) => isHealingPotion(c)).length;
+        const bPots = ensureHeroQuickBelt(b).filter((c) => isHealingPotion(c)).length;
+        if (aPots !== bPots) return aPots - bPots;
+        const aRatio = a.currentHp / Math.max(1, a.maxHp);
+        const bRatio = b.currentHp / Math.max(1, b.maxHp);
+        return aRatio - bRatio;
+      });
+
+  const lastIds = new Set(run.lastCombatHeroIds ?? []);
+  const allHeroes = [...run.activeParty, ...run.bench];
+  const lastFightHeroes =
+    lastIds.size > 0 ? rankCandidates(allHeroes.filter((h) => lastIds.has(h.id))) : [];
+  const activeCandidates = rankCandidates(run.activeParty);
+  const chosen = lastFightHeroes[0] ?? activeCandidates[0];
+
+  if (chosen) {
+    const belt = ensureHeroQuickBelt(chosen);
+    const slotIdx = belt.findIndex((c) => c === null);
+    if (slotIdx >= 0) {
+      belt[slotIdx] = { ...potion };
+      return {
+        ok: true,
+        equippedToHero: true,
+        heroName: chosen.name,
+        destination: `${chosen.name}'s Quick-Belt`,
+      };
+    }
+  }
+
+  const pouchIdx = run.consumableBelt.findIndex((c) => c === null);
+  if (pouchIdx >= 0) {
+    run.consumableBelt[pouchIdx] = { ...potion };
+    return {
+      ok: true,
+      equippedToHero: false,
+      destination: `Party Pouch slot ${pouchIdx + 1}`,
+    };
+  }
+
+  return { ok: false, equippedToHero: false, destination: 'full' };
+}
+
+/**
  * Replaces the chosen starting party member with the player's custom-built Mortal Avatar
  * (Ao's Mortal Avatar pact). Any equipped items on the departing companion are returned safely to Party Pack.
  */
@@ -600,19 +695,21 @@ export function performCampAction(
   const maxPotions = hasChauntea ? 2 : 1;
   run.gold += baseGold;
   let brewed = 0;
+  const equippedNotes: string[] = [];
   for (let p = 0; p < maxPotions; p++) {
-    const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
-    if (emptyIdx >= 0) {
-      run.consumableBelt[emptyIdx] = { ...CONSUMABLES_BY_ID.potion_healing };
+    const res = autoEquipHealingPotion(run, { ...CONSUMABLES_BY_ID.potion_healing });
+    if (res.ok) {
       brewed++;
+      if (res.equippedToHero && res.heroName) equippedNotes.push(res.heroName);
     } else {
       run.gold += 4;
     }
   }
   if (brewed > 0) {
-    return `${hasChauntea ? "Chauntea's Bountiful Forage! " : ''}Foraged healing herbs (+${brewed} Potion${brewed > 1 ? 's' : ''} of Healing) and +${baseGold + (maxPotions - brewed) * 4} Gold!`;
+    const equipTag = equippedNotes.length > 0 ? ` (auto-equipped to ${equippedNotes.join(', ')})` : '';
+    return `${hasChauntea ? "Chauntea's Bountiful Forage! " : ''}Foraged healing herbs (+${brewed} Potion${brewed > 1 ? 's' : ''} of Healing${equipTag}) and +${baseGold + (maxPotions - brewed) * 4} Gold!`;
   }
-  return `Belt full — traded foraged herbs at camp for +${baseGold + maxPotions * 4} Gold!`;
+  return `Belts full — traded foraged herbs at camp for +${baseGold + maxPotions * 4} Gold!`;
 }
 
 export function findHeroInRun(
@@ -631,6 +728,11 @@ export function stripAllGear(hero: HeroCharacter, pack: GearItemDef[]): number {
   if (hero.equipment.weapon) {
     pack.push(hero.equipment.weapon);
     hero.equipment.weapon = null;
+    count++;
+  }
+  if (hero.equipment.offhand) {
+    pack.push(hero.equipment.offhand);
+    hero.equipment.offhand = null;
     count++;
   }
   if (hero.equipment.armor) {
@@ -654,6 +756,7 @@ export function equipFromPack(
   heroId: string,
   packIdx: number,
   attuneSlotIdx?: number,
+  targetSlot?: 'weapon' | 'offhand' | 'armor' | 'attunement',
 ): { ok: boolean; warning?: string } {
   const found = findHeroInRun(run, heroId);
   const item = run.partyPack[packIdx];
@@ -674,7 +777,13 @@ export function equipFromPack(
 
   run.partyPack.splice(packIdx, 1);
 
-  if (item.slot === 'weapon') {
+  if (
+    item.slot === 'offhand' ||
+    (targetSlot === 'offhand' && Boolean(item.offhandCapable))
+  ) {
+    if (hero.equipment.offhand) run.partyPack.push(hero.equipment.offhand);
+    hero.equipment.offhand = item;
+  } else if (item.slot === 'weapon') {
     if (hero.equipment.weapon) run.partyPack.push(hero.equipment.weapon);
     hero.equipment.weapon = item;
   } else if (item.slot === 'armor') {
@@ -706,21 +815,35 @@ export function equipFromPack(
 export function unequipToPack(
   run: RunState,
   heroId: string,
-  slot: 'weapon' | 'armor' | 'attunement',
+  slot: 'weapon' | 'offhand' | 'armor' | 'attunement',
   attuneIdx?: number,
 ): boolean {
   const found = findHeroInRun(run, heroId);
   if (!found) return false;
   const { hero } = found;
 
+  const recalcHp = (): void => {
+    const sheet = computeEffectiveSheet(hero, run.blessings);
+    hero.maxHp = sheet.maxHp;
+    hero.currentHp = Math.min(hero.currentHp, hero.maxHp);
+  };
+
   if (slot === 'weapon' && hero.equipment.weapon) {
     run.partyPack.push(hero.equipment.weapon);
     hero.equipment.weapon = null;
+    recalcHp();
+    return true;
+  }
+  if (slot === 'offhand' && hero.equipment.offhand) {
+    run.partyPack.push(hero.equipment.offhand);
+    hero.equipment.offhand = null;
+    recalcHp();
     return true;
   }
   if (slot === 'armor' && hero.equipment.armor) {
     run.partyPack.push(hero.equipment.armor);
     hero.equipment.armor = null;
+    recalcHp();
     return true;
   }
   if (slot === 'attunement' && attuneIdx !== undefined) {
@@ -728,9 +851,7 @@ export function unequipToPack(
     if (it) {
       run.partyPack.push(it);
       hero.equipment.attunement[attuneIdx] = null;
-      const sheet = computeEffectiveSheet(hero, run.blessings);
-      hero.maxHp = sheet.maxHp;
-      hero.currentHp = Math.min(hero.currentHp, hero.maxHp);
+      recalcHp();
       return true;
     }
   }
@@ -1175,6 +1296,20 @@ export function buyGuildService(
   if (srv.kind === 'consumable' && srv.consumableId) {
     const def = CONSUMABLES_BY_ID[srv.consumableId];
     if (!def) return { ok: false, msg: 'Unknown consumable.' };
+    if (isHealingPotion(def)) {
+      const placed = autoEquipHealingPotion(run, { ...def });
+      if (placed.ok) {
+        run.gold -= srv.costGold;
+        srv.purchased = true;
+        return {
+          ok: true,
+          msg: placed.equippedToHero
+            ? `Bought ${def.name} — auto-equipped to ${placed.destination}!`
+            : `Bought ${def.name} into ${placed.destination}.`,
+        };
+      }
+      return { ok: false, msg: 'Party Pouch and all Hero Quick-Belts are full!' };
+    }
     const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
     if (emptyIdx >= 0) {
       run.gold -= srv.costGold;
@@ -1184,12 +1319,12 @@ export function buyGuildService(
     }
     // Try placing directly into an active hero's 2-slot Quick-Belt if Party Pouch is full!
     for (const h of run.activeParty) {
-      if (!h.quickBelt) h.quickBelt = [null, null];
-      const hSlot = h.quickBelt.findIndex((c) => c === null);
+      const belt = ensureHeroQuickBelt(h);
+      const hSlot = belt.findIndex((c) => c === null);
       if (hSlot >= 0) {
         run.gold -= srv.costGold;
         srv.purchased = true;
-        h.quickBelt[hSlot] = { ...def };
+        belt[hSlot] = { ...def };
         return { ok: true, msg: `Loaded ${def.name} directly into ${h.name}'s Quick-Belt!` };
       }
     }
@@ -1252,15 +1387,22 @@ export function applyPostCombatSync(
   strippedFallenCount: number;
   droppedItemName?: string;
   droppedItem?: GearItemDef;
+  silvanusForaged?: { itemName: string; destination: string };
+  autoEquippedPotions?: string[];
   goldForfeitedByAvatar?: boolean;
   goldForfeitRemaining?: number;
 } {
   run.firstCombatStarted = true;
   let strippedFallenCount = 0;
 
+  // Record which heroes participated in this fight for Healing Potion auto-equip & Silvanus foraging
+  const foughtHeroIds: string[] = [];
+
   for (const unit of combatUnits) {
     if (unit.team !== 'hero' || unit.isShadowDecoy) continue;
-    const found = findHeroInRun(run, unit.heroCharacterId ?? unit.id);
+    const heroId = unit.heroCharacterId ?? unit.id;
+    foughtHeroIds.push(heroId);
+    const found = findHeroInRun(run, heroId);
     if (!found) continue;
     const { hero } = found;
     hero.stagedBuffs = [];
@@ -1278,6 +1420,7 @@ export function applyPostCombatSync(
           c && CONSUMABLES_BY_ID[c.id] ? { ...CONSUMABLES_BY_ID[c.id] } : null,
         );
       }
+      ensureHeroQuickBelt(hero);
       const combatWounded = unit.statuses.find((s) => s.kind === 'wounded')?.stacks ?? 0;
       const overloadWounded = run.blessings.includes('asc_pact_overload') ? 1 : 0;
       hero.woundedStacks = Math.max(hero.woundedStacks ?? 0, Math.max(0, combatWounded - overloadWounded));
@@ -1298,10 +1441,16 @@ export function applyPostCombatSync(
     }
   }
 
+  if (foughtHeroIds.length > 0) {
+    run.lastCombatHeroIds = foughtHeroIds;
+  }
+
   let goldEarned = 0;
   let xpEarned = 0;
   let droppedItemName: string | undefined;
   let droppedItem: GearItemDef | undefined;
+  let silvanusForaged: { itemName: string; destination: string } | undefined;
+  const autoEquippedPotions: string[] = [];
   let goldForfeitedByAvatar = false;
 
   if (victory) {
@@ -1393,27 +1542,65 @@ export function applyPostCombatSync(
       }
     }
 
-    // Silvanus's Forager Pouch: forage 1 free random consumable after every combat victory
+    // Silvanus's Forager Pouch: guaranteed usable consumable after every combat victory
     if (run.blessings.includes('silvanus_living_roots')) {
-      const consIds = Object.keys(CONSUMABLES_BY_ID);
-      if (consIds.length > 0) {
-        const picked = CONSUMABLES_BY_ID[consIds[Math.floor(rng.chance() * consIds.length)]];
+      const usableConsumables = Object.values(CONSUMABLES_BY_ID).filter(
+        (c) => c.id !== 'diamond_300gp',
+      );
+      if (usableConsumables.length > 0) {
+        const picked =
+          usableConsumables[Math.floor(rng.chance() * usableConsumables.length)];
         if (picked) {
-          let placed = false;
-          for (const h of run.activeParty) {
-            if (!h.alive) continue;
-            if (!h.quickBelt) h.quickBelt = [null, null];
-            const slotIdx = h.quickBelt.findIndex((c) => c === null);
-            if (slotIdx >= 0) {
-              h.quickBelt[slotIdx] = { ...picked };
-              placed = true;
-              break;
+          let destination = '';
+          if (isHealingPotion(picked)) {
+            const placed = autoEquipHealingPotion(run, { ...picked });
+            if (placed.ok) {
+              destination = placed.destination;
+              if (placed.equippedToHero && placed.heroName) {
+                autoEquippedPotions.push(`${picked.name} → ${placed.heroName}`);
+              }
+            }
+          } else {
+            const lastIds = new Set(run.lastCombatHeroIds ?? []);
+            const orderedHeroes = [
+              ...run.activeParty.filter((h) => h.alive && lastIds.has(h.id)),
+              ...run.activeParty.filter((h) => h.alive && !lastIds.has(h.id)),
+            ];
+            for (const h of orderedHeroes) {
+              const belt = ensureHeroQuickBelt(h);
+              const slotIdx = belt.findIndex((c) => c === null);
+              if (slotIdx >= 0) {
+                belt[slotIdx] = { ...picked };
+                destination = `${h.name}'s Quick-Belt`;
+                break;
+              }
+            }
+            if (!destination) {
+              const pIdx = run.consumableBelt.findIndex((c) => c === null);
+              if (pIdx >= 0) {
+                run.consumableBelt[pIdx] = { ...picked };
+                destination = `Party Pouch slot ${pIdx + 1}`;
+              }
+            }
+            if (!destination) {
+              for (const b of run.bench) {
+                if (!b.alive) continue;
+                const belt = ensureHeroQuickBelt(b);
+                const slotIdx = belt.findIndex((c) => c === null);
+                if (slotIdx >= 0) {
+                  belt[slotIdx] = { ...picked };
+                  destination = `${b.name}'s Quick-Belt (Bench)`;
+                  break;
+                }
+              }
             }
           }
-          if (!placed) {
-            const pIdx = run.consumableBelt.findIndex((c) => c === null);
-            if (pIdx >= 0) run.consumableBelt[pIdx] = { ...picked };
+          if (!destination) {
+            run.gold += 8;
+            goldEarned += 8;
+            destination = 'Belts full (+8G forage value)';
           }
+          silvanusForaged = { itemName: picked.name, destination };
         }
       }
     }
@@ -1465,11 +1652,20 @@ export function applyPostCombatSync(
         droppedItemName = roll.item.name;
       }
     } else {
-      const emptyBelt = run.consumableBelt.findIndex((c) => c === null);
-      if (emptyBelt >= 0 && rng.chance() < 0.38) {
+      const hasAnyPotionSpace =
+        run.activeParty.some((h) => h.alive && ensureHeroQuickBelt(h).some((c) => c === null)) ||
+        run.consumableBelt.some((c) => c === null);
+      if (hasAnyPotionSpace && rng.chance() < 0.38) {
         const pot = { ...CONSUMABLES_BY_ID.potion_healing };
-        run.consumableBelt[emptyBelt] = pot;
-        droppedItemName = pot.name;
+        const placed = autoEquipHealingPotion(run, pot);
+        if (placed.ok) {
+          droppedItemName = placed.equippedToHero
+            ? `${pot.name} (auto-equipped → ${placed.heroName})`
+            : pot.name;
+          if (placed.equippedToHero && placed.heroName) {
+            autoEquippedPotions.push(`${pot.name} → ${placed.heroName}`);
+          }
+        }
       } else {
         const roll = rollStsGearDrop(rng, 'skirmish', currentOffset, packIds);
         run.rarePityOffset = roll.nextOffset;
@@ -1478,6 +1674,27 @@ export function applyPostCombatSync(
           droppedItem = roll.item;
           droppedItemName = roll.item.name;
         }
+      }
+    }
+
+    // Auto-equip any idle Potions of Healing from Party Pouch onto members who fought in the last battle
+    for (let idx = 0; idx < run.consumableBelt.length; idx++) {
+      const c = run.consumableBelt[idx];
+      if (!isHealingPotion(c)) continue;
+      // Only move out of pouch if a hero actually has space
+      const candidateHasSpace = [...run.activeParty, ...run.bench].some(
+        (h) =>
+          h.alive &&
+          ((run.lastCombatHeroIds?.includes(h.id) ?? false) || run.activeParty.includes(h)) &&
+          ensureHeroQuickBelt(h).some((slot) => slot === null),
+      );
+      if (!candidateHasSpace) break;
+      run.consumableBelt[idx] = null;
+      const moved = autoEquipHealingPotion(run, { ...c! });
+      if (moved.equippedToHero && moved.heroName) {
+        autoEquippedPotions.push(`${c!.name} → ${moved.heroName}`);
+      } else if (!moved.ok) {
+        run.consumableBelt[idx] = c;
       }
     }
   } else {
@@ -1496,6 +1713,8 @@ export function applyPostCombatSync(
     strippedFallenCount,
     droppedItemName,
     droppedItem,
+    silvanusForaged,
+    autoEquippedPotions: autoEquippedPotions.length > 0 ? autoEquippedPotions : undefined,
     goldForfeitedByAvatar,
     goldForfeitRemaining: run.goldForfeitFightsRemaining ?? 0,
   };

@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 8.4 — 8 New Starting Boon Gods (42 Total Deities), Remove Cycle Boon Option & Bespoke 3D Animations for All 55 Spells** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 9 — Silvanus Forage Fix, Healing Potion Auto-Equip, Locked Battle Speed, Procedural Legendary Names, 220+ New D&D Items + Off-Hand Slot & Camp Toggle, Uncatered Random `?` Events, Static Act II/III Boons + Starting Boon Pivot, Enemy Tactical Traits & 3 Unique Act Bosses** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 9 suite); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,20 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 9: Silvanus Forage Fix, Healing Potion Auto-Equip, Locked Speed, Procedural Legendary Names, 220+ New Items + Off-Hand Slot, Uncatered Events, Static Act II/III Boons + Pivot, Enemy Weaknesses & Unique Act Bosses (`main`)
+- **Fixed Silvanus's Foraging Bonus (`src/sim/economy.ts`, `src/ui/postCombatModal.ts`, `src/screens/combatScreen.ts`):** Filtered out unusable `diamond_300gp`, normalized 2-slot `quickBelt` arrays, routed foraged consumables cleanly (last-fight hero → active party → Party Pouch → Bench → `+8G` full-belt fallback), and displayed the foraged item & destination in `PostCombatModalUI` plus a post-victory toast.
+- **Auto-Equip Potions of Healing to Last-Fight Members (`src/sim/economy.ts`, `src/sim/eventResolver.ts`, `src/ui/postCombatModal.ts`):** Added `lastCombatHeroIds` tracking on `RunState` and `autoEquipHealingPotion(run, potion)` prioritizing living heroes who fought in the most recent combat (fewest healing potions carried, then lowest HP%); wired into post-combat drops, automatic Party Pouch refill after fights, Camp foraging, Outfitter purchases, and `?` event rewards.
+- **Locked Battle Speed Preference (`src/screens/combatScreen.ts`, `src/ui/combatControls.ts`):** `CombatScreen.setSpeed` now persists the user's chosen speed to `settings.gameplay.defaultSpeed` via `saveManager.saveSettings(...)` so speed stays locked across battles and reloads, with a `🔒` indicator on the active speed button.
+- **Procedural Legendary Names (`src/data/legendaryNames.ts`, `src/sim/characterGen.ts`):** Built procedural Legendary name/epithet/quirk generator (116 first names, 81×61 compound surnames, class honorifics & dynamic epithets) integrated into `generateLegendaryHero` and natural-20 Legendaries, plus expanded standard class name lists.
+- **220+ New D&D Equipment, Items & Attunements + Off-Hand Slot & Campfire Toggle (`src/data/itemsCatalog.ts`, `src/data/items.ts`, `src/sim/characterGen.ts`, `src/sim/ai.ts`, `src/sim/combatEngine.ts`, `src/sim/rules5e.ts`, `src/sim/economy.ts`, `src/screens/rosterDrawerOverlay.ts`, `src/screens/campfireScreen.ts`):**
+  - Added **220 new items** (**256 total items**): Rings, Amulets/Pendants, Held Gems/Ioun Stones, Jewelry/Cloaks/Belts/Boots/Artifacts, **32 dedicated Off-Hand weapons/bucklers/foci**, Main-Hand weapons, and Armor with D&D synergy mechanics (lifesteal, thorns, per-cycle regen, on-hit statuses, bonus damage vs statuses, spell damage/healing bonuses, spell slot refund chance, kill action surge/heal, crit immunity, extra crit dice, and ally AC/damage auras).
+  - Added the `OFF-HAND` equipment slot in `RosterDrawerOverlay` (click-to-unequip + drag-and-drop for `offhand` and `offhandCapable` light weapons), Bonus Action `offhand_strike` generation, AI frequency weighting, and per-hero **Off-Hand Usage Frequency** toggle (`Off / Rare / 50% / Often / Always`) on Campfire hero cards.
+- **Truly Random, Uncatered `?` Events (`src/sim/eventResolver.ts`, `src/screens/eventScreen.ts`):** Replaced party-catered best-hero selection (`findBestHeroForAbility`) with party-agnostic `rollEventChoiceAffinity` across all 16 Races, 14 Backgrounds, 18 Skills, and 6 Proficiencies; matching heroes gain Advantage +2, while unmatched checks pick a truly random living party member to roll.
+- **Static Act II & Act III Boons + 4th Option to Pivot Starting Boon (`src/data/blessings.ts`, `src/sim/economy.ts`, `src/screens/blessingScreen.ts`):** Added `getStaticActBoons(act)` and `swapStartingBoon(run, newId)`. Act I begins with 3 unique build-defining boons; entering Act II and Act III presents **4 total options** — the 3 static boons for that Act regardless of starting patron, plus a 4th option to reroll/swap your starting boon from a choice of 3 fresh starting blessings.
+- **Enemy Defined Weaknesses & Strengths (`src/data/enemies.ts`, `src/sim/rules5e.ts`, `src/sim/combatEngine.ts`, `src/ui/enemyStrip.ts`, `src/ui/dossier.ts`):** Assigned all 34 enemy templates distinct tactical profiles (`resistances`, `immunities`, `vulnerabilities`, `tacticalNote`, and 10 traits: `anti_mage_ward`, `phalanx_bulwark`, `skirmisher_evasion`, `sniper_hunter`, `armor_shredder`, `regenerator`, `pack_frenzy`, `spell_absorber`, `reckless_cleaver`, `undead_fortitude`) to counter heavy-mage, heavy-frontline, and imbalanced comps.
+- **Unique Act Boss Designs (`src/data/enemies.ts`, `src/render/spriteFactory.ts`, `src/render/unitView.ts`, `src/sim/combatEngine.ts`, `src/ui/bossStrip.ts`):** Upgraded all 3 Act Bosses (`Krag-Maw`, `Malakor`, `Ignis-Vael`) with bespoke 48×48 boss sprites (`boss_warchief`, `boss_dreadlord`, `boss_archwarlord`), rotating runic boss pedestals & Phase 2 animations, signature abilities (`earthshaker_leap`, `soul_harvest_nova`, `meteor_rupture`), bespoke Phase 1/2 transitions, and unique Legendary Actions.
+- **Verification:** `npm run typecheck`, `npm test` (including Milestone 9 verification suite), `npm run build`, and sim/data decoupling check all passed (`0` errors).
 
 ### 2026-12-09 — Milestone 8.4: 8 New Starting Boon Gods (42 Total Deities), Remove Cycle Boon & 3D Animations for All 55 Spells (`main`)
 - **8 New Unique Themed Starting Boon Gods (`src/data/blessings.ts`, `src/sim/combatEngine.ts`, `src/sim/economy.ts`):**
@@ -396,9 +410,11 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 7.4 — 12 Distinct Party Member Character Models (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) with Unique Sprites, Poses, Portraits, Ground Rings & Formation/AI Parity**
 - [x] **Milestone 8 — 104 Official 5e Subclasses (PHB + Xanathar's + Tasha's + Fizban's/EGtW) w/ Real Mechanics, Interactive God Rework (Tiamat Sole Raw-Stats God), 100% XP-Driven Leveling & Campfire Double-Level Bug Fix, Title Menu Class Name Changer & 96 Quirky `?` Events**
 - [x] **Milestone 8.1 — Rename to *Auto Party*, Minimal Title & Act Map Screens, Remove Redundant `[I] Character Sheet & Items` Button & Default-Hidden Combat Log**
+- [x] **Milestone 8.2–8.4 — Full 5e Expansion (34 Feats, 13 Fighting Styles, 18 Skills + Expertise, 16 Races, 14 Backgrounds, 55 Spells w/ 3D VFX), Strict 5e ASI Schedule, Natural-20 Legendaries & 42 Starting Boon Deities**
+- [x] **Milestone 9 — Silvanus Forage Fix, Healing Potion Auto-Equip to Last-Fight Members, Locked Battle Speed, Procedural Legendary Names, 220+ New D&D Items (256 Total) + Off-Hand Weapon Slot & Campfire Frequency Toggle, Truly Random Uncatered `?` Events, Static Act II/III Boons + 4th Option to Pivot Starting Boon, Enemy Tactical Strengths/Weaknesses (10 Traits) & 3 Unique Act Bosses**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 8 (104 subclasses, reworked interactive gods incl. Corellon Subclass Mastery modal & Lathander 2-potion belts, XP-driven leveling & Campfire single Leave button, Title Menu Class Name Changer, and new Quirk/Mutating Relic/Map-Twist events) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 9 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -406,11 +422,14 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Test **Title Menu → Class Names** modal (save custom names for any of the 12 classes and verify new runs use them).
-   - Test **Reworked Gods** (especially Corellon's Subclass Mastery picker, Lathander's 2-potion Quick-Belts, Gond's Clockwork Construct, Selûne's Tidal Pull, Bahamut's Guardian Wings, Talos's Wild Lightning, and Tharizdun's Inverted d20).
-   - Test **Campfire / Town**: confirm auto-rest on arrival, permanent `Depart Town & Return to Map ▶` top-right button, XP progress readout on hero cards, and zero double-leveling.
-   - Test **104 Official 5e Subclasses** & new Quirk / Mutating Relic / Map-Transmute `?` events.
+   - Test **Silvanus's Forager Pouch** after combat (verify guaranteed usable consumable + post-combat callout/toast) and **Healing Potion Auto-Equip** to a hero who fought in the last battle.
+   - Test **Locked Battle Speed** (`0.5x / 1x / 2x` with `🔒` badge persists across fights and page reloads).
+   - Test **Off-Hand Weapon Slot** in `[I]` Roster (click/drag `Off-Hand` items or light `Weapon / Off` weapons) and **Campfire Off-Hand Usage Frequency** toggle (`Off / Rare / 50% / Often / Always`), plus the **220+ new D&D items** (rings, amulets, held gems, jewelry, artifacts) and **Procedural Legendary Names**.
+   - Test **Uncatered Random `?` Events** (verify Race / Background / Skill / Proficiency wild affinities do not cater to the party and unmatched checks pick a random hero).
+   - Test **Act II / Act III Boss Boon Screen** (verify 4 total options: 3 static Act boons + 4th option to pivot/reroll your starting boon from 3 fresh choices).
+   - Test **Enemy Weaknesses/Strengths** (`EnemyStrip` & `Dossier` tooltips) and the **3 Unique Act Bosses** (bespoke 48×48 boss sprites, rotating runic pedestals, Phase 2 transformations, and unique Legendary Actions).
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
+   - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.
 

@@ -1,20 +1,24 @@
 import { AppStateMachine } from '../src/app/stateMachine.ts';
 import {
   BLESSING_LIST,
+  getStaticActBoons,
   pickBlessingChoices,
   pickPatronAscensionChoices,
 } from '../src/data/blessings.ts';
 import { ENCOUNTERS } from '../src/data/encounters.ts';
+import { ENEMY_TEMPLATES } from '../src/data/enemies.ts';
 import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
 import { FORMATIONS } from '../src/data/formations.ts';
 import {
   CONSUMABLES_BY_ID,
+  ITEMS,
   ITEMS_BY_ID,
   pickUnweightedRandomGear,
   rollStsGearBatch,
   rollStsGearDrop,
   STS_INITIAL_RARE_OFFSET,
 } from '../src/data/items.ts';
+import { previewActionOdds } from '../src/sim/ai.ts';
 import { BattleStatsTracker } from '../src/sim/battleStats.ts';
 import {
   ALL_CLASS_IDS,
@@ -42,6 +46,7 @@ import {
   previewNextLevelUnlocks,
   pruneHeroAbility,
   roll4d6DropLowest,
+  setHeroOffhandFreq,
   spendLevelUpFeat,
   spendLevelUpStat,
   swapStarterClassAndSubclass,
@@ -50,6 +55,7 @@ import { CombatEngine } from '../src/sim/combatEngine.ts';
 import { SeededRng } from '../src/sim/dice.ts';
 import {
   applyPostCombatSync,
+  autoEquipHealingPotion,
   calculateHireCost,
   completeMapNode,
   createRunFromDraft,
@@ -67,9 +73,14 @@ import {
   rerollWaystation,
   SHOP_LEGENDARY_RECRUIT_CHANCE,
   swapActiveBench,
+  swapStartingBoon,
+  unequipToPack,
   useConsumable,
 } from '../src/sim/economy.ts';
-import { resolveDungeonEventChoice } from '../src/sim/eventResolver.ts';
+import {
+  resolveDungeonEventChoice,
+  rollEventChoiceAffinity,
+} from '../src/sim/eventResolver.ts';
 import {
   generateAct1Map,
   generateTutorialMap,
@@ -1146,6 +1157,189 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         }
       }
       console.log(`8 New Starting Boon Gods (42 Total Deities) Combat Smoke PASSED!`);
+
+      // === MILESTONE 9 FEATURE VERIFICATION SUITE ===
+      const m9Rng = new SeededRng(90909);
+
+      // 1. Silvanus's Foraging Bonus (guaranteed usable consumable after every victory, never diamond_300gp)
+      const silParty = createStarterLevel3Party(m9Rng);
+      const silRun = createRunFromDraft(90909, silParty, m9Rng, 'run', 'normal');
+      grantBlessing(silRun, 'silvanus_living_roots', m9Rng);
+      const silUnits = silRun.activeParty.map((h, i) =>
+        heroToCombatUnit(h, { x: 16 + i * 4, y: 0 }, 0, silRun.blessings),
+      );
+      for (let f = 0; f < 15; f++) {
+        // Clear belts periodically so we test direct placement AND full-belt fallback
+        if (f % 4 === 0) {
+          for (const h of silRun.activeParty) h.quickBelt = [null, null];
+          silRun.consumableBelt = [null, null, null, null];
+        }
+        const sync = applyPostCombatSync(silRun, silUnits, true, m9Rng, 'wave1');
+        if (!sync.silvanusForaged || !sync.silvanusForaged.itemName) {
+          throw new Error(`Silvanus foraging failed to yield a consumable on victory #${f + 1}`);
+        }
+        if (sync.silvanusForaged.itemName.toLowerCase().includes('diamond')) {
+          throw new Error(`Silvanus foraging must not roll unusable diamond_300gp`);
+        }
+      }
+
+      // 2. Auto-Equip Potions of Healing to a member from the last fight
+      const potParty = createStarterLevel3Party(m9Rng);
+      const potRun = createRunFromDraft(91919, potParty, m9Rng, 'run', 'normal');
+      for (const h of potRun.activeParty) h.quickBelt = [null, null];
+      potRun.consumableBelt = [{ ...CONSUMABLES_BY_ID.potion_healing }, null, null, null];
+      const foughtHero = potRun.activeParty[2];
+      const foughtUnits = [heroToCombatUnit(foughtHero, { x: 20, y: 0 }, 0, potRun.blessings)];
+      const potSync = applyPostCombatSync(potRun, foughtUnits, true, m9Rng, 'wave1');
+      if (!potRun.lastCombatHeroIds?.includes(foughtHero.id)) {
+        throw new Error('lastCombatHeroIds was not recorded after combat sync');
+      }
+      const hasAutoPot = foughtHero.quickBelt.some((c) => c?.id === 'potion_healing');
+      if (!hasAutoPot || !(potSync.autoEquippedPotions && potSync.autoEquippedPotions.length > 0)) {
+        throw new Error('Healing potion from Party Pouch was not auto-equipped to last-fight hero');
+      }
+      // Ensure foughtHero has an open Quick-Belt slot, then verify autoEquipHealingPotion targets foughtHero first
+      foughtHero.quickBelt = [null, null];
+      const extraPot = autoEquipHealingPotion(potRun, { ...CONSUMABLES_BY_ID.potion_healing });
+      if (!extraPot.ok || !extraPot.equippedToHero || extraPot.heroName !== foughtHero.name) {
+        throw new Error(`autoEquipHealingPotion should prioritize last-fight hero ${foughtHero.name}, got ${JSON.stringify(extraPot)}`);
+      }
+      const campForageMsg = performCampAction(potRun, 'forage', m9Rng);
+      if (!campForageMsg.includes('Potion')) {
+        throw new Error(`Camp forage failed: ${campForageMsg}`);
+      }
+
+      // 3. Procedural Legendary Names variety
+      const legNames = new Set<string>();
+      for (let i = 0; i < 30; i++) {
+        const leg = generateLegendaryHero(m9Rng, 3);
+        legNames.add(leg.name);
+        if (!leg.epithet || leg.epithet.length < 3) {
+          throw new Error(`Legendary ${leg.name} missing epithet`);
+        }
+      }
+      if (legNames.size < 20) {
+        throw new Error(`Expected >=20 distinct procedural Legendary names in 30 rolls, got ${legNames.size}`);
+      }
+
+      // 4. 200+ New Equipment/Items + Off-Hand Weapon Slot & Frequency Toggle
+      if (ITEMS.length < 250) {
+        throw new Error(`Expected >=250 total items (220+ new), got ${ITEMS.length}`);
+      }
+      const offhandItems = ITEMS.filter((it) => it.slot === 'offhand');
+      if (offhandItems.length < 25) {
+        throw new Error(`Expected >=25 dedicated offhand items, got ${offhandItems.length}`);
+      }
+      const dualHero = potRun.activeParty[0];
+      const offhandWeapon = offhandItems.find((it) => Boolean(it.offhandDamageDice)) ?? offhandItems[0];
+      potRun.partyPack.push(offhandWeapon);
+      const eqOff = equipFromPack(potRun, dualHero.id, potRun.partyPack.length - 1, undefined, 'offhand');
+      if (!eqOff.ok || dualHero.equipment.offhand?.id !== offhandWeapon.id) {
+        throw new Error('Failed to equip offhand weapon from Party Pack');
+      }
+      const dualSheet = computeEffectiveSheet(dualHero, potRun.blessings);
+      const dualAbils = buildHeroAbilities(dualHero, dualSheet);
+      if (!dualAbils.some((a) => a.id === 'offhand_strike')) {
+        throw new Error('Equipped offhand weapon did not generate offhand_strike ability');
+      }
+      // Verify AI respects offhandFreq ('never' = 0% odds, 'always' >= 'rare')
+      const dummyEnemy = new CombatEngine('wave1', 1111).units.find((u) => u.team === 'enemy')!;
+      dummyEnemy.pos = { x: 24, y: 0 };
+      setHeroOffhandFreq(dualHero, 'never');
+      const uNever = heroToCombatUnit(dualHero, { x: 20, y: 0 }, 0, potRun.blessings);
+      const oddsNever = previewActionOdds(uNever, [uNever, dummyEnemy], []).bonus;
+      if (oddsNever.some((o) => o.abilityId === 'offhand_strike')) {
+        throw new Error("offhandFreq='never' must completely suppress offhand_strike");
+      }
+      setHeroOffhandFreq(dualHero, 'rare');
+      const uRare = heroToCombatUnit(dualHero, { x: 20, y: 0 }, 0, potRun.blessings);
+      const rareEntry = previewActionOdds(uRare, [uRare, dummyEnemy], []).bonus.find((o) => o.abilityId === 'offhand_strike');
+      setHeroOffhandFreq(dualHero, 'always');
+      const uAlways = heroToCombatUnit(dualHero, { x: 20, y: 0 }, 0, potRun.blessings);
+      const alwaysEntry = previewActionOdds(uAlways, [uAlways, dummyEnemy], []).bonus.find((o) => o.abilityId === 'offhand_strike');
+      if (!rareEntry || !alwaysEntry || alwaysEntry.pct < rareEntry.pct) {
+        throw new Error(`Expected offhandFreq='always' (${alwaysEntry?.pct}%) >= 'rare' (${rareEntry?.pct}%)`);
+      }
+      if (!unequipToPack(potRun, dualHero.id, 'offhand') || dualHero.equipment.offhand !== null) {
+        throw new Error('Failed to unequip offhand weapon back to Party Pack');
+      }
+
+      // 5. Truly Random Uncatered Events (Race / Background / Skill / Proficiency + random hero roller)
+      const affKinds = new Set<string>();
+      for (let i = 0; i < 60; i++) {
+        affKinds.add(rollEventChoiceAffinity(`ev_${i}`, `ch_${i % 3}`, 12345 + i * 17).kind);
+      }
+      if (affKinds.size < 4) {
+        throw new Error(`Expected all 4 uncatered event affinity kinds, got ${[...affKinds].join(',')}`);
+      }
+      const checkEvent = ACT1_EVENTS.find((e) => e.choices.some((c) => c.checkAbility && c.dc !== undefined && !c.autoPassBackground))!;
+      const checkChoice = checkEvent.choices.find((c) => c.checkAbility && c.dc !== undefined && !c.autoPassBackground)!;
+      const evRollers = new Set<string>();
+      for (let i = 0; i < 40; i++) {
+        const testRun = createRunFromDraft(7000 + i * 31, createStarterLevel3Party(new SeededRng(500 + i)), new SeededRng(500 + i));
+        const evRes = resolveDungeonEventChoice(testRun, checkEvent, checkChoice, new SeededRng(900 + i * 13));
+        if (evRes.heroName) evRollers.add(evRes.heroName);
+      }
+      if (evRollers.size < 4) {
+        throw new Error(`Expected uncatered random event checks to pick varied heroes, got only ${evRollers.size}`);
+      }
+
+      // 6. Static Act 2 & Act 3 Boons + Starting Boon Swap
+      const act2Static = getStaticActBoons(2);
+      const act3Static = getStaticActBoons(3);
+      if (act2Static.length !== 3 || act3Static.length !== 3) {
+        throw new Error(`Expected 3 static boons for Act 2 and Act 3`);
+      }
+      const swapRun = createRunFromDraft(51515, createStarterLevel3Party(m9Rng), m9Rng);
+      grantBlessing(swapRun, 'kossuth_pyrebrand', m9Rng);
+      grantBlessing(swapRun, 'asc_domain_wrath', m9Rng);
+      const swapped = swapStartingBoon(swapRun, 'mystra_spell_echo', m9Rng);
+      if (
+        swapRun.blessings.includes('kossuth_pyrebrand') ||
+        !swapRun.blessings.includes('mystra_spell_echo') ||
+        !swapRun.blessings.includes('asc_domain_wrath') ||
+        swapRun.selectedPatronId !== 'mystra' ||
+        !swapped.grantedName
+      ) {
+        throw new Error(`swapStartingBoon did not cleanly pivot starting boon: ${JSON.stringify(swapRun.blessings)} patron=${swapRun.selectedPatronId}`);
+      }
+
+      // 7. Enemy Weaknesses & Strengths
+      const allEnemyTemplates = Object.values(ENEMY_TEMPLATES);
+      const missingTactical = allEnemyTemplates.filter((e) => !e.tacticalNote);
+      if (missingTactical.length > 0) {
+        throw new Error(`Enemies missing tacticalNote: ${missingTactical.map((e) => e.name).join(', ')}`);
+      }
+      const traitSet = new Set(allEnemyTemplates.flatMap((e) => e.enemyTraits ?? []));
+      if (traitSet.size < 8) {
+        throw new Error(`Expected >=8 distinct enemy tactical traits across roster, got ${traitSet.size}`);
+      }
+
+      // 8. Unique Boss Designs across Act 1, Act 2, Act 3
+      const bossVisuals = new Set<string>();
+      const bossKinds = new Set<string>();
+      const bossPhaseNames = new Set<string>();
+      for (const encId of ['miniboss', 'act2_boss', 'act3_boss'] as const) {
+        const bEng = new CombatEngine(encId, 42424 + encId.length);
+        const boss = bEng.units.find((u) => u.isBoss);
+        if (!boss) throw new Error(`No boss spawned in ${encId}`);
+        bossVisuals.add(boss.visualKind);
+        if (boss.bossKind) bossKinds.add(boss.bossKind);
+        if (boss.bossPhase2Name) bossPhaseNames.add(boss.bossPhase2Name);
+        bEng.startCombat();
+        for (let t = 0; t < 360 && bEng.phase === 'combat'; t++) {
+          bEng.step(0.05);
+        }
+      }
+      if (bossVisuals.size !== 3 || bossKinds.size !== 3 || bossPhaseNames.size !== 3) {
+        throw new Error(
+          `Expected 3 unique Boss visualKinds/bossKinds/Phase2 names, got visuals=${[...bossVisuals]} kinds=${[...bossKinds]} phases=${[...bossPhaseNames]}`,
+        );
+      }
+
+      console.log(
+        `Milestone 9 Full Suite PASSED! (Silvanus Forage, Auto-Equip Potions, ${ITEMS.length} Items & ${offhandItems.length} Off-Hands, ${legNames.size}/30 Procedural Legendaries, Uncatered Events, Static Act II/III Boons + Pivot, ${traitSet.size} Enemy Traits, 3 Unique Bosses)`,
+      );
     }
   }
 }

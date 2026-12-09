@@ -1,3 +1,4 @@
+import { BACKGROUND_LIST } from '../data/backgrounds.ts';
 import { BLESSINGS } from '../data/blessings.ts';
 import type { DungeonEventChoice, DungeonEventDef, EventOutcomeSpec } from '../data/events.ts';
 import {
@@ -9,7 +10,8 @@ import {
   type GearItemDef,
 } from '../data/items.ts';
 import { HERO_QUIRKS } from '../data/quirks.ts';
-import { getSkillsForAbility, normalizeSkillId } from '../data/skills.ts';
+import { RACE_LIST } from '../data/races.ts';
+import { getSkillsForAbility, normalizeSkillId, SKILLS, type SkillId } from '../data/skills.ts';
 import { SPELLS } from '../data/spells.ts';
 import {
   CAMP_FEAT_POOL,
@@ -25,10 +27,23 @@ import {
 } from './characterGen.ts';
 import { SeededRng } from './dice.ts';
 import { getDifficultyConfig } from './difficulty.ts';
-import { getPartyLevel, performRoadShortRest, type RunState } from './economy.ts';
+import {
+  autoEquipHealingPotion,
+  ensureHeroQuickBelt,
+  getPartyLevel,
+  isHealingPotion,
+  performRoadShortRest,
+  type RunState,
+} from './economy.ts';
 import { enableBloodInkMap, rerollNextTwoMapRows } from './mapGen.ts';
 import { mod } from './rules5e.ts';
 import type { AbilityScore, EncounterId } from './types.ts';
+
+export interface EventCheckAffinity {
+  kind: 'race' | 'background' | 'skill' | 'proficiency';
+  key: string;
+  label: string;
+}
 
 export interface EventResolutionResult {
   ok: boolean;
@@ -41,56 +56,124 @@ export interface EventResolutionResult {
   total?: number;
   dc?: number;
   skillLabel?: string;
+  affinity?: EventCheckAffinity;
+  affinityMatched?: boolean;
+  rolledWithAdvantage?: boolean;
   narrative: string;
   effectsSummary: string[];
   triggeredEncounterId?: EncounterId;
   droppedItem?: GearItemDef;
 }
 
-function findBestHeroForAbility(
+const EVENT_PROFICIENCIES: Array<{ key: string; label: string }> = [
+  { key: 'heavy_armor', label: 'Heavy Armor' },
+  { key: 'medium_armor', label: 'Medium Armor' },
+  { key: 'light_armor', label: 'Light Armor' },
+  { key: 'martial_weapons', label: 'Martial Weapons' },
+  { key: 'simple_weapons', label: 'Simple Weapons' },
+  { key: 'arcane_focus', label: 'Arcane Focus' },
+];
+
+const ALL_SKILL_DEFS = Object.values(SKILLS);
+
+function hashEventChoiceSeed(eventId: string, choiceId: string, seed: number): number {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  const s = `${eventId}:${choiceId}`;
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 0x85ebca6b) >>> 0;
+  }
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+/**
+ * Rolls a truly random, party-agnostic check affinity across ALL Races, Backgrounds,
+ * Skills, and Proficiencies. Never peeks at the player's party!
+ */
+export function rollEventChoiceAffinity(
+  eventId: string,
+  choiceId: string,
+  seed: number,
+): EventCheckAffinity {
+  const rng = new SeededRng(hashEventChoiceSeed(eventId, choiceId, seed));
+  const roll = rng.chance();
+  if (roll < 0.28) {
+    const race = RACE_LIST[Math.floor(rng.chance() * RACE_LIST.length)];
+    return { kind: 'race', key: race.id, label: `Race: ${race.name}` };
+  }
+  if (roll < 0.54) {
+    const bg = BACKGROUND_LIST[Math.floor(rng.chance() * BACKGROUND_LIST.length)];
+    return { kind: 'background', key: bg.id, label: `Background: ${bg.name}` };
+  }
+  if (roll < 0.80) {
+    const sk = ALL_SKILL_DEFS[Math.floor(rng.chance() * ALL_SKILL_DEFS.length)];
+    return { kind: 'skill', key: sk.id, label: `Skill: ${sk.name}` };
+  }
+  const prof = EVENT_PROFICIENCIES[Math.floor(rng.chance() * EVENT_PROFICIENCIES.length)];
+  return { kind: 'proficiency', key: prof.key, label: `Proficiency: ${prof.label}` };
+}
+
+export function findMatchingAffinityHero(
   party: HeroCharacter[],
-  ability: AbilityScore,
-  skillLabel?: string,
-): { hero: HeroCharacter; bonus: number } | null {
+  affinity: EventCheckAffinity,
+): HeroCharacter | null {
   const living = party.filter((h) => h.alive);
-  if (living.length === 0) return null;
-  const targetSkill = skillLabel ? normalizeSkillId(skillLabel) : null;
-  const abilitySkills = getSkillsForAbility(ability);
-  let best = living[0];
-  let bestBonus = -99;
   for (const h of living) {
-    const sheet = computeEffectiveSheet(h);
-    let prof = 0;
-    if (targetSkill && h.skills?.includes(targetSkill)) {
-      prof = h.expertise?.includes(targetSkill) ? sheet.profBonus * 2 : sheet.profBonus;
-    } else if (!targetSkill && h.skills && h.skills.some((s) => abilitySkills.includes(s))) {
-      const hasExp = h.expertise?.some((s) => abilitySkills.includes(s));
-      prof = hasExp ? sheet.profBonus * 2 : sheet.profBonus;
-    } else if (h.saveProfs.includes(ability)) {
-      prof = sheet.profBonus;
-    }
-    const b = mod(sheet.stats[ability]) + prof;
-    if (b > bestBonus) {
-      bestBonus = b;
-      best = h;
+    if (affinity.kind === 'race' && h.raceId === affinity.key) return h;
+    if (affinity.kind === 'background' && h.background === affinity.key) return h;
+    if (affinity.kind === 'skill' && h.skills?.includes(affinity.key as SkillId)) return h;
+    if (
+      affinity.kind === 'proficiency' &&
+      CLASS_SPECS[h.classId]?.proficiencies.includes(affinity.key as never)
+    ) {
+      return h;
     }
   }
-  return { hero: best, bonus: bestBonus };
+  return null;
+}
+
+export function computeHeroCheckBonus(
+  hero: HeroCharacter,
+  ability: AbilityScore,
+  skillLabel?: string,
+): number {
+  const sheet = computeEffectiveSheet(hero);
+  const targetSkill = skillLabel ? normalizeSkillId(skillLabel) : null;
+  const abilitySkills = getSkillsForAbility(ability);
+  let prof = 0;
+  if (targetSkill && hero.skills?.includes(targetSkill)) {
+    prof = hero.expertise?.includes(targetSkill) ? sheet.profBonus * 2 : sheet.profBonus;
+  } else if (!targetSkill && hero.skills && hero.skills.some((s) => abilitySkills.includes(s))) {
+    const hasExp = hero.expertise?.some((s) => abilitySkills.includes(s));
+    prof = hasExp ? sheet.profBonus * 2 : sheet.profBonus;
+  } else if (hero.saveProfs.includes(ability)) {
+    prof = sheet.profBonus;
+  }
+  return mod(sheet.stats[ability]) + prof;
 }
 
 function grantConsumableToRun(run: RunState, cid: string): string {
   const cons = CONSUMABLES_BY_ID[cid];
   if (!cons) return '';
+  if (isHealingPotion(cons)) {
+    const placed = autoEquipHealingPotion(run, { ...cons });
+    if (placed.ok) {
+      return placed.equippedToHero
+        ? `${placed.heroName}'s Quick-Belt (auto-equipped): +${cons.name}`
+        : `Party Pouch: +${cons.name}`;
+    }
+    run.gold += 8;
+    return `Belts full (+8 Gold instead of ${cons.name})`;
+  }
   const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
   if (emptyIdx >= 0) {
     run.consumableBelt[emptyIdx] = { ...cons };
     return `Belt: +${cons.name}`;
   }
   for (const h of run.activeParty) {
-    if (!h.quickBelt) h.quickBelt = [null, null];
-    const hSlot = h.quickBelt.findIndex((c) => c === null);
+    const belt = ensureHeroQuickBelt(h);
+    const hSlot = belt.findIndex((c) => c === null);
     if (hSlot >= 0) {
-      h.quickBelt[hSlot] = { ...cons };
+      belt[hSlot] = { ...cons };
       return `${h.name}'s Quick-Belt: +${cons.name}`;
     }
   }
@@ -239,7 +322,7 @@ export function applyPeddlerUpgradeTrade(
 
 export function resolveDungeonEventChoice(
   run: RunState,
-  _event: DungeonEventDef,
+  event: DungeonEventDef,
   choice: DungeonEventChoice,
   rng: SeededRng,
 ): EventResolutionResult {
@@ -264,8 +347,12 @@ export function resolveDungeonEventChoice(
   let roll: number | undefined;
   let bonus: number | undefined;
   let total: number | undefined;
+  let affinity: EventCheckAffinity | undefined;
+  let affinityMatched = false;
+  let rolledWithAdvantage = false;
 
   if (choice.checkAbility && choice.dc !== undefined) {
+    affinity = rollEventChoiceAffinity(event.id, choice.id, run.seed + run.act * 911);
     const autoHero = choice.autoPassBackground
       ? run.activeParty.find((h) => h.alive && h.background === choice.autoPassBackground)
       : undefined;
@@ -275,12 +362,33 @@ export function resolveDungeonEventChoice(
       autoPassed = true;
       heroName = autoHero.name;
     } else {
-      const best = findBestHeroForAbility(run.activeParty, choice.checkAbility, choice.skillLabel);
-      heroName = best?.hero.name ?? 'Party';
-      bonus = best?.bonus ?? 0;
-      roll = rng.d(20);
-      total = roll + bonus;
-      passed = roll === 20 || (roll !== 1 && total >= choice.dc);
+      const living = run.activeParty.filter((h) => h.alive);
+      const matchedHero = findMatchingAffinityHero(living, affinity);
+      if (matchedHero) {
+        // Party happened to match the uncatered Race/Background/Skill/Proficiency roll!
+        affinityMatched = true;
+        rolledWithAdvantage = true;
+        heroName = matchedHero.name;
+        bonus = computeHeroCheckBonus(matchedHero, choice.checkAbility, choice.skillLabel) + 2;
+        const { kept } = rng.d20('adv');
+        roll = kept;
+        total = roll + bonus;
+        passed = roll === 20 || (roll !== 1 && total >= choice.dc);
+      } else if (living.length > 0) {
+        // Truly random party member (NOT catered to highest stat!)
+        const randomHero = living[Math.floor(rng.chance() * living.length)];
+        heroName = randomHero.name;
+        bonus = computeHeroCheckBonus(randomHero, choice.checkAbility, choice.skillLabel);
+        roll = rng.d(20);
+        total = roll + bonus;
+        passed = roll === 20 || (roll !== 1 && total >= choice.dc);
+      } else {
+        heroName = 'Party';
+        bonus = 0;
+        roll = rng.d(20);
+        total = roll;
+        passed = roll === 20 || (roll !== 1 && total >= choice.dc);
+      }
     }
   }
 
@@ -653,6 +761,9 @@ export function resolveDungeonEventChoice(
     total,
     dc: choice.dc,
     skillLabel: choice.skillLabel,
+    affinity,
+    affinityMatched,
+    rolledWithAdvantage,
     narrative,
     effectsSummary: effects,
     triggeredEncounterId: spec.triggerEncounterId,

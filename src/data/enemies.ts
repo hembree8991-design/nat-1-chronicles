@@ -1,5 +1,58 @@
-import type { AbilityDef, Archetype, TraitId, Unit, VisualKind } from '../sim/types.ts';
+import type { AbilityDef, Archetype, DamageType, EnemyTraitId, TraitId, Unit, VisualKind } from '../sim/types.ts';
 import { SPELLS } from './spells.ts';
+
+export const ENEMY_TRAIT_META: Record<EnemyTraitId, { label: string; short: string; desc: string }> = {
+  anti_mage_ward: {
+    label: 'Mage-Bane Ward',
+    short: 'Anti-Mage',
+    desc: 'Advantage on spell saves, -25% spell damage taken, and lashes back with Arcane Backlash against nearby casters. Punishes heavy mage comps; weak to martial strikes.',
+  },
+  phalanx_bulwark: {
+    label: 'Iron Phalanx',
+    short: 'Anti-Melee',
+    desc: 'Reduces melee weapon damage by 3 (+1/Act) and reflects thorns when engaged by 2+ frontliners. Punishes melee-heavy comps; weak to spells & ranged.',
+  },
+  skirmisher_evasion: {
+    label: 'Nimble Evasion',
+    short: 'Anti-AoE',
+    desc: 'Takes 0 damage on successful DEX saves and reduced damage from AoE blasts. Punishes AoE blasters; weak to single-target attacks & STR/WIS saves.',
+  },
+  sniper_hunter: {
+    label: 'Backline Predator',
+    short: 'Anti-Squishy',
+    desc: 'Deals +1d6 precision damage against low-AC targets (AC ≤ 14) or concentrating casters. Punishes unprotected backlines.',
+  },
+  armor_shredder: {
+    label: 'Armor Sunder',
+    short: 'Anti-Tank',
+    desc: 'Hits vs heavy frontline tanks (AC ≥ 17) deal +1d6 Acid Sunder damage & inflict Marked (-2 AC). Punishes all-tank turtles.',
+  },
+  regenerator: {
+    label: 'Foul Regeneration',
+    short: 'Regen (Fire/Acid stops)',
+    desc: 'Regenerates 4 (+2/Act) HP every combat cycle unless seared by Fire, Acid, or Radiant damage.',
+  },
+  pack_frenzy: {
+    label: 'Pack Frenzy',
+    short: 'Swarm Pack',
+    desc: 'Gains Advantage on melee attacks when allied enemies are within 10 ft of its target. Weak to AoE & crowd control.',
+  },
+  spell_absorber: {
+    label: 'Arcane Siphon',
+    short: 'Absorbs Magic',
+    desc: 'Taking Fire/Cold/Lightning/Force spell damage surges Action Timer +12% & grants +4 Temp HP. Punishes pure-mage teams; crush with steel.',
+  },
+  reckless_cleaver: {
+    label: 'Sweeping Cleave',
+    short: 'Anti-Cluster',
+    desc: 'Melee strikes splash 50% damage to any other hero within 7 ft of the target. Punishes clumped melee frontlines.',
+  },
+  undead_fortitude: {
+    label: 'Grave-Bound Undead',
+    short: 'Undead (Weak: Radiant/Bludg)',
+    desc: 'Immune to Poison & Frightened and resists Necrotic, but takes 2× damage from Radiant & Bludgeoning.',
+  },
+};
 
 export interface EnemyTemplate {
   templateId: string;
@@ -23,6 +76,15 @@ export interface EnemyTemplate {
   legendaryResist?: number;
   legendaryPeriod?: number;
   arcaneBacklashAura?: boolean;
+  resistances?: DamageType[];
+  immunities?: DamageType[];
+  vulnerabilities?: DamageType[];
+  enemyTraits?: EnemyTraitId[];
+  tacticalNote?: string;
+  bossKind?: 'warchief' | 'dreadlord' | 'archwarlord';
+  bossPhase1Name?: string;
+  bossPhase2Name?: string;
+  bossLegActionName?: string;
   abilities: AbilityDef[];
 }
 
@@ -298,27 +360,31 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
   },
   bugbear_warchief: {
     templateId: 'bugbear_warchief',
-    name: 'Bugbear War-Chief',
-    displayTitle: 'MINI-BOSS',
-    classOrKind: 'Boss Brute (Legendary)',
-    visualKind: 'bugbear_warchief',
+    name: 'Krag-Maw, Bugbear War-Chief',
+    displayTitle: 'ACT 1 BOSS',
+    classOrKind: 'Warband Tyrant (Legendary Boss)',
+    visualKind: 'boss_warchief',
     archetype: 'boss',
     stats: { str: 18, dex: 14, con: 16, int: 10, wis: 11, cha: 12 },
     saveProfs: ['str', 'con'],
     prof: 3,
-    maxHp: 65,
+    maxHp: 68,
     ac: 17,
     speedFt: 30,
-    radius: 3.5,
+    radius: 3.8,
     trait: 'none',
     slots: { 1: { max: 0, cur: 0 }, 2: { max: 0, cur: 0 }, 3: { max: 0, cur: 0 } },
     isBoss: true,
     legendaryResist: 1,
     legendaryPeriod: 13,
+    bossKind: 'warchief',
+    bossPhase1Name: 'PHASE 1: PACK WARLORD',
+    bossPhase2Name: 'PHASE 2: BLOOD-FRENZY',
+    bossLegActionName: 'WAR HOWL (PACK SURGE)',
     abilities: [
       {
         id: 'morningstar',
-        name: 'Morningstar',
+        name: 'Skull-Breaker Morningstar',
         kind: 'weapon',
         economy: 'action',
         slotLevel: 0,
@@ -362,6 +428,31 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         damageDice: '3d6+3',
         damageType: 'slashing',
         description: '1.2s Telegraphed 18 ft / 120° Cone (Turn 2, CD 3). DC 14 DEX save or 3d6+3 slashing (half on save).',
+      },
+      {
+        id: 'earthshaker_leap',
+        name: 'Earthshaker Leap',
+        kind: 'feature',
+        economy: 'action',
+        slotLevel: 0,
+        rangeFt: 40,
+        reachFt: 10,
+        isRanged: false,
+        concentration: false,
+        windup: 1.15,
+        targeting: 'point-aoe',
+        aoe: { shape: 'circle', radius: 14 },
+        tags: ['damage', 'aoe', 'control'],
+        baseWeight: 26,
+        avgDmg: 13,
+        effect: 'earthshaker_leap',
+        minTurn: 3,
+        cooldownTurns: 4,
+        saveAbility: 'str',
+        saveDc: 14,
+        damageDice: '2d8+3',
+        damageType: 'bludgeoning',
+        description: 'Leaps onto the hero backline! 14 ft shockwave: DC 14 STR save or 2d8+3 bludgeoning + Prone.',
       },
     ],
   },
@@ -1202,27 +1293,31 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
   },
   ossuary_dreadlord: {
     templateId: 'ossuary_dreadlord',
-    name: 'Ossuary Dread-Lord',
+    name: 'Malakor, Ossuary Dread-Lord',
     displayTitle: 'ACT 2 BOSS',
-    classOrKind: 'Undead Sovereign (Legendary)',
-    visualKind: 'undead_knight',
+    classOrKind: 'Undead Lich-Sovereign (Legendary Boss)',
+    visualKind: 'boss_dreadlord',
     archetype: 'boss',
-    stats: { str: 19, dex: 14, con: 18, int: 14, wis: 14, cha: 16 },
+    stats: { str: 19, dex: 14, con: 18, int: 16, wis: 15, cha: 17 },
     saveProfs: ['str', 'con', 'wis'],
     prof: 3,
-    maxHp: 74,
+    maxHp: 78,
     ac: 17,
     speedFt: 30,
-    radius: 3.5,
+    radius: 3.8,
     trait: 'none',
     slots: { 1: { max: 0, cur: 0 }, 2: { max: 0, cur: 0 }, 3: { max: 0, cur: 0 } },
     isBoss: true,
     legendaryResist: 2,
     legendaryPeriod: 12,
+    bossKind: 'dreadlord',
+    bossPhase1Name: 'PHASE 1: GRAVE SOVEREIGN',
+    bossPhase2Name: 'PHASE 2: PHYLACTERY UNBOUND',
+    bossLegActionName: 'RAISE THE FALLEN / SOUL DRAIN',
     abilities: [
       {
         id: 'dread_halberd',
-        name: 'Soulreaver Halberd',
+        name: 'Soulreaver Scythe-Halberd',
         kind: 'weapon',
         economy: 'action',
         slotLevel: 0,
@@ -1240,7 +1335,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         attackBonus: 7,
         damageDice: '1d10+4',
         damageType: 'necrotic',
-        description: 'Reach 10 ft Multiattack (2x), +7 to hit, 1d10+4 necrotic.',
+        description: 'Reach 10 ft Multiattack (2x), +7 to hit, 1d10+4 necrotic (drains 30% life into Dread-Lord).',
       },
       {
         id: 'grave_cleave',
@@ -1256,7 +1351,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         targeting: 'cone',
         aoe: { shape: 'cone', radius: 20, angleDeg: 120 },
         tags: ['damage', 'aoe'],
-        baseWeight: 28,
+        baseWeight: 26,
         avgDmg: 16,
         effect: 'brutal_cleave',
         minTurn: 2,
@@ -1266,6 +1361,31 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         damageDice: '3d8+3',
         damageType: 'necrotic',
         description: '1.2s Telegraphed 20 ft Necrotic Cone. DC 15 DEX save or 3d8+3 necrotic (half on save).',
+      },
+      {
+        id: 'soul_harvest_nova',
+        name: 'Soul Harvest Nova',
+        kind: 'feature',
+        economy: 'action',
+        slotLevel: 0,
+        rangeFt: 24,
+        reachFt: 10,
+        isRanged: false,
+        concentration: false,
+        windup: 1.3,
+        targeting: 'point-aoe',
+        aoe: { shape: 'circle', radius: 18 },
+        tags: ['damage', 'aoe', 'control'],
+        baseWeight: 28,
+        avgDmg: 14,
+        effect: 'soul_harvest_nova',
+        minTurn: 2,
+        cooldownTurns: 4,
+        saveAbility: 'con',
+        saveDc: 15,
+        damageDice: '3d6',
+        damageType: 'necrotic',
+        description: '18 ft Necrotic Nova: DC 15 CON save or 3d6 necrotic + Grievous Wounds (-50% healing) & heals Boss 4 HP/target!',
       },
     ],
   },
@@ -1551,27 +1671,31 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
   },
   obsidian_archwarlord: {
     templateId: 'obsidian_archwarlord',
-    name: 'Obsidian Arch-Warlord',
+    name: 'Ignis-Vael, Obsidian Arch-Warlord',
     displayTitle: 'FINAL BOSS',
-    classOrKind: 'Abyssal Fiend Sovereign (Legendary)',
-    visualKind: 'fiend_warden',
+    classOrKind: 'Abyssal Fiend Emperor (Legendary Boss)',
+    visualKind: 'boss_archwarlord',
     archetype: 'boss',
     stats: { str: 20, dex: 15, con: 20, int: 15, wis: 15, cha: 18 },
     saveProfs: ['str', 'con', 'wis'],
     prof: 4,
-    maxHp: 82,
+    maxHp: 88,
     ac: 18,
     speedFt: 35,
-    radius: 3.6,
+    radius: 4.0,
     trait: 'none',
     slots: { 1: { max: 0, cur: 0 }, 2: { max: 0, cur: 0 }, 3: { max: 0, cur: 0 } },
     isBoss: true,
     legendaryResist: 2,
     legendaryPeriod: 11,
+    bossKind: 'archwarlord',
+    bossPhase1Name: 'PHASE 1: ABYSSAL SOVEREIGN',
+    bossPhase2Name: 'PHASE 2: CATACLYSM ASCENDANT',
+    bossLegActionName: "SOVEREIGN'S DECREE (HELLFIRE BARRAGE)",
     abilities: [
       {
         id: 'obsidian_blade',
-        name: 'Shatterspire Blade',
+        name: 'Shatterspire Greatsword',
         kind: 'weapon',
         economy: 'action',
         slotLevel: 0,
@@ -1589,7 +1713,9 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         attackBonus: 8,
         damageDice: '1d10+5',
         damageType: 'fire',
-        description: 'Reach 10 ft Multiattack (2x), +8 to hit, 1d10+5 fire & slashing.',
+        statusEffect: 'burning',
+        statusDuration: 6,
+        description: 'Reach 10 ft Multiattack (2x), +8 to hit, 1d10+5 fire & ignites Burning.',
       },
       {
         id: 'abyssal_cataclysm',
@@ -1601,11 +1727,11 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         reachFt: 10,
         isRanged: false,
         concentration: false,
-        windup: 1.2,
+        windup: 1.25,
         targeting: 'cone',
         aoe: { shape: 'cone', radius: 22, angleDeg: 120 },
         tags: ['damage', 'aoe'],
-        baseWeight: 28,
+        baseWeight: 26,
         avgDmg: 19,
         effect: 'brutal_cleave',
         minTurn: 2,
@@ -1614,8 +1740,262 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
         saveDc: 16,
         damageDice: '4d6+4',
         damageType: 'fire',
-        description: '1.2s Telegraphed 22 ft Infernal Cone. DC 16 DEX save or 4d6+4 fire (half on save).',
+        description: '1.25s Telegraphed 22 ft Infernal Cone. DC 16 DEX save or 4d6+4 fire (half on save).',
+      },
+      {
+        id: 'meteor_rupture',
+        name: 'Meteor Rupture',
+        kind: 'feature',
+        economy: 'action',
+        slotLevel: 0,
+        rangeFt: 80,
+        reachFt: 10,
+        isRanged: true,
+        concentration: false,
+        windup: 1.35,
+        targeting: 'point-aoe',
+        aoe: { shape: 'circle', radius: 14 },
+        tags: ['damage', 'aoe', 'control'],
+        baseWeight: 28,
+        avgDmg: 20,
+        effect: 'meteor_rupture',
+        minTurn: 2,
+        cooldownTurns: 4,
+        saveAbility: 'dex',
+        saveDc: 16,
+        damageDice: '4d6+4',
+        damageType: 'fire',
+        description: 'Calls an Obsidian Meteor onto the densest hero cluster! 14 ft AoE: DC 16 DEX or 4d6+4 Fire + Prone.',
       },
     ],
   },
 };
+
+/**
+ * Defined Enemy Weaknesses, Resistances, Immunities & Composition-Countering Traits.
+ * Ensures heavy-mage, heavy-frontline, all-squishy, and all-tank parties each face real tactical counterplay.
+ */
+const ENEMY_TACTICAL_PROFILES: Record<
+  string,
+  Pick<EnemyTemplate, 'resistances' | 'immunities' | 'vulnerabilities' | 'enemyTraits' | 'tacticalNote'>
+> = {
+  goblin_scout: {
+    vulnerabilities: ['fire'],
+    enemyTraits: ['pack_frenzy'],
+    tacticalNote: 'Swarm Pack: Dangerous in groups; fragile vs Fire & AoE.',
+  },
+  goblin_slinger: {
+    vulnerabilities: ['slashing'],
+    enemyTraits: ['skirmisher_evasion'],
+    tacticalNote: 'Anti-AoE Evader: Dodges DEX AoE blasts; crush with melee or single-target hits.',
+  },
+  goblin_bruiser: {
+    resistances: ['bludgeoning'],
+    vulnerabilities: ['psychic'],
+    enemyTraits: ['reckless_cleaver'],
+    tacticalNote: 'Anti-Cluster: Cleaves stacked frontliners; weak to Psychic & WIS/INT saves.',
+  },
+  hobgoblin_captain: {
+    resistances: ['slashing', 'piercing'],
+    vulnerabilities: ['lightning'],
+    enemyTraits: ['phalanx_bulwark'],
+    tacticalNote: 'Anti-Melee Phalanx: Punishes heavy melee frontlines; weak to Lightning & spells.',
+  },
+  goblin_archer: {
+    vulnerabilities: ['bludgeoning'],
+    enemyTraits: ['sniper_hunter', 'skirmisher_evasion'],
+    tacticalNote: 'Anti-Squishy Sniper: Shreds low-AC mages & dodges DEX AoE.',
+  },
+  goblin_shaman: {
+    resistances: ['fire', 'radiant'],
+    vulnerabilities: ['piercing'],
+    enemyTraits: ['anti_mage_ward'],
+    tacticalNote: 'Anti-Mage Ward: Punishes spell spam with Arcane Backlash; snipe with arrows/steel.',
+  },
+  bugbear_warchief: {
+    resistances: ['bludgeoning'],
+    vulnerabilities: ['fire', 'psychic'],
+    enemyTraits: ['reckless_cleaver', 'pack_frenzy'],
+    tacticalNote: 'Boss Tyrant: Punishes clumped melee & backlines with Leap; Weak to Fire & Psychic.',
+  },
+  dire_wolf: {
+    resistances: ['cold'],
+    vulnerabilities: ['fire'],
+    enemyTraits: ['pack_frenzy', 'sniper_hunter'],
+    tacticalNote: 'Pack Predator: Hunts low-AC backliners; Vulnerable to Fire.',
+  },
+  mimic_chest: {
+    immunities: ['acid'],
+    resistances: ['piercing'],
+    vulnerabilities: ['fire'],
+    enemyTraits: ['armor_shredder'],
+    tacticalNote: 'Acidic Ambush: Sunders heavy armor tanks; Weak to Fire.',
+  },
+  toll_bandit: {
+    resistances: ['slashing'],
+    vulnerabilities: ['lightning'],
+    enemyTraits: ['phalanx_bulwark'],
+    tacticalNote: 'Shielded Enforcer: Blunts melee swings; weak to Lightning & saves.',
+  },
+  kobold_skirmisher: {
+    vulnerabilities: ['cold'],
+    enemyTraits: ['pack_frenzy', 'skirmisher_evasion'],
+    tacticalNote: 'Nimble Pack: Dodges DEX AoE; Weak to Cold.',
+  },
+  kobold_pyromancer: {
+    resistances: ['fire'],
+    vulnerabilities: ['cold', 'piercing'],
+    enemyTraits: ['sniper_hunter'],
+    tacticalNote: 'Fire Bomber: Resists Fire; fragile to Cold & archers.',
+  },
+  bandit_cutthroat: {
+    vulnerabilities: ['thunder'],
+    enemyTraits: ['sniper_hunter', 'skirmisher_evasion'],
+    tacticalNote: 'Anti-Squishy Flanker: Shreds concentrating casters; weak to Thunder.',
+  },
+  bandit_crossbowman: {
+    vulnerabilities: ['slashing'],
+    enemyTraits: ['sniper_hunter'],
+    tacticalNote: 'Backline Arbalest: Punishes low-AC heroes; collapse in melee.',
+  },
+  giant_wolf_spider: {
+    immunities: ['poison'],
+    vulnerabilities: ['fire'],
+    enemyTraits: ['sniper_hunter'],
+    tacticalNote: 'Venom Ambush: Immune to Poison; Weak (2×) to Fire.',
+  },
+  gnoll_fang: {
+    resistances: ['poison'],
+    vulnerabilities: ['psychic', 'radiant'],
+    enemyTraits: ['reckless_cleaver', 'pack_frenzy'],
+    tacticalNote: 'Savage Pack: Punishes stacked melee; weak to Psychic & Radiant.',
+  },
+  orc_raider: {
+    resistances: ['slashing'],
+    vulnerabilities: ['psychic', 'cold'],
+    enemyTraits: ['reckless_cleaver'],
+    tacticalNote: 'Anti-Frontline Cleaver: Splashes melee damage to adjacent heroes; weak to Psychic/Cold.',
+  },
+  skeleton_guard: {
+    immunities: ['poison'],
+    resistances: ['piercing', 'necrotic'],
+    vulnerabilities: ['bludgeoning', 'radiant'],
+    enemyTraits: ['undead_fortitude', 'phalanx_bulwark'],
+    tacticalNote: 'Anti-Piercing Wall: Weak (2×) to Bludgeoning & Radiant.',
+  },
+  skeleton_marksman: {
+    immunities: ['poison'],
+    resistances: ['piercing', 'necrotic'],
+    vulnerabilities: ['bludgeoning', 'radiant'],
+    enemyTraits: ['undead_fortitude', 'sniper_hunter'],
+    tacticalNote: 'Undead Sniper: Weak (2×) to Bludgeoning & Radiant.',
+  },
+  cult_fanatic: {
+    resistances: ['necrotic', 'psychic'],
+    vulnerabilities: ['slashing', 'radiant'],
+    enemyTraits: ['anti_mage_ward'],
+    tacticalNote: 'Anti-Mage Cultist: Resists spells & lashes casters; rush with melee/Radiant.',
+  },
+  borderland_ogre: {
+    resistances: ['bludgeoning', 'piercing'],
+    vulnerabilities: ['psychic', 'fire'],
+    enemyTraits: ['reckless_cleaver', 'armor_shredder'],
+    tacticalNote: 'Anti-Tank Brute: Sunders heavy armor & cleaves frontlines; weak to Psychic & Fire.',
+  },
+  wight_captain: {
+    immunities: ['poison'],
+    resistances: ['necrotic', 'slashing'],
+    vulnerabilities: ['radiant', 'fire'],
+    enemyTraits: ['undead_fortitude', 'phalanx_bulwark'],
+    tacticalNote: 'Undead Phalanx: Punishes pure-melee; weak (2×) to Radiant & Fire.',
+  },
+  necromancer_acolyte: {
+    resistances: ['necrotic', 'cold'],
+    vulnerabilities: ['radiant', 'piercing'],
+    enemyTraits: ['anti_mage_ward'],
+    tacticalNote: 'Anti-Mage Warlock: Spellward + Backlash; weak to Radiant & physical snipers.',
+  },
+  gargoyle_sentinel: {
+    immunities: ['poison'],
+    resistances: ['slashing', 'piercing'],
+    vulnerabilities: ['bludgeoning', 'thunder'],
+    enemyTraits: ['phalanx_bulwark'],
+    tacticalNote: 'Stone Bulwark: Blunts blades & arrows; shatter with Bludgeoning or Thunder.',
+  },
+  mire_troll: {
+    resistances: ['bludgeoning', 'poison'],
+    vulnerabilities: ['fire', 'acid'],
+    enemyTraits: ['regenerator', 'reckless_cleaver'],
+    tacticalNote: 'Regenerator: Heals every cycle unless burned by Fire or Acid (2× weak)!',
+  },
+  plague_stalker: {
+    immunities: ['poison', 'acid'],
+    vulnerabilities: ['fire', 'radiant'],
+    enemyTraits: ['armor_shredder', 'skirmisher_evasion'],
+    tacticalNote: 'Acidic Anti-Tank: Corrodes heavy armor & dodges AoE; Weak to Fire/Radiant.',
+  },
+  ossuary_dreadlord: {
+    immunities: ['poison'],
+    resistances: ['necrotic', 'cold'],
+    vulnerabilities: ['radiant', 'bludgeoning'],
+    enemyTraits: ['undead_fortitude', 'anti_mage_ward'],
+    tacticalNote: 'Act 2 Lich-Boss: Drains life, raises skeletons & punishes pure-mage comps; Weak to Radiant & Bludgeoning.',
+  },
+  death_knight_vanguard: {
+    immunities: ['poison'],
+    resistances: ['necrotic', 'fire'],
+    vulnerabilities: ['radiant', 'cold'],
+    enemyTraits: ['armor_shredder', 'phalanx_bulwark'],
+    tacticalNote: 'Anti-Frontline Knight: Sunders heavy tanks & reflects melee; Weak to Radiant & Cold.',
+  },
+  obsidian_golem: {
+    immunities: ['poison', 'psychic'],
+    resistances: ['slashing', 'piercing', 'fire'],
+    vulnerabilities: ['bludgeoning', 'thunder'],
+    enemyTraits: ['spell_absorber', 'phalanx_bulwark'],
+    tacticalNote: 'Anti-Mage Titan: Siphons elemental spells into Temp HP/Speed! Break with Bludgeoning or Thunder.',
+  },
+  cambion_lancer: {
+    resistances: ['fire', 'cold', 'lightning'],
+    vulnerabilities: ['radiant'],
+    enemyTraits: ['sniper_hunter', 'skirmisher_evasion'],
+    tacticalNote: 'Elemental-Warded Fiend: Hunts backliners & resists elements; Weak to Radiant.',
+  },
+  hellhound_alpha: {
+    immunities: ['fire'],
+    vulnerabilities: ['cold'],
+    enemyTraits: ['pack_frenzy', 'sniper_hunter'],
+    tacticalNote: 'Infernal Pack Hunter: Immune to Fire; Weak (2×) to Cold.',
+  },
+  abyssal_warlock: {
+    resistances: ['force', 'fire', 'necrotic'],
+    vulnerabilities: ['slashing', 'radiant'],
+    enemyTraits: ['anti_mage_ward', 'spell_absorber'],
+    tacticalNote: 'Arch Anti-Mage: Absorbs magic & punishes casters; cut down with steel or Radiant.',
+  },
+  astral_sharpshooter: {
+    resistances: ['force', 'psychic'],
+    vulnerabilities: ['bludgeoning', 'thunder'],
+    enemyTraits: ['sniper_hunter', 'skirmisher_evasion'],
+    tacticalNote: 'Backline Deadeye: Punishes squishy mages & dodges DEX AoE; Weak to Bludgeoning/Thunder.',
+  },
+  obsidian_archwarlord: {
+    immunities: ['fire', 'poison'],
+    resistances: ['necrotic', 'slashing'],
+    vulnerabilities: ['cold', 'radiant'],
+    enemyTraits: ['armor_shredder', 'anti_mage_ward'],
+    tacticalNote: 'Final Boss Emperor: Punishes both heavy tanks (Armor Sunder) & pure mages (Spellward); Weak to Cold & Radiant.',
+  },
+};
+
+for (const [id, profile] of Object.entries(ENEMY_TACTICAL_PROFILES)) {
+  const tpl = ENEMY_TEMPLATES[id];
+  if (tpl) {
+    tpl.resistances = profile.resistances;
+    tpl.immunities = profile.immunities;
+    tpl.vulnerabilities = profile.vulnerabilities;
+    tpl.enemyTraits = profile.enemyTraits;
+    tpl.tacticalNote = profile.tacticalNote;
+  }
+}
+

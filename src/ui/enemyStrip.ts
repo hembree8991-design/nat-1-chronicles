@@ -1,3 +1,4 @@
+import { ENEMY_TRAIT_META } from '../data/enemies.ts';
 import { effectiveAc } from '../sim/rules5e.ts';
 import type { Unit } from '../sim/types.ts';
 
@@ -19,11 +20,25 @@ export class EnemyStripUI {
       const top = document.createElement('div');
       top.className = 'enemy-row-top';
       const nameSpan = document.createElement('span');
-      nameSpan.textContent = e.name;
+      nameSpan.textContent = `${e.isBoss ? '👑 ' : ''}${e.name}`;
       const hpSpan = document.createElement('span');
       hpSpan.textContent = e.state === 'dead' ? 'SLAIN' : `${e.hp}/${e.maxHp} AC ${effectiveAc(e)}`;
       top.append(nameSpan, hpSpan);
       row.appendChild(top);
+
+      if (e.state !== 'dead' && (e.vulnerabilities?.length || e.enemyTraits?.length)) {
+        const meta = document.createElement('div');
+        meta.style.cssText = 'font-size:9px; display:flex; gap:5px; flex-wrap:wrap; margin:1px 0 2px; opacity:0.9;';
+        const bits: string[] = [];
+        if (e.enemyTraits?.length) {
+          bits.push(e.enemyTraits.map((t) => ENEMY_TRAIT_META[t]?.short ?? t).join('·'));
+        }
+        if (e.vulnerabilities?.length) {
+          bits.push(`Weak:${e.vulnerabilities.map((v) => v.slice(0, 4).toUpperCase()).join('/')}`);
+        }
+        meta.textContent = bits.join(' | ');
+        row.appendChild(meta);
+      }
 
       const hpTrack = document.createElement('div');
       hpTrack.className = 'hp-track';

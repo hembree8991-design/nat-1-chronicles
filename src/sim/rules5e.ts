@@ -104,6 +104,13 @@ export function computeAttackAdvantage(
   if (attacker.visualKind === 'dire_wolf' && hasAllyWithinEdgeOf(attacker, target, units, 5)) {
     adv = true; // Pack Tactics
   }
+  if (
+    !isRanged &&
+    attacker.enemyTraits?.includes('pack_frenzy') &&
+    hasAllyWithinEdgeOf(attacker, target, units, 10)
+  ) {
+    adv = true; // Pack Frenzy melee advantage
+  }
 
   if (hasStatus(attacker, 'restrained')) dis = true;
   if (hasStatus(attacker, 'prone')) dis = true;
@@ -149,7 +156,19 @@ export function rollAttack(
   if (hasStatus(attacker, 'blessed')) blessBonus += rng.d(4);
   if (hasStatus(attacker, 'leadership')) blessBonus += rng.d(4);
 
-  const ac = effectiveAc(target);
+  let auraAc = 0;
+  for (const ally of units) {
+    if (
+      ally.id !== target.id &&
+      ally.team === target.team &&
+      isConscious(ally) &&
+      ally.auraAllyAc &&
+      dist(ally.pos, target.pos) <= 18
+    ) {
+      auraAc += ally.auraAllyAc;
+    }
+  }
+  const ac = effectiveAc(target) + auraAc;
   const total = kept + bonus + blessBonus;
 
   let result: AttackRollResult['result'];
@@ -181,6 +200,7 @@ export function rollSave(
   ability: AbilityScore,
   dc: number,
   isConcentration = false,
+  isSpell = false,
 ): SaveRollResult {
   let bonus = mod(unit.stats[ability]) + (unit.saveProfs.includes(ability) ? unit.prof : 0);
   if (unit.alignment?.law === 'lawful') bonus += 1;
@@ -189,10 +209,11 @@ export function rollSave(
     isConcentration &&
     (unit.concAdvantage ||
       Boolean(unit.feats?.some((f) => f === 'War Caster' || f.startsWith('War Caster'))));
+  const hasSpellWardAdv = isSpell && Boolean(unit.enemyTraits?.includes('anti_mage_ward'));
   const advMode =
     unit.nonProficientArmor && (ability === 'str' || ability === 'dex')
       ? 'dis'
-      : hasConcAdv || (ability === 'dex' && hasStatus(unit, 'hasted'))
+      : hasConcAdv || hasSpellWardAdv || (ability === 'dex' && hasStatus(unit, 'hasted'))
         ? 'adv'
         : 'normal';
   const { kept } = rng.d20(advMode);

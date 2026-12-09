@@ -837,6 +837,140 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       break;
     }
 
+    case 'boss_warchief': {
+      // Towering 48x48 Act 1 Boss: Krag-Maw, Warband Tyrant with war-banner, wolf-pelt cloak, horned iron helm & giant spiked morningstar
+      const fur = '#5c341d';
+      const darkFur = '#3b1f10';
+      const pelt = '#78716c';
+      const iron = '#475569';
+      const crimson = '#b91c1c';
+      const bone = '#f5f0dc';
+      // Crimson War-Banner rising behind shoulders
+      p.rect(11 + lunge, 1 + drop, 2, 22, '#78350f');
+      p.rect(3 + lunge, 2 + drop, 9, 11, crimson);
+      p.rect(5 + lunge, 5 + drop, 5, 4, bone); // banner skull
+      // Massive legs & armored boots
+      p.rect(13, 35, 7, 11, darkFur);
+      p.rect(28, 35, 7, 11, darkFur);
+      p.rect(12, 41, 9, 5, iron);
+      p.rect(27, 41, 9, 5, iron);
+      // Wolf-pelt mantle & broad hulking torso
+      p.rect(9 + lunge, 16 + drop, 30, 20, fur);
+      p.rect(7 + lunge, 14 + drop, 34, 7, pelt);
+      // Skull pauldrons
+      p.rect(5 + lunge, 13 + drop, 7, 7, bone);
+      p.rect(36 + lunge, 13 + drop, 7, 7, bone);
+      // Iron breastplate harness & crimson sash
+      p.rect(14 + lunge, 19 + drop, 20, 14, iron);
+      p.rect(15 + lunge, 25 + drop, 18, 4, crimson);
+      p.rect(21 + lunge, 24 + drop, 6, 6, gold);
+      // Horned War-Chief Head
+      p.rect(16 + lunge, 6 + drop, 16, 11, fur);
+      p.rect(15 + lunge, 5 + drop, 18, 4, iron);
+      p.rect(10 + lunge, 2 + drop, 5, 6, bone); // left horn
+      p.rect(33 + lunge, 2 + drop, 5, 6, bone); // right horn
+      // Glowing crimson war-eyes & tusks
+      p.rect(19 + lunge, 10 + drop, 3, 2, '#ef4444');
+      p.rect(26 + lunge, 10 + drop, 3, 2, '#ef4444');
+      p.rect(19 + lunge, 14 + drop, 2, 3, bone);
+      p.rect(27 + lunge, 14 + drop, 2, 3, bone);
+      // Giant Spiked Morningstar
+      const wx = pose === 'attack' ? 39 : 38;
+      const wy = cast ? 3 : 10;
+      p.rect(wx, wy + drop, 3, 26, '#78350f');
+      p.rect(wx - 4, wy - 2 + drop, 10, 9, '#94a3b8');
+      p.rect(wx - 6, wy + 1 + drop, 14, 3, '#e2e8f0');
+      p.rect(wx - 1, wy - 4 + drop, 4, 13, '#e2e8f0');
+      break;
+    }
+
+    case 'boss_dreadlord': {
+      // Towering 48x48 Act 2 Boss: Malakor, Ossuary Lich-Sovereign with floating bone crown, spectral violet robe, emerald phylactery & giant soul-scythe
+      const cloak = '#2e1065';
+      const darkCloak = '#170736';
+      const bone = '#e7e5e4';
+      const soul = '#34d399';
+      const brightSoul = '#a7f3d0';
+      const steel = '#64748b';
+      // Floating Spectral Crown
+      p.rect(17 + lunge, 1 + drop, 14, 3, gold);
+      p.rect(17 + lunge, 0 + drop, 2, 3, soul);
+      p.rect(23 + lunge, 0 + drop, 2, 3, soul);
+      p.rect(29 + lunge, 0 + drop, 2, 3, soul);
+      // Flowing Tattered Royal Cloak & Floating Lower Shroud
+      p.rect(10 + lunge, 16 + drop, 28, 28, darkCloak);
+      p.rect(13 + lunge, 18 + drop, 22, 24, cloak);
+      // Spectral misty hem
+      p.rect(11 + lunge, 42 + drop, 5, 4, soul);
+      p.rect(21 + lunge, 43 + drop, 6, 4, soul);
+      p.rect(32 + lunge, 42 + drop, 5, 4, soul);
+      // Ribbed Obsidian Plate & Glowing Emerald Phylactery Core
+      p.rect(15 + lunge, 18 + drop, 18, 15, '#1e1b4b');
+      p.rect(19 + lunge, 20 + drop, 10, 9, soul);
+      p.rect(22 + lunge, 22 + drop, 4, 5, brightSoul);
+      // Spiked Skeletal Pauldrons
+      p.rect(7 + lunge, 14 + drop, 9, 8, steel);
+      p.rect(32 + lunge, 14 + drop, 9, 8, steel);
+      p.rect(6 + lunge, 11 + drop, 3, 5, bone);
+      p.rect(39 + lunge, 11 + drop, 3, 5, bone);
+      // Skull Visage with blazing soul eyes
+      p.rect(17 + lunge, 6 + drop, 14, 11, bone);
+      p.rect(19 + lunge, 9 + drop, 3, 3, soul);
+      p.rect(26 + lunge, 9 + drop, 3, 3, soul);
+      p.rect(20 + lunge, 14 + drop, 8, 2, '#1e293b');
+      // Towering Soulreaver Scythe-Halberd
+      const sx = pose === 'attack' ? 39 : 37;
+      const sy = cast ? 2 : 7;
+      p.rect(sx, sy + drop, 3, 34, '#334155');
+      p.rect(sx - 13, sy + drop, 16, 4, soul);
+      p.rect(sx - 15, sy + 3 + drop, 10, 4, brightSoul);
+      p.rect(sx - 16, sy + 6 + drop, 5, 4, soul);
+      break;
+    }
+
+    case 'boss_archwarlord': {
+      // Colossal 48x48 Act 3 Final Boss: Ignis-Vael, Obsidian Fiend Emperor with sweeping demon wings, molten crown, magma-veined obsidian plate & blazing greatsword
+      const obsidian = '#18181b';
+      const crimson = '#991b1b';
+      const darkWing = '#450a0a';
+      const magma = '#f97316';
+      const blaze = '#fef08a';
+      // Sweeping Abyssal Demon Wings
+      p.rect(1 + lunge, 7 + drop, 11, 22, darkWing);
+      p.rect(36 + lunge, 7 + drop, 11, 22, darkWing);
+      p.rect(2 + lunge, 9 + drop, 3, 17, crimson);
+      p.rect(43 + lunge, 9 + drop, 3, 17, crimson);
+      // Armored Legs & Obsidian Greaves
+      p.rect(14, 34, 7, 12, obsidian);
+      p.rect(27, 34, 7, 12, obsidian);
+      p.rect(16, 37, 2, 7, magma);
+      p.rect(30, 37, 2, 7, magma);
+      // Colossal Obsidian & Magma Chestplate
+      p.rect(11 + lunge, 16 + drop, 26, 20, obsidian);
+      p.rect(14 + lunge, 18 + drop, 20, 14, crimson);
+      p.rect(20 + lunge, 20 + drop, 8, 10, magma); // furnace core
+      p.rect(22 + lunge, 22 + drop, 4, 6, blaze);
+      // Horned Emperor Helm & Blazing Crown
+      p.rect(15 + lunge, 6 + drop, 18, 11, crimson);
+      p.rect(10 + lunge, 1 + drop, 5, 8, obsidian);
+      p.rect(33 + lunge, 1 + drop, 5, 8, obsidian);
+      p.rect(18 + lunge, 3 + drop, 12, 3, magma);
+      p.rect(19 + lunge, 1 + drop, 2, 3, blaze);
+      p.rect(23 + lunge, 0 + drop, 2, 4, blaze);
+      p.rect(27 + lunge, 1 + drop, 2, 3, blaze);
+      // Blazing Eyes
+      p.rect(18 + lunge, 10 + drop, 4, 2, blaze);
+      p.rect(26 + lunge, 10 + drop, 4, 2, blaze);
+      // Towering Shatterspire Hellfire Greatsword
+      const fx = pose === 'attack' ? 39 : 37;
+      const fy = cast ? 2 : 8;
+      p.rect(fx - 2, fy + 22 + drop, 8, 3, gold); // crossguard
+      p.rect(fx + 1, fy + 25 + drop, 2, 7, obsidian); // hilt
+      p.rect(fx, fy + drop, 4, 22, magma);
+      p.rect(fx + 1, fy + 2 + drop, 2, 18, blaze);
+      break;
+    }
+
     case 'spiritual_weapon': {
       // 16x16 floating gold mace
       p.rect(7, 8, 2, 6, gold);
@@ -911,6 +1045,9 @@ export function getSpriteSet(kind: SpriteKind): SpriteSet {
   } else if (kind === 'bugbear_warchief' || kind === 'stone_golem' || kind === 'fiend_warden') {
     w = 40;
     h = 40;
+  } else if (kind === 'boss_warchief' || kind === 'boss_dreadlord' || kind === 'boss_archwarlord') {
+    w = 48;
+    h = 48;
   } else if (kind === 'spiritual_weapon') {
     w = 16;
     h = 16;

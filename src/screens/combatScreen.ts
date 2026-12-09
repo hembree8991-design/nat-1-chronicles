@@ -73,6 +73,8 @@ export class CombatScreen implements Screen {
     strippedFallenCount: number;
     droppedItemName?: string;
     droppedItem?: GearItemDef;
+    silvanusForaged?: { itemName: string; destination: string };
+    autoEquippedPotions?: string[];
     goldForfeitedByAvatar?: boolean;
     goldForfeitRemaining?: number;
   } | null = null;
@@ -825,6 +827,12 @@ export class CombatScreen implements Screen {
 
   public setSpeed(s: number): void {
     this.speed = s;
+    const settings = this.getSettings();
+    if (settings.gameplay.defaultSpeed !== s) {
+      settings.gameplay.defaultSpeed = s;
+      this.saveManager.saveSettings(settings);
+      this.toast.show(`🔒 Battle speed locked at ${s}x.`);
+    }
     this.syncUI(0);
   }
 
@@ -1000,6 +1008,10 @@ export class CombatScreen implements Screen {
           this.engine.rng,
           this.engine.encounterId,
         );
+        if (this.lastPostCombatSummary.silvanusForaged) {
+          const sf = this.lastPostCombatSummary.silvanusForaged;
+          this.toast.show(`🌿 Silvanus foraged ${sf.itemName} → ${sf.destination}!`);
+        }
         this.postCombatTimer = 1.2;
         break;
       }

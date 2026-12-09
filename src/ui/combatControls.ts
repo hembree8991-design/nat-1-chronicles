@@ -16,6 +16,7 @@ export class CombatControlsUI {
       const btn = document.createElement('button');
       btn.className = 'retro-btn';
       btn.textContent = `${s}x`;
+      btn.title = `Lock battle speed to ${s}x across all fights`;
       btn.addEventListener('click', () => {
         btn.blur();
         this.cb.onSpeedChange(s);
@@ -39,7 +40,9 @@ export class CombatControlsUI {
   public sync(visible: boolean, speed: number, paused: boolean): void {
     this.el.style.display = visible ? 'flex' : 'none';
     for (const [s, btn] of this.speedBtns) {
-      btn.classList.toggle('active', s === speed);
+      const isActive = s === speed;
+      btn.classList.toggle('active', isActive);
+      btn.textContent = isActive ? `🔒 ${s}x` : `${s}x`;
     }
     this.pauseBtn.textContent = paused ? 'PAUSED (Space)' : 'RUNNING (Space)';
     this.pauseBtn.classList.toggle('active', paused);

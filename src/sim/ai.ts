@@ -307,6 +307,17 @@ function scoreAbilityCandidate(
         w *= 1.5;
       }
 
+      // Tactical damage-type awareness (exploit weaknesses, avoid immunities)
+      if (ab.damageType) {
+        if (target.immunities?.includes(ab.damageType)) {
+          w *= 0.12;
+        } else if (target.resistances?.includes(ab.damageType)) {
+          w *= 0.65;
+        } else if (target.vulnerabilities?.includes(ab.damageType)) {
+          w *= 1.65;
+        }
+      }
+
       // Trait multipliers
       w *= getTraitTagMultiplier(unit, ab);
 
@@ -628,8 +639,19 @@ function scoreCandidates(
       continue;
     }
 
+    // Off-Hand weapon usage frequency (configured at Camp Sites)
+    if (ab.id === 'offhand_strike' && unit.offhandFreq === 'never') {
+      continue;
+    }
+
     const cand = scoreAbilityCandidate(unit, ab, units, rng);
     if (cand && cand.weight > 0) {
+      if (ab.id === 'offhand_strike') {
+        const freq = unit.offhandFreq ?? 'balanced';
+        const freqMult =
+          freq === 'rare' ? 0.35 : freq === 'often' ? 2.4 : freq === 'always' ? 6.0 : 1.0;
+        cand.weight *= freqMult;
+      }
       if (unit.team === 'hero' && resourceStance === 'unleash' && (ab.slotLevel >= 2 || ab.chargeKey)) {
         cand.weight *= 1.45;
       }

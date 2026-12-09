@@ -23,6 +23,10 @@ import {
   getSubclassDef,
 } from '../data/subclasses.ts';
 import { TRAITS } from '../data/traits.ts';
+import {
+  generateProceduralEpithet,
+  generateProceduralLegendaryIdentity,
+} from '../data/legendaryNames.ts';
 import { SeededRng } from './dice.ts';
 import { clamp, mod } from './rules5e.ts';
 import type {
@@ -35,6 +39,7 @@ import type {
   DamageType,
   LawAxis,
   MoralAxis,
+  OffhandFreq,
   SlotPool,
   SubclassOrigin,
   TraitId,
@@ -466,6 +471,7 @@ export const CAMP_FEAT_POOL: Array<{ id: string; label: string; summary: string 
 
 export interface HeroEquipment {
   weapon: GearItemDef | null;
+  offhand: GearItemDef | null;
   armor: GearItemDef | null;
   attunement: Array<GearItemDef | null>;
 }
@@ -510,6 +516,7 @@ export interface HeroCharacter {
   trait: TraitId;
   alignment: Alignment;
   aiBias: AiBias;
+  offhandFreq?: OffhandFreq;
   subclassSwapUsed: boolean;
   baseMaxHp: number;
   maxHp: number;
@@ -552,18 +559,18 @@ export interface BehaviorBreakdown {
 }
 
 const NAMES_BY_CLASS: Record<AnyClassId, string[]> = {
-  barbarian: ['Korg', 'Torva', 'Bruk', 'Skadi', 'Vorn', 'Grom'],
-  bard: ['Lirael', 'Dorian', 'Pip', 'Seraphina', 'Caspian', 'Mireille'],
-  cleric: ['Sister Hilde', 'Sera', 'Maren', 'Anselm', 'Caelum', 'Nadia'],
-  druid: ['Sylvan', 'Rowan', 'Bramble', 'Elara', 'Oakhart', 'Fern'],
-  fighter: ['Bram', 'Alden', 'Garrick', 'Kaelen', 'Toren', 'Vael'],
-  monk: ['Shen', 'Kaira', 'Tenzin', 'Linh', 'Vesper', 'Oren'],
-  paladin: ['Ser Cedric', 'Valeria', 'Roland', 'Aurelia', 'Cassian', 'Lyric'],
-  ranger: ['Kael', 'Faye', 'Talon', 'Brynn', 'Hawke', 'Sylvi'],
-  rogue: ['Vex', 'Lyra', 'Corvus', 'Nyx', 'Kip', 'Shade'],
-  sorcerer: ['Zariel', 'Ignis', 'Vespera', 'Cinder', 'Aelindra', 'Kaelis'],
-  warlock: ['Malakor', 'Mordecai', 'Lilith', 'Vane', 'Hester', 'Umbra'],
-  wizard: ['Ozric', 'Vaelen', 'Isolde', 'Milo', 'Orin', 'Talia'],
+  barbarian: ['Korg', 'Torva', 'Bruk', 'Skadi', 'Vorn', 'Grom', 'Ragnar', 'Haldor', 'Sigrid', 'Ulric', 'Thokk', 'Freya', 'Bjorne', 'Krag', 'Astrid', 'Drakk', 'Yrsa', 'Torin'],
+  bard: ['Lirael', 'Dorian', 'Pip', 'Seraphina', 'Caspian', 'Mireille', 'Orpheus', 'Celeste', 'Jareth', 'Thalia', 'Lysander', 'Rhiannon', 'Quentin', 'Sabine', 'Tristan', 'Ariadne', 'Leander', 'Faelar'],
+  cleric: ['Sister Hilde', 'Sera', 'Maren', 'Anselm', 'Caelum', 'Nadia', 'Gideon', 'Helena', 'Brother Tomas', 'Elowen', 'Severin', 'Amara', 'Hadrian', 'Renata', 'Octavia', 'Aldous', 'Miriam', 'Balthazar'],
+  druid: ['Sylvan', 'Rowan', 'Bramble', 'Elara', 'Oakhart', 'Fern', 'Oberon', 'Wren', 'Erevan', 'Briar', 'Moss', 'Alder', 'Thorn', 'Willow', 'Cairn', 'Linden', 'Solvig', 'Juniper'],
+  fighter: ['Bram', 'Alden', 'Garrick', 'Kaelen', 'Toren', 'Vael', 'Alaric', 'Brienne', 'Percival', 'Marcus', 'Korrin', 'Darian', 'Victor', 'Weyland', 'Ronan', 'Gwendolyn', 'Jorvik', 'Soren'],
+  monk: ['Shen', 'Kaira', 'Tenzin', 'Linh', 'Vesper', 'Oren', 'Kenshin', 'Mei-Lin', 'Sora', 'Raiden', 'Zora', 'Jian', 'Nima', 'Haru', 'Yuki', 'Daisuke', 'Ananda', 'Zephyr'],
+  paladin: ['Ser Cedric', 'Valeria', 'Roland', 'Aurelia', 'Cassian', 'Lyric', 'Alistair', 'Dame Isolde', 'Baelor', 'Evander', 'Calista', 'Lucian', 'Theron', 'Seraph', 'Justina', 'Magnus', 'Valen', 'Aurelius'],
+  ranger: ['Kael', 'Faye', 'Talon', 'Brynn', 'Hawke', 'Sylvi', 'Fenris', 'Kieran', 'Tamsin', 'Strider', 'Corin', 'Lark', 'Vane', 'Arden', 'Flint', 'Sable', 'Bramwell', 'Rook'],
+  rogue: ['Vex', 'Lyra', 'Corvus', 'Nyx', 'Kip', 'Shade', 'Silas', 'Ravenna', 'Draven', 'Cyra', 'Kestrel', 'Jinx', 'Sly', 'Vesper', 'Riven', 'Nyxen', 'Wisp', 'Cinder'],
+  sorcerer: ['Zariel', 'Ignis', 'Vespera', 'Cinder', 'Aelindra', 'Kaelis', 'Ignatius', 'Illyria', 'Phaedra', 'Xander', 'Xylia', 'Pyra', 'Tempest', 'Solara', 'Azura', 'Vortex', 'Aurelia', 'Sera'],
+  warlock: ['Malakor', 'Mordecai', 'Lilith', 'Vane', 'Hester', 'Umbra', 'Morwen', 'Yorick', 'Nikolai', 'Nerissa', 'Draven', 'Kallista', 'Marrow', 'Vexis', 'Sable', 'Azrael', 'Nox', 'Hecate'],
+  wizard: ['Ozric', 'Vaelen', 'Isolde', 'Milo', 'Orin', 'Talia', 'Alaric', 'Yennefer', 'Zoltan', 'Merlin', 'Aldus', 'Thaddeus', 'Lyssa', 'Galen', 'Elowen', 'Caelis', 'Arcturus', 'Seraiah'],
 };
 
 interface ClassSpec {
@@ -1315,7 +1322,9 @@ export function generateHero(
   const naturalLegendary = !isLegendaryRoll && stats[spec.primaryStat] >= 20;
   const naturalBonusFeat = naturalLegendary ? pickNaturalLegendaryFeat(classId, rng) : undefined;
   const naturalEpithet = naturalLegendary
-    ? NATURAL_LEGENDARY_EPITHETS[Math.floor(rng.chance() * NATURAL_LEGENDARY_EPITHETS.length)]
+    ? rng.chance() < 0.75
+      ? generateProceduralEpithet(rng, classId)
+      : NATURAL_LEGENDARY_EPITHETS[Math.floor(rng.chance() * NATURAL_LEGENDARY_EPITHETS.length)]
     : undefined;
 
   const level = Math.max(1, Math.min(12, opts.level));
@@ -1453,9 +1462,10 @@ export function generateHero(
 }
 
 /**
- * Generates a named MTG-style Legendary Recruit with a distinct epithet, signature quirk,
+ * Generates a named Legendary Recruit with a distinct epithet, signature quirk,
  * naturally high-rolled 4d6-drop-lowest stat sheet, guaranteed 20 in their class's primary stat,
- * and 1 Bonus Feat above standard level progression! Excluded from run-start starter parties.
+ * and 1 Bonus Feat above standard level progression! Uses procedural legendary name/epithet
+ * generation alongside curated iconic legends so recruits remain varied across runs.
  */
 export function generateLegendaryHero(
   rng: SeededRng,
@@ -1463,12 +1473,47 @@ export function generateLegendaryHero(
   excludeTemplateIds: string[] = [],
   hireCostBasis?: number,
 ): HeroCharacter {
-  const pool = LEGENDARY_RECRUITS.filter((t) => !excludeTemplateIds.includes(t.id));
-  const tpl =
-    pool.length > 0
-      ? pool[Math.floor(rng.chance() * pool.length)]
-      : LEGENDARY_RECRUITS[Math.floor(rng.chance() * LEGENDARY_RECRUITS.length)];
+  const curatedPool = LEGENDARY_RECRUITS.filter((t) => !excludeTemplateIds.includes(t.id));
+  const useProcedural = curatedPool.length === 0 || rng.chance() < 0.72;
 
+  if (useProcedural) {
+    const classId = ALL_CLASS_IDS[Math.floor(rng.chance() * ALL_CLASS_IDS.length)];
+    const subs = CLASS_SUBCLASSES[classId] ?? [];
+    const subclassName = subs.length > 0 ? subs[Math.floor(rng.chance() * subs.length)] : null;
+    const identity = generateProceduralLegendaryIdentity(rng, classId, excludeTemplateIds);
+    const bonusFeat = pickNaturalLegendaryFeat(classId, rng);
+    const procId = `proc_${identity.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+
+    const h = generateHero(rng, {
+      level,
+      classId,
+      idPrefix: 'legend',
+      hireCostBasis: hireCostBasis ?? Math.round((6 + level * 3) * 1.45),
+      forcedName: identity.name,
+      forcedSubclass: subclassName,
+      starterBelt: false,
+      forceOptimalPrimary: true,
+      rollMode: 'legendary',
+    });
+
+    h.isLegendary = true;
+    h.legendaryTemplateId = procId;
+    h.epithet = identity.epithet;
+    h.signatureQuirk = identity.signatureQuirk;
+    h.bonusFeat = bonusFeat;
+    if (!h.campFeats.includes(bonusFeat)) {
+      h.campFeats.push(bonusFeat);
+    }
+    const primary = CLASS_SPECS[h.classId].primaryStat;
+    h.stats[primary] = 20;
+    const sheet = computeEffectiveSheet(h);
+    h.maxHp = sheet.maxHp;
+    h.currentHp = sheet.maxHp;
+    h.subclassSwapUsed = true;
+    return h;
+  }
+
+  const tpl = curatedPool[Math.floor(rng.chance() * curatedPool.length)];
   const h = generateHero(rng, {
     level,
     classId: tpl.classId,
@@ -1499,6 +1544,10 @@ export function generateLegendaryHero(
   h.currentHp = sheet.maxHp;
   h.subclassSwapUsed = true;
   return h;
+}
+
+export function setHeroOffhandFreq(hero: HeroCharacter, freq: OffhandFreq): void {
+  hero.offhandFreq = freq;
 }
 
 /**
@@ -2218,6 +2267,7 @@ export function rerollPartyTymora(party: HeroCharacter[], rng: SeededRng): void 
 export function getEquippedItems(hero: HeroCharacter): GearItemDef[] {
   const list: GearItemDef[] = [];
   if (hero.equipment.weapon) list.push(hero.equipment.weapon);
+  if (hero.equipment.offhand) list.push(hero.equipment.offhand);
   if (hero.equipment.armor) list.push(hero.equipment.armor);
   for (const att of hero.equipment.attunement) {
     if (att) list.push(att);
@@ -2238,6 +2288,14 @@ export function computeEffectiveSheet(
   const hasMoradin = blessings.includes('moradin_anvil_heart');
   const subDef = getSubclassDef(hero.subclassName);
   const quirks = hero.quirks ?? [];
+
+  for (const item of items) {
+    if (item.bonuses.statBonuses) {
+      for (const [k, delta] of Object.entries(item.bonuses.statBonuses) as Array<[AbilityScore, number]>) {
+        if (delta) stats[k] = Math.min(20, stats[k] + delta);
+      }
+    }
+  }
 
   for (const item of items) {
     if (item.bonuses.setStat) {
@@ -2341,7 +2399,8 @@ export function computeEffectiveSheet(
       : 0;
   const durableHpBonus = hero.campFeats.includes('Durable') ? hero.level : 0;
   const subHpBonus = (subDef?.hpPerLevelBonus ?? 0) * hero.level;
-  let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus + durableHpBonus + subHpBonus);
+  const itemMaxHpBonus = items.reduce((sum, it) => sum + (it.bonuses.maxHpBonus ?? 0), 0);
+  let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus + durableHpBonus + subHpBonus + itemMaxHpBonus);
   if (hasLoviatar) {
     maxHp = Math.max(8, Math.round(maxHp * 0.85));
   }
@@ -2364,7 +2423,11 @@ export function computeEffectiveSheet(
     saveBonus += item.bonuses.saveBonus ?? 0;
     initBonus += item.bonuses.initBonus ?? 0;
     spellDcBonus += item.bonuses.spellDcBonus ?? 0;
-    if (item.slot === 'attunement' || item.id === 'staff_of_healing' || item.id === 'plus1_quarterstaff') {
+    spellAttackBonus += item.bonuses.spellAttackBonus ?? 0;
+    if (
+      item.bonuses.spellAttackBonus === undefined &&
+      (item.slot === 'attunement' || item.id === 'staff_of_healing' || item.id === 'plus1_quarterstaff')
+    ) {
       spellAttackBonus += item.bonuses.attackBonus ?? 0;
     }
   }
@@ -2455,10 +2518,19 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
 
   let wepAtkBonus = hero.campFeats.includes('Lucky') ? 1 : 0;
   let wepDmgBonus = 0;
+  let itemCritMin = 20;
   for (const item of items) {
-    if (item.slot === 'weapon' || item.bonuses.specialEffect === 'quiver_infinite_stars') {
-      wepAtkBonus += item.bonuses.attackBonus ?? 0;
-      wepDmgBonus += item.bonuses.damageBonus ?? 0;
+    if (item.slot !== 'offhand') {
+      if (item.slot === 'weapon' || item.bonuses.damageBonus || item.bonuses.specialEffect === 'quiver_infinite_stars' || (item.slot === 'attunement' && item.bonuses.attackBonus && !item.bonuses.suppressMelee && item.bonuses.spellDcBonus === undefined)) {
+        wepAtkBonus += item.bonuses.attackBonus ?? 0;
+        wepDmgBonus += item.bonuses.damageBonus ?? 0;
+      } else if (item.slot === 'armor' && (item.bonuses.attackBonus || item.bonuses.damageBonus)) {
+        wepAtkBonus += item.bonuses.attackBonus ?? 0;
+        wepDmgBonus += item.bonuses.damageBonus ?? 0;
+      }
+    }
+    if (item.bonuses.critMin && item.bonuses.critMin < itemCritMin) {
+      itemCritMin = item.bonuses.critMin;
     }
   }
   if (
@@ -2503,8 +2575,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         ? 2
         : 1;
   const subCrit = getSubclassDef(hero.subclassName)?.critThreshold;
-  const critMin =
-    subCrit === 19 || hasLucky ? 19 : 20;
+  const critMin = Math.min(itemCritMin, subCrit === 19 || hasLucky ? 19 : 20);
 
   const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -3261,6 +3332,61 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     });
   }
 
+  // Off-Hand Weapon Bonus Action Strike (frequency governed by Camp Site offhandFreq setting)
+  const offhand = hero.equipment.offhand;
+  if (offhand && (offhand.isOffhandWeapon || offhand.offhandCapable || offhand.slot === 'weapon')) {
+    const isOffRanged = Boolean(offhand.offhandRangeFt && offhand.offhandRangeFt > 10);
+    const offRange = offhand.offhandRangeFt ?? 5;
+    const offDie = offhand.offhandDamageDice ?? '1d6';
+    const offDmgType: DamageType = offhand.offhandDamageType ?? 'slashing';
+    const offStatMod = isOffRanged
+      ? Math.max(dexMod, castMod)
+      : Math.max(strMod, dexMod);
+    const hasTwf =
+      hero.fightingStyle === 'Two-Weapon Fighting' || hero.campFeats.includes('Dual Wielder');
+    const offBonusAtk =
+      items.reduce((s, it) => s + (it.bonuses.offhandAttackBonus ?? 0), 0) +
+      (offhand.slot === 'weapon' ? (offhand.bonuses.attackBonus ?? 0) : 0);
+    const offBonusDmg =
+      items.reduce((s, it) => s + (it.bonuses.offhandDamageBonus ?? 0), 0) +
+      (offhand.slot === 'weapon' ? (offhand.bonuses.damageBonus ?? 0) : 0) +
+      (hasTwf ? Math.max(0, offStatMod) : 0);
+    const offProfPenalty =
+      offhand.proficiencyReq &&
+      !offhand.universalMastery &&
+      !hero.proficiencies.includes(offhand.proficiencyReq)
+        ? sheet.profBonus
+        : 0;
+    const offAtk = sheet.profBonus + offStatMod + offBonusAtk - offProfPenalty;
+    const offCritMin = Math.min(
+      critMin,
+      ...items.map((it) => it.bonuses.offhandCritMin ?? 20),
+    );
+    const dmgExpr = offBonusDmg !== 0 ? `${offDie}${fmtMod(offBonusDmg)}` : offDie;
+    list.push({
+      id: 'offhand_strike',
+      name: `${offhand.name} (Off-Hand)`,
+      kind: 'weapon',
+      economy: 'bonus',
+      slotLevel: 0,
+      rangeFt: offRange,
+      reachFt: isOffRanged ? 0 : offRange,
+      isRanged: isOffRanged,
+      concentration: false,
+      windup: 0,
+      targeting: 'enemy',
+      tags: ['damage', 'finisher'],
+      baseWeight: 9.5,
+      avgDmg: 3.5 + Math.max(0, offBonusDmg),
+      effect: isOffRanged ? 'ranged_attack' : 'melee_attack',
+      attackBonus: offAtk,
+      damageDice: dmgExpr,
+      damageType: offDmgType,
+      critMin: offCritMin,
+      description: `Off-Hand Bonus Action (${isOffRanged ? `Ranged ${offRange} ft` : `Melee ${offRange} ft`}), +${offAtk} to hit, ${dmgExpr} ${offDmgType}.${hasTwf ? ' (Two-Weapon Fighting mod applied)' : ''}`,
+    });
+  }
+
   return list.filter((ab) => !hero.trimmedAbilityIds.includes(ab.id));
 }
 
@@ -3378,6 +3504,7 @@ export function heroToCombatUnit(
   const raceDef = RACES[hero.raceId];
   const speedBonus =
     (items.some((i) => i.id === 'boots_of_striding') ? 5 : 0) +
+    items.reduce((s, it) => s + (it.bonuses.speedBonusFt ?? 0), 0) +
     (subDef?.speedBonusFt ?? 0) +
     (hero.campFeats.includes('Mobile') ? 10 : 0) +
     (quirks.includes('iron_lunged') ? 10 : 0);
@@ -3385,7 +3512,7 @@ export function heroToCombatUnit(
   const healMult =
     items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1) *
     (bg.downedHealWeightMult ?? 1);
-  const extraDiceItem = items.find((i) => i.bonuses.extraDamageDice);
+  const extraDiceItem = items.find((i) => i.slot !== 'offhand' && i.bonuses.extraDamageDice) ?? items.find((i) => i.bonuses.extraDamageDice);
   const legendaryEffects = items
     .map((i) => i.bonuses.specialEffect)
     .filter((e): e is NonNullable<typeof e> => Boolean(e));
@@ -3406,12 +3533,18 @@ export function heroToCombatUnit(
       : sheet.maxHp;
   const startTempHp =
     (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0 ? hero.tempHpFights.amount : 0) +
+    items.reduce((s, it) => s + (it.bonuses.startTempHp ?? 0), 0) +
     (blessings.includes('asc_domain_aegis') ? 12 : 0) +
     (subDef?.startTempHp ?? 0);
 
   const resSet = new Set<DamageType>(subDef?.resistanceTypes ?? []);
   if (raceDef?.resistances) {
     for (const r of raceDef.resistances) resSet.add(r);
+  }
+  for (const it of items) {
+    if (it.bonuses.resistances) {
+      for (const r of it.bonuses.resistances) resSet.add(r);
+    }
   }
   if (hero.campFeats.includes('Gift of the Chromatic Dragon')) {
     resSet.add('fire');
@@ -3420,9 +3553,35 @@ export function heroToCombatUnit(
   }
   const resistances: DamageType[] = Array.from(resSet);
 
+  const itemActionSpeedMult = items.reduce(
+    (m, it) => m * (it.bonuses.actionSpeedMult ?? 1),
+    1,
+  );
   const featCadenceMult =
     (hero.campFeats.includes('Metamagic Adept') ? 0.92 : 1) *
-    (hero.campFeats.includes('Crossbow Expert') ? 0.92 : 1);
+    (hero.campFeats.includes('Crossbow Expert') ? 0.92 : 1) *
+    Math.max(0.65, itemActionSpeedMult);
+
+  const lifestealPct = Math.min(0.45, items.reduce((s, it) => s + (it.bonuses.lifestealPct ?? 0), 0));
+  const regenPerCycle = items.reduce((s, it) => s + (it.bonuses.regenPerCycle ?? 0), 0);
+  const thornsItem = items.find((it) => (it.bonuses.thornsDamage ?? 0) > 0);
+  const thornsDamage = items.reduce((s, it) => s + (it.bonuses.thornsDamage ?? 0), 0);
+  const onHitStatuses = items
+    .filter((it) => it.slot !== 'offhand' && it.bonuses.onHitStatus)
+    .map((it) => it.bonuses.onHitStatus!);
+  const spellDamageBonus = items.reduce((s, it) => s + (it.bonuses.spellDamageBonus ?? 0), 0);
+  const healingBonus = items.reduce((s, it) => s + (it.bonuses.healingBonus ?? 0), 0);
+  const killActionSurge = Math.min(0.85, items.reduce((s, it) => s + (it.bonuses.killActionSurge ?? 0), 0));
+  const killHeal = items.reduce((s, it) => s + (it.bonuses.killHeal ?? 0), 0);
+  const spellSlotRefundChance = Math.min(0.65, items.reduce((s, it) => s + (it.bonuses.spellSlotRefundChance ?? 0), 0));
+  const bonusDamageVsStatuses = items
+    .map((it) => it.bonuses.bonusDamageVsStatus)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const critExtraItem = items.find((it) => it.bonuses.critExtraDice);
+  const critImmune = items.some((it) => it.bonuses.critImmune);
+  const auraAllyAc = items.reduce((s, it) => s + (it.bonuses.auraAllyAc ?? 0), 0);
+  const auraAllyDamage = items.reduce((s, it) => s + (it.bonuses.auraAllyDamage ?? 0), 0);
+  const offhand = hero.equipment.offhand;
 
   return {
     id: hero.id,
@@ -3446,7 +3605,7 @@ export function heroToCombatUnit(
     facing: Math.PI,
     state: 'idle',
     timer: 0,
-    basePeriod: basePeriod * featCadenceMult,
+    basePeriod: Math.max(2.0, basePeriod * featCadenceMult),
     slots,
     concentration: null,
     reactionAvailable: true,
@@ -3557,6 +3716,26 @@ export function heroToCombatUnit(
     raceId: hero.raceId,
     skills: hero.skills ? [...hero.skills] : undefined,
     expertise: hero.expertise ? [...hero.expertise] : undefined,
+    offhandFreq: hero.offhandFreq ?? 'balanced',
+    offhandExtraDmgDice: offhand?.bonuses.extraDamageDice,
+    offhandExtraDmgType: offhand?.bonuses.extraDamageType,
+    offhandCritMin: offhand?.bonuses.offhandCritMin,
+    offhandOnHitStatus: offhand?.bonuses.onHitStatus,
+    lifestealPct: lifestealPct > 0 ? lifestealPct : undefined,
+    regenPerCycle: regenPerCycle > 0 ? regenPerCycle : undefined,
+    thornsDamage: thornsDamage > 0 ? thornsDamage : undefined,
+    thornsDamageType: thornsItem?.bonuses.thornsDamageType,
+    onHitStatuses: onHitStatuses.length > 0 ? onHitStatuses : undefined,
+    spellDamageBonus: spellDamageBonus > 0 ? spellDamageBonus : undefined,
+    healingBonus: healingBonus > 0 ? healingBonus : undefined,
+    killActionSurge: killActionSurge > 0 ? killActionSurge : undefined,
+    killHeal: killHeal > 0 ? killHeal : undefined,
+    spellSlotRefundChance: spellSlotRefundChance > 0 ? spellSlotRefundChance : undefined,
+    bonusDamageVsStatuses: bonusDamageVsStatuses.length > 0 ? bonusDamageVsStatuses : undefined,
+    critExtraDice: critExtraItem?.bonuses.critExtraDice,
+    critImmune: critImmune || undefined,
+    auraAllyAc: auraAllyAc > 0 ? auraAllyAc : undefined,
+    auraAllyDamage: auraAllyDamage > 0 ? auraAllyDamage : undefined,
     relentlessEnduranceUsed: false,
     bahamutSwapUsed: false,
   };

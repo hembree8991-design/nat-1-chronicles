@@ -1,4 +1,5 @@
 import { alignmentLabel } from '../data/alignments.ts';
+import { ENEMY_TRAIT_META } from '../data/enemies.ts';
 import { TRAITS } from '../data/traits.ts';
 import { predictInitialTarget, previewActionOdds } from '../sim/ai.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
@@ -71,10 +72,27 @@ export class DossierUI {
       const absHtml = unit.abilities
         .map((a) => `<li><strong>${a.name}</strong>: ${a.description}</li>`)
         .join('');
+      const vulnHtml = unit.vulnerabilities?.length
+        ? `<div style="font-size:10px; margin-top:3px;"><strong>Weak (2×):</strong> ${unit.vulnerabilities.map((v) => v.toUpperCase()).join(', ')}</div>`
+        : '';
+      const resParts = [
+        ...(unit.immunities ?? []).map((x) => `${x.toUpperCase()} (IMM)`),
+        ...(unit.resistances ?? []).map((x) => `${x.toUpperCase()} (½×)`),
+      ];
+      const resHtml = resParts.length
+        ? `<div style="font-size:10px; margin-top:2px;"><strong>Resists:</strong> ${resParts.join(', ')}</div>`
+        : '';
+      const traitsHtml = unit.enemyTraits?.length
+        ? `<div style="font-size:10px; margin-top:3px;"><strong>Strengths:</strong> ${unit.enemyTraits.map((t) => ENEMY_TRAIT_META[t]?.label ?? t).join(' · ')}</div>`
+        : '';
+      const noteHtml = unit.tacticalNote
+        ? `<div style="font-size:9.5px; margin-top:2px; font-style:italic;">${unit.tacticalNote}</div>`
+        : '';
       extraHtml = `
         <div style="margin-top:4px; font-size:10px; color:var(--crimson); font-weight:700;">
           Initial Target Intent: ${tgt ? tgt.name : 'Nearest Hero'}
         </div>
+        ${vulnHtml}${resHtml}${traitsHtml}${noteHtml}
         <ul class="dossier-abilities">${absHtml}</ul>
       `;
     }
