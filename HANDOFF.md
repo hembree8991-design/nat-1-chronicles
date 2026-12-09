@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 7.3 — Complete Handwritten Black-Ink Font & Bubble Redo (`Caveat` + `Patrick Hand`, Pure `#000000` Ink, Clean Paper Bubbles with Solid Black Borders, Zero Red-Bubble White Text & Zero Grey Text)** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean bundle); decoupling check (`0` violations); zero `assets/` URLs in bundled CSS |
+| **Current Milestone** | **Milestone 7.4 — 12 Distinct Party Member Character Models (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard` bespoke sprites, animations, portraits, class ground rings, formations & AI wiring)** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed, incl. 12 distinct party visualKind & formation checks); `npm run build` (clean bundle); decoupling check (`0` violations) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-08 |
 
@@ -51,6 +51,24 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-08 — Milestone 7.4: 12 Distinct Party Member Character Models (`main`)
+- **Expanded `VisualKind` & 12-Class Model Mapping (`src/sim/types.ts`, `src/sim/characterGen.ts`):**
+  - Expanded `VisualKind` from 4 shared hero sprites (`fighter`, `cleric`, `rogue`, `wizard`) to all **12 individual D&D classes**: `barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, and `wizard`.
+  - Updated `CLASS_SPECS` so every party member class spawns, swaps, drafts, recruits, and renders with its own dedicated character model and 32x32 portrait across combat, Tavern Draft, Town/Waystation, Reserve Bench, Recruitment, HUD, and Run Summary.
+- **8 New Bespoke 24x24 Pixel-Art Hero Models (`src/render/spriteFactory.ts`):**
+  - Added full `idle0`, `idle1`, `attack`, `cast`, `downed`, mirrored-facing textures, and portraits for all 8 expanded classes alongside the classic `fighter`, `cleric`, `rogue`, and `wizard`:
+    - **Barbarian:** Horned iron helm, fur mantle & kilt, crimson war-paint, double-headed greataxe (cleave & rage animations).
+    - **Paladin:** Ivory & gold plate with crimson cape, winged golden greathelm, radiant sun shield, golden warhammer.
+    - **Bard:** Magenta doublet, billowing teal capelet, wide-brimmed feathered cavalier hat, wooden lute (with floating music notes on cast & rapier thrust on attack).
+    - **Druid:** Moss-green & bark robes, branching stag antler headdress, living-wood blooming nature staff & thorn whip.
+    - **Monk:** Saffron gi, maroon sash, prayer beads, topknot & fluttering crimson headband, ki-blazing fists.
+    - **Ranger:** Forest-green hood, russet leather jerkin, feathered back quiver, drawn recurve longbow (now also fires arrows instead of daggers in combat).
+    - **Sorcerer:** Flared high-collar crimson/obsidian coat, glowing amber eyes, windswept flame-tipped hair, bare fire-blazing hands.
+    - **Warlock:** Horned shadow cowl with glowing eldritch eyes, midnight rune-stole, floating pact grimoire, crackling eldritch rod.
+- **Class Rings, Formations & AI Parity (`src/render/unitView.ts`, `src/data/formations.ts`, `src/sim/ai.ts`, `src/sim/combatEngine.ts`, `scripts/simSmoke.ts`):**
+  - Assigned all 12 classes distinct diegetic ground ring colors in `classRingColor()`.
+  - Mapped all 12 hero `visualKind`s in `FORMATIONS` (`2F2B`, `1T3B`, `SPREAD`), preserved Haste AI priority across all 6 martial and 3 support classes in `src/sim/ai.ts`, updated skirmisher disengage step direction for `rogue`/`monk`/`ranger`, and added automated 12-model + formation coverage assertions in `scripts/simSmoke.ts`.
 
 ### 2026-12-08 — Milestone 7.3: Complete Handwritten Black-Ink Font & Bubble Redo + Browser Force-Dark-Mode Opt-Out (`main`)
 - **Fixed Browser Auto Dark Mode / Force Dark Mode Color Inversion (`index.html`, `src/style.css`):**
@@ -304,9 +322,11 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 6.2 — Universal Paper UI (`character_sheet.jpg`), Full-Screen Map Scroll (`map.png`), Zero Digital Lines, 1 Spell Drop / Town Visit & Natural Class Subclasses Only**
 - [x] **Milestone 7 — Pure Black Ink (`#000000`) Typography, 9 Act 1–3 Combat Arenas (`public/assets/sprites/arenas/`), 34 Starting Gods (inc. Ao's Mortal Avatar Custom Sheet + 2-Fight Gold Tithe), 90 Non-Repeating Events (30/Act), Smart 5e Auto Level-Up, Flat 15% Shop Legendary Recruit Rate & Expanded Enemy/Encounter Variety**
 - [x] **Milestone 7.2 — Pure Black Ink Only (`#000000`, Removed Grey Text / Ink Shader Option), Solid Black Borders on All Buttons/Bubbles/Cards/Dividers Across Main Menu & Town, and Town Hero Level-Up Card AI Bias Overflow Fix**
-- [x] `npm run typecheck`, `npm test`, `npm run build`, decoupling check (`0` violations), and zero `assets/` CSS URL check passing (`0` errors)
+- [x] **Milestone 7.3 — Handwritten `Caveat` + `Patrick Hand` Black-Ink Redo & Browser Force-Dark-Mode Opt-Out (`color-scheme: light only`, `darkreader-lock`)**
+- [x] **Milestone 7.4 — 12 Distinct Party Member Character Models (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) with Unique Sprites, Poses, Portraits, Ground Rings & Formation/AI Parity**
+- [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 7.2 (pure `#000000` black text & crisp solid black button/bubble/card borders on Main Menu & Town, zero overflow on Town hero level-up cards' Aggressive/Balanced/Protective buttons, plus Milestone 7 arenas, gods, events & auto level-up) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 7.4 (all 12 distinct party member sprites, animations, portraits, and class ground rings across Tavern Draft, Combat, Bench, Town & Dioramas) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -314,12 +334,10 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify pure `#000000` black text (no grey text or ink-shade slider) and crisp solid `#000000` black borders on all buttons, bubbles, badges, cards, modals, and dividers across Main Menu, Town, `[I]` Character Sheets, Map, Event modals, and Combat HUD.
-   - Verify Town hero level-up cards keep the `Aggressive` / `Balanced` / `Protective` AI Bias buttons and header action buttons cleanly contained inside each card with zero overflow into adjacent cards.
-   - Verify all 9 Act 1–3 arenas, **Ao, The Incarnate Overgod** custom 5e Mortal Avatar sheet, Smart **Auto Level-Up**, flat 15% Town Tavern Legendary rate, and expanded 34-god Pantheon & 90-event pool.
+   - Verify all 12 party classes (`Barbarian`, `Bard`, `Cleric`, `Druid`, `Fighter`, `Monk`, `Paladin`, `Ranger`, `Rogue`, `Sorcerer`, `Warlock`, `Wizard`) render with unique pixel-art sprites, idle/attack/cast/downed animations, portraits, and class ground rings across Tavern Draft, Town/Waystation, Bench Drawer, Recruitment, and Combat.
+   - Verify pure `#000000` black handwritten text and crisp solid black borders across all screens, plus Milestone 7 arenas, gods, events & auto level-up.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Prune/rebalance any newly added gods or events based on player playtesting feedback.
-   - Bespoke pixel sprites for all 8 expanded classes (`barbarian`, `bard`, `druid`, `monk`, `paladin`, `ranger`, `sorcerer`, `warlock`).
    - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.
 
 

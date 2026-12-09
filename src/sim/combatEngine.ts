@@ -2426,7 +2426,9 @@ export class CombatEngine {
           style: 'normal',
         });
         // Immediate tactical step away or toward flank
-        const dirX = unit.team === 'hero' ? (unit.visualKind === 'rogue' ? -6 : 6) : -8;
+        const isSkirmisher =
+          unit.visualKind === 'rogue' || unit.visualKind === 'monk' || unit.visualKind === 'ranger';
+        const dirX = unit.team === 'hero' ? (isSkirmisher ? -6 : 6) : -8;
         unit.pos.x = clamp(unit.pos.x + dirX, -56, 56);
         break;
       }

@@ -16,9 +16,17 @@ function classRingColor(unit: Unit): number {
     return unit.isBoss ? 0xf59e0b : 0xef4444;
   }
   const map: Partial<Record<VisualKind, number>> = {
-    fighter: 0x60a5fa,
+    barbarian: 0xf97316,
+    bard: 0xf472b6,
     cleric: 0xfbbf24,
+    druid: 0x4ade80,
+    fighter: 0x60a5fa,
+    monk: 0xf59e0b,
+    paladin: 0xfef08a,
+    ranger: 0x16a34a,
     rogue: 0x34d399,
+    sorcerer: 0xef4444,
+    warlock: 0xc026d3,
     wizard: 0xa78bfa,
   };
   return map[unit.visualKind] ?? 0x60a5fa;

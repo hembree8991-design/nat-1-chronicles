@@ -491,7 +491,7 @@ interface ClassSpec {
 
 export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
   barbarian: {
-    visualKind: 'fighter',
+    visualKind: 'barbarian',
     archetype: 'frontliner',
     hitDie: 12,
     hpPerLvl: 7,
@@ -505,7 +505,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: [],
   },
   bard: {
-    visualKind: 'cleric',
+    visualKind: 'bard',
     archetype: 'support',
     hitDie: 8,
     hpPerLvl: 5,
@@ -533,7 +533,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: ['sacred_flame', 'cure_wounds', 'healing_word', 'bless', 'spiritual_weapon'],
   },
   druid: {
-    visualKind: 'cleric',
+    visualKind: 'druid',
     archetype: 'support',
     hitDie: 8,
     hpPerLvl: 5,
@@ -562,7 +562,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: [],
   },
   monk: {
-    visualKind: 'rogue',
+    visualKind: 'monk',
     archetype: 'skirmisher',
     hitDie: 8,
     hpPerLvl: 5,
@@ -576,7 +576,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: [],
   },
   paladin: {
-    visualKind: 'fighter',
+    visualKind: 'paladin',
     archetype: 'frontliner',
     hitDie: 10,
     hpPerLvl: 6,
@@ -591,7 +591,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: ['bless', 'cure_wounds', 'shield'],
   },
   ranger: {
-    visualKind: 'rogue',
+    visualKind: 'ranger',
     archetype: 'skirmisher',
     hitDie: 10,
     hpPerLvl: 6,
@@ -620,7 +620,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: [],
   },
   sorcerer: {
-    visualKind: 'wizard',
+    visualKind: 'sorcerer',
     archetype: 'caster',
     hitDie: 6,
     hpPerLvl: 4,
@@ -634,7 +634,7 @@ export const CLASS_SPECS: Record<AnyClassId, ClassSpec> = {
     defaultSpellsL3: ['fire_bolt', 'ray_of_frost', 'magic_missile', 'shield', 'shatter'],
   },
   warlock: {
-    visualKind: 'wizard',
+    visualKind: 'warlock',
     archetype: 'caster',
     hitDie: 8,
     hpPerLvl: 5,

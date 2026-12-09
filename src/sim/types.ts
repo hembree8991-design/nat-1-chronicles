@@ -49,9 +49,17 @@ export type Archetype =
   | 'boss';
 
 export type VisualKind =
-  | 'fighter'
+  | 'barbarian'
+  | 'bard'
   | 'cleric'
+  | 'druid'
+  | 'fighter'
+  | 'monk'
+  | 'paladin'
+  | 'ranger'
   | 'rogue'
+  | 'sorcerer'
+  | 'warlock'
   | 'wizard'
   | 'goblin_bruiser'
   | 'goblin_archer'

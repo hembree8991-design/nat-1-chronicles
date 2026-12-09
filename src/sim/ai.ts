@@ -436,9 +436,20 @@ function scoreAbilityCandidate(
       for (const ally of candidates) {
         let w = ab.baseWeight;
         w *= getTraitTagMultiplier(unit, ab);
-        if (ally.visualKind === 'fighter' || ally.visualKind === 'rogue') {
+        if (
+          ally.visualKind === 'fighter' ||
+          ally.visualKind === 'barbarian' ||
+          ally.visualKind === 'paladin' ||
+          ally.visualKind === 'rogue' ||
+          ally.visualKind === 'monk' ||
+          ally.visualKind === 'ranger'
+        ) {
           w *= 2.2;
-        } else if (ally.visualKind === 'cleric') {
+        } else if (
+          ally.visualKind === 'cleric' ||
+          ally.visualKind === 'druid' ||
+          ally.visualKind === 'bard'
+        ) {
           w *= 0.6;
         } else {
           w *= 0.2;

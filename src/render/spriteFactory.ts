@@ -180,6 +180,378 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       break;
     }
 
+    case 'barbarian': {
+      const skinBarb = '#d9956a';
+      const furDark = '#6b4423';
+      const furLight = '#a16207';
+      const iron = '#475569';
+      // Sturdy Boots & Fur Kilt
+      p.rect(7, 19, 3, 4, boot);
+      p.rect(13, 19, 3, 4, boot);
+      p.rect(7 + lunge, 17 + drop, 9, 3, furDark);
+      p.rect(10 + lunge, 17 + drop, 3, 2, '#d97706'); // bronze buckle
+      // Bare Muscular Torso, Fur Mantle & Crimson War-Paint
+      p.rect(6 + lunge, 11 + drop, 11, 6, skinBarb);
+      p.rect(5 + lunge, 10 + drop, 5, 4, furDark);
+      p.rect(6 + lunge, 10 + drop, 3, 2, furLight);
+      p.rect(11 + lunge, 12 + drop, 4, 1, '#dc2626');
+      p.rect(12 + lunge, 14 + drop, 3, 1, '#dc2626');
+      // Head, Wild Beard & Horned Iron Helm
+      p.rect(8 + lunge, 5 + drop, 7, 6, skinBarb);
+      p.rect(8 + lunge, 4 + drop, 7, 3, iron);
+      p.px(11 + lunge, 5 + drop, gold);
+      p.rect(6 + lunge, 3 + drop, 2, 2, '#f8fafc'); // left horn
+      p.px(5 + lunge, 2 + drop, '#f8fafc');
+      p.rect(15 + lunge, 3 + drop, 2, 2, '#f8fafc'); // right horn
+      p.px(17 + lunge, 2 + drop, '#f8fafc');
+      p.px(13 + lunge, 7 + drop, '#1e293b');
+      p.rect(9 + lunge, 9 + drop, 6, 2, '#451a03'); // wild beard
+      // Giant Double-Headed Greataxe
+      if (pose === 'attack') {
+        p.rect(14, 13, 7, 2, wood);
+        p.rect(18, 9, 4, 9, '#cbd5e1');
+        p.rect(21, 10, 1, 7, '#f8fafc');
+        p.px(20, 11, '#ef4444');
+      } else if (cast) {
+        p.rect(17, 6, 2, 13, wood);
+        p.rect(15, 2, 6, 5, '#cbd5e1');
+        p.rect(20, 3, 1, 3, '#f8fafc');
+        p.rect(4, 7, 2, 2, '#ef4444');
+        p.rect(16, 1, 2, 1, '#fca5a5');
+      } else {
+        p.rect(17, 7 + drop, 2, 14, wood);
+        p.rect(15, 6 + drop, 6, 6, '#cbd5e1');
+        p.rect(20, 7 + drop, 1, 4, '#f8fafc');
+        p.rect(15, 7 + drop, 1, 4, '#94a3b8');
+      }
+      break;
+    }
+
+    case 'paladin': {
+      const ivory = '#f1f5f9';
+      const goldPlate = '#eab308';
+      const radiant = '#fef08a';
+      // Silver-Gold Greaves
+      p.rect(8, 19, 3, 4, '#cbd5e1');
+      p.rect(13, 19, 3, 4, '#cbd5e1');
+      p.rect(8, 19, 3, 1, goldPlate);
+      p.rect(13, 19, 3, 1, goldPlate);
+      // Crimson Cape behind back
+      p.rect(5 + lunge, 12 + drop, 3, 9, '#9f1239');
+      // Ivory & Gold Plate Torso with Sunburst Crest
+      p.rect(7 + lunge, 11 + drop, 10, 8, ivory);
+      p.rect(6 + lunge, 11 + drop, 3, 3, goldPlate);
+      p.rect(15 + lunge, 11 + drop, 3, 3, goldPlate);
+      p.rect(10 + lunge, 12 + drop, 4, 6, goldPlate);
+      p.rect(11 + lunge, 13 + drop, 2, 4, radiant);
+      // Winged Golden Greathelm
+      p.rect(8 + lunge, 4 + drop, 8, 7, goldPlate);
+      p.rect(11 + lunge, 3 + drop, 2, 4, '#fef9c3');
+      p.rect(6 + lunge, 3 + drop, 2, 3, '#f8fafc'); // left wing fin
+      p.px(5 + lunge, 2 + drop, '#f8fafc');
+      p.rect(16 + lunge, 3 + drop, 2, 3, '#f8fafc'); // right wing fin
+      p.rect(10 + lunge, 7 + drop, 5, 2, '#1e293b');
+      p.px(11 + lunge, 7 + drop, radiant);
+      p.px(14 + lunge, 7 + drop, radiant);
+      // Radiant Sun Shield (left)
+      p.rect(3 + lunge, 11 + drop, 4, 8, '#f8fafc');
+      p.rect(4 + lunge, 12 + drop, 2, 6, goldPlate);
+      p.rect(3 + lunge, 14 + drop, 4, 2, goldPlate);
+      // Golden Warhammer (right)
+      if (pose === 'attack') {
+        p.rect(15, 13, 5, 2, wood);
+        p.rect(19, 10, 4, 7, '#facc15');
+        p.rect(22, 11, 1, 5, '#ffffff');
+      } else if (cast) {
+        p.rect(18, 7, 2, 10, wood);
+        p.rect(16, 3, 6, 4, radiant);
+        p.rect(4, 6, 2, 2, radiant);
+        p.rect(18, 1, 2, 2, '#ffffff');
+      } else {
+        p.rect(18, 8 + drop, 2, 12, wood);
+        p.rect(16, 5 + drop, 6, 4, goldPlate);
+        p.rect(17, 6 + drop, 4, 1, radiant);
+      }
+      break;
+    }
+
+    case 'bard': {
+      const doublet = '#be185d';
+      const teal = '#0d9488';
+      const tealBright = '#14b8a6';
+      // Cuffed Plum Boots
+      p.rect(8, 19, 3, 4, '#3b0764');
+      p.rect(13, 19, 3, 4, '#3b0764');
+      p.rect(8, 19, 3, 1, '#f59e0b');
+      p.rect(13, 19, 3, 1, '#f59e0b');
+      // Flowing Teal Capelet
+      p.rect(4 + lunge, 11 + drop, 4, 8, '#0f766e');
+      p.rect(5 + lunge, 12 + drop, 2, 6, tealBright);
+      // Magenta Doublet & Ruffled Collar
+      p.rect(7 + lunge, 11 + drop, 10, 8, doublet);
+      p.rect(9 + lunge, 11 + drop, 6, 2, '#fef3c7');
+      p.px(12 + lunge, 14 + drop, gold);
+      p.px(12 + lunge, 16 + drop, gold);
+      p.rect(7 + lunge, 17 + drop, 10, 1, '#451a03');
+      // Head & Jaunty Feathered Cavalier Hat
+      p.rect(9 + lunge, 6 + drop, 6, 5, skinHero);
+      p.px(11 + lunge, 8 + drop, '#1e293b');
+      p.px(14 + lunge, 8 + drop, '#1e293b');
+      p.rect(12 + lunge, 10 + drop, 2, 1, '#b45309');
+      p.rect(5 + lunge, 5 + drop, 14, 2, teal); // wide brim
+      p.rect(7 + lunge, 3 + drop, 9, 2, tealBright); // crown
+      p.rect(8 + lunge, 4 + drop, 7, 1, gold); // hatband
+      p.rect(4 + lunge, 2 + drop, 4, 2, '#fef3c7'); // sweeping plume
+      p.rect(2 + lunge, 1 + drop, 3, 2, '#f9a8d4');
+      // Lute & Rapier Flourish
+      if (pose === 'attack') {
+        p.rect(9, 14, 4, 4, '#d97706');
+        p.rect(15, 12, 2, 3, gold);
+        p.rect(16, 13, 7, 1, '#f8fafc');
+      } else if (cast) {
+        p.rect(14, 11 + drop, 5, 5, '#d97706');
+        p.px(16, 13 + drop, '#451a03');
+        p.rect(18, 7 + drop, 2, 5, '#78350f');
+        p.rect(4, 7, 2, 2, '#fde047');
+        p.px(5, 5, '#fde047');
+        p.rect(19, 3, 2, 2, '#2dd4bf');
+        p.px(20, 2, '#2dd4bf');
+      } else {
+        p.rect(13 + lunge, 13 + drop, 5, 5, '#d97706');
+        p.rect(14 + lunge, 14 + drop, 3, 3, '#f59e0b');
+        p.px(15 + lunge, 15 + drop, '#451a03');
+        p.rect(17 + lunge, 9 + drop, 2, 5, '#78350f');
+        p.rect(18 + lunge, 8 + drop, 2, 2, '#fef3c7');
+      }
+      break;
+    }
+
+    case 'druid': {
+      const mossDark = '#166534';
+      const mossMid = '#15803d';
+      const bark = '#713f12';
+      const antler = '#d6c7a9';
+      // Moss-Green Robes & Leafy Bark Mantle
+      p.rect(7 + lunge, 12 + drop, 10, 11, mossDark);
+      p.rect(6 + lunge, 11 + drop, 12, 4, bark);
+      p.rect(7 + lunge, 14 + drop, 10, 1, '#4ade80');
+      p.rect(10 + lunge, 15 + drop, 4, 7, mossMid);
+      p.rect(7 + lunge, 21, 10, 2, '#451a03');
+      // Head, Leaf Wreath & Branching Stag Antlers
+      p.rect(9 + lunge, 6 + drop, 6, 5, skinHero);
+      p.px(11 + lunge, 8 + drop, '#14532d');
+      p.px(14 + lunge, 8 + drop, '#14532d');
+      p.rect(8 + lunge, 5 + drop, 8, 2, mossMid);
+      p.px(10 + lunge, 5 + drop, '#4ade80');
+      p.px(13 + lunge, 5 + drop, '#4ade80');
+      p.rect(6 + lunge, 2 + drop, 2, 4, antler); // left antler
+      p.px(5 + lunge, 1 + drop, '#fef3c7');
+      p.px(8 + lunge, 2 + drop, '#fef3c7');
+      p.rect(16 + lunge, 2 + drop, 2, 4, antler); // right antler
+      p.px(18 + lunge, 1 + drop, '#fef3c7');
+      p.px(15 + lunge, 2 + drop, '#fef3c7');
+      // Gnarled Living-Wood Nature Staff
+      const sx = pose === 'attack' ? 18 : 17;
+      p.rect(sx, (cast ? 5 : 8) + drop, 2, 13, bark);
+      p.px(sx + 2, (cast ? 6 : 9) + drop, bark);
+      p.rect(sx - 1, (cast ? 2 : 5) + drop, 4, 3, '#22c55e');
+      p.rect(sx, (cast ? 3 : 6) + drop, 2, 2, '#86efac');
+      if (pose === 'attack') {
+        p.rect(18, 12, 5, 2, '#22c55e');
+        p.px(22, 11, '#86efac');
+      } else if (cast) {
+        p.rect(4, 8, 2, 2, '#4ade80');
+        p.rect(17, 1, 3, 2, '#bbf7d0');
+        p.px(5, 13, '#f9a8d4');
+      }
+      break;
+    }
+
+    case 'monk': {
+      const saffron = '#f97316';
+      const saffronShade = '#ea580c';
+      const maroon = '#7f1d1d';
+      // Wide Martial Stance Legs with Wrapped Shins
+      p.rect(6, 18, 3, 5, maroon);
+      p.rect(6, 20, 3, 2, '#e2e8f0');
+      p.rect(14, 18, 3, 5, maroon);
+      p.rect(14, 20, 3, 2, '#e2e8f0');
+      p.rect(8, 17 + drop, 7, 3, saffronShade);
+      // Saffron Gi, Maroon Sash & Prayer Beads
+      p.rect(7 + lunge, 11 + drop, 9, 7, saffron);
+      p.rect(11 + lunge, 11 + drop, 3, 5, saffronShade);
+      p.rect(7 + lunge, 16 + drop, 9, 2, '#991b1b');
+      p.rect(13 + lunge, 18 + drop, 2, 3, '#991b1b');
+      p.px(9 + lunge, 11 + drop, '#78350f');
+      p.px(11 + lunge, 12 + drop, '#78350f');
+      p.px(13 + lunge, 11 + drop, '#78350f');
+      // Head, Topknot & Fluttering Crimson Headband
+      p.rect(8 + lunge, 5 + drop, 7, 6, skinHero);
+      p.rect(9 + lunge, 4 + drop, 5, 2, '#1c1917');
+      p.rect(10 + lunge, 2 + drop, 3, 2, '#1c1917');
+      p.rect(8 + lunge, 6 + drop, 7, 1, '#dc2626');
+      p.rect(5 + lunge, 6 + drop, 3, 1, '#dc2626');
+      p.rect(4 + lunge, 7 + drop, 2, 1, '#ef4444');
+      p.px(11 + lunge, 8 + drop, '#1e293b');
+      p.px(14 + lunge, 8 + drop, '#1e293b');
+      // Ki-Charged Martial Fists
+      if (pose === 'attack') {
+        p.rect(15, 12, 4, 2, skinHero);
+        p.rect(18, 11, 2, 3, '#e2e8f0');
+        p.rect(20, 10, 3, 5, '#38bdf8');
+        p.rect(20, 11, 2, 3, '#fef08a');
+      } else if (cast) {
+        p.rect(4, 10, 3, 3, '#38bdf8');
+        p.px(5, 11, '#ffffff');
+        p.rect(17, 10, 3, 3, '#38bdf8');
+        p.px(18, 11, '#ffffff');
+        p.rect(10, 1, 3, 1, '#fef08a');
+      } else {
+        p.rect(5 + lunge, 13 + drop, 2, 2, skinHero);
+        p.px(4 + lunge, 13 + drop, '#7dd3fc');
+        p.rect(16 + lunge, 12 + drop, 3, 2, skinHero);
+        p.rect(18 + lunge, 11 + drop, 2, 3, '#38bdf8');
+        p.px(18 + lunge, 12 + drop, '#e0f2fe');
+      }
+      break;
+    }
+
+    case 'ranger': {
+      const pine = '#15803d';
+      const pineDark = '#14532d';
+      const leather = '#92400e';
+      // Woodland Boots & Buckskin Cuffs
+      p.rect(8, 19, 3, 4, '#451a03');
+      p.rect(13, 19, 3, 4, '#451a03');
+      p.rect(8, 18, 3, 1, '#a8a29e');
+      p.rect(13, 18, 3, 1, '#a8a29e');
+      // Feathered Arrow Quiver slung on back
+      p.rect(4 + lunge, 8 + drop, 3, 8, '#78350f');
+      p.px(4 + lunge, 6 + drop, '#fef3c7');
+      p.px(6 + lunge, 6 + drop, '#ef4444');
+      p.px(5 + lunge, 7 + drop, '#fef3c7');
+      // Pine Cloak Shoulders & Russet Leather Jerkin
+      p.rect(6 + lunge, 11 + drop, 10, 3, pine);
+      p.px(11 + lunge, 12 + drop, gold);
+      p.rect(7 + lunge, 13 + drop, 9, 6, leather);
+      p.px(9 + lunge, 13 + drop, '#451a03');
+      p.px(11 + lunge, 15 + drop, '#451a03');
+      p.px(13 + lunge, 17 + drop, '#451a03');
+      // Forest-Green Ranger Hood
+      p.rect(8 + lunge, 4 + drop, 8, 7, pine);
+      p.rect(7 + lunge, 5 + drop, 2, 3, pineDark);
+      p.rect(10 + lunge, 7 + drop, 5, 4, skinHero);
+      p.px(13 + lunge, 8 + drop, '#1e293b');
+      p.rect(9 + lunge, 10 + drop, 6, 1, '#78350f');
+      // Recurve Longbow & Nocked Arrow
+      p.rect(17 + lunge, 6 + drop, 2, 2, leather);
+      p.rect(18 + lunge, 8 + drop, 2, 9, '#b45309');
+      p.rect(17 + lunge, 17 + drop, 2, 2, leather);
+      p.rect(16 + lunge, 8 + drop, 1, 9, '#e5e7eb');
+      if (pose === 'attack') {
+        p.rect(15, 12, 8, 1, '#fde68a');
+        p.rect(21, 11, 2, 3, '#f8fafc');
+      } else if (cast) {
+        p.rect(15, 12 + drop, 7, 1, '#4ade80');
+        p.rect(5, 5, 2, 2, '#facc15');
+        p.rect(19, 4, 2, 2, '#4ade80');
+      } else {
+        p.rect(15 + lunge, 12 + drop, 6, 1, '#d6d3d1');
+        p.px(21 + lunge, 12 + drop, '#f8fafc');
+      }
+      break;
+    }
+
+    case 'sorcerer': {
+      const crimsonCoat = '#7f1d1d';
+      const crimsonCollar = '#dc2626';
+      const obsidian = '#1e1b2e';
+      // Flowing Crimson & Obsidian Arcane Coat
+      p.rect(7 + lunge, 12 + drop, 10, 11, crimsonCoat);
+      p.rect(10 + lunge, 12 + drop, 4, 10, obsidian);
+      p.rect(9 + lunge, 12 + drop, 1, 9, '#f59e0b');
+      p.rect(14 + lunge, 12 + drop, 1, 9, '#f59e0b');
+      // Dramatic High Flared Collar
+      p.rect(6 + lunge, 8 + drop, 3, 5, crimsonCollar);
+      p.rect(15 + lunge, 8 + drop, 3, 5, crimsonCollar);
+      p.px(6 + lunge, 8 + drop, '#fbbf24');
+      p.px(17 + lunge, 8 + drop, '#fbbf24');
+      // Head, Glowing Amber Eyes & Windswept Flame-Tipped Hair
+      p.rect(9 + lunge, 6 + drop, 6, 5, skinHero);
+      p.px(10 + lunge, 8 + drop, '#fde047');
+      p.px(13 + lunge, 8 + drop, '#fde047');
+      p.rect(8 + lunge, 3 + drop, 8, 3, '#f1f5f9');
+      p.rect(7 + lunge, 2 + drop, 3, 2, '#fb923c');
+      p.rect(11 + lunge, 1 + drop, 3, 2, '#f97316');
+      p.rect(14 + lunge, 2 + drop, 3, 2, '#fde047');
+      // Bare Innate Fire-Blazing Hands (no staff)
+      if (pose === 'attack') {
+        p.rect(15, 12, 3, 2, skinHero);
+        p.rect(18, 10, 5, 5, '#f97316');
+        p.rect(19, 11, 3, 3, '#fef08a');
+        p.px(20, 12, '#ffffff');
+      } else if (cast) {
+        p.rect(3, 6, 3, 5, '#f97316');
+        p.rect(4, 7, 1, 3, '#fef08a');
+        p.rect(18, 5, 4, 6, '#ef4444');
+        p.rect(19, 6, 2, 4, '#fef08a');
+        p.rect(11, 0, 2, 2, '#fef08a');
+      } else {
+        p.rect(4 + lunge, 12 + drop, 3, 3, '#f97316');
+        p.px(5 + lunge, 13 + drop, '#fef08a');
+        p.rect(17 + lunge, 10 + drop, 4, 4, '#f97316');
+        p.rect(18 + lunge, 11 + drop, 2, 2, '#fef08a');
+        p.px(18 + lunge, 9 + drop, '#ef4444');
+      }
+      break;
+    }
+
+    case 'warlock': {
+      const indigo = '#1e1b4b';
+      const abyss = '#0f172a';
+      const eldritchPink = '#d946ef';
+      const eldritchLime = '#a3e635';
+      // Midnight Occultist Robe & Rune Stole
+      p.rect(7 + lunge, 12 + drop, 10, 11, indigo);
+      p.rect(6 + lunge, 11 + drop, 12, 3, abyss);
+      p.rect(10 + lunge, 12 + drop, 4, 10, '#581c87');
+      p.px(11 + lunge, 14 + drop, eldritchPink);
+      p.px(12 + lunge, 16 + drop, eldritchLime);
+      p.px(11 + lunge, 18 + drop, eldritchPink);
+      // Horned Shadow Cowl & Glowing Eldritch Eyes
+      p.rect(8 + lunge, 4 + drop, 8, 7, abyss);
+      p.rect(8 + lunge, 4 + drop, 8, 1, '#7e22ce');
+      p.rect(7 + lunge, 2 + drop, 2, 3, '#4c1d95'); // left pact horn
+      p.px(6 + lunge, 1 + drop, '#a855f7');
+      p.rect(15 + lunge, 2 + drop, 2, 3, '#4c1d95'); // right pact horn
+      p.px(17 + lunge, 1 + drop, '#a855f7');
+      p.rect(10 + lunge, 7 + drop, 5, 3, '#020617');
+      p.px(11 + lunge, 8 + drop, eldritchLime);
+      p.px(14 + lunge, 8 + drop, eldritchLime);
+      // Levitating Pact Grimoire (left)
+      p.rect(3 + lunge, 11 + drop, 4, 4, '#701a75');
+      p.rect(4 + lunge, 12 + drop, 2, 2, '#f0abfc');
+      p.px(4 + lunge, 16 + drop, eldritchLime);
+      // Eldritch Rod & Pact Blast (right)
+      if (pose === 'attack') {
+        p.rect(16, 12, 2, 6, '#334155');
+        p.rect(18, 11, 5, 3, eldritchPink);
+        p.rect(19, 12, 4, 1, eldritchLime);
+      } else if (cast) {
+        p.rect(17, 5, 2, 14, '#1e293b');
+        p.rect(16, 2, 4, 4, eldritchPink);
+        p.rect(17, 3, 2, 2, eldritchLime);
+        p.rect(4, 6, 2, 2, eldritchLime);
+        p.rect(19, 8, 2, 2, '#f0abfc');
+      } else {
+        p.rect(18, 8 + drop, 1, 13, '#334155');
+        p.rect(17, 6 + drop, 3, 2, '#581c87');
+        p.rect(17, 4 + drop, 3, 3, eldritchPink);
+        p.px(18, 5 + drop, eldritchLime);
+      }
+      break;
+    }
+
     case 'goblin_bruiser': {
       const gob = '#5a9e38';
       p.rect(8, 19, 3, 4, boot);

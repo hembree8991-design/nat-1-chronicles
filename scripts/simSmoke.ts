@@ -6,6 +6,7 @@ import {
 } from '../src/data/blessings.ts';
 import { ENCOUNTERS } from '../src/data/encounters.ts';
 import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
+import { FORMATIONS } from '../src/data/formations.ts';
 import {
   CONSUMABLES_BY_ID,
   ITEMS_BY_ID,
@@ -1023,6 +1024,25 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       console.log(
         `Milestone 7 PASSED! (34 Gods, Ao Avatar + 2-Fight Gold Tithe, Shop Legendary ${(genRate * 100).toFixed(1)}%/${(rrRate * 100).toFixed(1)}%, Smart Auto Level-Up, 90 Events, ${act1MapEncs.size} Act 1 Encounters)`,
       );
+
+      // Verify all 12 party classes map to 12 distinct character visualKinds and have formation slots
+      const seenVisualKinds = new Set<string>();
+      for (const cls of ALL_CLASS_IDS) {
+        const vk = CLASS_SPECS[cls].visualKind;
+        if (vk !== cls) {
+          throw new Error(`Expected class ${cls} to use dedicated visualKind '${cls}', got '${vk}'`);
+        }
+        seenVisualKinds.add(vk);
+        for (const [fid, fdef] of Object.entries(FORMATIONS)) {
+          if (!fdef.positions[vk]) {
+            throw new Error(`Formation ${fid} missing position for visualKind '${vk}'`);
+          }
+        }
+      }
+      if (seenVisualKinds.size !== 12) {
+        throw new Error(`Expected 12 distinct hero visualKinds, got ${seenVisualKinds.size}`);
+      }
+      console.log(`12 Distinct Party Character Models PASSED! (${Array.from(seenVisualKinds).join(', ')})`);
     }
   }
 }
