@@ -873,9 +873,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       const startGods = BLESSING_LIST.filter((b) => !b.isAscension && !b.id.startsWith('blessing_'));
       const stdGods = startGods.filter((b) => !b.sacrificial);
       const sacGods = startGods.filter((b) => b.sacrificial);
-      if (startGods.length !== 34 || stdGods.length !== 22 || sacGods.length !== 12) {
+      if (startGods.length !== 42 || stdGods.length !== 27 || sacGods.length !== 15) {
         throw new Error(
-          `Expected 34 starting gods (22 Standard + 12 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
+          `Expected 42 starting gods (27 Standard + 15 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
         );
       }
 
@@ -1115,6 +1115,37 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       console.log(
         `5e ASI Schedule & Natural-20 Legendary Generation PASSED! (${naturalLegCount}/600 natural-20 Legendaries, ${standardNonLegCount} standard heroes)`,
       );
+
+      // Verify all 8 new Milestone 8.4 gods simulate cleanly in combat
+      const newGodIds = [
+        'deneir_living_glyph',
+        'eilistraee_moonlit_sword',
+        'chauntea_golden_harvest',
+        'amaunator_solar_noon',
+        'mielikki_forest_pack',
+        'lolth_web_of_betrayal',
+        'gruumsh_one_eyed_fury',
+        'auril_frostmaiden_rime',
+      ] as const;
+      for (const gid of newGodIds) {
+        const gRng = new SeededRng(3300 + gid.length * 19);
+        const gParty = createStarterLevel3Party(gRng);
+        const gUnits = gParty.map((h, idx) =>
+          heroToCombatUnit(h, { x: 20 + idx * 3, y: (idx - 1.5) * 6 }, idx, [gid]),
+        );
+        const gEng = new CombatEngine('wave1', 4401, gUnits, 'normal', [gid], { act: 1 });
+        gEng.startCombat();
+        if (gid === 'mielikki_forest_pack' && !gEng.units.some((u) => u.name === 'Silverback Wolf')) {
+          throw new Error("Mielikki's Silverback Wolf failed to spawn at battle start");
+        }
+        if (gid === 'lolth_web_of_betrayal' && gEng.zones.length === 0) {
+          throw new Error("Lolth's Demonweb Snare zone failed to spawn at battle start");
+        }
+        for (let t = 0; t < 300 && gEng.phase === 'combat'; t++) {
+          gEng.step(0.05);
+        }
+      }
+      console.log(`8 New Starting Boon Gods (42 Total Deities) Combat Smoke PASSED!`);
     }
   }
 }

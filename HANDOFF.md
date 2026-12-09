@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 8.3 — Strict D&D 5e Level-Up Progression (Rogue 10 ASI, 5e Next-Level Preview, Retroactive CON HP) + Natural-20 High-Rolled Legendary Generation** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 8.4 — 8 New Starting Boon Gods (42 Total Deities), Remove Cycle Boon Option & Bespoke 3D Animations for All 55 Spells** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
@@ -51,6 +51,21 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 8.4: 8 New Starting Boon Gods (42 Total Deities), Remove Cycle Boon & 3D Animations for All 55 Spells (`main`)
+- **8 New Unique Themed Starting Boon Gods (`src/data/blessings.ts`, `src/sim/combatEngine.ts`, `src/sim/economy.ts`):**
+  - Expanded the starting pantheon from 34 to **42 deities** (27 Standard + 15 Sacrificial):
+    - **Deneir** *(Standard)*: Arena-center **Living Glyph of Warding** detonates on the first approaching foe for `2d8 (+1d8/Act)` Force AoE + Prone.
+    - **Eilistraee** *(Standard)*: **Moonlit Sword Dance** — killing an enemy leaps up to 15 ft toward the next foe, grants `1d8 + 2×Prof` Temp HP, and surges +50% Action cooldown.
+    - **Chauntea** *(Standard)*: **Bountiful Harvest** — doubles Town Camp Action rewards and heals living heroes by 20% Max HP after every combat victory.
+    - **Amaunator** *(Standard)*: **High Noon Verdict** — at 12s every fight, cleanses Poisoned/Frightened/Restrained from heroes and sears all foes for `2d6 (+1d6/Act)` Radiant.
+    - **Mielikki** *(Standard)*: **Timber Wolf Pack** — summons a flanking Silverback Timber Wolf companion at battle start.
+    - **Lolth** *(Sacrificial)*: **Demonweb Snare** — drops a battle-start Web Zone on enemy backliners & `+1d6` Poison vs Webbed/Poisoned foes; *Price:* combat healing capped at 75% Max HP.
+    - **Gruumsh** *(Sacrificial)*: **Bloodied Fury** — below 50% HP grants `+1d8` brutal damage on hits; *Price:* `-3` Party Initiative and `+15%` damage taken while above 50% HP.
+    - **Auril** *(Sacrificial)*: **Everfrost Shatter** — hero hits chill foes (`-10 ft` speed) and shatter chilled foes `<=30%` HP for `3d6` Cold AoE; *Price:* heroes start chilled 8s and take `+25%` Fire damage.
+- **Removed Cycle Boon Option (`src/screens/blessingScreen.ts`):** Removed the `Consult Another Omen (Cycle Pantheon)` button and `omenCycle` reroll state so starting god choices are committed per run.
+- **Bespoke 3D Animations for All 55 Spells (`src/render/vfxManager.ts`):** Wired `SPELL_CAST` handling across all 55 spells with custom primitives — including **Fire Bolt** fiery projectile, **Fireball** meteor ball of fire falling from the sky + explosion, **Ice Storm** falling hail shards, **Lightning Bolt / Chain Lightning / Disintegrate / Ray of Frost / Thorn Whip** beams, **Cone of Cold / Thunderwave** directional cones, **Magic Missile** 3 curving darts, **Scorching Ray** 3 staggered fire rays, **Eldritch Blast** dual purple bolts, **Wall of Fire** flame pillars, and distinct healing/buff/curse halos & domes.
+- **Verification:** `npm run typecheck`, `npm test` (including 42-god assertion & combat smoke tests for all 8 new gods), `npm run build`, and sim decoupling check all passed.
 
 ### 2026-12-09 — Milestone 8.3: Strict D&D 5e Level-Up Progression & Natural-20 Legendary Generation (`main`)
 - **Strict D&D 5e Level-Up Progression (`src/sim/characterGen.ts`, `src/screens/campfireScreen.ts`):**

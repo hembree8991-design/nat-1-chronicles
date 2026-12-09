@@ -82,6 +82,10 @@ export class CombatEngine {
   private dominionBonusUsedThisTurn = new Set<string>();
   private cycleCount = 0;
   private bahamutPartyActions = 0;
+  private deneirGlyphTriggered = false;
+  private amaunatorNoonTriggered = false;
+  private aurilHeroChillCleared = false;
+  private rimeChilledUnits = new Set<string>();
 
   constructor(
     encounterId: EncounterId,
@@ -680,6 +684,88 @@ export class CombatEngine {
       });
     }
 
+    if (this.hasBlessing('mielikki_forest_pack')) {
+      const avgHp = Math.max(
+        20,
+        Math.round(
+          this.units
+            .filter((u) => u.team === 'hero' && !u.isShadowDecoy)
+            .reduce((s, h) => s + h.maxHp, 0) / 5,
+        ),
+      );
+      this.units.push({
+        id: uid('mielikki_wolf'),
+        name: 'Silverback Wolf',
+        displayTitle: 'COMPANION',
+        classOrKind: "Mielikki's Pack",
+        visualKind: 'dire_wolf',
+        team: 'hero',
+        archetype: 'skirmisher',
+        stats: { str: 15, dex: 15, con: 14, int: 4, wis: 12, cha: 7 },
+        saveProfs: ['dex'],
+        prof: 2,
+        maxHp: avgHp,
+        baseMaxHp: avgHp,
+        hp: avgHp,
+        tempHp: 0,
+        ac: 14,
+        speedFt: 40,
+        radius: 2.2,
+        pos: { x: 8, y: 6 },
+        facing: Math.PI,
+        state: 'idle',
+        timer: 0.65,
+        basePeriod: 3.6,
+        slots: { 1: { max: 0, cur: 0 }, 2: { max: 0, cur: 0 }, 3: { max: 0, cur: 0 } },
+        concentration: null,
+        reactionAvailable: false,
+        statuses: [],
+        deathSaves: { s: 0, f: 0 },
+        trait: 'opportunist',
+        alignment: null,
+        abilities: [
+          {
+            id: 'pack_bite',
+            name: 'Pack Bite',
+            kind: 'weapon',
+            economy: 'action',
+            slotLevel: 0,
+            rangeFt: 5,
+            reachFt: 5,
+            isRanged: false,
+            concentration: false,
+            windup: 0,
+            targeting: 'enemy',
+            tags: ['damage', 'control'],
+            baseWeight: 12,
+            avgDmg: 7.5,
+            effect: 'melee_attack',
+            attackBonus: 6,
+            damageDice: '1d8+3',
+            damageType: 'piercing',
+            description: 'Pack Tactics bite that flanks and trips foes.',
+          },
+        ],
+        perFightUses: {},
+        abilityLastTurn: {},
+        turnsTaken: 0,
+        sneakUsedThisTurn: false,
+        martialAdvantageUsedThisTurn: false,
+        surpriseUsed: false,
+        woundedSkipBonus: false,
+        skipNextTurn: false,
+        pendingAction: null,
+        windupRemaining: 0,
+        windupDuration: 0,
+        vetoedThisTurn: [],
+        desiredPoint: { x: 8, y: 6 },
+        isBoss: false,
+        initBonus: 3,
+        initRoll: 16,
+        isShadowDecoy: true,
+      });
+    }
+
     // Subclass & Quirk battle-start hooks (startInvisible + summonCompanion)
     const startHeroes = this.units.filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u));
     let summonOffsetIdx = 0;
@@ -833,6 +919,56 @@ export class CombatEngine {
       const sortedFront = [...heroes].sort((a, b) => a.pos.x - b.pos.x);
       for (const backliner of sortedFront.slice(2)) {
         backliner.ac += 2;
+      }
+    }
+
+    // Lolth's Demonweb Snare: drop a Web zone on the enemy backline at battle start
+    if (this.hasBlessing('lolth_web_of_betrayal')) {
+      const enemies = this.units
+        .filter((u) => u.team === 'enemy' && isConscious(u))
+        .sort((a, b) => a.pos.x - b.pos.x);
+      const anchor = enemies[0];
+      if (anchor) {
+        const zone: Zone = {
+          id: uid('demonweb'),
+          kind: 'web',
+          ownerId: 'lolth',
+          team: 'hero',
+          pos: { x: anchor.pos.x, y: anchor.pos.y },
+          radius: 12,
+          saveDc: 13 + this.actNumber,
+          expiresAt: this.time + 18,
+        };
+        this.zones.push(zone);
+        this.events.push({ t: this.time, type: 'ZONE_CREATED', zone });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: anchor.id,
+          team: anchor.team,
+          text: 'DEMONWEB SNARE!',
+          style: 'gold',
+        });
+      }
+    }
+
+    // Gruumsh's One-Eyed Fury price: -3 Initiative to all heroes
+    if (this.hasBlessing('gruumsh_one_eyed_fury')) {
+      for (const u of this.units) {
+        if (u.team === 'hero' && !u.isShadowDecoy) {
+          u.initBonus -= 3;
+          if (u.initRoll !== null) u.initRoll = Math.max(1, u.initRoll - 3);
+          u.timer = Math.max(0.05, u.timer - 0.15);
+        }
+      }
+    }
+
+    // Auril's Frostmaiden Rime price: all heroes start chilled (-10 ft speed for first 8s)
+    if (this.hasBlessing('auril_frostmaiden_rime')) {
+      for (const u of this.units) {
+        if (u.team === 'hero' && !u.isShadowDecoy) {
+          u.speedFt = Math.max(10, u.speedFt - 10);
+        }
       }
     }
   }
@@ -1030,6 +1166,100 @@ export class CombatEngine {
               this.addStatus(e, 'restrained', a.id, 3);
             }
           }
+        }
+      }
+    }
+
+    // Deneir's Living Glyph of Warding: detonates on first enemy near center (or closest enemy at t>=4s)
+    if (this.hasBlessing('deneir_living_glyph') && !this.deneirGlyphTriggered) {
+      const enemies = this.units.filter((u) => u.team === 'enemy' && isConscious(u));
+      const center = { x: 0, y: 0 };
+      const triggerFoe =
+        enemies.find((e) => dist(e.pos, center) <= 12) ??
+        (this.time >= 4.0
+          ? [...enemies].sort((a, b) => dist(a.pos, center) - dist(b.pos, center))[0]
+          : undefined);
+      const sourceHero = this.units.find((u) => u.team === 'hero' && isConscious(u));
+      if (triggerFoe && sourceHero) {
+        this.deneirGlyphTriggered = true;
+        const blastCenter = { x: triggerFoe.pos.x, y: triggerFoe.pos.y };
+        const diceCount = 1 + this.actNumber;
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: triggerFoe.id,
+          team: triggerFoe.team,
+          text: 'GLYPH OF WARDING!',
+          style: 'gold',
+        });
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: sourceHero.id,
+          unitName: 'Deneir Glyph',
+          abilityId: 'shatter',
+          abilityName: 'Glyph of Warding',
+          slotLevel: 3,
+          point: blastCenter,
+          aoeRadius: 12,
+        });
+        for (const e of enemies) {
+          if (dist(e.pos, blastCenter) <= 12 + e.radius) {
+            const dmg = this.rng.roll(`${diceCount}d8`).total;
+            this.applyDamage(sourceHero, e, dmg, 'force', false, "Deneir's Glyph");
+            if (isConscious(e)) this.addStatus(e, 'prone', sourceHero.id, 4);
+          }
+        }
+      }
+    }
+
+    // Amaunator's High Noon Verdict: at 12s, cleanse hero debuffs & sear all enemies for (1+Act)d6 Radiant
+    if (this.hasBlessing('amaunator_solar_noon') && !this.amaunatorNoonTriggered && this.time >= 12.0) {
+      this.amaunatorNoonTriggered = true;
+      const sourceHero = this.units.find((u) => u.team === 'hero' && isConscious(u));
+      if (sourceHero) {
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h)) {
+            h.statuses = h.statuses.filter(
+              (s) => s.kind !== 'poisoned' && s.kind !== 'frightened' && s.kind !== 'restrained',
+            );
+          }
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: sourceHero.id,
+          team: 'hero',
+          text: 'HIGH NOON VERDICT!',
+          style: 'gold',
+          isBanner: true,
+        });
+        const enemies = this.units.filter((u) => u.team === 'enemy' && isConscious(u));
+        const diceCount = 1 + this.actNumber;
+        for (const e of enemies) {
+          this.events.push({
+            t: this.time,
+            type: 'SPELL_CAST',
+            unitId: sourceHero.id,
+            unitName: 'Amaunator',
+            abilityId: 'sacred_flame',
+            abilityName: 'High Noon Verdict',
+            slotLevel: 3,
+            targetId: e.id,
+          });
+          this.applyDamage(sourceHero, e, this.rng.roll(`${diceCount}d6`).total, 'radiant', false, "Amaunator's Sun");
+        }
+        const strongest = [...enemies].filter((e) => isConscious(e)).sort((a, b) => b.hp - a.hp)[0];
+        if (strongest) strongest.justiceMarked = true;
+      }
+    }
+
+    // Auril's opening hero chill thaws at 8s
+    if (this.hasBlessing('auril_frostmaiden_rime') && !this.aurilHeroChillCleared && this.time >= 8.0) {
+      this.aurilHeroChillCleared = true;
+      for (const u of this.units) {
+        if (u.team === 'hero' && !u.isShadowDecoy) {
+          u.speedFt += 10;
         }
       }
     }
@@ -3437,6 +3667,51 @@ export class CombatEngine {
       amount = Math.round(amount * (1 + 0.25 * this.fatigueStacks));
     }
 
+    // Gruumsh's Bloodied Fury: heroes below 50% HP deal +1d8 brutal damage; heroes above 50% HP take +15% dmg
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      amount > 0 &&
+      source.hp > 0 &&
+      source.hp < source.maxHp * 0.5 &&
+      this.hasBlessing('gruumsh_one_eyed_fury') &&
+      extraNote !== "Gruumsh's Fury"
+    ) {
+      amount += this.rng.d(8);
+    }
+    if (
+      target.team === 'hero' &&
+      !target.isShadowDecoy &&
+      amount > 0 &&
+      target.hp > target.maxHp * 0.5 &&
+      this.hasBlessing('gruumsh_one_eyed_fury')
+    ) {
+      amount = Math.round(amount * 1.15);
+    }
+
+    // Auril's Frostmaiden Rime price: heroes take +25% Fire damage
+    if (
+      target.team === 'hero' &&
+      !target.isShadowDecoy &&
+      amount > 0 &&
+      damageType === 'fire' &&
+      this.hasBlessing('auril_frostmaiden_rime')
+    ) {
+      amount = Math.round(amount * 1.25);
+    }
+
+    // Lolth's Demonweb Snare boon: +1d6 Poison damage vs Restrained or Poisoned foes
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      amount > 0 &&
+      this.hasBlessing('lolth_web_of_betrayal') &&
+      (hasStatus(target, 'restrained') || hasStatus(target, 'poisoned')) &&
+      extraNote !== "Lolth's Venom"
+    ) {
+      amount += this.rng.d(6);
+    }
+
     // Ilmater's Martyrdom Boon: Healthiest ally intercepts lethal blows meant for companions!
     if (
       target.team === 'hero' &&
@@ -3549,6 +3824,48 @@ export class CombatEngine {
       extraNote !== 'Burning'
     ) {
       this.addStatus(target, 'burning', source.id, 12);
+    }
+
+    // Auril's Everfrost Shatter: hero hits coat enemies in Rime Frost (-10 ft speed); striking a chilled foe <=30% HP shatters for 3d6 Cold AoE!
+    if (
+      source.team === 'hero' &&
+      target.team === 'enemy' &&
+      amount > 0 &&
+      this.hasBlessing('auril_frostmaiden_rime') &&
+      extraNote !== "Auril's Shatter"
+    ) {
+      const wasChilled = this.rimeChilledUnits.has(target.id);
+      if (!wasChilled && target.hp > 0) {
+        this.rimeChilledUnits.add(target.id);
+        target.speedFt = Math.max(10, target.speedFt - 10);
+      } else if (wasChilled && target.hp > 0 && target.hp <= target.maxHp * 0.3) {
+        this.rimeChilledUnits.delete(target.id);
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: target.id,
+          team: target.team,
+          text: 'EVERFROST SHATTER!',
+          style: 'gold',
+        });
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: source.id,
+          unitName: source.name,
+          abilityId: 'ice_storm',
+          abilityName: 'Everfrost Shatter',
+          slotLevel: 4,
+          point: { x: target.pos.x, y: target.pos.y },
+          aoeRadius: 10,
+        });
+        const shatterDmg = this.rng.roll('3d6').total;
+        for (const foe of this.units) {
+          if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 10 + foe.radius) {
+            this.applyDamage(source, foe, shatterDmg, 'cold', false, "Auril's Shatter");
+          }
+        }
+      }
     }
 
     // Talona's Virulent Plague: Poison/Acid damage spreads Poisoned to nearest foe within 15 ft
@@ -3790,6 +4107,31 @@ export class CombatEngine {
           source.timer = 0.99;
           this.events.push({ t: this.time, type: 'CALLOUT', unitId: source.id, team: 'hero', text: 'KILL RESET!', style: 'crit' });
         }
+        // Eilistraee's Moonlit Sword Dance: leap up to 15 ft toward next foe, gain 1d8 + Level Temp HP, +50% cooldown surge!
+        if (source.team === 'hero' && this.hasBlessing('eilistraee_moonlit_sword') && isConscious(source)) {
+          const nextFoe = this.units
+            .filter((u) => u.team === 'enemy' && isConscious(u))
+            .sort((a, b) => dist(source.pos, a.pos) - dist(source.pos, b.pos))[0];
+          if (nextFoe) {
+            const dx = nextFoe.pos.x - source.pos.x;
+            const dy = nextFoe.pos.y - source.pos.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const step = Math.min(15, Math.max(0, d - 5));
+            source.pos.x = clamp(source.pos.x + (dx / d) * step, -42, 42);
+            source.pos.y = clamp(source.pos.y + (dy / d) * step, -20, 20);
+          }
+          const thp = this.rng.d(8) + source.prof * 2;
+          this.grantTempHp(source, thp, true);
+          source.timer = Math.min(0.98, source.timer + 0.5);
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: source.id,
+            team: 'hero',
+            text: 'MOONLIT DANCE!',
+            style: 'gold',
+          });
+        }
         // Subclass & Quirk on-kill Temp HP (Fiend Warlock, Necromancy Wizard, Phantom Rogue, Beast Barbarian, Spirits Bard, Grave-Touched)
         if (source.team === 'hero' && isConscious(source)) {
           const kSub = getSubclassDef(source.subclassName);
@@ -3991,6 +4333,11 @@ export class CombatEngine {
     }
     if (target.team === 'hero' && this.hasBlessing('bane_iron_tyranny')) {
       amount = Math.max(1, Math.floor(amount * 0.5));
+    }
+    if (target.team === 'hero' && this.hasBlessing('lolth_web_of_betrayal')) {
+      const capHp = Math.max(1, Math.floor(target.maxHp * 0.75));
+      if (target.hp >= capHp) return;
+      amount = Math.min(amount, capHp - target.hp);
     }
     if (target.team === 'hero' && target.quirks?.includes('iron_lunged')) {
       amount = Math.max(1, Math.floor(amount * 0.8));

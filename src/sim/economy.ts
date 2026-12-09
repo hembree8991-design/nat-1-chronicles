@@ -571,26 +571,48 @@ export function performCampAction(
   action: 'sharpen' | 'briefing' | 'forage',
   _rng: SeededRng,
 ): string {
+  const hasChauntea = run.blessings.includes('chauntea_golden_harvest');
   if (action === 'briefing') {
     run.inspiration.cur = run.inspiration.max;
+    if (hasChauntea) {
+      run.gold += 10;
+      for (const h of run.activeParty) {
+        if (h.alive && !h.stagedBuffs.includes('oil_sharpness')) h.stagedBuffs.push('oil_sharpness');
+      }
+      return `Chauntea's Harvest Briefing! DM Inspiration refilled (${run.inspiration.cur}/${run.inspiration.max}), +10 Gold, and Oil of Sharpness for all active heroes!`;
+    }
     return `Tactical Briefing complete! DM Inspiration refilled (${run.inspiration.cur}/${run.inspiration.max}).`;
   }
   if (action === 'sharpen') {
-    for (const h of run.activeParty) {
+    const targets = hasChauntea ? [...run.activeParty, ...run.bench] : run.activeParty;
+    for (const h of targets) {
       if (h.alive && !h.stagedBuffs.includes('oil_sharpness')) {
         h.stagedBuffs.push('oil_sharpness');
       }
     }
+    if (hasChauntea) {
+      run.gold += 10;
+      return "Chauntea's Double Sharpen! Entire roster (Active + Bench) gains Oil of Sharpness (+2 Atk/Dmg) and +10 Gold!";
+    }
     return 'Honed blades by firelight! Active party gains Oil of Sharpness (+2 Atk/Dmg) for the next battle.';
   }
-  run.gold += 6;
-  const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
-  if (emptyIdx >= 0) {
-    run.consumableBelt[emptyIdx] = { ...CONSUMABLES_BY_ID.potion_healing };
-    return 'Foraged healing herbs (+1 Potion of Healing in belt) and salvaged +6 Gold!';
+  const baseGold = hasChauntea ? 12 : 6;
+  const maxPotions = hasChauntea ? 2 : 1;
+  run.gold += baseGold;
+  let brewed = 0;
+  for (let p = 0; p < maxPotions; p++) {
+    const emptyIdx = run.consumableBelt.findIndex((c) => c === null);
+    if (emptyIdx >= 0) {
+      run.consumableBelt[emptyIdx] = { ...CONSUMABLES_BY_ID.potion_healing };
+      brewed++;
+    } else {
+      run.gold += 4;
+    }
   }
-  run.gold += 4;
-  return 'Belt full — traded foraged herbs at camp for +10 Gold!';
+  if (brewed > 0) {
+    return `${hasChauntea ? "Chauntea's Bountiful Forage! " : ''}Foraged healing herbs (+${brewed} Potion${brewed > 1 ? 's' : ''} of Healing) and +${baseGold + (maxPotions - brewed) * 4} Gold!`;
+  }
+  return `Belt full — traded foraged herbs at camp for +${baseGold + maxPotions * 4} Gold!`;
 }
 
 export function findHeroInRun(
@@ -1350,6 +1372,15 @@ export function applyPostCombatSync(
     if (run.blessings.includes('kelemvor_fated_verdict')) {
       for (const h of [...run.activeParty, ...run.bench]) {
         h.woundedStacks = 0;
+      }
+    }
+
+    // Chauntea's Bountiful Harvest: heal all living heroes by 20% Max HP after every victory
+    if (run.blessings.includes('chauntea_golden_harvest')) {
+      for (const h of [...run.activeParty, ...run.bench]) {
+        if (h.alive) {
+          h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.2));
+        }
       }
     }
 

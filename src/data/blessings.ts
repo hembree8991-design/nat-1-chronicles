@@ -24,6 +24,12 @@ export type PatronId =
   | 'corellon'
   | 'waukeen'
   | 'bahamut'
+  // 5 New Unique Standard Patrons (Milestone 8.4)
+  | 'deneir'
+  | 'eilistraee'
+  | 'chauntea'
+  | 'amaunator'
+  | 'mielikki'
   // 6 Original Sacrificial Dark-God Patrons
   | 'bhaal'
   | 'loviatar'
@@ -37,10 +43,14 @@ export type PatronId =
   | 'bane'
   | 'talos'
   | 'tharizdun'
-  | 'tiamat';
+  | 'tiamat'
+  // 3 New Sacrificial Dark-God Patrons (Milestone 8.4)
+  | 'lolth'
+  | 'gruumsh'
+  | 'auril';
 
 export type BlessingId =
-  // Standard Rule-Bending Godly Boons (22)
+  // Standard Rule-Bending Godly Boons (27)
   | 'tymora_wild_reroll'
   | 'beshaba_loaded_dice'
   | 'oghma_forbidden_grimoire'
@@ -63,7 +73,12 @@ export type BlessingId =
   | 'corellon_blade_dance'
   | 'waukeen_gilded_tide'
   | 'bahamut_platinum_breath'
-  // Sacrificial Dark-God & High-Tradeoff Pacts (12)
+  | 'deneir_living_glyph'
+  | 'eilistraee_moonlit_sword'
+  | 'chauntea_golden_harvest'
+  | 'amaunator_solar_noon'
+  | 'mielikki_forest_pack'
+  // Sacrificial Dark-God & High-Tradeoff Pacts (15)
   | 'bhaal_crimson_tithe'
   | 'loviatar_agony_pact'
   | 'vecna_severed_eye'
@@ -76,6 +91,9 @@ export type BlessingId =
   | 'talos_cataclysm_oath'
   | 'tharizdun_entropic_rift'
   | 'tiamat_five_heads'
+  | 'lolth_web_of_betrayal'
+  | 'gruumsh_one_eyed_fury'
+  | 'auril_frostmaiden_rime'
   // Patron Ascension Blessings (Post-Boss Act 1 / Act 2 / Act 3 escalations)
   | 'asc_domain_wrath'
   | 'asc_domain_aegis'
@@ -672,6 +690,134 @@ export const PATRON_PROFILES: Record<PatronId, PatronProfile> = {
       lore: 'Five heads demand tribute in gold—and answer in elemental ruin.',
     },
   },
+  deneir: {
+    id: 'deneir',
+    name: 'Deneir, Lord of Glyphs',
+    domain: 'GLYPH DOMAIN',
+    sigil: '◈',
+    accent: '#2563eb',
+    sacrificial: false,
+    startingBoonId: 'deneir_living_glyph',
+    ascensionFlavor: {
+      wrathName: "Deneir's Runic Detonation",
+      aegisName: "Deneir's Warding Sigil",
+      relicName: "Deneir's Illuminated Codex",
+      championName: "Deneir's Glyph-Scribe",
+      lore: 'Every battlefield is a page waiting for a single blazing rune.',
+    },
+  },
+  eilistraee: {
+    id: 'eilistraee',
+    name: 'Eilistraee, Dark Maiden',
+    domain: 'MOONBLADE DOMAIN',
+    sigil: '☾',
+    accent: '#7c3aed',
+    sacrificial: false,
+    startingBoonId: 'eilistraee_moonlit_sword',
+    ascensionFlavor: {
+      wrathName: "Eilistraee's Silver Pirouette",
+      aegisName: "Eilistraee's Starlight Grace",
+      relicName: "Eilistraee's Moonsilver Blade",
+      championName: "Eilistraee's Sword Dancer",
+      lore: 'Dance between fallen foes in silver moonlight and never break stride.',
+    },
+  },
+  chauntea: {
+    id: 'chauntea',
+    name: 'Chauntea, The Earthmother',
+    domain: 'HARVEST DOMAIN',
+    sigil: '❀',
+    accent: '#65a30d',
+    sacrificial: false,
+    startingBoonId: 'chauntea_golden_harvest',
+    ascensionFlavor: {
+      wrathName: "Chauntea's Reaping Scythe",
+      aegisName: "Chauntea's Hearth-Bounty",
+      relicName: "Chauntea's Cornucopia",
+      championName: "Chauntea's Harvest Warden",
+      lore: 'Every campfire yields double plenty, and every victory mends the body.',
+    },
+  },
+  amaunator: {
+    id: 'amaunator',
+    name: 'Amaunator, Eternal Sun',
+    domain: 'SOLAR LAW DOMAIN',
+    sigil: '☀',
+    accent: '#d97706',
+    sacrificial: false,
+    startingBoonId: 'amaunator_solar_noon',
+    ascensionFlavor: {
+      wrathName: "Amaunator's Zenith Ray",
+      aegisName: "Amaunator's Sundial Ward",
+      relicName: "Amaunator's Solar Seal",
+      championName: "Amaunator's Sun-Justicar",
+      lore: 'When the sundial strikes High Noon, shadow and affliction burn away.',
+    },
+  },
+  mielikki: {
+    id: 'mielikki',
+    name: 'Mielikki, Lady of the Forest',
+    domain: 'WILDERNESS DOMAIN',
+    sigil: '✦',
+    accent: '#15803d',
+    sacrificial: false,
+    startingBoonId: 'mielikki_forest_pack',
+    ascensionFlavor: {
+      wrathName: "Mielikki's Pack Hunt",
+      aegisName: "Mielikki's Canopy Shelter",
+      relicName: "Mielikki's Unicorn Horn",
+      championName: "Mielikki's Alpha Ranger",
+      lore: 'No ranger walks alone when the forest itself answers the horn.',
+    },
+  },
+  lolth: {
+    id: 'lolth',
+    name: 'Lolth, Spider Queen',
+    domain: 'DEMONWEB PACT',
+    sigil: '❖',
+    accent: '#6b21a8',
+    sacrificial: true,
+    startingBoonId: 'lolth_web_of_betrayal',
+    ascensionFlavor: {
+      wrathName: "Lolth's Venomous Fang",
+      aegisName: "Lolth's Silk Shroud",
+      relicName: "Lolth's Obsidian Weaver",
+      championName: "Lolth's Drider Matron",
+      lore: 'Snare the prey in Demonweb silk—but expect no mercy for your own wounds.',
+    },
+  },
+  gruumsh: {
+    id: 'gruumsh',
+    name: 'Gruumsh, One-Eyed Fury',
+    domain: 'CONQUEST PACT',
+    sigil: '❖',
+    accent: '#991b1b',
+    sacrificial: true,
+    startingBoonId: 'gruumsh_one_eyed_fury',
+    ascensionFlavor: {
+      wrathName: "Gruumsh's Bloodied Spear",
+      aegisName: "Gruumsh's Unbroken Rage",
+      relicName: "Gruumsh's Iron Eye",
+      championName: "Gruumsh's War-Chief",
+      lore: 'Bleed first, charge heedless, and shatter every skull in your path.',
+    },
+  },
+  auril: {
+    id: 'auril',
+    name: 'Auril, The Frostmaiden',
+    domain: 'WINTER PACT',
+    sigil: '❖',
+    accent: '#0284c7',
+    sacrificial: true,
+    startingBoonId: 'auril_frostmaiden_rime',
+    ascensionFlavor: {
+      wrathName: "Auril's Glacial Shatter",
+      aegisName: "Auril's Rime Carapace",
+      relicName: "Auril's Everfrost Shard",
+      championName: "Auril's Coldlight Walker",
+      lore: 'Freeze the world brittle until every dying foe shatters into lethal ice.',
+    },
+  },
 };
 
 export const BLESSINGS: Record<BlessingId, BlessingDef> = {
@@ -1216,6 +1362,132 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
       'BOON: +2 to ALL 6 stats (cap 20) & cycling +1d4 elemental dmg | PRICE: +50% Town prices & -20% HP if <4 heroes.',
     lore: 'Five chromatic heads bestow draconic might—and demand an emperor’s ransom.',
   },
+  deneir_living_glyph: {
+    id: 'deneir_living_glyph',
+    patronId: 'deneir',
+    name: "Deneir's Living Glyph of Warding",
+    patron: 'Deneir, Lord of Glyphs',
+    domain: 'GLYPH DOMAIN',
+    sigil: '◈',
+    accent: '#2563eb',
+    sacrificial: false,
+    boonText:
+      'Inscribes an Arcane Glyph of Warding in the arena center every battle: the first enemy to approach detonates it for 2d8 Force (+1d8/Act) in a 12 ft blast & knocks them Prone!',
+    summary:
+      'Arena-center Glyph of Warding detonates on the first approaching foe for 2d8 (+1d8/Act) Force AoE & Prone.',
+    lore: 'One rune drawn in ink is worth a company of halberdiers.',
+  },
+  eilistraee_moonlit_sword: {
+    id: 'eilistraee_moonlit_sword',
+    patronId: 'eilistraee',
+    name: "Eilistraee's Moonlit Sword Dance",
+    patron: 'Eilistraee, Dark Maiden',
+    domain: 'MOONBLADE DOMAIN',
+    sigil: '☾',
+    accent: '#7c3aed',
+    sacrificial: false,
+    boonText:
+      'Whenever any hero slays an enemy, they immediately dance up to 15 ft toward the next foe, gain 1d8 + Level Temp HP, and surge 50% of their Action cooldown!',
+    summary:
+      'On Kill: leap 15 ft toward next foe, gain 1d8 + Level Temp HP & +50% Action cooldown surge.',
+    lore: 'Her silver blade never rests while the moon still shines.',
+  },
+  chauntea_golden_harvest: {
+    id: 'chauntea_golden_harvest',
+    patronId: 'chauntea',
+    name: "Chauntea's Bountiful Harvest",
+    patron: 'Chauntea, The Earthmother',
+    domain: 'HARVEST DOMAIN',
+    sigil: '❀',
+    accent: '#65a30d',
+    sacrificial: false,
+    boonText:
+      'Town Camp Actions yield DOUBLE bounty (+2 Potions & +12G Forage, full Inspiration + Temp HP Briefing, or double Sharpen) AND every battle victory heals living heroes for 20% Max HP.',
+    summary:
+      'Double Town Camp Action rewards + 20% Max HP party heal after every combat victory.',
+    lore: 'Where the Earthmother treads, the road itself feeds the weary.',
+  },
+  amaunator_solar_noon: {
+    id: 'amaunator_solar_noon',
+    patronId: 'amaunator',
+    name: "Amaunator's High Noon Verdict",
+    patron: 'Amaunator, Eternal Sun',
+    domain: 'SOLAR LAW DOMAIN',
+    sigil: '☀',
+    accent: '#d97706',
+    sacrificial: false,
+    boonText:
+      'At 12s into every battle, the Eternal Sun blazes overhead: cleanses Poisoned, Frightened & Restrained from all heroes, sears all foes for 2d6 Radiant (+1d6/Act), and marks the strongest foe!',
+    summary:
+      'At 12s every fight: cleanse hero debuffs & sear all enemies for 2d6 (+1d6/Act) Radiant damage.',
+    lore: 'No shadow survives the stroke of High Noon.',
+  },
+  mielikki_forest_pack: {
+    id: 'mielikki_forest_pack',
+    patronId: 'mielikki',
+    name: "Mielikki's Timber Wolf Pack",
+    patron: 'Mielikki, Lady of the Forest',
+    domain: 'WILDERNESS DOMAIN',
+    sigil: '✦',
+    accent: '#15803d',
+    sacrificial: false,
+    boonText:
+      'Summons a loyal Silverback Timber Wolf companion at the start of every battle that flanks enemy backliners with Pack Tactics Advantage & knockdown bites.',
+    summary:
+      'Summons a flanking Silverback Timber Wolf ally with Pack Tactics & Prone-knockdown bite every battle.',
+    lore: 'The woodland pack hunts beside those who keep the old trails.',
+  },
+  lolth_web_of_betrayal: {
+    id: 'lolth_web_of_betrayal',
+    patronId: 'lolth',
+    name: "Lolth's Demonweb Snare",
+    patron: 'Lolth, Spider Queen',
+    domain: 'DEMONWEB PACT',
+    sigil: '❖',
+    accent: '#6b21a8',
+    sacrificial: true,
+    boonText:
+      'At battle start, drops a Demonweb Zone onto the enemy backline (Restrained) and adds +1d6 Poison damage to every hero hit against Restrained or Poisoned foes.',
+    priceText:
+      'Heroes can NEVER be healed above 75% of their Max HP during combat (the Spider Queen despises mercy).',
+    summary:
+      'BOON: Battle-start enemy Web Zone & +1d6 Poison vs Webbed/Poisoned foes | PRICE: Combat healing capped at 75% Max HP.',
+    lore: 'Tangle their legs in venom and silk—and never beg for a clean recovery.',
+  },
+  gruumsh_one_eyed_fury: {
+    id: 'gruumsh_one_eyed_fury',
+    patronId: 'gruumsh',
+    name: "Gruumsh's Bloodied Fury",
+    patron: 'Gruumsh, One-Eyed Fury',
+    domain: 'CONQUEST PACT',
+    sigil: '❖',
+    accent: '#991b1b',
+    sacrificial: true,
+    boonText:
+      'Whenever any hero is below 50% HP, they enter Bloodied Fury: permanent Advantage on weapon attacks and +1d8 brutal bonus damage on every hit!',
+    priceText:
+      'Your entire party suffers -3 Initiative every battle (reckless charge) and takes +15% incoming damage while above 50% HP.',
+    summary:
+      'BOON: Below 50% HP = Weapon Advantage & +1d8 dmg | PRICE: -3 Party Initiative & +15% dmg taken while above 50% HP.',
+    lore: 'Pain is the only teacher Gruumsh respects.',
+  },
+  auril_frostmaiden_rime: {
+    id: 'auril_frostmaiden_rime',
+    patronId: 'auril',
+    name: "Auril's Everfrost Shatter",
+    patron: 'Auril, The Frostmaiden',
+    domain: 'WINTER PACT',
+    sigil: '❖',
+    accent: '#0284c7',
+    sacrificial: true,
+    boonText:
+      'Hero hits coat foes in Rime Frost (-10 ft Speed); striking a Rime-chilled foe below 30% HP shatters them for 3d6 Cold AoE splash (10 ft)!',
+    priceText:
+      'All heroes start chilled (-10 ft Speed for the first 8s of every battle) and take +25% damage from Fire.',
+    summary:
+      'BOON: Hits chill (-10 ft) & shatter foes <30% HP for 3d6 Cold AoE | PRICE: Heroes chilled 8s at start & +25% Fire vuln.',
+    lore: 'Endure the bite of endless winter and watch your enemies crack like glass.',
+  },
 
   // === PATRON ASCENSION BLESSINGS (Post-Boss Same-Patron Escalations) ===
   asc_domain_wrath: {
@@ -1434,6 +1706,11 @@ const ACTIVE_STANDARD_IDS: BlessingId[] = [
   'corellon_blade_dance',
   'waukeen_gilded_tide',
   'bahamut_platinum_breath',
+  'deneir_living_glyph',
+  'eilistraee_moonlit_sword',
+  'chauntea_golden_harvest',
+  'amaunator_solar_noon',
+  'mielikki_forest_pack',
 ];
 
 const ACTIVE_SACRIFICIAL_IDS: BlessingId[] = [
@@ -1449,6 +1726,9 @@ const ACTIVE_SACRIFICIAL_IDS: BlessingId[] = [
   'talos_cataclysm_oath',
   'tharizdun_entropic_rift',
   'tiamat_five_heads',
+  'lolth_web_of_betrayal',
+  'gruumsh_one_eyed_fury',
+  'auril_frostmaiden_rime',
 ];
 
 export const STANDARD_BOONS: BlessingDef[] = ACTIVE_STANDARD_IDS.map((id) => BLESSINGS[id]);

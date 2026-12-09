@@ -69,7 +69,6 @@ export class BlessingScreen implements Screen {
   private topBar: TopBarUI | null = null;
   private phase: 'start' | 'post_act' | 'endless_pit' = 'start';
   private choices: BlessingDef[] = [];
-  private omenCycle = 0;
   private modalEl: HTMLElement | null = null;
 
   constructor(
@@ -83,7 +82,6 @@ export class BlessingScreen implements Screen {
 
   public enter(_id: ScreenId, params?: Record<string, unknown>): void {
     const run = this.getRunState();
-    this.omenCycle = 0;
     this.phase =
       params?.phase === 'endless_pit'
         ? 'endless_pit'
@@ -115,8 +113,7 @@ export class BlessingScreen implements Screen {
         ? 9187 * run.act
         : this.phase === 'endless_pit'
           ? (run.endless?.wave ?? 1) * 613
-          : 313) +
-      this.omenCycle * 7919;
+          : 313);
     const rng = new SeededRng(baseSeed);
     if (this.phase === 'post_act' && run.selectedPatronId) {
       this.choices = pickPatronAscensionChoices(rng, run.selectedPatronId, run.blessings);
@@ -182,7 +179,7 @@ export class BlessingScreen implements Screen {
           ? run.act < 3
             ? `Your Level ${run.activeParty[0]?.level ?? 6} champions press onward into Act ${run.act + 1}. Choose a Godly Boon or risk a Sacrificial Pact.`
             : 'The Obsidian Arch-Warlord has fallen! Claim your final Boon and seal your Level 12 Chronicle (unlocking Endless Mode!).'
-          : 'Your Level 3 Starter Party stands before the shrine of 34 deities. Your chosen Patron remains bound across all 3 Acts, returning after every Act Boss with Ascension Blessings.';
+          : 'Your Level 3 Starter Party stands before the shrine of 42 deities. Your chosen Patron remains bound across all 3 Acts, returning after every Act Boss with Ascension Blessings.';
 
     this.root.innerHTML = '';
 
@@ -191,29 +188,13 @@ export class BlessingScreen implements Screen {
     shell.innerHTML = `
       <div class="altar-banner parchment">
         <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px;">
-          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && patronProfile ? `${patronProfile.sigil} ${patronProfile.name.toUpperCase()} · ACT ${run.act} ASCENSION` : isPost ? `ACT ${run.act} VICTORY VISITATION` : 'GOD / PATRON VISITATION · 34 DEITIES'}</div>
+          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && patronProfile ? `${patronProfile.sigil} ${patronProfile.name.toUpperCase()} · ACT ${run.act} ASCENSION` : isPost ? `ACT ${run.act} VICTORY VISITATION` : 'GOD / PATRON VISITATION · 42 DEITIES'}</div>
           <h1 class="title-font" style="margin:2px 0; font-size:22px;">${heading}</h1>
           <p style="margin:0; font-size:12px; max-width:760px;">${subtext}</p>
-          ${
-            !isPost
-              ? `<div style="margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-                  <button type="button" class="plaque-btn" id="btn-cycle-omen" style="padding:5px 12px; font-size:12px;">
-                    ✦ Consult Another Omen (Cycle Pantheon)
-                  </button>
-                </div>`
-              : ''
-          }
         </div>
       </div>
       <div class="blessing-cards-row" id="bless-cards"></div>
     `;
-
-    shell.querySelector('#btn-cycle-omen')?.addEventListener('click', () => {
-      this.omenCycle += 1;
-      this.rollChoices(run);
-      this.audio.play('blip');
-      this.render();
-    });
 
     const row = shell.querySelector('#bless-cards')!;
     for (const b of this.choices) {
