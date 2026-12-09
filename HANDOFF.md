@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 10.3 — Subclass-Perfect Legendary Stat Arrays (`[20, 18, 16, 14, 12, 10]` + Lv.4+ ASIs) With Randomized Cantrips, Spells & Traits** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 10.3 suite verifying perfect subclass stat arrays across all 12 classes/104 subclasses + 20/20 randomized Wizard spell loadouts); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 10.4 — Replaced *The Lantern of the Lost Scout* & All Cross-Lane Map Pathing Event Options + Health-First Auto-Swap Reserve Bench** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 10.4 suite verifying zero cross-lane event options, *The Dwarven Tinkering Wagon* replacement, and Health-First Auto-Swap Bench); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,15 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 10.4: Replaced *The Lantern of the Lost Scout* & All Cross-Lane Map Pathing Options + Health-First Auto-Swap Bench (`main`)
+- **Removed *The Lantern of the Lost Scout* & All Cross-Lane Map Pathing Event Options (`src/data/events.ts`, `src/sim/eventResolver.ts`):**
+  - Replaced `act1_ghostly_cartographer` (*The Lantern of the Lost Scout*) with a brand-new Act 1 event: **`act1_dwarven_tinker_wagon` (*The Dwarven Tinkering Wagon*)** offering Oil of Sharpness + 10 Temp HP (2 fights), a 15G Masterwork Pack Item Reforge (`upgradeRandomPackItem`), or a DC 13 STR forge bellows check for `+1 Primary Stat & +45G`.
+  - Replaced every single `enableBloodInkMap` / cross-lane diagonal map pathing option across all 3 Acts (6 remaining events: `cartographers_blood_ink`, `audit_manifest`, `act2_blood_atlas`, `act2_whispering_gallows`, `act3_blood_charter`, and Act 3 Planar Smuggler) with working relic, potion, Temp HP, DM Inspiration, and Spell Slot recovery options, and removed `enableBloodInkMap` from `EventOutcomeSpec` and `eventResolver.ts`.
+- **Health-First Auto-Swap Reserve Bench (`src/sim/economy.ts`, `src/ui/benchDrawer.ts`):**
+  - Added `hpPct`, `healthTier` (`3` Healthy `>=70%`, `2` Battered `40–69%`, `1` Critical `<40%`, `0` Fallen), and `matchupScore` to `HeroMatchupScore` / `scoreHeroForEncounter`.
+  - Refactored `optimizePartyForEncounter` into a strict **Health-First → Matchup-Second** pipeline: injured active heroes (`<75% HP`) are rested for healthier bench teammates *prior* to evaluating enemy matchups, low-HP bench heroes (`<55% HP` or lower health tier / `>10%` HP drop) are never swapped in purely for an elemental matchup, and among comparably healthy teammates favorable enemy matchups still swap in cleanly.
+- **Verification:** `npm run typecheck`, `npm test` (including Milestone 10.4 assertions across all 96 events & 3 Health-First Auto-Swap scenarios), `npm run build`, and decoupling check all passed (`0` errors).
 
 ### 2026-12-09 — Milestone 10.3: Subclass-Perfect Legendary Stat Arrays With Randomized Cantrips & Spells (`main`)
 - **Perfect Subclass-Tailored Stat Arrays for Legendary Units (`src/sim/characterGen.ts`):**
@@ -481,9 +490,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 10.1 — Boss Fight Full Heal, Strict Arena Bounds Containment (`ARENA_BOUNDS` enforced across spawns/AI/movement/knockbacks/formations/staging), Auto-Swap Reserve Bench Matchup Optimizer (`⚡ Auto-Matchup` + `Auto-Swap: ON/OFF`), Complete Wounded System Removal & Town Outfitter Overhaul (1W/1OH/1A/3Att + Static Act Potions + Escalating Reroll)**
 - [x] **Milestone 10.2 — Post-Combat Spoils Hover Tooltips, Proficiency-Filtered Direct Equip Dropdown (`Equip to Party ▾`), Side-by-Side Build Comparison Popover (Green `+` / Red `−`) & 100% Shared Party EXP for Non-Participating Bench Members**
 - [x] **Milestone 10.3 — Subclass-Perfect Legendary Stat Arrays (`[20, 18, 16, 14, 12, 10]` + Lv.4+ ASIs across all 12 classes / 104 subclasses) With Randomized Cantrips, Spells & Traits**
+- [x] **Milestone 10.4 — Replaced *The Lantern of the Lost Scout* (`act1_dwarven_tinker_wagon`) & All Cross-Lane Map Pathing Event Options Across Acts 1–3 + Health-First Auto-Swap Reserve Bench**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestones 10–10.3 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestones 10–10.4 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -495,6 +505,7 @@ Full design and UI specifications live in the repository:
    - **Milestone 10.1:** Verify units stay strictly inside the visible arena during combat (including kiting, knockbacks, leaps, and boss fights), confirm full HP heal across party + bench after Boss fights, try the **`⚡ Auto-Matchup`** button & **`Auto-Swap: ON/OFF`** bench toggle before fights, confirm zero Wounded UI/stacks remain, and test the **Town Outfitter** guaranteed slots (1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements + static Act healing potion) and **Reroll Outfitter** button.
    - **Milestone 10.2:** After a battle victory, hover item spoils to inspect full item info, open **`Equip to Party ▾`** to see proficient party members, hover any hero in the dropdown to view the side-by-side comparison card with **green `+` / red `−`** party-build indicators, equip directly from the spoils screen, and confirm bench heroes receive 100% shared party EXP.
    - **Milestone 10.3:** Inspect Legendary recruits in the Tavern / Recruitment Office (and any natural-20 Legendaries) to verify they spawn with the exact `[20, 18, 16, 14, 12, 10]` stat array tailored to their subclass while still rolling random cantrips, spells, traits, and races.
+   - **Milestone 10.4:** Confirm *The Lantern of the Lost Scout* is replaced by *The Dwarven Tinkering Wagon*, zero `?` events offer cross-lane map pathing, and **Auto-Swap / Auto-Matchup** swaps injured heroes out for healthy bench teammates before weighing enemy matchups.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.

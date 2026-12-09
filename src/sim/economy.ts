@@ -1879,6 +1879,9 @@ export function applyPostCombatSync(
 export interface HeroMatchupScore {
   heroId: string;
   heroName: string;
+  hpPct: number;
+  healthTier: 0 | 1 | 2 | 3;
+  matchupScore: number;
   score: number;
   reasons: string[];
 }
@@ -1894,9 +1897,19 @@ export interface BenchOptimizationResult {
   }>;
 }
 
+function getHeroHealthTier(hero: HeroCharacter): { hpPct: number; healthTier: 0 | 1 | 2 | 3 } {
+  if (!hero.alive || hero.currentHp <= 0) {
+    return { hpPct: 0, healthTier: 0 };
+  }
+  const hpPct = Math.max(0, Math.min(1, hero.currentHp / Math.max(1, hero.maxHp)));
+  const healthTier: 1 | 2 | 3 = hpPct >= 0.7 ? 3 : hpPct >= 0.4 ? 2 : 1;
+  return { hpPct, healthTier };
+}
+
 /**
- * Evaluates a hero's tactical matchup against an upcoming encounter based on
- * enemy vulnerabilities, resistances, immunities, tactical traits, and hero strengths.
+ * Evaluates a hero's readiness and tactical matchup against an upcoming encounter.
+ * Current Health (healthTier + hpPct) is weighted PRIOR to matchup strengths
+ * (enemy vulnerabilities, resistances, immunities, tactical traits, and hero strengths).
  */
 export function scoreHeroForEncounter(
   hero: HeroCharacter,
@@ -1904,9 +1917,18 @@ export function scoreHeroForEncounter(
   blessings: BlessingId[] = [],
 ): HeroMatchupScore {
   if (!hero.alive) {
-    return { heroId: hero.id, heroName: hero.name, score: -9999, reasons: ['Fallen'] };
+    return {
+      heroId: hero.id,
+      heroName: hero.name,
+      hpPct: 0,
+      healthTier: 0,
+      matchupScore: -9999,
+      score: -9999,
+      reasons: ['Fallen'],
+    };
   }
 
+  const { hpPct, healthTier } = getHeroHealthTier(hero);
   const enc = ENCOUNTERS[encounterId];
   const sheet = computeEffectiveSheet(hero, blessings);
   const abilities = buildHeroAbilities(hero, sheet);
@@ -1917,8 +1939,8 @@ export function scoreHeroForEncounter(
   const primaryDmgTypes = new Set<DamageType>();
   let hasAoe = false;
   let hasSaveSpell = false;
-  let isPureArcaneCaster = ['wizard', 'sorcerer', 'warlock'].includes(hero.classId);
-  let isMartial = ['fighter', 'barbarian', 'rogue', 'ranger', 'monk', 'paladin'].includes(hero.classId);
+  const isPureArcaneCaster = ['wizard', 'sorcerer', 'warlock'].includes(hero.classId);
+  const isMartial = ['fighter', 'barbarian', 'rogue', 'ranger', 'monk', 'paladin'].includes(hero.classId);
   const heroRes = new Set<DamageType>();
 
   for (const ab of abilities) {
@@ -1956,120 +1978,126 @@ export function scoreHeroForEncounter(
     allHeroDmgTypes.add('radiant'); // Divine Smite
   }
 
-  let score = hero.level * 2 + (hero.currentHp / Math.max(1, hero.maxHp)) * 8 + (hero.isLegendary ? 4 : 0);
+  let matchupScore = hero.level * 2 + (hero.isLegendary ? 4 : 0);
 
-  if (!enc) {
-    return { heroId: hero.id, heroName: hero.name, score, reasons: [] };
-  }
+  if (enc) {
+    for (const spawn of enc.enemies) {
+      const tpl = ENEMY_TEMPLATES[spawn.templateId];
+      if (!tpl) continue;
 
-  for (const spawn of enc.enemies) {
-    const tpl = ENEMY_TEMPLATES[spawn.templateId];
-    if (!tpl) continue;
+      // 1. Damage Vulnerabilities (huge bonus!)
+      if (tpl.vulnerabilities?.length) {
+        for (const vuln of tpl.vulnerabilities) {
+          if (allHeroDmgTypes.has(vuln)) {
+            matchupScore += 14;
+            reasons.add(`${vuln.toUpperCase()} vs vulnerable ${tpl.name}`);
+          }
+        }
+      }
 
-    // 1. Damage Vulnerabilities (huge bonus!)
-    if (tpl.vulnerabilities?.length) {
-      for (const vuln of tpl.vulnerabilities) {
-        if (allHeroDmgTypes.has(vuln)) {
-          score += 14;
-          reasons.add(`${vuln.toUpperCase()} vs vulnerable ${tpl.name}`);
+      // 2. Resistances & Immunities penalty vs hero's primary attack/cantrip types
+      for (const dt of primaryDmgTypes) {
+        if (tpl.immunities?.includes(dt)) {
+          matchupScore -= 12;
+        } else if (tpl.resistances?.includes(dt)) {
+          matchupScore -= 5;
+        }
+      }
+
+      // 3. Enemy Tactical Traits vs Hero Archetype / Damage Strengths
+      const traits = tpl.enemyTraits ?? [];
+      for (const tr of traits) {
+        switch (tr) {
+          case 'regenerator':
+            if (allHeroDmgTypes.has('fire') || allHeroDmgTypes.has('acid') || allHeroDmgTypes.has('radiant')) {
+              matchupScore += 12;
+              reasons.add('Fire/Acid/Radiant suppresses Regenerator');
+            }
+            break;
+          case 'undead_fortitude':
+            if (allHeroDmgTypes.has('radiant')) {
+              matchupScore += 12;
+              reasons.add('Radiant bypasses Undead Fortitude');
+            }
+            break;
+          case 'anti_mage_ward':
+          case 'spell_absorber':
+            if (isMartial) {
+              matchupScore += 8;
+              reasons.add('Martial counter vs Anti-Mage/Spell-Absorber');
+            } else if (isPureArcaneCaster) {
+              matchupScore -= 8;
+            }
+            break;
+          case 'phalanx_bulwark':
+            if (hasSaveSpell || allHeroDmgTypes.has('force') || allHeroDmgTypes.has('radiant') || allHeroDmgTypes.has('fire')) {
+              matchupScore += 9;
+              reasons.add('Saves/Elemental bypass Phalanx Bulwark');
+            } else if (hero.archetype === 'frontliner' || hero.archetype === 'skirmisher') {
+              matchupScore -= 4;
+            }
+            break;
+          case 'pack_frenzy':
+            if (hasAoe) {
+              matchupScore += 8;
+              reasons.add('AoE clears Pack Frenzy');
+            }
+            break;
+          case 'sniper_hunter':
+            if (sheet.ac >= 16 || hero.archetype === 'frontliner') {
+              matchupScore += 6;
+              reasons.add('High AC resists Sniper Hunter');
+            } else if (sheet.ac <= 13) {
+              matchupScore -= 4;
+            }
+            break;
+          case 'skirmisher_evasion':
+            if (hasSaveSpell || hero.classId === 'ranger' || hero.classId === 'fighter' || hero.classId === 'monk') {
+              matchupScore += 6;
+              reasons.add('Reliable pressure vs Skirmisher Evasion');
+            }
+            break;
+          case 'armor_shredder':
+          case 'reckless_cleaver':
+            if (hero.archetype === 'caster' || hero.classId === 'ranger' || hero.classId === 'barbarian') {
+              matchupScore += 5;
+              reasons.add('Strong matchup vs Heavy Cleavers');
+            }
+            break;
+        }
+      }
+
+      // 4. Defensive Resistance Matchups (hero resists enemy's primary damage type)
+      for (const eAb of tpl.abilities) {
+        if (eAb.damageType && heroRes.has(eAb.damageType)) {
+          matchupScore += 5;
+          reasons.add(`Resists ${eAb.damageType.toUpperCase()}`);
+          break;
         }
       }
     }
-
-    // 2. Resistances & Immunities penalty vs hero's primary attack/cantrip types
-    for (const dt of primaryDmgTypes) {
-      if (tpl.immunities?.includes(dt)) {
-        score -= 12;
-      } else if (tpl.resistances?.includes(dt)) {
-        score -= 5;
-      }
-    }
-
-    // 3. Enemy Tactical Traits vs Hero Archetype / Damage Strengths
-    const traits = tpl.enemyTraits ?? [];
-    for (const tr of traits) {
-      switch (tr) {
-        case 'regenerator':
-          if (allHeroDmgTypes.has('fire') || allHeroDmgTypes.has('acid') || allHeroDmgTypes.has('radiant')) {
-            score += 12;
-            reasons.add('Fire/Acid/Radiant suppresses Regenerator');
-          }
-          break;
-        case 'undead_fortitude':
-          if (allHeroDmgTypes.has('radiant')) {
-            score += 12;
-            reasons.add('Radiant bypasses Undead Fortitude');
-          }
-          break;
-        case 'anti_mage_ward':
-        case 'spell_absorber':
-          if (isMartial) {
-            score += 8;
-            reasons.add('Martial counter vs Anti-Mage/Spell-Absorber');
-          } else if (isPureArcaneCaster) {
-            score -= 8;
-          }
-          break;
-        case 'phalanx_bulwark':
-          if (hasSaveSpell || allHeroDmgTypes.has('force') || allHeroDmgTypes.has('radiant') || allHeroDmgTypes.has('fire')) {
-            score += 9;
-            reasons.add('Saves/Elemental bypass Phalanx Bulwark');
-          } else if (hero.archetype === 'frontliner' || hero.archetype === 'skirmisher') {
-            score -= 4;
-          }
-          break;
-        case 'pack_frenzy':
-          if (hasAoe) {
-            score += 8;
-            reasons.add('AoE clears Pack Frenzy');
-          }
-          break;
-        case 'sniper_hunter':
-          if (sheet.ac >= 16 || hero.archetype === 'frontliner') {
-            score += 6;
-            reasons.add('High AC resists Sniper Hunter');
-          } else if (sheet.ac <= 13) {
-            score -= 4;
-          }
-          break;
-        case 'skirmisher_evasion':
-          if (hasSaveSpell || hero.classId === 'ranger' || hero.classId === 'fighter' || hero.classId === 'monk') {
-            score += 6;
-            reasons.add('Reliable pressure vs Skirmisher Evasion');
-          }
-          break;
-        case 'armor_shredder':
-        case 'reckless_cleaver':
-          if (hero.archetype === 'caster' || hero.classId === 'ranger' || hero.classId === 'barbarian') {
-            score += 5;
-            reasons.add('Strong matchup vs Heavy Cleavers');
-          }
-          break;
-      }
-    }
-
-    // 4. Defensive Resistance Matchups (hero resists enemy's primary damage type)
-    for (const eAb of tpl.abilities) {
-      if (eAb.damageType && heroRes.has(eAb.damageType)) {
-        score += 5;
-        reasons.add(`Resists ${eAb.damageType.toUpperCase()}`);
-        break;
-      }
-    }
   }
+
+  // Health-first composite score: current health tier & HP% dominate matchup strengths
+  const healthScore = healthTier * 60 + hpPct * 40;
+  const totalScore = Math.round((healthScore + matchupScore) * 10) / 10;
 
   return {
     heroId: hero.id,
     heroName: hero.name,
-    score: Math.round(score * 10) / 10,
+    hpPct,
+    healthTier,
+    matchupScore: Math.round(matchupScore * 10) / 10,
+    score: totalScore,
     reasons: Array.from(reasons).slice(0, 3),
   };
 }
 
 /**
- * Automatically swaps living Reserve Bench heroes into the Active Party when they have
- * strictly better matchup scores against the upcoming encounter's enemy weaknesses/traits
- * (or fills open/fallen active slots). Preserves at least 1 frontliner when reasonable.
+ * Automatically swaps living Reserve Bench heroes into the Active Party:
+ * 1. Fills open or fallen active slots with the healthiest (then best-matchup) bench hero.
+ * 2. Prioritizes CURRENT HEALTH first — rotates injured active heroes out for healthier bench teammates.
+ * 3. Among similarly healthy teammates, swaps in heroes with stronger matchup scores against enemy weaknesses/traits.
  */
 export function optimizePartyForEncounter(
   run: RunState,
@@ -2082,7 +2110,7 @@ export function optimizePartyForEncounter(
 
   const swaps: BenchOptimizationResult['swaps'] = [];
 
-  // Step 1: Fill any open active slot (<4) or replace any fallen active hero with best living bench hero
+  // Step 1: Fill any open active slot (<4) or replace any fallen active hero (healthiest bench hero first, then matchup)
   while (run.bench.some((b) => b.alive)) {
     const deadActiveIdx = run.activeParty.findIndex((h) => !h.alive);
     const hasOpenSlot = run.activeParty.length < 4;
@@ -2091,7 +2119,11 @@ export function optimizePartyForEncounter(
     const bestBench = run.bench
       .map((h, idx) => ({ h, idx, eval: scoreHeroForEncounter(h, encounterId, run.blessings) }))
       .filter((x) => x.h.alive)
-      .sort((a, b) => b.eval.score - a.eval.score)[0];
+      .sort((a, b) => {
+        if (b.eval.healthTier !== a.eval.healthTier) return b.eval.healthTier - a.eval.healthTier;
+        if (Math.abs(b.eval.hpPct - a.eval.hpPct) >= 0.15) return b.eval.hpPct - a.eval.hpPct;
+        return b.eval.matchupScore - a.eval.matchupScore;
+      })[0];
     if (!bestBench) break;
 
     if (hasOpenSlot) {
@@ -2100,7 +2132,7 @@ export function optimizePartyForEncounter(
       swaps.push({
         inHeroId: promoted.id,
         inHeroName: promoted.name,
-        reason: bestBench.eval.reasons[0] ?? 'Deployed into open active slot',
+        reason: bestBench.eval.reasons[0] ?? `Deployed (${Math.round(bestBench.eval.hpPct * 100)}% HP)`,
       });
     } else if (deadActiveIdx >= 0) {
       const outHero = run.activeParty[deadActiveIdx];
@@ -2110,12 +2142,81 @@ export function optimizePartyForEncounter(
         inHeroName: bestBench.h.name,
         outHeroId: outHero.id,
         outHeroName: outHero.name,
-        reason: bestBench.eval.reasons[0] ?? 'Replaced fallen ally',
+        reason: bestBench.eval.reasons[0] ?? `Replaced fallen ally (${Math.round(bestBench.eval.hpPct * 100)}% HP)`,
       });
     }
   }
 
-  // Step 2: Greedily swap living bench heroes who outscore an active hero for this encounter
+  // Step 2: HEALTH-FIRST SWAP PASS — prioritize current health BEFORE matchup strengths!
+  for (let pass = 0; pass < run.bench.length; pass++) {
+    const activeScores = run.activeParty.map((h, idx) => ({
+      h,
+      idx,
+      eval: scoreHeroForEncounter(h, encounterId, run.blessings),
+    }));
+    const benchScores = run.bench
+      .map((h, idx) => ({
+        h,
+        idx,
+        eval: scoreHeroForEncounter(h, encounterId, run.blessings),
+      }))
+      .filter((x) => x.h.alive);
+
+    if (benchScores.length === 0 || activeScores.length === 0) break;
+
+    // Pick the most injured active hero who has a meaningfully healthier bench replacement
+    const injuredActives = activeScores
+      .filter((a) => a.eval.hpPct < 0.75)
+      .sort((a, b) => a.eval.hpPct - b.eval.hpPct);
+
+    let healthSwap: {
+      activeIdx: number;
+      benchIdx: number;
+      inHero: HeroCharacter;
+      outHero: HeroCharacter;
+      inHpPct: number;
+      outHpPct: number;
+      matchupNote?: string;
+    } | null = null;
+
+    for (const a of injuredActives) {
+      const healthierBench = benchScores.filter(
+        (b) => b.eval.healthTier > a.eval.healthTier || b.eval.hpPct - a.eval.hpPct >= 0.25,
+      );
+      if (healthierBench.length === 0) continue;
+
+      // Among healthier bench candidates, choose highest health tier -> highest HP% -> best matchup
+      healthierBench.sort((x, y) => {
+        if (y.eval.healthTier !== x.eval.healthTier) return y.eval.healthTier - x.eval.healthTier;
+        if (Math.abs(y.eval.hpPct - x.eval.hpPct) >= 0.15) return y.eval.hpPct - x.eval.hpPct;
+        return y.eval.matchupScore - x.eval.matchupScore;
+      });
+      const chosen = healthierBench[0];
+      healthSwap = {
+        activeIdx: a.idx,
+        benchIdx: chosen.idx,
+        inHero: chosen.h,
+        outHero: a.h,
+        inHpPct: chosen.eval.hpPct,
+        outHpPct: a.eval.hpPct,
+        matchupNote: chosen.eval.reasons[0],
+      };
+      break;
+    }
+
+    if (!healthSwap) break;
+    swapActiveBench(run, healthSwap.activeIdx, healthSwap.benchIdx);
+    const hpNote = `Healthier (${Math.round(healthSwap.inHpPct * 100)}% vs ${Math.round(healthSwap.outHpPct * 100)}% HP)`;
+    swaps.push({
+      inHeroId: healthSwap.inHero.id,
+      inHeroName: healthSwap.inHero.name,
+      outHeroId: healthSwap.outHero.id,
+      outHeroName: healthSwap.outHero.name,
+      reason: healthSwap.matchupNote ? `${hpNote} · ${healthSwap.matchupNote}` : hpNote,
+    });
+  }
+
+  // Step 3: MATCHUP-STRENGTHS SWAP PASS — only among comparably healthy, battle-ready heroes
   for (let pass = 0; pass < run.bench.length; pass++) {
     const activeScores = run.activeParty.map((h, idx) => ({
       h,
@@ -2146,8 +2247,14 @@ export function optimizePartyForEncounter(
     } | null = null;
 
     for (const b of benchScores) {
+      // Never swap in a low-HP bench hero purely for a matchup
+      if (b.eval.hpPct < 0.55) continue;
       for (const a of activeScores) {
-        let gain = b.eval.score - a.eval.score;
+        // Strict health-first guard: never downgrade health tier or drop >10% HP for a matchup swap
+        if (b.eval.healthTier < a.eval.healthTier) continue;
+        if (b.eval.hpPct < a.eval.hpPct - 0.1) continue;
+
+        const gain = b.eval.matchupScore - a.eval.matchupScore;
         // Soft role guard: avoid benching the sole frontliner unless bench replacement is also a frontliner or gain is huge
         const wouldLoseLastTank =
           frontlinerCount === 1 &&

@@ -1828,6 +1828,89 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           `Milestone 10.3 PASSED! (Perfect Subclass Stat Arrays [20,18,16,14,12,10] + Randomized Cantrips/Spells: ${spellSignatures.size}/20 unique Wizard loadouts)`,
         );
       }
+
+      // === MILESTONE 10.4 VERIFICATION SUITE ===
+      // (Lantern of the Lost Scout Replaced, Zero Cross-Lane Map Pathing Event Options, Health-First Auto-Swap Bench)
+      {
+        const allEvents = [...EVENTS_BY_ACT[1], ...EVENTS_BY_ACT[2], ...EVENTS_BY_ACT[3]];
+        if (allEvents.some((e) => e.id === 'act1_ghostly_cartographer' || e.title.toLowerCase().includes('lantern of the lost scout'))) {
+          throw new Error('The Lantern of the Lost Scout event must be completely removed!');
+        }
+        if (!EVENTS_BY_ACT[1].some((e) => e.id === 'act1_dwarven_tinker_wagon')) {
+          throw new Error('Expected replacement event act1_dwarven_tinker_wagon in Act 1!');
+        }
+        for (const ev of allEvents) {
+          const textBlob = `${ev.title} ${ev.prompt} ${ev.choices.map((c) => `${c.label} ${c.summary}`).join(' ')}`.toLowerCase();
+          if (textBlob.includes('cross-lane') || textBlob.includes('cross lane') || textBlob.includes('diagonal')) {
+            throw new Error(`Event ${ev.id} (${ev.title}) still contains cross-lane/diagonal map pathing option!`);
+          }
+        }
+
+        // Health-First Auto-Swap Bench tests
+        const hRng = new SeededRng(104040);
+
+        // A: Critically injured active Radiant Paladin (25% HP) vs Undead MUST be swapped out for 100% HP plain Fighter on bench
+        {
+          const injuredPal = generateHero(hRng, { level: 4, classId: 'paladin', idPrefix: 'hp_pal' });
+          injuredPal.equipment.weapon = ITEMS_BY_ID.dawnforged_halberd;
+          injuredPal.currentHp = Math.max(1, Math.floor(injuredPal.maxHp * 0.25));
+          const f2 = generateHero(hRng, { level: 4, classId: 'fighter', idPrefix: 'hp_f2' });
+          const f3 = generateHero(hRng, { level: 4, classId: 'rogue', idPrefix: 'hp_f3' });
+          const f4 = generateHero(hRng, { level: 4, classId: 'ranger', idPrefix: 'hp_f4' });
+          const fullBenchFtr = generateHero(hRng, { level: 4, classId: 'fighter', idPrefix: 'hp_bftr' });
+          fullBenchFtr.currentHp = fullBenchFtr.maxHp;
+
+          const hRun = createRunFromDraft(10401, [injuredPal, f2, f3, f4], hRng, 'run', 'normal');
+          hRun.bench.push(fullBenchFtr);
+
+          const res = optimizePartyForEncounter(hRun, 'act1_barrow_undead');
+          if (!res.swapped || !hRun.activeParty.some((h) => h.id === fullBenchFtr.id) || !hRun.bench.some((h) => h.id === injuredPal.id)) {
+            throw new Error(`Health-first Auto-Swap failed to rest injured 25% HP Radiant Paladin for 100% HP Fighter: ${JSON.stringify(res)}`);
+          }
+        }
+
+        // B: Critically injured bench Radiant Paladin (25% HP) MUST NOT be swapped in over healthy 100% HP active heroes
+        {
+          const a1 = generateHero(hRng, { level: 4, classId: 'fighter', idPrefix: 'hpb_a1' });
+          const a2 = generateHero(hRng, { level: 4, classId: 'rogue', idPrefix: 'hpb_a2' });
+          const a3 = generateHero(hRng, { level: 4, classId: 'barbarian', idPrefix: 'hpb_a3' });
+          const a4 = generateHero(hRng, { level: 4, classId: 'ranger', idPrefix: 'hpb_a4' });
+          const lowBenchPal = generateHero(hRng, { level: 4, classId: 'paladin', idPrefix: 'hpb_pal' });
+          lowBenchPal.equipment.weapon = ITEMS_BY_ID.dawnforged_halberd;
+          lowBenchPal.currentHp = Math.max(1, Math.floor(lowBenchPal.maxHp * 0.25));
+
+          const hRun2 = createRunFromDraft(10402, [a1, a2, a3, a4], hRng, 'run', 'normal');
+          hRun2.bench.push(lowBenchPal);
+
+          const res2 = optimizePartyForEncounter(hRun2, 'act1_barrow_undead');
+          if (res2.swapped || hRun2.activeParty.some((h) => h.id === lowBenchPal.id)) {
+            throw new Error(`Health-first Auto-Swap wrongly swapped in critically injured 25% HP bench Paladin: ${JSON.stringify(res2)}`);
+          }
+        }
+
+        // C: When both active & bench are healthy (100% HP), favorable matchup (Radiant Paladin vs Undead) still swaps in!
+        {
+          const a1 = generateHero(hRng, { level: 4, classId: 'fighter', idPrefix: 'hpc_a1' });
+          const a2 = generateHero(hRng, { level: 4, classId: 'rogue', idPrefix: 'hpc_a2' });
+          const a3 = generateHero(hRng, { level: 4, classId: 'barbarian', idPrefix: 'hpc_a3' });
+          const a4 = generateHero(hRng, { level: 4, classId: 'ranger', idPrefix: 'hpc_a4' });
+          const healthyBenchPal = generateHero(hRng, { level: 4, classId: 'paladin', idPrefix: 'hpc_pal' });
+          healthyBenchPal.equipment.weapon = ITEMS_BY_ID.dawnforged_halberd;
+          healthyBenchPal.currentHp = healthyBenchPal.maxHp;
+
+          const hRun3 = createRunFromDraft(10403, [a1, a2, a3, a4], hRng, 'run', 'normal');
+          hRun3.bench.push(healthyBenchPal);
+
+          const res3 = optimizePartyForEncounter(hRun3, 'act1_barrow_undead');
+          if (!res3.swapped || !hRun3.activeParty.some((h) => h.id === healthyBenchPal.id)) {
+            throw new Error(`Expected healthy 100% HP Radiant Paladin to still swap in for Undead matchup: ${JSON.stringify(res3)}`);
+          }
+        }
+
+        console.log(
+          'Milestone 10.4 PASSED! (Lantern of the Lost Scout Replaced, Zero Cross-Lane Event Options, Health-First Auto-Swap Bench Verified)',
+        );
+      }
     }
   }
 }

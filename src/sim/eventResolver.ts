@@ -35,7 +35,7 @@ import {
   performRoadShortRest,
   type RunState,
 } from './economy.ts';
-import { enableBloodInkMap, rerollNextTwoMapRows } from './mapGen.ts';
+import { rerollNextTwoMapRows } from './mapGen.ts';
 import { mod } from './rules5e.ts';
 import type { AbilityScore, EncounterId } from './types.ts';
 
@@ -510,11 +510,6 @@ export function resolveDungeonEventChoice(
   if (spec.rerollNextTwoRows) {
     const count = rerollNextTwoMapRows(run.actMap, rng, run.seenEventIds);
     effects.push(`Rerolled ${count} Upcoming Map Nodes`);
-  }
-
-  if (spec.enableBloodInkMap) {
-    enableBloodInkMap(run.actMap);
-    effects.push('Unlocked Diagonal Cross-Lane Pathing & Revealed Node Rewards');
   }
 
   if (spec.gambleAlchemist) {

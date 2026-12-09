@@ -88,8 +88,8 @@ export class BenchDrawerUI {
       <span class="bench-tray-title">RESERVE BENCH (${benchCount}/2)</span>
       <span class="bench-tray-hint">${fullNote}</span>
       <span style="display:inline-flex; gap:5px; align-items:center; margin-left:auto;">
-        <button type="button" class="retro-btn parchment-btn" data-auto-matchup style="font-size:10px; padding:2px 7px;" data-tip="Swap in Reserve Bench heroes with favorable damage/trait matchups against this fight's enemies.">⚡ Auto-Matchup</button>
-        <button type="button" class="retro-btn ${autoOn ? 'active' : 'parchment-btn'}" data-toggle-autoswap style="font-size:10px; padding:2px 7px;" data-tip="When ON, automatically swaps Reserve Bench heroes for favorable enemy matchups at the start of every Staging phase.">Auto-Swap: ${autoOn ? 'ON' : 'OFF'}</button>
+        <button type="button" class="retro-btn parchment-btn" data-auto-matchup style="font-size:10px; padding:2px 7px;" data-tip="Prioritizes current HP first (resting injured heroes), then swaps in Reserve Bench heroes with favorable damage/trait matchups against this fight's enemies.">⚡ Auto-Matchup</button>
+        <button type="button" class="retro-btn ${autoOn ? 'active' : 'parchment-btn'}" data-toggle-autoswap style="font-size:10px; padding:2px 7px;" data-tip="When ON, automatically swaps Reserve Bench heroes before every fight — prioritizing current HP first, then favorable enemy matchups.">Auto-Swap: ${autoOn ? 'ON' : 'OFF'}</button>
       </span>
     `;
     this.headerEl.querySelector('[data-auto-matchup]')?.addEventListener('click', (e) => {

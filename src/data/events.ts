@@ -29,7 +29,6 @@ export interface EventOutcomeSpec {
   tempHpFights?: { amount: number; fights: number };
   shortRest?: boolean;
   rerollNextTwoRows?: boolean;
-  enableBloodInkMap?: boolean;
   triggerEncounterId?: EncounterId;
   encounterRewardMinRarity?: ItemRarity;
   gambleAlchemist?: boolean;
@@ -267,18 +266,20 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
     subtitle: 'Surveyor Alcove · Crossroads',
     artPath: './assets/art/events/cartographer_ink.png',
     prompt:
-      'A hooded cartographer dips a silver quill into crimson alchemical ink. "A tithe of 15% of your party’s current vitality will reveal every hidden reward on this Act’s map and unlock diagonal cross-lane paths."',
+      'A hooded cartographer dips a silver quill into crimson alchemical ink. "A tithe of 15% of your party’s current vitality will bind a blood-ink war ward—yielding an Uncommon+ relic and a surge of DM Inspiration."',
     choices: [
       {
         id: 'sign_blood_ink',
-        label: 'Pay 15% Current HP for Blood-Ink Charting',
-        summary: 'Lose 15% current HP across active party: reveals hidden node rewards & enables cross-lane diagonal pathing for this Act!',
+        label: 'Pay 15% Current HP for Blood-Ink War Ward',
+        summary: 'Lose 15% current HP across active party: gain 1 Uncommon+ relic, +1 DM Inspiration & +65 XP!',
         onSuccess: {
           hpPctCostAll: 0.15,
-          enableBloodInkMap: true,
-          xpGrant: 60,
+          unweightedGearCount: 1,
+          unweightedMinRarity: 'uncommon',
+          inspirationDelta: 1,
+          xpGrant: 65,
           narrative:
-            'Crimson lines bloom across your parchment atlas, opening secret diagonal trails and exposing hidden treasures!',
+            'Crimson sigils bloom across your ledger—a hidden relic materializes on the table alongside +1 DM Inspiration!',
         },
       },
       {
@@ -909,13 +910,13 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
         skillLabel: 'Investigation (INT)',
         dc: 12,
         autoPassBackground: 'noble',
-        summary: 'DC 12 INT (Noble Auto-Pass): +55 Gold, +1 Inspiration & Reveal Map Shortcuts.',
+        summary: 'DC 12 INT (Noble Auto-Pass): +55 Gold, +1 DM Inspiration & 1 salvaged gear item.',
         onSuccess: {
           goldDelta: 55,
           inspirationDelta: 1,
-          enableBloodInkMap: true,
+          unweightedGearCount: 1,
           xpGrant: 50,
-          narrative: 'The guild ledger marks hidden ferry crossings across the entire borderland!',
+          narrative: 'The guild ledger pinpoints a sealed smuggling locker holding 55 Gold and a stowed relic!',
         },
         onFailure: {
           goldDelta: 30,
@@ -1158,53 +1159,55 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
     ],
   },
   {
-    id: 'act1_ghostly_cartographer',
+    id: 'act1_dwarven_tinker_wagon',
     act: 1,
     disposition: 'GOOD',
-    title: 'The Lantern of the Lost Scout',
-    subtitle: 'Misty Crossroads · Fortune',
-    artPath: './assets/art/events/cartographer_ink.png',
+    title: 'The Dwarven Tinkering Wagon',
+    subtitle: 'Roadside Forge-Cart · Fortune',
+    artPath: './assets/art/events/crossroads_peddler.png',
     prompt:
-      'A translucent frontier ranger lifts a blue-flamed lantern, silently pointing toward forgotten game trails woven between the road lanes.',
+      'A soot-smudged hill dwarf waves from a creaking forge-wagon piled with tempered blades, brass trinkets, and bubbling quenching oil. "Pull up a stool, travelers—first temper\'s on the house!"',
     choices: [
       {
-        id: 'follow_lantern',
-        label: 'Chart His Secret Shortcuts',
-        summary: 'Unlock Diagonal Cross-Lane Map Pathing & Reveal Node Rewards + +50 XP.',
+        id: 'temper_weapons',
+        label: "Let Him Temper Your Party's Gear",
+        summary: 'Gain Oil of Sharpness next fight, +10 Temp HP for 2 fights & +50 XP.',
         onSuccess: {
-          enableBloodInkMap: true,
+          stagedBuffAll: 'oil_sharpness',
+          tempHpFights: { amount: 10, fights: 2 },
           xpGrant: 50,
-          narrative: 'Silver trails blaze across your parchment map, opening diagonal shortcuts across the entire Act!',
+          narrative: 'Sparks fly across his portable anvil—every weapon gleams razor-keen and every shield gets reinforced!',
         },
       },
       {
-        id: 'share_camp',
-        label: 'Offer 15 Gold in Incense & Rest by His Light',
+        id: 'reforge_pack_item',
+        label: 'Commission a Masterwork Reforge (15 Gold)',
         costGold: 15,
-        summary: 'Pay 15 Gold: Road Short Rest (+50% HP & Short-Rest Charges) + +1 DM Inspiration.',
+        summary: 'Pay 15 Gold: Upgrade 1 Party Pack item upward in rarity (or +20G refund if Pack empty) + +55 XP.',
         onSuccess: {
-          shortRest: true,
-          inspirationDelta: 1,
-          xpGrant: 45,
-          narrative: 'The spectral lantern wards off ambushers while your party catches its breath.',
+          upgradeRandomPackItem: true,
+          xpGrant: 55,
+          narrative: 'With three ringing hammer blows, the dwarf folds glowing runes right into your gear!',
         },
       },
       {
-        id: 'transcribe_notes',
-        label: 'Study His Tactical Field Manual (INT Check)',
-        checkAbility: 'int',
-        skillLabel: 'History (INT)',
+        id: 'work_bellows',
+        label: 'Help Work the Forge Bellows (STR Check)',
+        checkAbility: 'str',
+        skillLabel: 'Athletics (STR)',
         dc: 13,
-        autoPassBackground: 'sage',
-        summary: 'DC 13 INT (Sage Auto-Pass): 1 active hero permanently gains +1 Primary Stat!',
+        autoPassBackground: 'soldier',
+        summary: 'DC 13 STR (Soldier Auto-Pass): 1 active hero permanently gains +1 Primary Stat & +45 Gold!',
         onSuccess: {
           statBoostRandomHero: { stat: 'primary', delta: 1 },
+          goldDelta: 45,
           xpGrant: 55,
-          narrative: 'Brilliant margin notes sharpen one hero\'s core combat discipline permanently!',
+          narrative: 'Pumping the iron bellows builds raw grit—the grateful smith pays 45 Gold and drills your hero in stance work!',
         },
         onFailure: {
-          xpGrant: 50,
-          narrative: 'The spectral ink fades before you finish, leaving helpful trail lore (+50 XP).',
+          goldDelta: 20,
+          xpGrant: 45,
+          narrative: 'The heat nearly singes your brows, yet the smith tosses you 20 Gold for the effort.',
         },
       },
     ],
@@ -1666,9 +1669,9 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
     title: 'Surveyor of the Sunken Causeway',
     subtitle: 'Lantern Pier · Crossroads',
     artPath: './assets/art/events/cartographer_ink.png',
-    prompt: 'Pay 15% current HP to unlock cross-lane diagonal pathing and reveal node rewards across Act 2.',
+    prompt: 'A hooded surveyor dips a silver quill into crimson ink: pay 15% current HP to claim a Rare+ relic and +12 Temp HP for your next 2 battles.',
     choices: [
-      { id: 'pay', label: 'Sign the Blood-Ink Chart (-15% HP)', summary: 'Unlocks diagonal cross-lane pathing & reveals rewards for Act 2.', onSuccess: { hpPctCostAll: 0.15, enableBloodInkMap: true, xpGrant: 65, narrative: 'Secret bog-bridges appear across your Act 2 atlas!' } },
+      { id: 'pay', label: 'Sign the Blood-Ink Charter (-15% HP)', summary: 'Lose 15% current HP: gain 1 Rare+ relic, +12 Temp HP (2 fights) & +70 XP.', onSuccess: { hpPctCostAll: 0.15, unweightedGearCount: 1, unweightedMinRarity: 'rare', tempHpFights: { amount: 12, fights: 2 }, xpGrant: 70, narrative: 'Crimson ink binds a warding glyph over your party and unlocks a hidden relic cache!' } },
       { id: 'skip', label: 'Decline', summary: '+45 XP.', onSuccess: { xpGrant: 45, narrative: 'You stick to the main stone causeways.' } },
     ],
   },
@@ -2142,13 +2145,13 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
     choices: [
       {
         id: 'claim_compass',
-        label: 'Claim the Astral Wayfinder Compass',
-        summary: 'Unlock Diagonal Cross-Lane Map Pathing, Reveal Rewards & +70 Gold.',
+        label: 'Salvage the Wayfinder Stash',
+        summary: 'Gain +70 Gold, a Greater Healing Potion, Oil of Sharpness & +55 XP.',
         onSuccess: {
-          enableBloodInkMap: true,
           goldDelta: 70,
+          grantConsumableIds: ['potion_greater_healing', 'oil_sharpness'],
           xpGrant: 55,
-          narrative: 'The silver needle locks onto every hidden stash and shortcut on your Act 2 map!',
+          narrative: 'Tucked beneath the signpost is a sealed courier pouch holding 70 Gold, a Greater Healing Potion, and Oil of Sharpness!',
         },
       },
       {
@@ -2722,9 +2725,9 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
     title: 'Blood-Ink of the Obsidian Spire',
     subtitle: 'Planar Waystation · Crossroads',
     artPath: './assets/art/events/cartographer_ink.png',
-    prompt: 'Pay 15% current HP to unlock cross-lane diagonal pathing and reveal node rewards across Act 3.',
+    prompt: 'An astral surveyor dips a silver quill into crimson ink: pay 15% current HP to claim a Very-Rare+ relic and restore all Spell Slots before the final climb.',
     choices: [
-      { id: 'pay', label: 'Chart Diagonal Spire Bridges (-15% HP)', summary: 'Enables cross-lane diagonal pathing & reveals rewards for Act 3.', onSuccess: { hpPctCostAll: 0.15, enableBloodInkMap: true, xpGrant: 85, narrative: 'Crimson astral bridges connect every lane on your Act 3 atlas!' } },
+      { id: 'pay', label: 'Sign the Obsidian Charter (-15% HP)', summary: 'Lose 15% current HP: gain 1 Very-Rare+ relic, restore all Spell Slots & +90 XP.', onSuccess: { hpPctCostAll: 0.15, unweightedGearCount: 1, unweightedMinRarity: 'very-rare', refillSlotsAll: true, xpGrant: 90, narrative: 'Crimson runes sear into your ledger, conjuring an astral relic and refilling every spell slot!' } },
       { id: 'skip', label: 'Decline', summary: '+60 XP.', onSuccess: { xpGrant: 60, narrative: 'You preserve your vitality for the final boss.' } },
     ],
   },
@@ -3484,13 +3487,14 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
         },
       },
       {
-        id: 'buy_planar_charts',
-        label: 'Copy Her Spire Shortcut Charts',
-        summary: 'Unlock Diagonal Cross-Lane Map Pathing & Reveal Node Rewards + +65 XP.',
+        id: 'buy_astral_draught',
+        label: 'Drink Her Astral Focus Draught',
+        summary: 'Restore all Spell Slots across the party, +1 DM Inspiration & +75 XP.',
         onSuccess: {
-          enableBloodInkMap: true,
-          xpGrant: 65,
-          narrative: 'Glowing purple routes trace straight through the Arch-Warlord\'s defenses!',
+          refillSlotsAll: true,
+          inspirationDelta: 1,
+          xpGrant: 75,
+          narrative: 'Starlight cools your veins—every expended spell slot snaps back to full potency (+1 DM Inspiration)!',
         },
       },
     ],
