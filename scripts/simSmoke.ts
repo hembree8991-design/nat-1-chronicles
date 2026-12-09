@@ -508,9 +508,9 @@ if (fortB.goldEarned <= fortA.goldEarned) {
 }
 console.log('Patron Blessings & Same-Patron Ascension Continuity verified!');
 
-// 3. Verify 30 Events per Act (90 total) resolve cleanly
-if (EVENTS_BY_ACT[1].length !== 30 || EVENTS_BY_ACT[2].length !== 30 || EVENTS_BY_ACT[3].length !== 30) {
-  throw new Error(`Expected 30 events per Act, found ${EVENTS_BY_ACT[1].length}/${EVENTS_BY_ACT[2].length}/${EVENTS_BY_ACT[3].length}`);
+// 3. Verify 32 Events per Act (96 total) resolve cleanly
+if (EVENTS_BY_ACT[1].length !== 32 || EVENTS_BY_ACT[2].length !== 32 || EVENTS_BY_ACT[3].length !== 32) {
+  throw new Error(`Expected 32 events per Act, found ${EVENTS_BY_ACT[1].length}/${EVENTS_BY_ACT[2].length}/${EVENTS_BY_ACT[3].length}`);
 }
 for (const actNum of [1, 2, 3] as const) {
   for (const ev of EVENTS_BY_ACT[actNum]) {
@@ -526,7 +526,7 @@ for (const actNum of [1, 2, 3] as const) {
     }
   }
 }
-console.log(`All 90 Act 1–3 '?' Events (30 per Act) verified!`);
+console.log(`All 96 Act 1–3 '?' Events (32 per Act) verified!`);
 
 // 4. Verify 12-Class Starter Party, Wildcard Subclasses, Legendary Recruits & Unweighted Legendary Loot
 {
@@ -564,7 +564,7 @@ console.log(`All 90 Act 1–3 '?' Events (30 per Act) verified!`);
 }
 console.log('12-Class Starter Party, Wildcard Subclasses, Legendary Recruits & Legendary Equipment verified!');
 
-// 5. Verify Campfire Level-Up Hub (Long Rest, Interactive Level-Up L3 -> L4, ASI/Feats, Prune, Camp Action)
+// 5. Verify Campfire Level-Up Hub (Long Rest heals without injecting free levels; XP drives Interactive Level-Up L3 -> L4)
 {
   const cRng = new SeededRng(5050);
   const cParty = [
@@ -576,12 +576,14 @@ console.log('12-Class Starter Party, Wildcard Subclasses, Legendary Recruits & L
   const cRun = createRunFromDraft(5050, cParty, cRng, 'run', 'story');
   cRun.activeParty[0].currentHp = 4;
   const reports = performCampfireLongRest(cRun);
-  if (reports.length !== 4 || !reports[0].earnedInteractiveLevel) {
-    throw new Error(`Campfire Long Rest report mismatch: ${JSON.stringify(reports[0])}`);
+  if (reports.length !== 4 || reports[0].earnedInteractiveLevel) {
+    throw new Error(`Campfire Long Rest must heal without granting free rest levels: ${JSON.stringify(reports[0])}`);
   }
   if (cRun.activeParty[0].currentHp !== cRun.activeParty[0].maxHp) {
     throw new Error('Campfire Long Rest must heal to full HP');
   }
+  // Grant XP past L4 threshold (550 XP) and verify exactly 1 interactive level-up
+  cRun.activeParty[0].xp = 600;
   const lvlRes = applyInteractiveLevelUp(cRun.activeParty[0], cRun.blessings, cRng);
   if (lvlRes.newLevel !== 4 || cRun.activeParty[0].levelUpPoints < 1) {
     throw new Error(`Interactive Level Up to L4 mismatch: ${JSON.stringify(lvlRes)}`);
@@ -969,7 +971,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       if (wPick.kind !== 'feat' || wPick.featId !== 'War Caster') {
         throw new Error(`Expected Wizard to pick War Caster feat when offered, got ${JSON.stringify(wPick)}`);
       }
-      optWiz.pendingRestLevels = 1;
+      optWiz.xp = 600;
       const autoSum = autoLevelUpHero(optWiz, [], m7Rng);
       if (optWiz.level !== 4 || optWiz.levelUpPoints !== 0 || optWiz.pendingSpellDrafts !== 0 || autoSum.picks.length === 0) {
         throw new Error(`autoLevelUpHero did not spend all pending levels/points/spells: ${JSON.stringify(autoSum)}`);

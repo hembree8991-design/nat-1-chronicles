@@ -53,6 +53,7 @@ export interface MetaProfile {
   bestiary: Record<string, BestiaryEntry>;
   highestEndlessWave?: number;
   endlessUnlocked?: boolean;
+  customClassNames?: Record<string, string>;
 }
 
 const KEYS = {
@@ -170,6 +171,10 @@ export class SaveManager {
         bestiary: parsed.bestiary && typeof parsed.bestiary === 'object' ? parsed.bestiary : {},
         highestEndlessWave: Number(parsed.highestEndlessWave ?? 0),
         endlessUnlocked: Boolean(parsed.endlessUnlocked),
+        customClassNames:
+          parsed.customClassNames && typeof parsed.customClassNames === 'object'
+            ? { ...parsed.customClassNames }
+            : {},
       };
     } catch {
       return def;

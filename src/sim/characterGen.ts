@@ -9,7 +9,13 @@ import {
   type ProficiencyId,
 } from '../data/items.ts';
 import { RACES, RACE_LIST, type RaceId } from '../data/races.ts';
+import type { HeroQuirkId } from '../data/quirks.ts';
 import { CLASS_SPELL_LISTS, SPELLS } from '../data/spells.ts';
+import {
+  CLASS_SUBCLASSES_MAP,
+  SUBCLASS_DEFS,
+  getSubclassDef,
+} from '../data/subclasses.ts';
 import { TRAITS } from '../data/traits.ts';
 import { SeededRng } from './dice.ts';
 import { clamp, mod } from './rules5e.ts';
@@ -59,86 +65,45 @@ export const ALL_CLASS_IDS: AnyClassId[] = [
   'wizard',
 ];
 
-export const CLASS_SUBCLASSES: Record<AnyClassId, string[]> = {
-  barbarian: ['Path of the Berserker', 'Path of the Totem Warrior', 'Path of Wild Magic'],
-  bard: ['College of Lore', 'College of Valor', 'College of Swords'],
-  cleric: ['Life Domain', 'Light Domain', 'War Domain', 'Tempest Domain'],
-  druid: ['Circle of the Land', 'Circle of the Moon', 'Circle of Spores'],
-  fighter: ['Battle Master', 'Champion', 'Eldritch Knight'],
-  monk: ['Way of the Open Hand', 'Way of Shadow', 'Way of Mercy'],
-  paladin: ['Oath of Devotion', 'Oath of Vengeance', 'Oath of the Ancients'],
-  ranger: ['Hunter', 'Gloom Stalker', 'Beast Master'],
-  rogue: ['Thief', 'Assassin', 'Arcane Trickster'],
-  sorcerer: ['Draconic Bloodline', 'Wild Magic', 'Storm Sorcery'],
-  warlock: ['The Fiend', 'The Great Old One', 'The Hexblade'],
-  wizard: ['School of Evocation', 'School of Abjuration', 'School of Illusion'],
-};
+let customClassNameOverrides: Partial<Record<AnyClassId, string>> = {};
+
+export function setCustomClassNames(names: Partial<Record<AnyClassId, string>> | undefined): void {
+  const clean: Partial<Record<AnyClassId, string>> = {};
+  if (names) {
+    for (const cid of ALL_CLASS_IDS) {
+      const val = names[cid];
+      if (typeof val === 'string' && val.trim().length > 0) {
+        clean[cid] = val.trim().slice(0, 28);
+      }
+    }
+  }
+  customClassNameOverrides = clean;
+}
+
+export function getCustomClassNames(): Partial<Record<AnyClassId, string>> {
+  return { ...customClassNameOverrides };
+}
+
+export const CLASS_SUBCLASSES: Record<AnyClassId, string[]> = CLASS_SUBCLASSES_MAP;
 
 export interface SubclassEntry {
   name: string;
   ownerClass: AnyClassId;
 }
 
-export const ALL_SUBCLASSES: SubclassEntry[] = (Object.keys(CLASS_SUBCLASSES) as AnyClassId[]).flatMap(
-  (ownerClass) => CLASS_SUBCLASSES[ownerClass].map((name) => ({ name, ownerClass })),
-);
+export const ALL_SUBCLASSES: SubclassEntry[] = SUBCLASS_DEFS.map((d) => ({
+  name: d.name,
+  ownerClass: d.ownerClass,
+}));
 
 export function findSubclassOwner(subclassName: string | null | undefined): AnyClassId | undefined {
   if (!subclassName) return undefined;
-  return ALL_SUBCLASSES.find((s) => s.name === subclassName)?.ownerClass;
+  return getSubclassDef(subclassName)?.ownerClass;
 }
 
-export const SUBCLASS_DESCRIPTIONS: Record<string, string> = {
-  // Barbarian
-  'Path of the Berserker': 'Frenzied strikes channel Rage into relentless extra melee momentum and brutal heavy blows.',
-  'Path of the Totem Warrior': 'Spirit-warded Rage toughens defenses against nearly all incoming battlefield damage.',
-  'Path of Wild Magic': 'Entering Rage unleashes unpredictable arcane surges that bolster strikes and disrupt nearby foes.',
-  // Bard
-  'College of Lore': 'Master of arcane secrets and Cutting Words — bolsters spellcasting versatility and tactical disruption.',
-  'College of Valor': 'Skald of the frontline — blends martial poise, shields, and rallying combat inspiration.',
-  'College of Swords': 'Flourishing blade dancer weaving steel strikes seamlessly alongside Bardic spellcraft.',
-  // Cleric
-  'Life Domain': 'Empowers healing magic and Preserve Life Channel Divinity to keep frontline allies standing through lethal bursts.',
-  'Light Domain': 'Wields searing solar radiance, burning AoE spells, and warding flashes against attackers.',
-  'War Domain': 'Battlefield zealot combining heavy martial strikes with divine buffs and frontline resilience.',
-  'Tempest Domain': 'Commands thunder and lightning blasts that punish enemies who dare strike in melee.',
-  // Druid
-  'Circle of the Land': 'Deepens druidic spellcasting reserves and battlefield control over vines, storms, and terrain.',
-  'Circle of the Moon': 'Empowers Wild Shape transformations into durable frontline beasts.',
-  'Circle of Spores': 'Surrounds the hero with toxic fungal spores that sap nearby foes and fortify vitality.',
-  // Fighter
-  'Battle Master': 'Grants 3 Superiority Dice (Short Rest) for Trip Attack maneuvers (+1d8 damage & knock targets Prone) and Riposte.',
-  'Champion': 'Superior martial precision expands weapon Critical Hit range to 19–20 on attack rolls.',
-  'Eldritch Knight': 'Weaves abjuration and evocation into martial combat — grants arcane Spell Slots plus Shield & Misty Step.',
-  // Monk
-  'Way of the Open Hand': 'Channels Ki into staggering palm strikes that knock foes Prone or break their guard.',
-  'Way of Shadow': 'Grants Shadow Step (1/Short Rest Bonus Action) to teleport 30 ft through shadow and flank high-value targets.',
-  'Way of Mercy': 'Balances Hands of Healing and Hands of Harm to mend allies or inflict necrotic trauma.',
-  // Paladin
-  'Oath of Devotion': 'Radiant bastion of sacred vows — reinforces weapon accuracy, saves, and protective auras.',
-  'Oath of Vengeance': 'Relentless hunter of bosses and elites, focusing single-target burst and Divine Smite pressure.',
-  'Oath of the Ancients': 'Wards allies with primal resilience against hostile spellcasters and dark magic.',
-  // Ranger
-  'Hunter': 'Honed slayer tactics delivering reliable extra weapon damage against wounded or clustered foes.',
-  'Gloom Stalker': 'Ambusher of the dark — grants +3 Initiative for dominant opening turns and decisive alpha strikes.',
-  'Beast Master': 'Disciplined skirmisher coordinating flanking pressure and sustained ranged/melee volleys.',
-  // Rogue
-  'Thief': 'Nimble opportunist excelling at fast positioning, quick item use, and lethal Sneak Attacks.',
-  'Assassin': 'Lethal ambusher built to punish enemies before they act with high-impact opening strikes.',
-  'Arcane Trickster': 'Blends illusion and utility magic with Sneak Attack — grants arcane Spell Slots plus Shield & Misty Step.',
-  // Sorcerer
-  'Draconic Bloodline': 'Draconic scales fortify innate resilience and infuse elemental spells with raw draconic potency.',
-  'Wild Magic': 'Taps chaotic surges of the Weave to bend spell accuracy and unleash volatile magic.',
-  'Storm Sorcery': 'Crackling tempest magic empowering lightning/thunder spells and agile storm-step repositioning.',
-  // Warlock
-  'The Fiend': 'Infernal pact siphoning vitality from fallen foes while fueling scorching blast spells.',
-  'The Great Old One': 'Eldritch mind magic sowing psychic dread and eerie battlefield control.',
-  'The Hexblade': 'Grants proficiency with Martial Weapons, Medium Armor & Shields, and channels CHA-empowered Greatsword strikes.',
-  // Wizard
-  'School of Evocation': 'Sculpts destructive elemental spells like Fireball and Magic Missile for maximum impact.',
-  'School of Abjuration': 'Reinforces protective wards, Shield, and Counterspell to shut down enemy casters.',
-  'School of Illusion': 'Bends sight and positioning with deceptive arcane tricks and evasive spellwork.',
-};
+export const SUBCLASS_DESCRIPTIONS: Record<string, string> = Object.fromEntries(
+  SUBCLASS_DEFS.map((d) => [d.name, d.description]),
+);
 
 export const CLASS_CHARGE_DESCRIPTIONS: Record<string, string> = {
   second_wind: 'Bonus Action: Regain 1d10 + Hero Level HP in combat when wounded. Recharges on a Short Rest.',
@@ -358,7 +323,7 @@ function pickFightingStyleForClass(classId: AnyClassId, rng: SeededRng): string 
 }
 
 export const XP_THRESHOLDS: number[] = [
-  0, 0, 120, 280, 520, 850, 1250, 1750, 2350, 3050, 3850, 4750, 5750,
+  0, 0, 120, 280, 550, 900, 1350, 1900, 2550, 3300, 4150, 5100, 6150,
 ];
 
 export const CAMP_FEAT_POOL: Array<{ id: string; label: string; summary: string }> = [
@@ -388,6 +353,7 @@ export interface HeroCharacter {
   isAvatar?: boolean;
   legendaryTemplateId?: string;
   signatureQuirk?: string;
+  quirks?: HeroQuirkId[];
   bonusFeat?: string;
   raceId: RaceId;
   raceName: string;
@@ -1011,10 +977,15 @@ function getTierUnlockedSpells(
   raceId?: RaceId,
 ): string[] {
   const base = [...CLASS_SPECS[classId].defaultSpellsL3];
-  if (subclassName === 'Eldritch Knight') {
-    base.push('fire_bolt', 'shield', 'magic_missile');
-  } else if (subclassName === 'Arcane Trickster') {
-    base.push('minor_illusion', 'shield', 'misty_step');
+  const subDef = getSubclassDef(subclassName);
+  const maxSlot = getMaxCastableSlotLevel(classId, level, subclassName);
+  if (subDef?.bonusSpells) {
+    for (const sid of subDef.bonusSpells) {
+      const sp = SPELLS[sid];
+      if (sp && (sp.slotLevel === 0 || sp.slotLevel <= Math.max(1, maxSlot))) {
+        base.push(sid);
+      }
+    }
   }
 
   // Racial Cantrips (e.g. High Elf -> Fire Bolt) granted cleanly regardless of class
@@ -1023,7 +994,6 @@ function getTierUnlockedSpells(
     if (racialCantrip) base.push(racialCantrip);
   }
 
-  const maxSlot = getMaxCastableSlotLevel(classId, level, subclassName);
   // Only actual spellcasters (or Eldritch Knight / Arcane Trickster) unlock class spells on higher levels!
   if (maxSlot > 0) {
     const pool = CLASS_SPELL_LISTS[classId] ?? [];
@@ -1172,11 +1142,17 @@ export function generateHero(
   if (fightingStyle === 'Defense') baseAc += 1;
 
   const profs = Array.from(new Set<ProficiencyId>([...spec.proficiencies, ...race.bonusProfs]));
-  if (subclassName === 'The Hexblade') {
-    profs.push('martial_weapons', 'medium_armor', 'shields');
+  const subDef = getSubclassDef(subclassName);
+  if (subDef?.bonusProfs) {
+    profs.push(...subDef.bonusProfs);
   }
   const namePool = NAMES_BY_CLASS[classId];
-  const name = opts.forcedName ?? namePool[Math.floor(rng.chance() * namePool.length)];
+  const savedClassName = customClassNameOverrides[classId];
+  const name =
+    opts.forcedName ??
+    (savedClassName && savedClassName.trim().length > 0
+      ? savedClassName.trim()
+      : namePool[Math.floor(rng.chance() * namePool.length)]);
   const preparedSpellIds = getTierUnlockedSpells(classId, level, subclassName, rng, race.id);
   const currentSlots = getSlotsForClassLevel(classId, level, subclassName);
   const classCharges = getDefaultClassCharges(classId, level, subclassName, stats.cha);
@@ -1383,10 +1359,9 @@ export function swapStarterClassAndSubclass(
   }
 
   const profs = new Set<ProficiencyId>([...spec.proficiencies, ...race.bonusProfs]);
-  if (resolvedSubclass === 'The Hexblade') {
-    profs.add('martial_weapons');
-    profs.add('medium_armor');
-    profs.add('shields');
+  const resolvedSubDef = getSubclassDef(resolvedSubclass);
+  if (resolvedSubDef?.bonusProfs) {
+    for (const p of resolvedSubDef.bonusProfs) profs.add(p);
   }
   hero.proficiencies = Array.from(profs);
 
@@ -1430,10 +1405,14 @@ export function swapStarterClassAndSubclass(
       hero.raceId,
     );
   } else {
-    if (resolvedSubclass === 'Eldritch Knight' && !hero.preparedSpellIds.includes('shield')) {
-      hero.preparedSpellIds.push('fire_bolt', 'shield', 'magic_missile');
-    } else if (resolvedSubclass === 'Arcane Trickster' && !hero.preparedSpellIds.includes('misty_step')) {
-      hero.preparedSpellIds.push('minor_illusion', 'shield', 'misty_step');
+    if (resolvedSubDef?.bonusSpells) {
+      const maxSlot = getMaxCastableSlotLevel(newClassId, hero.level, resolvedSubclass);
+      for (const sid of resolvedSubDef.bonusSpells) {
+        const sp = SPELLS[sid];
+        if (sp && (sp.slotLevel === 0 || sp.slotLevel <= Math.max(1, maxSlot)) && !hero.preparedSpellIds.includes(sid)) {
+          hero.preparedSpellIds.push(sid);
+        }
+      }
     }
   }
 
@@ -1480,7 +1459,6 @@ export function getNextLevelXp(level: number): number {
 
 export function getPendingLevelUps(hero: HeroCharacter): number {
   if (!hero.alive || hero.level >= 12) return 0;
-  if (hero.pendingRestLevels > 0) return Math.min(12 - hero.level, hero.pendingRestLevels);
   let lvl = hero.level;
   let pending = 0;
   while (lvl < 12 && hero.xp >= getNextLevelXp(lvl)) {
@@ -1835,12 +1813,17 @@ export function computeEffectiveSheet(
   let nonProficientPenalty = false;
   let nonProficientArmor = false;
 
+  const hasMoradin = blessings.includes('moradin_anvil_heart');
+  const subDef = getSubclassDef(hero.subclassName);
+  const quirks = hero.quirks ?? [];
+
   for (const item of items) {
     if (item.bonuses.setStat) {
       const { stat, value } = item.bonuses.setStat;
       if (stats[stat] < value) stats[stat] = value;
     }
     if (
+      !hasMoradin &&
       item.proficiencyReq &&
       !item.universalMastery &&
       !hero.proficiencies.includes(item.proficiencyReq)
@@ -1855,12 +1838,7 @@ export function computeEffectiveSheet(
     }
   }
 
-  if (blessings.includes('moradin_anvil_heart')) {
-    stats.con = Math.min(20, stats.con + 2);
-  }
-  if (blessings.includes('corellon_blade_dance')) {
-    stats.dex = Math.min(20, stats.dex + 2);
-  }
+  // Tiamat is the sole raw-stats patron (+2 to all 6 stats, cap 20)
   if (blessings.includes('tiamat_five_heads')) {
     for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as AbilityScore[]) {
       stats[k] = Math.min(20, stats[k] + 2);
@@ -1899,14 +1877,16 @@ export function computeEffectiveSheet(
     }
   } else if (hasLoviatar && ['fighter', 'cleric', 'paladin', 'ranger'].includes(hero.classId)) {
     ac = Math.min(ac, 11 + mod(stats.dex));
+  } else if (!armorItem && blessings.includes('shar_empty_veil')) {
+    // Shar's Vow of Poverty: Unarmored Defense (10 + DEX + higher of CON/WIS)
+    const sharAc = 10 + mod(stats.dex) + Math.max(mod(stats.con), mod(stats.wis));
+    ac = Math.max(ac, sharAc);
   }
 
   for (const item of items) {
     ac += item.bonuses.acBonus ?? 0;
   }
-  if (blessings.includes('gond_clockwork_arsenal') && hero.equipment.armor) {
-    ac += 1;
-  }
+  if (subDef?.acBonus) ac += subDef.acBonus;
   if (hero.fightingStyle === 'Defense') ac += 1;
   if (hero.campFeats.includes('Heavy Armor Master')) ac += 2;
   if (hero.campFeats.includes('Sentinel')) ac += 1;
@@ -1919,8 +1899,8 @@ export function computeEffectiveSheet(
   if (blessings.includes('asc_domain_aegis')) {
     ac += 2;
   }
-  if (blessings.includes('shar_empty_veil')) {
-    ac = Math.max(8, ac - 2);
+  if (quirks.includes('storm_kissed')) {
+    ac = Math.max(8, ac - 1);
   }
 
   // Max HP
@@ -1929,11 +1909,15 @@ export function computeEffectiveSheet(
     hero.campFeats.includes('Tough') || hero.campFeats.includes('Tough (+2 HP/Lvl)')
       ? hero.level * 2
       : 0;
-  let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus);
+  const subHpBonus = (subDef?.hpPerLevelBonus ?? 0) * hero.level;
+  let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus + subHpBonus);
   if (hasLoviatar) {
     maxHp = Math.max(8, Math.round(maxHp * 0.85));
   }
-  if (blessings.includes('asc_domain_aegis') || blessings.includes('silvanus_living_roots')) {
+  if (quirks.includes('fey_touched')) {
+    maxHp = Math.max(8, Math.round(maxHp * 0.9));
+  }
+  if (blessings.includes('asc_domain_aegis')) {
     maxHp = Math.max(8, Math.round(maxHp * 1.15));
   }
 
@@ -1958,10 +1942,15 @@ export function computeEffectiveSheet(
     spellAttackBonus += 2;
     spellDcBonus += 1;
   }
-  if (hero.subclassName === 'Gloom Stalker') initBonus += 3;
+  if (subDef?.initBonus) initBonus += subDef.initBonus;
+  if (subDef?.saveBonus) saveBonus += subDef.saveBonus;
+  if (subDef?.spellDcBonus) spellDcBonus += subDef.spellDcBonus;
+
+  if (quirks.includes('storm_kissed')) initBonus += 3;
+  if (quirks.includes('spell_scarred')) spellDcBonus += 1;
+  if (quirks.includes('grave_touched')) saveBonus -= 1;
 
   if (blessings.includes('blessing_shadow')) initBonus += 2;
-  if (blessings.includes('corellon_blade_dance')) initBonus += 3;
   if (blessings.includes('blessing_arcane')) {
     spellDcBonus += 2;
     spellAttackBonus += 2;
@@ -2047,8 +2036,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       : hero.level >= 5 && ['fighter', 'barbarian', 'paladin', 'ranger', 'monk'].includes(hero.classId)
         ? 2
         : 1;
+  const subCrit = getSubclassDef(hero.subclassName)?.critThreshold;
   const critMin =
-    hero.subclassName === 'Champion' || hasLucky ? 19 : 20;
+    subCrit === 19 || hasLucky ? 19 : 20;
 
   const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -2783,8 +2773,8 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       copy.rangeFt += 30;
     }
     if (copy.healFlat !== undefined && copy.effect !== 'heal_major') {
-      const lifeBonus = hero.subclassName === 'Life Domain' ? 3 : 0;
-      copy.healFlat = Math.max(1, castMod + lifeBonus);
+      const subHealBonus = getSubclassDef(hero.subclassName)?.healBonus ?? 0;
+      copy.healFlat = Math.max(1, castMod + subHealBonus);
     }
     list.push(copy);
   }
@@ -2859,13 +2849,21 @@ export function heroToCombatUnit(
 ): Unit {
   const sheet = computeEffectiveSheet(hero, blessings);
   const items = getEquippedItems(hero);
+  const subDef = getSubclassDef(hero.subclassName);
+  const quirks = hero.quirks ?? [];
   const dexMod = mod(sheet.stats.dex);
   let basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6);
   if (blessings.includes('cyric_fractured_mind')) {
     basePeriod = Number((basePeriod * 0.65).toFixed(2));
   }
-  if (blessings.includes('asc_pact_overload') || blessings.includes('talos_cataclysm_oath')) {
+  if (blessings.includes('asc_pact_overload')) {
     basePeriod = Number((basePeriod * 0.75).toFixed(2));
+  }
+  if (subDef?.actionCooldownMult) {
+    basePeriod = Number((basePeriod * subDef.actionCooldownMult).toFixed(2));
+  }
+  if (quirks.includes('quick_draw')) {
+    basePeriod = Number((basePeriod * 0.85).toFixed(2));
   }
 
   const maxSlots = getSlotsForClassLevel(
@@ -2912,7 +2910,8 @@ export function heroToCombatUnit(
   const abilities = buildHeroAbilities(hero, sheet);
   const speedBonus =
     (items.some((i) => i.id === 'boots_of_striding') ? 5 : 0) +
-    (blessings.includes('corellon_blade_dance') ? 10 : 0);
+    (subDef?.speedBonusFt ?? 0) +
+    (quirks.includes('iron_lunged') ? 10 : 0);
   const bg = BACKGROUNDS[hero.background];
   const healMult =
     items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1) *
@@ -2921,9 +2920,10 @@ export function heroToCombatUnit(
   const legendaryEffects = items
     .map((i) => i.bonuses.specialEffect)
     .filter((e): e is NonNullable<typeof e> => Boolean(e));
-  const physicalDmgReduction =
-    items.reduce((s, it) => s + (it.bonuses.physicalDmgReduction ?? 0), 0) +
-    (blessings.includes('moradin_anvil_heart') ? 2 : 0);
+  const physicalDmgReduction = items.reduce(
+    (s, it) => s + (it.bonuses.physicalDmgReduction ?? 0),
+    0,
+  );
 
   const rawAcNoNeutral =
     hero.alignment.law === 'neutral' || hero.alignment.moral === 'neutral'
@@ -2935,16 +2935,12 @@ export function heroToCombatUnit(
     startWounded > 0
       ? Math.max(1, Math.floor(sheet.maxHp * Math.max(0.4, 1 - 0.1 * startWounded)))
       : sheet.maxHp;
-  const rawStartTempHp =
+  const startTempHp =
     (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0 ? hero.tempHpFights.amount : 0) +
     (blessings.includes('asc_domain_aegis') ? 12 : 0) +
-    (blessings.includes('lathander_dawn_rebirth') ? 10 : 0);
-  const startTempHp = blessings.includes('shar_empty_veil') ? 0 : rawStartTempHp;
+    (subDef?.startTempHp ?? 0);
 
-  const resistances: DamageType[] = [];
-  if (blessings.includes('bahamut_platinum_breath')) {
-    resistances.push('fire', 'cold', 'lightning');
-  }
+  const resistances: DamageType[] = subDef?.resistanceTypes ? [...subDef.resistanceTypes] : [];
 
   return {
     id: hero.id,
@@ -3046,9 +3042,7 @@ export function heroToCombatUnit(
     potionsDrunkThisFight: 0,
     legendaryEffects,
     ignoreRangedMeleeDisadv: items.some((i) => i.bonuses.ignoreRangedMeleeDisadv),
-    immuneProneRestrained:
-      items.some((i) => i.bonuses.immuneProneRestrained) ||
-      blessings.includes('moradin_anvil_heart'),
+    immuneProneRestrained: items.some((i) => i.bonuses.immuneProneRestrained),
     physicalDmgReduction,
     concAdvantage: items.some((i) => i.bonuses.concAdvantage),
     timeSlipUsed: false,
@@ -3059,6 +3053,9 @@ export function heroToCombatUnit(
     baneKillStacks: 0,
     tiamatCycleIdx: 0,
     justiceMarked: false,
+    quirks: quirks.length > 0 ? [...quirks] : undefined,
+    subclassFirstHitUsed: false,
+    bahamutSwapUsed: false,
   };
 }
 

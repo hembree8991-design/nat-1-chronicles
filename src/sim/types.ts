@@ -318,6 +318,9 @@ export interface Unit {
   baneKillStacks?: number;
   tiamatCycleIdx?: number;
   justiceMarked?: boolean;
+  quirks?: string[];
+  subclassFirstHitUsed?: boolean;
+  bahamutSwapUsed?: boolean;
 }
 
 export interface Summon {

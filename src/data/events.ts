@@ -1,5 +1,6 @@
 import type { BackgroundId } from './backgrounds.ts';
 import type { ItemRarity } from './items.ts';
+import type { HeroQuirkId } from './quirks.ts';
 import type { AbilityScore, EncounterId } from '../sim/types.ts';
 
 export type EventDisposition = 'GOOD' | 'BAD' | 'NEUTRAL' | 'SKILL_CHECK';
@@ -42,6 +43,10 @@ export interface EventOutcomeSpec {
   statBoostRandomHero?: { stat: AbilityScore | 'primary'; delta: number };
   refillSlotsAll?: boolean;
   upgradeRandomPackItem?: boolean;
+  grantQuirkOneHero?: HeroQuirkId;
+  grantMutatingRelic?: { name: string; fightsRemaining: number };
+  transformNextSkirmishTo?: 'elite' | 'campfire';
+  rerollOneHeroSubclass?: boolean;
   narrative: string;
 }
 
@@ -1423,6 +1428,69 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
       },
     ],
   },
+  {
+    id: 'act1_ash_wyrm_egg',
+    act: 1,
+    disposition: 'GOOD',
+    title: 'The Ash-Wyrm’s Nest',
+    subtitle: 'Smoldering Hollow · Mutating Relic',
+    artPath: './assets/art/event_forge.png',
+    prompt:
+      'Nestled in warm cinders rests an obsidian-shelled egg pulsing with golden veins. Carry it through battle and it will hatch into a fabled relic—or study its runic shell now for a massive burst of combat insight.',
+    choices: [
+      {
+        id: 'carry_egg',
+        label: 'Carry the Unhatched Ash-Wyrm Egg',
+        summary: 'Mutating Relic: Hatches into a Golden Legendary item after 3 combat victories!',
+        onSuccess: {
+          grantMutatingRelic: { name: 'Unhatched Ash-Wyrm Egg', fightsRemaining: 3 },
+          xpGrant: 60,
+          narrative: 'The warm obsidian egg hums inside your pack—three battles of heat will crack it open.',
+        },
+      },
+      {
+        id: 'study_runes',
+        label: 'Transcribe the Draconic Shell Runes',
+        summary: 'XP Surge: +210 XP to the party (accelerated level-up!).',
+        onSuccess: {
+          xpGrant: 210,
+          narrative: 'Ancient draconic battle-memory floods your party’s instincts (+210 XP)!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'act1_feywild_stone',
+    act: 1,
+    disposition: 'NEUTRAL',
+    title: 'The Feywild Stepping-Stone',
+    subtitle: 'Mossy Ring · Quirk & Map Twist',
+    artPath: './assets/art/event_shrine.png',
+    prompt:
+      'A ring of silver toadstools shimmers beside the trail. Step inside to trade a shred of mortal vitality for a permanent Fey Quirk—or bend the mist ahead to turn an upcoming Skirmish into a hidden Sanctuary Camp.',
+    choices: [
+      {
+        id: 'fey_quirk',
+        label: 'Accept the Fey Bargain (Permanent Quirk)',
+        summary: '1 hero gains Fey-Touched (Start every battle Invisible; -10% Max HP) + 120 XP.',
+        onSuccess: {
+          grantQuirkOneHero: 'fey_touched',
+          xpGrant: 120,
+          narrative: 'Silver mist clings to your champion’s cloak—they now begin every fight unseen!',
+        },
+      },
+      {
+        id: 'conjure_camp',
+        label: 'Fold the Road Into a Hidden Camp',
+        summary: 'Map Twist: Transforms an upcoming Skirmish node into a Sanctuary Campfire!',
+        onSuccess: {
+          transformNextSkirmishTo: 'campfire',
+          xpGrant: 70,
+          narrative: 'The borderland trail bends through faerie mist, revealing a quiet campfire ahead.',
+        },
+      },
+    ],
+  },
 ];
 
 // =========================================================================
@@ -2465,6 +2533,70 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
       },
     ],
   },
+  {
+    id: 'act2_ghost_blademaster',
+    act: 2,
+    disposition: 'NEUTRAL',
+    title: 'The Ghostly Blademaster’s Spar',
+    subtitle: 'Ashen Courtyard · Training & Subclass Epiphany',
+    artPath: './assets/art/event_obelisk.png',
+    prompt:
+      'A translucent grandmaster leans on a notched wooden blade. “Show me your stance, and I will sharpen your reflexes—or shatter your habits into a brand-new discipline.”',
+    choices: [
+      {
+        id: 'spar_xp_quirk',
+        label: 'Spar Until Dawn (Huge XP + Quick-Draw Quirk)',
+        summary: '+260 XP to the party & 1 hero gains Quick-Draw (15% faster Actions; -1 Atk).',
+        onSuccess: {
+          xpGrant: 260,
+          grantQuirkOneHero: 'quick_draw',
+          narrative: 'Bruised but razor-sharp, your warband leaves the courtyard with massive combat mastery!',
+        },
+      },
+      {
+        id: 'subclass_epiphany',
+        label: 'Seek a Subclass Epiphany',
+        summary: '1 hero shifts into a new natural 5e Subclass from the full catalog + 160 XP.',
+        onSuccess: {
+          rerollOneHeroSubclass: true,
+          xpGrant: 160,
+          narrative: 'A single strike shatters old muscle memory—unlocking a completely new subclass discipline!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'act2_blood_compass',
+    act: 2,
+    disposition: 'SKILL_CHECK',
+    title: 'The Cartographer’s Storm-Compass',
+    subtitle: 'Shattered Watchtower · Map & Quirk',
+    artPath: './assets/art/event_vault.png',
+    prompt:
+      'A brass storm-compass spins wildly on an oak map table, humming with static. You can mark a nearby ambush for Elite hunting—or absorb its crackling charge.',
+    choices: [
+      {
+        id: 'mark_elite_hunt',
+        label: 'Chart an Elite Hunt on the Road Ahead',
+        summary: 'Map Twist: Transforms an upcoming Skirmish into a High-XP / High-Loot Elite Hunt + 110 XP!',
+        onSuccess: {
+          transformNextSkirmishTo: 'elite',
+          xpGrant: 110,
+          narrative: 'Red ink bleeds across your scroll—an Elite warband’s cache is now marked for plunder!',
+        },
+      },
+      {
+        id: 'absorb_storm',
+        label: 'Touch the Spinning Needle (Storm-Kissed Quirk)',
+        summary: '1 hero gains Storm-Kissed (+3 Init & 5 ft knockback on hit; -1 AC) + 140 XP.',
+        onSuccess: {
+          grantQuirkOneHero: 'storm_kissed',
+          xpGrant: 140,
+          narrative: 'Static arcs down your hero’s weapon—every strike now carries a thunderclap shove!',
+        },
+      },
+    ],
+  },
 ];
 
 // =========================================================================
@@ -3437,6 +3569,70 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
           healPct: 0.4,
           xpGrant: 80,
           narrative: 'Focused meditation and astral incense unlock a decisive final D&D Feat!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'act3_astral_cocoon',
+    act: 3,
+    disposition: 'GOOD',
+    title: 'The Astral Relic Cocoon',
+    subtitle: 'Starlit Rift · Mutating Relic & Spell-Scar',
+    artPath: './assets/art/event_obelisk.png',
+    prompt:
+      'Floating in zero gravity hangs a crystalline cocoon woven from fractured Weave-threads. Carry it through two battles to birth a Golden Legendary—or crack its arcane shell for raw power and experience.',
+    choices: [
+      {
+        id: 'carry_cocoon',
+        label: 'Bind the Astral Cocoon to Your Pack',
+        summary: 'Mutating Relic: Hatches into a Golden Legendary after 2 combat victories!',
+        onSuccess: {
+          grantMutatingRelic: { name: 'Astral Relic Cocoon', fightsRemaining: 2 },
+          xpGrant: 120,
+          narrative: 'The starlit cocoon tethers to your belt, resonating with every clash to come.',
+        },
+      },
+      {
+        id: 'drink_weave',
+        label: 'Absorb the Fractured Weave (+300 XP & Spell-Scarred)',
+        summary: '+300 XP to party & 1 hero gains Spell-Scarred (+1 Spell DC & +1d4 Force on hits; Nat 1 self-feedback).',
+        onSuccess: {
+          xpGrant: 300,
+          grantQuirkOneHero: 'spell_scarred',
+          narrative: 'Violet runes etch across your champion’s knuckles as centuries of arcane lore surge home!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'act3_ossuary_choir',
+    act: 3,
+    disposition: 'NEUTRAL',
+    title: 'The Ossuary Choir',
+    subtitle: 'Cathedral of Dust · Permanent Quirks',
+    artPath: './assets/art/event_shrine.png',
+    prompt:
+      'Rows of gilded skulls hum a resonant chord that hardens flesh against poison and death itself. Choose which vow to echo back.',
+    choices: [
+      {
+        id: 'echo_grave',
+        label: 'Echo the Grave-Touched Vow',
+        summary: '1 hero gains Grave-Touched (Auto-stabilize at 0 HP & +6 Temp HP on kill; -1 Saves) + 220 XP.',
+        onSuccess: {
+          grantQuirkOneHero: 'grave_touched',
+          xpGrant: 220,
+          narrative: 'A pale halo steadies your hero’s pulse—even mortal blows cannot claim them easily.',
+        },
+      },
+      {
+        id: 'echo_iron_lungs',
+        label: 'Inhale the Ash-Incense (Iron-Lunged)',
+        summary: '1 hero gains Iron-Lunged (Immune to Poisoned & +10 ft speed; -20% healing) + 240 XP.',
+        onSuccess: {
+          grantQuirkOneHero: 'iron_lunged',
+          xpGrant: 240,
+          narrative: 'Bitter incense tempers their lungs like forged iron—toxins slide off harmlessly.',
         },
       },
     ],

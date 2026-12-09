@@ -21,6 +21,7 @@ import {
   draftSpellOptionsForHero,
   getHeroClassSummary,
   getHeroSubclassLabel,
+  getNextLevelXp,
   getPendingLevelUps,
   getSubclassTooltip,
   isHeroCaster,
@@ -113,6 +114,14 @@ export class CampfireScreen implements Screen {
       generateWaystation(run, this.rng);
     } else if (!run.waystation) {
       generateWaystation(run, this.rng);
+      this.restReports = performCampfireLongRest(run);
+      this.rested = true;
+      if (this.getSettings?.().gameplay.autoLevelUp) {
+        const living = [...run.activeParty, ...run.bench].filter((h) => h.alive);
+        this.autoLevelSummaries = autoLevelUpParty(living, run.blessings, this.rng);
+      }
+    } else {
+      this.rested = true;
     }
 
     this.sceneManager.setDiorama('courtyard');
@@ -189,14 +198,12 @@ export class CampfireScreen implements Screen {
     const actionBtnHtml = this.endlessPit
       ? `<button type="button" id="cf-endless-boon" class="plaque-btn">✦ Draft Endless Boon</button>
          <button type="button" id="cf-endless-next" class="plaque-btn plaque-primary">Enter Wave ${(run.endless?.wave ?? 1)} ▶</button>`
-      : !this.rested
-        ? `<button type="button" id="cf-rest-btn" class="plaque-btn plaque-primary">🔥 Take Long Rest (+1 Party Level &amp; Full HP)</button>`
-        : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Depart Town &amp; Return to Map ▶</button>`;
+      : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Depart Town &amp; Return to Map ▶</button>`;
 
     heroBanner.innerHTML = `
       <div class="scene-art-caption" style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; width:100%; flex-wrap:wrap;">
         <div>
-          <span class="wax-seal gold">${this.endlessPit ? `ENDLESS PIT STOP · +35% HP HEALED` : `UNIFIED TOWN WAYSTATION · ACT ${run.act}/3`}</span>
+          <span class="wax-seal gold">${this.endlessPit ? `ENDLESS PIT STOP · +35% HP HEALED` : `UNIFIED TOWN WAYSTATION · ACT ${run.act}/3 · FULL REST COMPLETE`}</span>
           <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">
             ${this.endlessPit ? 'Traveling Caravan Pit Stop' : run.act === 3 ? 'Abyssal Bastion Camp & Town' : run.act === 2 ? 'Ashen Marches Town Waystation' : 'Borderland Camp & Town Waystation'}
           </h1>
@@ -204,7 +211,7 @@ export class CampfireScreen implements Screen {
             ${
               this.endlessPit
                 ? 'Party recovered 35% HP! Browse the Traveling Merchant, claim an Endless Boon, and launch the next wave.'
-                : 'Long Rest & Interactive Level-Up Folio, 12-Class Town Tavern, and Town Outfitter & Armory.'
+                : 'Party rested to Full HP, Spell Slots & Class Charges! Click the glowing ★ LEVEL UP! seal on any hero with enough XP.'
             }
           </div>
         </div>
@@ -212,22 +219,6 @@ export class CampfireScreen implements Screen {
       </div>
     `;
 
-    heroBanner.querySelector('#cf-rest-btn')?.addEventListener('click', () => {
-      this.restReports = performCampfireLongRest(run);
-      this.rested = true;
-      const autoOn = Boolean(this.getSettings?.().gameplay.autoLevelUp);
-      if (autoOn) {
-        this.autoLevelSummaries = autoLevelUpParty(livingRoster, run.blessings, this.rng);
-        this.audio.play('nat20');
-        this.toast.show(
-          `Long Rest + Auto Level-Up complete! ${this.autoLevelSummaries.length} hero(es) leveled optimally.`,
-        );
-      } else {
-        this.audio.play('heal');
-        this.toast.show('Long Rest complete! Full HP, spell slots & class charges restored, and gold Level Up seals unlocked!');
-      }
-      this.render();
-    });
     heroBanner.querySelector('#cf-leave-btn')?.addEventListener('click', () => {
       run.waystation = null;
       completeMapNode(run, this.nodeId);
@@ -359,16 +350,16 @@ export class CampfireScreen implements Screen {
       <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px; border-bottom:1.5px solid #000000;">
         <div>
           <div class="title-font" style="font-size:22px;">Party Chronicle &amp; Level-Up Desk</div>
-          <div style="font-size:13.5px; color:#000000;">Take a Long Rest to earn +1 Level on active heroes, or use <strong>Auto Level-Up</strong> to pick optimal 5e stats, feats &amp; spells automatically.</div>
+          <div style="font-size:13.5px; color:#000000;">Heroes level up strictly by earning <strong>XP</strong> from battles &amp; events. Click the glowing <strong>★ LEVEL UP!</strong> seal on any ready hero card!</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <label style="display:flex; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; padding:4px 8px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,252,246,0.8);">
             <input type="checkbox" id="cf-auto-lvl-toggle" ${autoEnabled ? 'checked' : ''} />
-            <span>Auto-Level on Rest</span>
+            <span>Auto-Level on Arrival</span>
           </label>
           ${
             anyPendingAuto
-              ? `<button type="button" id="cf-auto-lvl-all" class="plaque-btn plaque-primary" style="padding:5px 11px; font-size:12.5px;">⚡ Auto Level-Up All</button>`
+              ? `<button type="button" id="cf-auto-lvl-all" class="plaque-btn plaque-primary" style="padding:5px 11px; font-size:12.5px;">⚡ Auto Level-Up Ready</button>`
               : ''
           }
         </div>
@@ -384,8 +375,8 @@ export class CampfireScreen implements Screen {
         this.audio.play('blip');
         this.toast.show(
           s.gameplay.autoLevelUp
-            ? 'Auto Level-Up on Rest enabled (picks optimal 5e stats, feats & spells).'
-            : 'Auto Level-Up on Rest disabled (manual folio mode).',
+            ? 'Auto Level-Up enabled (automatically spends earned XP levels on arrival).'
+            : 'Auto Level-Up disabled (manual folio mode).',
         );
       }
     });
@@ -408,6 +399,8 @@ export class CampfireScreen implements Screen {
       const sheet = computeEffectiveSheet(h, run.blessings);
       const beh = computeBehaviorBar(h);
       const pendLvls = getPendingLevelUps(h);
+      const nextXp = getNextLevelXp(h.level);
+      const xpLabel = h.level >= 12 ? 'MAX LVL' : `${h.xp}/${nextXp} XP`;
       const hasDrafts = h.levelUpPoints > 0 || h.pendingSpellDrafts > 0;
       const card = document.createElement('div');
       card.className = `candidate-card parchment ${h.isLegendary ? 'legendary-hero-card' : ''}`;
@@ -431,7 +424,7 @@ export class CampfireScreen implements Screen {
         </div>
         ${h.isLegendary && h.epithet ? `<div style="font-size:10px; font-weight:700;">${h.epithet}${h.bonusFeat ? ` · ★ ${h.bonusFeat}` : ''}</div>` : ''}
         <div style="font-size:11px;">
-          <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>Prof:</strong> +${sheet.profBonus} · <strong>DC:</strong> ${sheet.spellSaveDc}
+          <strong>HP:</strong> ${h.currentHp}/${sheet.maxHp} · <strong>AC:</strong> ${sheet.ac} · <strong>XP:</strong> ${xpLabel}
         </div>
         <div class="stat-grid-6">
           ${this.statBadge('STR', sheet.stats.str)}

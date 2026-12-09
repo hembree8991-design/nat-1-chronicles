@@ -22,6 +22,7 @@ import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
 import {
   createDefaultSandboxHeroes,
   createStarterLevel3Party,
+  setCustomClassNames,
 } from './sim/characterGen.ts';
 import type { CombatEngine } from './sim/combatEngine.ts';
 import { SeededRng } from './sim/dice.ts';
@@ -48,6 +49,7 @@ installPaperThemeObserver(uiRoot);
 
 const saveManager = new SaveManager();
 let settings = saveManager.loadSettings();
+setCustomClassNames(saveManager.loadMeta().customClassNames);
 
 const audio = new WebAudioManager();
 const sceneManager = new SceneManager(appEl);

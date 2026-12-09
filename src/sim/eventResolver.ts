@@ -8,15 +8,18 @@ import {
   STS_INITIAL_RARE_OFFSET,
   type GearItemDef,
 } from '../data/items.ts';
+import { HERO_QUIRKS } from '../data/quirks.ts';
 import { SPELLS } from '../data/spells.ts';
 import {
   CAMP_FEAT_POOL,
   CLASS_SPECS,
+  CLASS_SUBCLASSES,
   computeEffectiveSheet,
   generateLegendaryHero,
   getDefaultClassCharges,
   getSlotsForClassLevel,
   isHeroCaster,
+  swapStarterSubclass,
   type HeroCharacter,
 } from './characterGen.ts';
 import { SeededRng } from './dice.ts';
@@ -551,6 +554,72 @@ export function resolveDungeonEventChoice(
     } else {
       run.gold += 20;
       effects.push('+20 Gold (no upgradable item in Pack)');
+    }
+  }
+
+  if (spec.grantQuirkOneHero) {
+    const living = run.activeParty.filter((h) => h.alive);
+    const quirkDef = HERO_QUIRKS[spec.grantQuirkOneHero];
+    if (living.length > 0 && quirkDef) {
+      const target = living[Math.floor(rng.chance() * living.length)];
+      if (!target.quirks) target.quirks = [];
+      if (!target.quirks.includes(quirkDef.id)) {
+        target.quirks.push(quirkDef.id);
+        const sheet = computeEffectiveSheet(target, run.blessings);
+        target.maxHp = sheet.maxHp;
+        target.currentHp = Math.min(target.currentHp, target.maxHp);
+        effects.push(`${target.name} gained Quirk: ${quirkDef.name} (${quirkDef.summary})`);
+      } else {
+        effects.push(`${target.name} already bears ${quirkDef.name} (+80 XP instead)`);
+        target.xp += 80;
+      }
+    }
+  }
+
+  if (spec.grantMutatingRelic) {
+    run.mutatingRelic = {
+      name: spec.grantMutatingRelic.name,
+      fightsRemaining: spec.grantMutatingRelic.fightsRemaining,
+    };
+    effects.push(
+      `Claimed ${spec.grantMutatingRelic.name} (hatches into a Golden Legendary after ${spec.grantMutatingRelic.fightsRemaining} victories!)`,
+    );
+  }
+
+  if (spec.transformNextSkirmishTo) {
+    const curNode = run.actMap.nodes.find((n) => n.id === run.activeNodeId);
+    const curRank = curNode?.rank ?? 0;
+    const candidate = run.actMap.nodes.find(
+      (n) => !run.actMap.visitedNodeIds.includes(n.id) && n.rank > curRank && n.type === 'combat',
+    );
+    if (candidate) {
+      if (spec.transformNextSkirmishTo === 'elite') {
+        candidate.type = 'elite';
+        candidate.label = 'Transmuted Elite Hunt';
+        candidate.encounterId = run.act === 3 ? 'act3_elite' : run.act === 2 ? 'act2_elite' : 'elite_pack';
+        effects.push(`Map Transmuted: Rank ${candidate.rank} Skirmish → High-XP Elite Hunt!`);
+      } else {
+        candidate.type = 'campfire';
+        candidate.label = 'Hidden Sanctuary Camp';
+        candidate.encounterId = undefined;
+        effects.push(`Map Transmuted: Rank ${candidate.rank} Skirmish → Hidden Sanctuary Camp!`);
+      }
+    } else {
+      run.gold += 20;
+      effects.push('+20 Gold (no upcoming Skirmish to transmute)');
+    }
+  }
+
+  if (spec.rerollOneHeroSubclass) {
+    const living = run.activeParty.filter((h) => h.alive);
+    if (living.length > 0) {
+      const target = living[Math.floor(rng.chance() * living.length)];
+      const subs = (CLASS_SUBCLASSES[target.classId] ?? []).filter((s) => s !== target.subclassName);
+      if (subs.length > 0) {
+        const nextSub = subs[Math.floor(rng.chance() * subs.length)];
+        swapStarterSubclass(target, nextSub, run.blessings);
+        effects.push(`${target.name} underwent a Subclass Epiphany → ${nextSub}!`);
+      }
     }
   }
 

@@ -14,10 +14,10 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 7.4 — 12 Distinct Party Member Character Models (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard` bespoke sprites, animations, portraits, class ground rings, formations & AI wiring)** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed, incl. 12 distinct party visualKind & formation checks); `npm run build` (clean bundle); decoupling check (`0` violations) |
+| **Current Milestone** | **Milestone 8 — Full 5e Subclass Catalog (104 Official Subclasses w/ Mechanics), Reworked Interactive Gods, XP-Driven Leveling & Double-Level Fix, Title Menu Class Name Changer & Quirky `?` Events (96 Total)** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed, incl. 96 events, Act 1 E2E L6/6/6/6, XP-driven Campfire rest & 12 distinct party models); `npm run build` (clean `86`-module bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
-| **Last Updated** | 2026-12-08 |
+| **Last Updated** | 2026-12-09 |
 
 ---
 
@@ -51,6 +51,35 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 8: 104 Official 5e Subclasses, Interactive God Rework, XP-Driven Leveling & Double-Level Fix, Class Name Changer & Quirky `?` Events (`main`)
+- **Full Official 5e Subclass Catalog With Real Combat Mechanics (`src/data/subclasses.ts`, `src/sim/characterGen.ts`, `src/sim/combatEngine.ts`):**
+  - Expanded `CLASS_SUBCLASSES` from 37 to **104 official D&D 5e subclasses** across all 12 classes (PHB + Xanathar's + Tasha's + Fizban's/EGtW/SCAG/Van Richten's).
+  - Wired every single subclass with data-driven mechanical profiles (`bonusProfs`, `bonusSpells`, `critThreshold`, `initBonus`, `speedBonusFt`, `acBonus`, `saveBonus`, `spellDcBonus`, `hpPerLevelBonus`, `healBonus`, `resistanceTypes`, `bonusDamageDice`/`Condition`, `onKillTempHp`, `onHitPushFt`, `onHitCondition`, `thornsDice`, `startTempHp`, `startInvisible`, `autoStabilize`, `summonCompanion` for Echo/Beast/Wildfire/Drake/Undead, and `actionCooldownMult`).
+- **Interactive Tabletop-Brain God Rework (`src/data/blessings.ts`, `src/sim/economy.ts`, `src/sim/characterGen.ts`, `src/sim/combatEngine.ts`, `src/screens/blessingScreen.ts`):**
+  - Eliminated flat stat-stick bloat across 15 newer Standard & Sacrificial gods (keeping **Tiamat** as the sole raw-stats god), replacing them with clean, interactive rule-benders:
+    - **Corellon's Subclass Mastery:** Opens a Party Subclass Picker modal right on the shrine to pick a new natural 5e subclass for every starting hero before Fight 1.
+    - **Lathander's Apothecary Pack:** Every hero immediately starts with 2 Healing Potions in their Quick-Belt + automatic road Short Rest every 2nd victory.
+    - **Moradin's Masterwork Fit:** Removes all Weapon & Armor proficiency restrictions across the party + 1 Uncommon item.
+    - **Silvanus's Forager Pouch:** Forage 1 free random consumable after every combat victory.
+    - **Selûne's Tidal Pull:** Pulls the farthest enemy 15 ft forward into melee at battle start.
+    - **Bahamut's Guardian Wings:** 1/battle, healthiest frontliner swaps places to intercept a melee hit on your lowest-HP backliner.
+    - **Gond's Clockwork Construct:** Spawns a friendly front-line Clockwork Automaton at battle start.
+    - **Sune's Bench Inspiration:** +1 Level 3 Bench companion now; Bench heroes lend Background perks and toss a `1d6+2` heal once per fight.
+    - **Waukeen's Merchant Charter:** Towns stock +2 extra recruits/items, 1 free reroll/visit, and 100% full Pack sellback.
+    - **Kelemvor's Spare the Dying:** Downed heroes immediately stabilize and revived heroes never suffer Wounded stacks.
+    - **Tyr's Focus Verdict:** Marks the highest-threat enemy at battle start.
+    - **Shar's Vow of Poverty:** 0 combat Gold converted into +40% bonus XP + Unarmored Defense (`10 + DEX + CON/WIS`) when unarmored.
+    - **Bane's Press-Gang:** +1 Bench hero now & 0G Town recruits (*Price:* cannot dismiss heroes & -50% combat healing).
+    - **Talos's Wild Lightning:** Every 6s, random conscious unit (friend or foe) struck for `2d6 Lightning` + 10 ft knockback.
+    - **Tharizdun's Inverted d20:** Both sides Crit on `1–2` and Auto-Miss on `19–20`.
+- **XP-Driven Leveling Rework & Campfire Double Level-Up Bug Fix (`src/sim/characterGen.ts`, `src/sim/economy.ts`, `src/screens/campfireScreen.ts`, `scripts/simSmoke.ts`):**
+  - Removed `pendingRestLevels` from `performCampfireLongRest` and `getPendingLevelUps` — leveling is now **100% XP-driven** with Act-scaled XP payouts (`actXpMult`) and rebalanced `XP_THRESHOLDS` (L3 → L12), permanently fixing the campsite double level-up exploit and making XP events genuinely impactful.
+  - Entering Town/Campfire now auto-rests (Full HP, Spell Slots & Class Charges); the top-right button is always **`Depart Town & Return to Map ▶`**, while each hero card keeps its glowing **`★ LEVEL UP!`** sticker and live `XP` progress readout.
+- **Title Menu Class Name Changer (`src/app/saveManager.ts`, `src/sim/characterGen.ts`, `src/screens/mainMenuScreen.ts`, `src/main.ts`):**
+  - Added a **`Class Names (Saveable Hero Names)`** button & 12-class portrait modal on the Title Menu persisted in `SaveManager` (`MetaProfile.customClassNames`), automatically naming newly spawned non-Legendary heroes of each class.
+- **Quirky `?` Events TLC (`src/data/quirks.ts`, `src/data/events.ts`, `src/sim/eventResolver.ts`, `src/sim/economy.ts`):**
+  - Added 6 permanent tabletop **Hero Quirks / Scars** (*Fey-Touched*, *Iron-Lunged*, *Spell-Scarred*, *Storm-Kissed*, *Grave-Touched*, *Quick-Draw*), **Mutating Relics** (hatch into Golden Legendaries after 2–3 victories), **Map Node Transmutations** (turn upcoming Skirmishes into Elites or Sanctuary Camps), **Subclass Epiphanies**, and 6 new Act 1–3 events (**96 total non-repeating events**, 32 per Act) including big XP training surges.
 
 ### 2026-12-08 — Milestone 7.4: 12 Distinct Party Member Character Models (`main`)
 - **Expanded `VisualKind` & 12-Class Model Mapping (`src/sim/types.ts`, `src/sim/characterGen.ts`):**
@@ -324,9 +353,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 7.2 — Pure Black Ink Only (`#000000`, Removed Grey Text / Ink Shader Option), Solid Black Borders on All Buttons/Bubbles/Cards/Dividers Across Main Menu & Town, and Town Hero Level-Up Card AI Bias Overflow Fix**
 - [x] **Milestone 7.3 — Handwritten `Caveat` + `Patrick Hand` Black-Ink Redo & Browser Force-Dark-Mode Opt-Out (`color-scheme: light only`, `darkreader-lock`)**
 - [x] **Milestone 7.4 — 12 Distinct Party Member Character Models (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) with Unique Sprites, Poses, Portraits, Ground Rings & Formation/AI Parity**
+- [x] **Milestone 8 — 104 Official 5e Subclasses (PHB + Xanathar's + Tasha's + Fizban's/EGtW) w/ Real Mechanics, Interactive God Rework (Tiamat Sole Raw-Stats God), 100% XP-Driven Leveling & Campfire Double-Level Bug Fix, Title Menu Class Name Changer & 96 Quirky `?` Events**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 7.4 (all 12 distinct party member sprites, animations, portraits, and class ground rings across Tavern Draft, Combat, Bench, Town & Dioramas) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 8 (104 subclasses, reworked interactive gods incl. Corellon Subclass Mastery modal & Lathander 2-potion belts, XP-driven leveling & Campfire single Leave button, Title Menu Class Name Changer, and new Quirk/Mutating Relic/Map-Twist events) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -334,10 +364,12 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Verify all 12 party classes (`Barbarian`, `Bard`, `Cleric`, `Druid`, `Fighter`, `Monk`, `Paladin`, `Ranger`, `Rogue`, `Sorcerer`, `Warlock`, `Wizard`) render with unique pixel-art sprites, idle/attack/cast/downed animations, portraits, and class ground rings across Tavern Draft, Town/Waystation, Bench Drawer, Recruitment, and Combat.
-   - Verify pure `#000000` black handwritten text and crisp solid black borders across all screens, plus Milestone 7 arenas, gods, events & auto level-up.
+   - Test **Title Menu → Class Names** modal (save custom names for any of the 12 classes and verify new runs use them).
+   - Test **Reworked Gods** (especially Corellon's Subclass Mastery picker, Lathander's 2-potion Quick-Belts, Gond's Clockwork Construct, Selûne's Tidal Pull, Bahamut's Guardian Wings, Talos's Wild Lightning, and Tharizdun's Inverted d20).
+   - Test **Campfire / Town**: confirm auto-rest on arrival, permanent `Depart Town & Return to Map ▶` top-right button, XP progress readout on hero cards, and zero double-leveling.
+   - Test **104 Official 5e Subclasses** & new Quirk / Mutating Relic / Map-Transmute `?` events.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
-   - Prune/rebalance any newly added gods or events based on player playtesting feedback.
+   - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.
 
 

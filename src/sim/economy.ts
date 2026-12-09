@@ -103,6 +103,10 @@ export interface RunState {
   tymoraFreeSwapUsed?: boolean;
   /** Number of combat victories whose Gold reward is forfeited (Ao's Mortal Avatar pact = 2). */
   goldForfeitFightsRemaining?: number;
+  /** Tracks victories toward Lathander's auto Short Rest every 2nd victory. */
+  lathanderShortRestCounter?: number;
+  /** Mutating Relic from '?' events that hatches into a Golden Legendary after surviving fights. */
+  mutatingRelic?: { name: string; fightsRemaining: number } | null;
   endless?: EndlessState;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
@@ -340,8 +344,7 @@ export function grantBlessing(
   if (
     blessingId === 'blessing_fortune' ||
     blessingId === 'tymora_wild_reroll' ||
-    blessingId === 'asc_domain_aegis' ||
-    blessingId === 'sune_rapturous_aura'
+    blessingId === 'asc_domain_aegis'
   ) {
     run.inspiration.max += 1;
     run.inspiration.cur = Math.min(run.inspiration.max, run.inspiration.cur + 1);
@@ -349,10 +352,27 @@ export function grantBlessing(
   if (blessingId === 'tymora_wild_reroll') {
     rerollPartyTymora([...run.activeParty, ...run.bench], rng);
   }
-  if (blessingId === 'gond_clockwork_arsenal') {
-    run.gold += 35;
-    const rareItem = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id), 'rare')[0];
-    if (rareItem) run.partyPack.push(rareItem);
+  if (blessingId === 'lathander_dawn_rebirth') {
+    // Every party member starts with 2 Healing Potions in their Quick-Belt
+    const pot = CONSUMABLES_BY_ID.potion_healing;
+    if (pot) {
+      for (const h of [...run.activeParty, ...run.bench]) {
+        h.quickBelt = [{ ...pot }, { ...pot }];
+      }
+    }
+    run.lathanderShortRestCounter = 0;
+  }
+  if (blessingId === 'moradin_anvil_heart') {
+    const unc = pickUnweightedRandomGear(rng, 1, run.partyPack.map((i) => i.id), 'uncommon')[0];
+    if (unc) run.partyPack.push(unc);
+  }
+  if (blessingId === 'sune_rapturous_aura' || blessingId === 'bane_iron_tyranny') {
+    // Immediately recruit 1 extra companion onto the Reserve Bench
+    if (run.bench.length < 2) {
+      const lvl = getPartyLevel(run.activeParty);
+      const bonusHero = generateHero(rng, { level: lvl, idPrefix: 'patron_ally', hireCostBasis: 0 });
+      run.bench.push(bonusHero);
+    }
   }
   if (blessingId === 'ao_mortal_avatar') {
     run.goldForfeitFightsRemaining = 2;
@@ -500,18 +520,13 @@ export interface CampfireRestReport {
 /**
  * Unified Long Rest inside Camp/Town Waystation:
  * - Restores 100% HP, clears all Wounded stacks, refills ALL Spell Slots (1-6), Pact Slots & Class Charges!
- * - Active heroes earn +1 interactive Level-Up (Level 3 -> 12 across 9 Rest/Town stops!).
- * - Bench heroes receive 80% passive XP catch-up (and earn a level when crossing threshold).
+ * - Level-ups are strictly XP-driven (no free rest levels injected, preventing double-leveling bugs).
  */
 export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
   const reports: CampfireRestReport[] = [];
-  for (const h of run.activeParty) {
+  for (const h of [...run.activeParty, ...run.bench]) {
     if (!h.alive) continue;
     const prevHp = h.currentHp;
-    const earned = h.level + h.pendingRestLevels < 12;
-    if (earned) {
-      h.pendingRestLevels += 1;
-    }
     const sheet = computeEffectiveSheet(h, run.blessings);
     h.maxHp = sheet.maxHp;
     h.currentHp = h.maxHp;
@@ -526,33 +541,7 @@ export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
       hpGained: 0,
       unlockedSubclass: false,
       newSpells: [],
-      earnedInteractiveLevel: earned,
-    });
-  }
-
-  for (const h of run.bench) {
-    if (!h.alive) continue;
-    const prevHp = h.currentHp;
-    const activeTargetLvl = getPartyLevel(run.activeParty);
-    const earned = h.level + h.pendingRestLevels < Math.min(12, activeTargetLvl);
-    if (earned) {
-      h.pendingRestLevels += 1;
-    }
-    const sheet = computeEffectiveSheet(h, run.blessings);
-    h.maxHp = sheet.maxHp;
-    h.currentHp = h.maxHp;
-    h.stagedBuffs = [];
-    restoreHeroResources(h, 'long', run.blessings);
-    reports.push({
-      heroId: h.id,
-      heroName: h.name,
-      healedHp: Math.max(0, h.currentHp - prevHp),
-      levelsGained: 0,
-      newLevel: h.level,
-      hpGained: 0,
-      unlockedSubclass: false,
-      newSpells: [],
-      earnedInteractiveLevel: earned,
+      earnedInteractiveLevel: false,
     });
   }
 
@@ -729,7 +718,8 @@ export function unequipToPack(
 export function sellPackItem(run: RunState, packIdx: number): { ok: boolean; gold: number; name?: string } {
   const item = run.partyPack[packIdx];
   if (!item || item.soulbound) return { ok: false, gold: 0 };
-  const gold = Math.max(4, Math.floor(item.costGold * 0.5));
+  const mult = run.blessings.includes('waukeen_gilded_tide') ? 1.0 : 0.5;
+  const gold = Math.max(4, Math.floor(item.costGold * mult));
   run.partyPack.splice(packIdx, 1);
   run.gold += gold;
   return { ok: true, gold, name: item.name };
@@ -846,9 +836,14 @@ export function useConsumable(
  * and Town Outfitter & Armory (100% unweighted random loot including Legendary gear + consumables).
  */
 export function generateWaystation(run: RunState, rng: SeededRng): WaystationState {
-  const flags = getPartyBackgroundFlags(run.activeParty);
+  const bgPool = run.blessings.includes('sune_rapturous_aura')
+    ? [...run.activeParty, ...run.bench]
+    : run.activeParty;
+  const flags = getPartyBackgroundFlags(bgPool);
   const partyLvl = getPartyLevel(run.activeParty);
-  const targetCount = flags.hasCharlatan ? 5 : 4;
+  const hasWaukeen = run.blessings.includes('waukeen_gilded_tide');
+  const hasBane = run.blessings.includes('bane_iron_tyranny');
+  const targetCount = (flags.hasCharlatan ? 5 : 4) + (hasWaukeen ? 2 : 0);
   const contracts: MercenaryContract[] = run.pinnedContracts.map((c) => ({ ...c, pinned: true }));
   const ownedLegendIds = [
     ...run.activeParty,
@@ -868,7 +863,9 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
   let slotOffset = 0;
   while (contracts.length < targetCount) {
     const rollLegend = slotOffset === legendSlotOffset;
-    const costGold = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
+    const costGold = hasBane
+      ? 0
+      : calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
     const hero = rollLegend
       ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, costGold)
       : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: costGold });
@@ -889,11 +886,11 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
   }
   run.pinnedContracts = [];
 
-  // Outfitter & Armory stock: 6 StS-rarity-weighted (class-unweighted) gear items + 3 Consumables + Services
+  // Outfitter & Armory stock: 6 (+2 Waukeen) StS-rarity-weighted (class-unweighted) gear items + 3 Consumables + Services
   const armoryRoll = rollStsGearBatch(
     rng,
     'shop',
-    6,
+    6 + (hasWaukeen ? 2 : 0),
     run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET,
     run.partyPack.map((i) => i.id),
   );
@@ -979,12 +976,17 @@ export function dropSpellInTown(
 
 export function getRerollCost(run: RunState): number {
   const count = run.waystation?.rerollCount ?? 0;
-  const hasAsmodeusFree = run.blessings.includes('asmodeus_infernal_ledger');
-  if (hasAsmodeusFree && count === 0) {
-    return 0; // Asmodeus grants 1 free Town Tavern reroll per visit
+  const hasFreeFirst =
+    run.blessings.includes('asmodeus_infernal_ledger') ||
+    run.blessings.includes('waukeen_gilded_tide');
+  if (hasFreeFirst && count === 0) {
+    return 0; // Asmodeus / Waukeen grant 1 free Town board reroll per visit
   }
-  const paidCount = hasAsmodeusFree ? Math.max(0, count - 1) : count;
-  const flags = getPartyBackgroundFlags(run.activeParty);
+  const paidCount = hasFreeFirst ? Math.max(0, count - 1) : count;
+  const bgPool = run.blessings.includes('sune_rapturous_aura')
+    ? [...run.activeParty, ...run.bench]
+    : run.activeParty;
+  const flags = getPartyBackgroundFlags(bgPool);
   const base = flags.hasNoble ? 2 : 3;
   return Math.max(1, Math.round(base * Math.pow(1.75, paidCount)));
 }
@@ -995,9 +997,14 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
   if (run.gold < cost) return false;
   run.gold -= cost;
 
-  const flags = getPartyBackgroundFlags(run.activeParty);
+  const bgPool = run.blessings.includes('sune_rapturous_aura')
+    ? [...run.activeParty, ...run.bench]
+    : run.activeParty;
+  const flags = getPartyBackgroundFlags(bgPool);
   const partyLvl = getPartyLevel(run.activeParty);
-  const targetCount = flags.hasCharlatan ? 5 : 4;
+  const hasWaukeen = run.blessings.includes('waukeen_gilded_tide');
+  const hasBane = run.blessings.includes('bane_iron_tyranny');
+  const targetCount = (flags.hasCharlatan ? 5 : 4) + (hasWaukeen ? 2 : 0);
   const pinned = run.waystation.contracts.filter((c) => c.pinned);
   const next: MercenaryContract[] = [...pinned];
   const ownedLegendIds = [...run.activeParty, ...run.bench, ...pinned.map((c) => c.hero)]
@@ -1013,7 +1020,9 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
   let slotOffset = 0;
   while (next.length < targetCount) {
     const rollLegend = slotOffset === legendSlotOffset;
-    const hireCost = calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
+    const hireCost = hasBane
+      ? 0
+      : calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
     const hero = rollLegend
       ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, hireCost)
       : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: hireCost });
@@ -1063,7 +1072,15 @@ export function upgradeGuildTier(run: RunState): boolean {
 export function dismissHero(
   run: RunState,
   heroId: string,
-): { ok: boolean; refund: number; strippedCount: number } {
+): { ok: boolean; refund: number; strippedCount: number; error?: string } {
+  if (run.blessings.includes('bane_iron_tyranny')) {
+    return {
+      ok: false,
+      refund: 0,
+      strippedCount: 0,
+      error: "Bane's Press-Gang forbids dismissing heroes!",
+    };
+  }
   const total = run.activeParty.length + run.bench.length;
   if (total <= 1) return { ok: false, refund: 0, strippedCount: 0 };
 
@@ -1273,10 +1290,11 @@ export function applyPostCombatSync(
     }
 
     const diff = getDifficultyConfig(run.difficulty);
-    const flags = getPartyBackgroundFlags(run.activeParty);
-    const fortuneMult =
-      (run.blessings.includes('blessing_fortune') ? 1.25 : 1) *
-      (run.blessings.includes('waukeen_gilded_tide') ? 1.45 : 1);
+    const bgPool = run.blessings.includes('sune_rapturous_aura')
+      ? [...run.activeParty, ...run.bench]
+      : run.activeParty;
+    const flags = getPartyBackgroundFlags(bgPool);
+    const fortuneMult = run.blessings.includes('blessing_fortune') ? 1.25 : 1;
     const isBoss =
       encounterId === 'miniboss' || encounterId === 'act2_boss' || encounterId === 'act3_boss';
     const isElite =
@@ -1301,7 +1319,10 @@ export function applyPostCombatSync(
           ? 7 + Math.floor(rng.chance() * 4)
           : 9 + Math.floor(rng.chance() * 4);
 
-    if ((run.goldForfeitFightsRemaining ?? 0) > 0) {
+    const hasSharVow = run.blessings.includes('shar_empty_veil');
+    if (hasSharVow) {
+      goldEarned = 0;
+    } else if ((run.goldForfeitFightsRemaining ?? 0) > 0) {
       run.goldForfeitFightsRemaining = Math.max(0, (run.goldForfeitFightsRemaining ?? 0) - 1);
       goldEarned = 0;
       goldForfeitedByAvatar = true;
@@ -1312,8 +1333,10 @@ export function applyPostCombatSync(
       run.gold += goldEarned;
     }
 
-    const baseXp = isBoss ? 220 : isElite ? 160 : 120;
-    xpEarned = Math.round(baseXp * diff.xpMult);
+    const actXpMult = 1 + (run.act - 1) * 0.45;
+    const baseXp = isBoss ? 240 : isElite ? 170 : 120;
+    const sharXpMult = hasSharVow ? 1.4 : 1;
+    xpEarned = Math.round(baseXp * actXpMult * diff.xpMult * sharXpMult);
     for (const h of run.activeParty) {
       if (h.alive) h.xp += xpEarned;
     }
@@ -1321,6 +1344,66 @@ export function applyPostCombatSync(
     const benchXp = Math.round(xpEarned * 0.8);
     for (const h of run.bench) {
       if (h.alive) h.xp += benchXp;
+    }
+
+    // Kelemvor's Spare the Dying: revived heroes never suffer Wounded stacks
+    if (run.blessings.includes('kelemvor_fated_verdict')) {
+      for (const h of [...run.activeParty, ...run.bench]) {
+        h.woundedStacks = 0;
+      }
+    }
+
+    // Lathander's Apothecary Pack: free road Short Rest after every 2nd combat victory
+    if (run.blessings.includes('lathander_dawn_rebirth')) {
+      run.lathanderShortRestCounter = (run.lathanderShortRestCounter ?? 0) + 1;
+      if (run.lathanderShortRestCounter >= 2) {
+        run.lathanderShortRestCounter = 0;
+        performRoadShortRest(run);
+      }
+    }
+
+    // Silvanus's Forager Pouch: forage 1 free random consumable after every combat victory
+    if (run.blessings.includes('silvanus_living_roots')) {
+      const consIds = Object.keys(CONSUMABLES_BY_ID);
+      if (consIds.length > 0) {
+        const picked = CONSUMABLES_BY_ID[consIds[Math.floor(rng.chance() * consIds.length)]];
+        if (picked) {
+          let placed = false;
+          for (const h of run.activeParty) {
+            if (!h.alive) continue;
+            if (!h.quickBelt) h.quickBelt = [null, null];
+            const slotIdx = h.quickBelt.findIndex((c) => c === null);
+            if (slotIdx >= 0) {
+              h.quickBelt[slotIdx] = { ...picked };
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) {
+            const pIdx = run.consumableBelt.findIndex((c) => c === null);
+            if (pIdx >= 0) run.consumableBelt[pIdx] = { ...picked };
+          }
+        }
+      }
+    }
+
+    // Mutating Relic ('?' event): hatches into a Golden Legendary after surviving fights
+    if (run.mutatingRelic && run.mutatingRelic.fightsRemaining > 0) {
+      run.mutatingRelic.fightsRemaining -= 1;
+      if (run.mutatingRelic.fightsRemaining === 0) {
+        const leg = pickUnweightedRandomGear(
+          rng,
+          1,
+          run.partyPack.map((i) => i.id),
+          'legendary',
+        )[0];
+        if (leg) {
+          run.partyPack.push(leg);
+          droppedItem = leg;
+          droppedItemName = `${run.mutatingRelic.name} hatched → ${leg.name}!`;
+        }
+        run.mutatingRelic = null;
+      }
     }
 
     // Slay the Spire–style progressive rarity drop table (100% class-unweighted across all 12 classes!)

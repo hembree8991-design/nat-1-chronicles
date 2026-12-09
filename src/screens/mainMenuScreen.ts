@@ -4,6 +4,12 @@ import type { SaveManager, Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import { getSpriteSet } from '../render/spriteFactory.ts';
+import {
+  ALL_CLASS_IDS,
+  setCustomClassNames,
+  type AnyClassId,
+} from '../sim/characterGen.ts';
 import {
   DIFFICULTIES,
   DIFFICULTY_ORDER,
@@ -23,6 +29,7 @@ interface MenuItemDef {
 export class MainMenuScreen implements Screen {
   private root: HTMLElement | null = null;
   private creditsModal: HTMLElement | null = null;
+  private nameModal: HTMLElement | null = null;
   private itemBtns: HTMLButtonElement[] = [];
   private items: MenuItemDef[] = [];
   private selectedIndex = 0; // Default highlight on Start Adventure
@@ -153,6 +160,12 @@ export class MainMenuScreen implements Screen {
         id: 'sandbox',
         label: 'Combat Sandbox',
         onSelect: () => this.router.goTo('STAGING', { sandbox: true }),
+      },
+      {
+        id: 'class_names',
+        label: 'Class Names (Saveable Hero Names)',
+        tooltip: 'Customize and save a default name for each of the 12 D&D classes so you never have to keep renaming them!',
+        onSelect: () => this.showClassNamesModal(),
       },
       {
         id: 'settings',
@@ -297,7 +310,114 @@ export class MainMenuScreen implements Screen {
     this.creditsModal = null;
   }
 
+  private showClassNamesModal(): void {
+    if (!this.root || this.nameModal) return;
+    const meta = this.saveManager.loadMeta();
+    const saved = meta.customClassNames ?? {};
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) this.hideClassNamesModal();
+    });
+
+    const card = document.createElement('div');
+    card.className = 'modal-card parchment paper-surface';
+    card.style.maxWidth = '640px';
+    card.style.width = '94vw';
+    card.style.maxHeight = '86vh';
+    card.style.overflowY = 'auto';
+    applyPaperSurface(card);
+
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <h2 class="title-font" style="margin:0; font-size:24px;">Class Name Changer</h2>
+        <button type="button" class="retro-btn parchment-btn" id="cn-close">Close</button>
+      </div>
+      <div style="font-size:13px; margin-bottom:10px;">
+        Set a saved name for any of the 12 classes. Leave a class blank to keep rolling random fantasy names. Named Legendary Recruits always keep their legendary titles.
+      </div>
+      <div id="cn-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; margin-bottom:12px;"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border-top:1.5px solid #000000; padding-top:10px;">
+        <button type="button" class="retro-btn parchment-btn" id="cn-reset">Reset All to Random</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="retro-btn parchment-btn" id="cn-cancel">Cancel</button>
+          <button type="button" class="plaque-btn plaque-primary" id="cn-save">Save Class Names</button>
+        </div>
+      </div>
+    `;
+
+    const grid = card.querySelector('#cn-grid')!;
+    const inputs = new Map<AnyClassId, HTMLInputElement>();
+    for (const cid of ALL_CLASS_IDS) {
+      const row = document.createElement('div');
+      row.style.cssText =
+        'display:flex; align-items:center; gap:8px; padding:6px 8px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,252,246,0.75);';
+      const portraitWrap = document.createElement('div');
+      portraitWrap.style.cssText = 'width:32px; height:32px; flex:0 0 32px; display:flex; align-items:center; justify-content:center;';
+      const img = document.createElement('img');
+      img.src = getSpriteSet(cid).portrait.toDataURL();
+      img.alt = cid;
+      img.style.cssText = 'width:32px; height:32px; image-rendering:pixelated;';
+      portraitWrap.appendChild(img);
+
+      const label = document.createElement('label');
+      label.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; font-size:12px; font-weight:700;';
+      label.textContent = cid.charAt(0).toUpperCase() + cid.slice(1);
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 28;
+      input.placeholder = 'Random Name';
+      input.value = saved[cid] ?? '';
+      input.style.cssText =
+        'width:100%; padding:4px 6px; font-size:13px; border:1.5px solid #000000; border-radius:3px; background:#fffdf8; color:#000000;';
+      label.appendChild(input);
+      inputs.set(cid, input);
+
+      row.append(portraitWrap, label);
+      grid.appendChild(row);
+    }
+
+    card.querySelector('#cn-close')?.addEventListener('click', () => this.hideClassNamesModal());
+    card.querySelector('#cn-cancel')?.addEventListener('click', () => this.hideClassNamesModal());
+    card.querySelector('#cn-reset')?.addEventListener('click', () => {
+      this.audio.play('blip');
+      for (const inp of inputs.values()) inp.value = '';
+    });
+    card.querySelector('#cn-save')?.addEventListener('click', () => {
+      const nextNames: Record<string, string> = {};
+      for (const [cid, inp] of inputs.entries()) {
+        const trimmed = inp.value.trim().slice(0, 28);
+        if (trimmed.length > 0) nextNames[cid] = trimmed;
+      }
+      const freshMeta = this.saveManager.loadMeta();
+      freshMeta.customClassNames = nextNames;
+      this.saveManager.saveMeta(freshMeta);
+      setCustomClassNames(nextNames);
+      this.audio.play('confirm');
+      this.hideClassNamesModal();
+    });
+
+    backdrop.appendChild(card);
+    this.root.appendChild(backdrop);
+    this.nameModal = backdrop;
+  }
+
+  private hideClassNamesModal(): void {
+    this.nameModal?.remove();
+    this.nameModal = null;
+  }
+
   public onKey(e: KeyboardEvent): boolean {
+    if (this.nameModal) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.hideClassNamesModal();
+        return true;
+      }
+      return false;
+    }
     if (this.creditsModal) {
       if (e.key === 'Escape' || e.key === 'Enter') {
         e.preventDefault();
@@ -344,6 +464,7 @@ export class MainMenuScreen implements Screen {
 
   public exit(): void {
     this.hideCredits();
+    this.hideClassNamesModal();
     this.root?.remove();
     this.root = null;
     this.itemBtns = [];

@@ -20,10 +20,12 @@ import {
   CLASS_SUBCLASSES,
   POINT_BUY_BUDGET,
   POINT_BUY_COSTS,
+  SUBCLASS_DESCRIPTIONS,
   computeEffectiveSheet,
   computePointBuySpent,
   createCustomAvatarHero,
   getClassStatPriority,
+  swapStarterSubclass,
   type AnyClassId,
   type CustomAvatarSpec,
 } from '../sim/characterGen.ts';
@@ -268,6 +270,11 @@ export class BlessingScreen implements Screen {
           this.openAvatarCreatorModal(run, b);
           return;
         }
+        if (b.id === 'corellon_blade_dance') {
+          this.audio.play('blip');
+          this.openCorellonSubclassModal(run, b);
+          return;
+        }
         const rng = new SeededRng(run.seed + run.blessings.length * 101 + 7);
         grantBlessing(run, b.id, rng);
         this.finishAfterBlessing(run, b);
@@ -276,6 +283,86 @@ export class BlessingScreen implements Screen {
     }
 
     this.root.appendChild(shell);
+  }
+
+  private openCorellonSubclassModal(run: RunState, blessing: BlessingDef): void {
+    this.closeModal();
+    const modal = document.createElement('div');
+    modal.className = 'modal-backdrop';
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) this.closeModal();
+    });
+
+    const card = document.createElement('div');
+    card.className = 'modal-card parchment';
+    card.style.maxWidth = '680px';
+    card.style.width = '94vw';
+    card.style.maxHeight = '86vh';
+    card.style.overflowY = 'auto';
+
+    const picks = new Map<string, string>();
+    for (const h of run.activeParty) {
+      const subs = CLASS_SUBCLASSES[h.classId] ?? [];
+      picks.set(h.id, h.subclassName && subs.includes(h.subclassName) ? h.subclassName : (subs[0] ?? ''));
+    }
+
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <h2 class="title-font" style="margin:0; font-size:24px;">✶ Corellon's Subclass Mastery</h2>
+        <button type="button" class="retro-btn parchment-btn" id="cor-cancel">Back</button>
+      </div>
+      <div style="font-size:13px; margin-bottom:10px;">
+        Choose a natural 5e Subclass for every member of your starting party before Fight 1!
+      </div>
+      <div id="cor-list" style="display:flex; flex-direction:column; gap:10px; margin-bottom:12px;"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1.5px solid #000000; padding-top:10px;">
+        <button type="button" class="plaque-btn plaque-primary" id="cor-confirm">Confirm Party Subclasses ▶</button>
+      </div>
+    `;
+
+    const list = card.querySelector('#cor-list')!;
+    for (const h of run.activeParty) {
+      const subs = CLASS_SUBCLASSES[h.classId] ?? [];
+      const curSub = picks.get(h.id) ?? subs[0] ?? '';
+      const row = document.createElement('div');
+      row.style.cssText =
+        'padding:8px 10px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,252,246,0.82); display:flex; flex-direction:column; gap:5px;';
+      row.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong style="font-size:15px;">${h.name} · ${h.raceName} ${h.classId.toUpperCase()}</strong>
+          <select class="retro-select" data-hero="${h.id}" style="min-width:220px; padding:4px 8px; border:1.5px solid #000000; background:#fffdf8; color:#000000;">
+            ${subs.map((s) => `<option value="${s}" ${s === curSub ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </div>
+        <div data-desc style="font-size:12.5px; line-height:1.35;">${SUBCLASS_DESCRIPTIONS[curSub] ?? ''}</div>
+      `;
+      const sel = row.querySelector<HTMLSelectElement>('select')!;
+      const desc = row.querySelector<HTMLElement>('[data-desc]')!;
+      sel.addEventListener('change', () => {
+        picks.set(h.id, sel.value);
+        desc.textContent = SUBCLASS_DESCRIPTIONS[sel.value] ?? '';
+        this.audio.play('blip');
+      });
+      list.appendChild(row);
+    }
+
+    card.querySelector('#cor-cancel')?.addEventListener('click', () => this.closeModal());
+    card.querySelector('#cor-confirm')?.addEventListener('click', () => {
+      const rng = new SeededRng(run.seed + run.blessings.length * 101 + 7);
+      grantBlessing(run, blessing.id, rng);
+      for (const h of run.activeParty) {
+        const chosen = picks.get(h.id);
+        if (chosen) {
+          swapStarterSubclass(h, chosen, run.blessings);
+        }
+      }
+      this.closeModal();
+      this.finishAfterBlessing(run, blessing);
+    });
+
+    modal.appendChild(card);
+    this.uiRoot.appendChild(modal);
+    this.modalEl = modal;
   }
 
   private openAvatarCreatorModal(run: RunState, blessing: BlessingDef): void {
