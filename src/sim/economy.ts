@@ -1381,8 +1381,10 @@ export function applyPostCombatSync(
   victory: boolean,
   rng: SeededRng,
   encounterId: EncounterId = 'wave1',
+  combatBonusGold = 0,
 ): {
   goldEarned: number;
+  combatBonusGold?: number;
   xpEarned: number;
   strippedFallenCount: number;
   droppedItemName?: string;
@@ -1502,6 +1504,11 @@ export function applyPostCombatSync(
         baseGold * actGoldMult * (flags.hasCriminal ? 1.2 : 1) * diff.goldMult * fortuneMult,
       );
       run.gold += goldEarned;
+    }
+    const appliedCombatBounty = !hasSharVow && combatBonusGold > 0 ? combatBonusGold : 0;
+    if (appliedCombatBounty > 0) {
+      goldEarned += appliedCombatBounty;
+      run.gold += appliedCombatBounty;
     }
 
     const actXpMult = 1 + (run.act - 1) * 0.45;
@@ -1707,8 +1714,14 @@ export function applyPostCombatSync(
     run.gold = Math.max(0, run.gold - tithe);
   }
 
+  const reportedBounty =
+    victory && !run.blessings.includes('shar_empty_veil') && combatBonusGold > 0
+      ? combatBonusGold
+      : undefined;
+
   return {
     goldEarned,
+    combatBonusGold: reportedBounty,
     xpEarned,
     strippedFallenCount,
     droppedItemName,

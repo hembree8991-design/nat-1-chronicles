@@ -3082,4 +3082,564 @@ export const EXPANDED_ITEMS_CATALOG: GearItemDef[] = [
     summary: 'Medium Armor: AC 14 + DEX (max +2) & +6 Max HP.',
     bonuses: { baseAc: 14, maxDexBonus: 2, maxHpBonus: 6 },
   },
+
+  // =========================================================================
+  // 10. DAMAGE-TYPE COMBO PAYOFF & ENABLER ITEMS (27 Items — All 13 5e Types)
+  // =========================================================================
+  // --- THUNDER ---
+  {
+    id: 'stormcaller_tuning_fork',
+    name: "Stormcaller's Tuning Fork",
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Thunder Combo Payoff: Every hit deals bonus Thunder damage equal to the # of times your party has dealt Thunder damage this battle (cap +25), plus +1d4 Thunder!',
+    bonuses: {
+      extraDamageDice: '1d4',
+      extraDamageType: 'thunder',
+      damageTypeHitScaleBonus: {
+        damageType: 'thunder',
+        perHitDamage: 1,
+        cap: 25,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'thunderclap_warhammer',
+    name: 'Thunderclap Warhammer',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Thunder Enabler: +1 Atk/Dmg, converts weapon damage to Thunder, & Thunder hits echo a 10 ft 1d4 Thunder shockwave!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'thunder',
+      damageTypeOnHitEcho: {
+        triggerType: 'thunder',
+        bonusDice: '1d4',
+        bonusType: 'thunder',
+        aoeRadius: 10,
+      },
+    },
+  },
+  // --- FORCE ---
+  {
+    id: 'aether_mint_signet',
+    name: 'Aether-Mint Signet',
+    slot: 'attunement',
+    itemCategory: 'ring',
+    rarity: 'uncommon',
+    requiresAttunement: true,
+    costGold: 18,
+    summary:
+      'Force Economy Ring: +1d4 Force on hits & gain +5 Gold immediately whenever this hero kills an enemy with Force damage!',
+    bonuses: {
+      extraDamageDice: '1d4',
+      extraDamageType: 'force',
+      damageTypeKillGold: { damageType: 'force', gold: 5 },
+    },
+  },
+  {
+    id: 'forceweave_resonator',
+    name: 'Forceweave Resonator',
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 27,
+    summary:
+      'Force Combo Payoff: Every hit deals bonus Force damage equal to the # of times your party has dealt Force damage this battle (cap +24) & +2 Spell Damage!',
+    bonuses: {
+      spellDamageBonus: 2,
+      damageTypeHitScaleBonus: {
+        damageType: 'force',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'astral_forceblade',
+    name: 'Astral Forceblade',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 19,
+    universalMastery: true,
+    isMagicWeapon: true,
+    summary:
+      'Force Enabler (Universal): +1 Atk/Dmg, converts weapon damage to pure Force, & grants +3 Gold on Force kills!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'force',
+      damageTypeKillGold: { damageType: 'force', gold: 3 },
+    },
+  },
+  // --- SLASHING ---
+  {
+    id: 'crimson_tally_greatsword',
+    name: 'Crimson Tally Greatsword',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 28,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Slashing Combo Payoff: +2 Atk/Dmg, Slashing hits deal +1 bonus Slashing per party Slashing hit this battle (cap +20)!',
+    bonuses: {
+      attackBonus: 2,
+      damageBonus: 2,
+      convertWeaponDamageType: 'slashing',
+      damageTypeHitScaleBonus: {
+        damageType: 'slashing',
+        perHitDamage: 1,
+        cap: 20,
+        triggerOn: 'matching',
+      },
+    },
+  },
+  {
+    id: 'executioner_serrated_spur',
+    name: "Executioner's Serrated Spur",
+    slot: 'attunement',
+    itemCategory: 'jewelry',
+    rarity: 'uncommon',
+    requiresAttunement: true,
+    costGold: 19,
+    summary:
+      'Slashing Engine: Dealing Slashing damage surges Action Timer +14% & expands Crit range to 19–20.',
+    bonuses: {
+      critMin: 19,
+      damageTypeTimerSurge: { damageType: 'slashing', surgePct: 0.14 },
+    },
+  },
+  // --- PIERCING ---
+  {
+    id: 'heartseeker_quiver_charm',
+    name: 'Heartseeker Quiver-Charm',
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Piercing Combo Payoff: Piercing hits deal +1 bonus Piercing per party Piercing hit this battle (cap +22) & +1d8 extra Crit damage!',
+    bonuses: {
+      critExtraDice: '1d8',
+      damageTypeHitScaleBonus: {
+        damageType: 'piercing',
+        perHitDamage: 1,
+        cap: 22,
+        triggerOn: 'matching',
+      },
+    },
+  },
+  {
+    id: 'skewer_bodkin_ring',
+    name: 'Skewer-Tipped Bodkin Ring',
+    slot: 'attunement',
+    itemCategory: 'ring',
+    rarity: 'uncommon',
+    requiresAttunement: true,
+    costGold: 18,
+    summary:
+      'Piercing Enabler: +2 Initiative & every Piercing hit echoes a +1d4 Piercing puncture (doubles Piercing hit stacks!).',
+    bonuses: {
+      initBonus: 2,
+      damageTypeOnHitEcho: {
+        triggerType: 'piercing',
+        bonusDice: '1d4',
+        bonusType: 'piercing',
+      },
+    },
+  },
+  // --- BLUDGEONING ---
+  {
+    id: 'seismic_gauntlets_impact',
+    name: 'Seismic Gauntlets of Impact',
+    slot: 'attunement',
+    itemCategory: 'gloves',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Bludgeoning Combo Payoff: Bludgeoning hits deal +1 bonus Bludgeoning per party Bludgeoning hit (cap +22) & 10 ft 1d4 tremor!',
+    bonuses: {
+      damageTypeHitScaleBonus: {
+        damageType: 'bludgeoning',
+        perHitDamage: 1,
+        cap: 22,
+        triggerOn: 'matching',
+      },
+      damageTypeOnHitEcho: {
+        triggerType: 'bludgeoning',
+        bonusDice: '1d4',
+        bonusType: 'bludgeoning',
+        aoeRadius: 10,
+      },
+    },
+  },
+  {
+    id: 'crag_breaker_maul',
+    name: 'Crag-Breaker Maul',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 17,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Bludgeoning Enabler: +1 Atk, +2 Dmg, converts weapon damage to Bludgeoning, & 30% chance to knock foes Prone.',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 2,
+      convertWeaponDamageType: 'bludgeoning',
+      onHitStatus: { kind: 'prone', chance: 0.3, duration: 4 },
+    },
+  },
+  // --- FIRE ---
+  {
+    id: 'cinder_heart_crucible',
+    name: 'Cinder-Heart Crucible',
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Fire Combo Payoff: Every hit deals bonus Fire damage equal to party Fire hits this battle (cap +25) & grants Fire Resistance!',
+    bonuses: {
+      resistances: ['fire'],
+      damageTypeHitScaleBonus: {
+        damageType: 'fire',
+        perHitDamage: 1,
+        cap: 25,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'ember_tongue_band',
+    name: 'Ember-Tongue Band',
+    slot: 'attunement',
+    itemCategory: 'ring',
+    rarity: 'uncommon',
+    requiresAttunement: true,
+    costGold: 18,
+    summary:
+      'Fire Enabler: +1d4 Fire on hits & Fire hits splash 1d4 Fire in a 10 ft radius!',
+    bonuses: {
+      extraDamageDice: '1d4',
+      extraDamageType: 'fire',
+      damageTypeOnHitEcho: {
+        triggerType: 'fire',
+        bonusDice: '1d4',
+        bonusType: 'fire',
+        aoeRadius: 10,
+      },
+    },
+  },
+  // --- COLD ---
+  {
+    id: 'glacial_prism_talisman',
+    name: 'Glacial Prism Talisman',
+    slot: 'attunement',
+    itemCategory: 'amulet',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Cold Combo Payoff: Every hit deals bonus Cold damage equal to party Cold hits this battle (cap +24) & grants Cold Resistance!',
+    bonuses: {
+      resistances: ['cold'],
+      damageTypeHitScaleBonus: {
+        damageType: 'cold',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'hoarfrost_edge_blade',
+    name: 'Hoarfrost Edge Blade',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Cold Enabler: +1 Atk/Dmg, converts weapon damage to Cold, & heals wielder 3 HP on every Cold hit!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'cold',
+      damageTypeHealOnHit: { damageType: 'cold', healFlat: 3, target: 'self' },
+    },
+  },
+  // --- LIGHTNING ---
+  {
+    id: 'voltaic_dynamo_coil',
+    name: 'Voltaic Dynamo Coil',
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 27,
+    summary:
+      'Lightning Combo Payoff: Every hit deals bonus Lightning damage equal to party Lightning hits this battle (cap +26) & Lightning hits surge Timer +12%!',
+    bonuses: {
+      damageTypeHitScaleBonus: {
+        damageType: 'lightning',
+        perHitDamage: 1,
+        cap: 26,
+        triggerOn: 'any',
+      },
+      damageTypeTimerSurge: { damageType: 'lightning', surgePct: 0.12 },
+    },
+  },
+  {
+    id: 'arc_spark_spear',
+    name: 'Arc-Spark Spear',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Lightning Enabler: +1 Atk/Dmg, converts weapon damage to Lightning, & adds +1d4 Lightning on hit!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'lightning',
+      extraDamageDice: '1d4',
+      extraDamageType: 'lightning',
+    },
+  },
+  // --- ACID ---
+  {
+    id: 'vitriol_alembic',
+    name: 'Vitriol Alembic',
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Acid Combo Payoff: Every hit deals bonus Acid damage equal to party Acid hits this battle (cap +24) & grants Acid Resistance!',
+    bonuses: {
+      resistances: ['acid'],
+      damageTypeHitScaleBonus: {
+        damageType: 'acid',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'caustic_fang_scimitar',
+    name: 'Caustic Fang Scimitar',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Acid Enabler: +1 Atk/Dmg, converts weapon damage to Acid, & Acid hits splash 1d4 Acid in 8 ft!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'acid',
+      damageTypeOnHitEcho: {
+        triggerType: 'acid',
+        bonusDice: '1d4',
+        bonusType: 'acid',
+        aoeRadius: 8,
+      },
+    },
+  },
+  // --- POISON ---
+  {
+    id: 'plaguebearer_censer',
+    name: "Plaguebearer's Censer",
+    slot: 'attunement',
+    itemCategory: 'artifact',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Poison Combo Payoff: Every hit deals bonus Poison damage equal to party Poison hits this battle (cap +24) & 40% Poison on hit!',
+    bonuses: {
+      onHitStatus: { kind: 'poisoned', chance: 0.4, duration: 10 },
+      damageTypeHitScaleBonus: {
+        damageType: 'poison',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'viper_spite_dirk',
+    name: 'Viper-Spite Dirk',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Poison Enabler: +1 Atk/Dmg, converts weapon damage to Poison, & grants +4 Gold per Poison kill!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'poison',
+      damageTypeKillGold: { damageType: 'poison', gold: 4 },
+    },
+  },
+  // --- NECROTIC ---
+  {
+    id: 'soul_tally_phylactery',
+    name: 'Soul-Tally Phylactery',
+    slot: 'attunement',
+    itemCategory: 'amulet',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Necrotic Combo Payoff: Every hit deals bonus Necrotic equal to party Necrotic hits (cap +24) & Necrotic hits heal lowest-HP ally 3 HP!',
+    bonuses: {
+      damageTypeHitScaleBonus: {
+        damageType: 'necrotic',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+      damageTypeHealOnHit: { damageType: 'necrotic', healFlat: 3, target: 'lowest_ally' },
+    },
+  },
+  {
+    id: 'grave_reaper_glaive',
+    name: 'Grave-Reaper Glaive',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Necrotic Enabler: +1 Atk/Dmg, converts weapon damage to Necrotic, & adds +1d4 Necrotic on hit!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'necrotic',
+      extraDamageDice: '1d4',
+      extraDamageType: 'necrotic',
+    },
+  },
+  // --- RADIANT ---
+  {
+    id: 'solar_lens_reckoning',
+    name: 'Solar Lens of Reckoning',
+    slot: 'attunement',
+    itemCategory: 'gem',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Radiant Combo Payoff: Every hit deals bonus Radiant equal to party Radiant hits this battle (cap +24) & +3 Healing power!',
+    bonuses: {
+      healingBonus: 3,
+      damageTypeHitScaleBonus: {
+        damageType: 'radiant',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'dawnforged_halberd',
+    name: 'Dawnforged Halberd',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'martial_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Radiant Enabler: +1 Atk/Dmg, converts weapon damage to Radiant, & Radiant hits heal lowest-HP ally 3 HP!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'radiant',
+      damageTypeHealOnHit: { damageType: 'radiant', healFlat: 3, target: 'lowest_ally' },
+    },
+  },
+  // --- PSYCHIC ---
+  {
+    id: 'cerebral_tuning_crown',
+    name: 'Cerebral Tuning Crown',
+    slot: 'attunement',
+    itemCategory: 'helm',
+    rarity: 'rare',
+    requiresAttunement: true,
+    costGold: 26,
+    summary:
+      'Psychic Combo Payoff: Every hit deals bonus Psychic equal to party Psychic hits this battle (cap +24) & +1 Spell DC!',
+    bonuses: {
+      spellDcBonus: 1,
+      damageTypeHitScaleBonus: {
+        damageType: 'psychic',
+        perHitDamage: 1,
+        cap: 24,
+        triggerOn: 'any',
+      },
+    },
+  },
+  {
+    id: 'mind_cleaver_kris',
+    name: 'Mind-Cleaver Kris',
+    slot: 'weapon',
+    itemCategory: 'weapon',
+    rarity: 'uncommon',
+    requiresAttunement: false,
+    costGold: 18,
+    proficiencyReq: 'simple_weapons',
+    isMagicWeapon: true,
+    summary:
+      'Psychic Enabler: +1 Atk/Dmg, converts weapon damage to Psychic, & Psychic hits surge Action Timer +14%!',
+    bonuses: {
+      attackBonus: 1,
+      damageBonus: 1,
+      convertWeaponDamageType: 'psychic',
+      damageTypeTimerSurge: { damageType: 'psychic', surgePct: 0.14 },
+    },
+  },
 ];

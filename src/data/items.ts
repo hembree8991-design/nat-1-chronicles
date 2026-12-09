@@ -86,6 +86,32 @@ export interface GearBonuses {
   offhandCritMin?: number;
   auraAllyAc?: number;
   auraAllyDamage?: number;
+  /** Deals bonus damage equal to (partyDamageTypeHits[damageType] * perHitDamage), up to cap */
+  damageTypeHitScaleBonus?: {
+    damageType: DamageType;
+    perHitDamage: number;
+    cap?: number;
+    triggerOn: 'any' | 'matching';
+  };
+  /** Grants bonus gold immediately whenever the wielder kills an enemy with this damage type */
+  damageTypeKillGold?: { damageType: DamageType; gold: number };
+  /** When the wielder deals triggerType damage, unleashes bonusDice of bonusType (optionally AoE) */
+  damageTypeOnHitEcho?: {
+    triggerType: DamageType;
+    bonusDice: string;
+    bonusType: DamageType;
+    aoeRadius?: number;
+  };
+  /** When the wielder deals damageType damage, heals self or lowest-HP ally */
+  damageTypeHealOnHit?: {
+    damageType: DamageType;
+    healFlat: number;
+    target?: 'self' | 'lowest_ally';
+  };
+  /** When the wielder deals damageType damage, surges Action Timer (once per attack/cast) */
+  damageTypeTimerSurge?: { damageType: DamageType; surgePct: number };
+  /** Converts the wielder's primary weapon damage type to this DamageType */
+  convertWeaponDamageType?: DamageType;
 }
 
 export interface GearItemDef {

@@ -69,6 +69,7 @@ export class CombatScreen implements Screen {
   private activeSubState: ScreenId = 'STAGING';
   private lastPostCombatSummary: {
     goldEarned: number;
+    combatBonusGold?: number;
     xpEarned: number;
     strippedFallenCount: number;
     droppedItemName?: string;
@@ -1007,6 +1008,7 @@ export class CombatScreen implements Screen {
           this.engine.phase === 'victory',
           this.engine.rng,
           this.engine.encounterId,
+          this.engine.combatBonusGold,
         );
         if (this.lastPostCombatSummary.silvanusForaged) {
           const sf = this.lastPostCombatSummary.silvanusForaged;

@@ -1,6 +1,8 @@
 import { AppStateMachine } from '../src/app/stateMachine.ts';
 import {
   BLESSING_LIST,
+  DAMAGE_SYNERGY_BOONS,
+  DAMAGE_TYPE_BOON_MAP,
   getStaticActBoons,
   pickBlessingChoices,
   pickPatronAscensionChoices,
@@ -884,9 +886,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       const startGods = BLESSING_LIST.filter((b) => !b.isAscension && !b.id.startsWith('blessing_'));
       const stdGods = startGods.filter((b) => !b.sacrificial);
       const sacGods = startGods.filter((b) => b.sacrificial);
-      if (startGods.length !== 42 || stdGods.length !== 27 || sacGods.length !== 15) {
+      if (startGods.length !== 55 || stdGods.length !== 40 || sacGods.length !== 15) {
         throw new Error(
-          `Expected 42 starting gods (27 Standard + 15 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
+          `Expected 55 starting gods (40 Standard incl. 13 Damage-Type Synergy Engines + 15 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
         );
       }
 
@@ -1339,6 +1341,180 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
       console.log(
         `Milestone 9 Full Suite PASSED! (Silvanus Forage, Auto-Equip Potions, ${ITEMS.length} Items & ${offhandItems.length} Off-Hands, ${legNames.size}/30 Procedural Legendaries, Uncatered Events, Static Act II/III Boons + Pivot, ${traitSet.size} Enemy Traits, 3 Unique Bosses)`,
+      );
+
+      // === DAMAGE-TYPE SYNERGY ENGINES & COMBO ITEMS VERIFICATION SUITE ===
+      const all13DamageTypes = [
+        'slashing',
+        'piercing',
+        'bludgeoning',
+        'fire',
+        'cold',
+        'lightning',
+        'acid',
+        'poison',
+        'necrotic',
+        'radiant',
+        'psychic',
+        'force',
+        'thunder',
+      ] as const;
+
+      if (DAMAGE_SYNERGY_BOONS.length !== 13) {
+        throw new Error(`Expected 13 Damage-Type Synergy Engine boons, found ${DAMAGE_SYNERGY_BOONS.length}`);
+      }
+      for (const dt of all13DamageTypes) {
+        const bid = DAMAGE_TYPE_BOON_MAP[dt];
+        const def = DAMAGE_SYNERGY_BOONS.find((b) => b.id === bid);
+        if (!def || def.damageType !== dt || !def.synergyEngine) {
+          throw new Error(`Missing or malformed synergy engine starting boon for damageType '${dt}'`);
+        }
+      }
+
+      // Verify pickBlessingChoices guarantees at least 1 Damage-Type Synergy Engine boon across 30 seeds
+      for (let i = 0; i < 30; i++) {
+        const draft = pickBlessingChoices(new SeededRng(50000 + i * 29), [], 3);
+        if (!draft.some((b) => b.synergyEngine)) {
+          throw new Error(`pickBlessingChoices seed ${50000 + i * 29} failed to include a Damage-Type Synergy Engine boon`);
+        }
+      }
+
+      // Verify unique item IDs & all 27 new combo items registered
+      const uniqueItemIds = new Set(ITEMS.map((it) => it.id));
+      if (uniqueItemIds.size !== ITEMS.length) {
+        throw new Error(`Duplicate item ID detected in ITEMS (${uniqueItemIds.size} unique vs ${ITEMS.length} total)`);
+      }
+      const comboItemIds = [
+        'stormcaller_tuning_fork',
+        'thunderclap_warhammer',
+        'aether_mint_signet',
+        'forceweave_resonator',
+        'astral_forceblade',
+        'crimson_tally_greatsword',
+        'executioner_serrated_spur',
+        'heartseeker_quiver_charm',
+        'skewer_bodkin_ring',
+        'seismic_gauntlets_impact',
+        'crag_breaker_maul',
+        'cinder_heart_crucible',
+        'ember_tongue_band',
+        'glacial_prism_talisman',
+        'hoarfrost_edge_blade',
+        'voltaic_dynamo_coil',
+        'arc_spark_spear',
+        'vitriol_alembic',
+        'caustic_fang_scimitar',
+        'plaguebearer_censer',
+        'viper_spite_dirk',
+        'soul_tally_phylactery',
+        'grave_reaper_glaive',
+        'solar_lens_reckoning',
+        'dawnforged_halberd',
+        'cerebral_tuning_crown',
+        'mind_cleaver_kris',
+      ];
+      for (const cid of comboItemIds) {
+        if (!ITEMS_BY_ID[cid]) {
+          throw new Error(`Missing damage-type combo item '${cid}' in ITEMS_BY_ID`);
+        }
+      }
+
+      // Test 1: Akadi's First Thunder (battle-start Thunder Strike) + Stormcaller's Tuning Fork (+1 Thunder dmg per party Thunder hit!)
+      {
+        const tRng = new SeededRng(61616);
+        const tParty = createStarterLevel3Party(tRng);
+        tParty[0].equipment.attunement[0] = ITEMS_BY_ID.stormcaller_tuning_fork;
+        tParty[0].equipment.weapon = ITEMS_BY_ID.thunderclap_warhammer;
+        const convertedAbils = buildHeroAbilities(tParty[0], computeEffectiveSheet(tParty[0], ['akadi_first_thunder']));
+        if (!convertedAbils.some((a) => a.kind === 'weapon' && a.damageType === 'thunder')) {
+          throw new Error('Thunderclap Warhammer failed to convert primary weapon damageType to thunder');
+        }
+        const tUnits = tParty.map((h, idx) =>
+          heroToCombatUnit(h, { x: 14 + idx * 3, y: (idx - 1.5) * 5 }, 0, ['akadi_first_thunder']),
+        );
+        const tEng = new CombatEngine('skirmish', 61616, tUnits, 'story', ['akadi_first_thunder'], { act: 1 });
+        const enemyCount = tEng.units.filter((u) => u.team === 'enemy').length;
+        tEng.startCombat();
+        if (tEng.partyDamageTypeHits.thunder < enemyCount) {
+          throw new Error(
+            `Akadi's First Thunder should bank >=${enemyCount} thunder hits at combat start, got ${tEng.partyDamageTypeHits.thunder}`,
+          );
+        }
+        let sawThunderComboProc = false;
+        for (let step = 0; step < 600 && tEng.phase === 'combat'; step++) {
+          tEng.step(0.05);
+          for (const ev of tEng.drainEvents()) {
+            if (ev.type === 'DAMAGE_DEALT' && ev.damageType === 'thunder' && ev.extraNote?.includes('THUNDER Combo')) {
+              sawThunderComboProc = true;
+            }
+          }
+        }
+        if (!sawThunderComboProc) {
+          throw new Error("Expected Stormcaller's Tuning Fork THUNDER Combo proc to trigger in Akadi combat");
+        }
+      }
+
+      // Test 2: Azuth's Force Bounty (+5G per Force kill + Force damage scales with Gold) + Astral Forceblade & Aether-Mint Signet
+      {
+        const fRng = new SeededRng(71717);
+        const fParty = createStarterLevel3Party(fRng);
+        for (const h of fParty) {
+          h.equipment.weapon = ITEMS_BY_ID.astral_forceblade;
+          h.equipment.attunement[0] = ITEMS_BY_ID.aether_mint_signet;
+        }
+        const fRun = createRunFromDraft(71717, fParty, fRng, 'run', 'story');
+        fRun.gold = 60;
+        grantBlessing(fRun, 'azuth_arcane_bounty', fRng);
+        const fUnits = fRun.activeParty.map((h, idx) =>
+          heroToCombatUnit(h, { x: 14 + idx * 3, y: (idx - 1.5) * 5 }, 0, fRun.blessings),
+        );
+        const fEng = new CombatEngine('wave1', 71717, fUnits, 'story', fRun.blessings, {
+          act: 1,
+          startingGold: fRun.gold,
+        });
+        fEng.startCombat();
+        for (let step = 0; step < 900 && fEng.phase === 'combat'; step++) {
+          fEng.step(0.05);
+        }
+        if (fEng.phase !== 'victory' || fEng.partyDamageTypeKills.force <= 0 || fEng.combatBonusGold <= 0) {
+          throw new Error(
+            `Azuth Force Bounty test failed: phase=${fEng.phase}, forceKills=${fEng.partyDamageTypeKills.force}, combatBonusGold=${fEng.combatBonusGold}`,
+          );
+        }
+        const goldBefore = fRun.gold;
+        const fSync = applyPostCombatSync(fRun, fEng.units, true, fRng, 'wave1', fEng.combatBonusGold);
+        if (
+          fSync.combatBonusGold !== fEng.combatBonusGold ||
+          fRun.gold < goldBefore + fEng.combatBonusGold
+        ) {
+          throw new Error(
+            `applyPostCombatSync failed to credit combatBonusGold (${fEng.combatBonusGold}): sync=${JSON.stringify(fSync)} gold=${fRun.gold}`,
+          );
+        }
+      }
+
+      // Test 3: All 13 Damage-Type Synergy Engine Starting Boons simulate cleanly end-to-end
+      for (const dt of all13DamageTypes) {
+        const bid = DAMAGE_TYPE_BOON_MAP[dt];
+        const sRng = new SeededRng(82000 + dt.length * 41);
+        const sParty = createStarterLevel3Party(sRng);
+        const sUnits = sParty.map((h, idx) =>
+          heroToCombatUnit(h, { x: 16 + idx * 3, y: (idx - 1.5) * 5 }, 0, [bid]),
+        );
+        const sEng = new CombatEngine('skirmish', 82000 + bid.length, sUnits, 'story', [bid], { act: 1 });
+        sEng.startCombat();
+        for (let step = 0; step < 600 && sEng.phase === 'combat'; step++) {
+          sEng.step(0.05);
+          for (const u of sEng.units) {
+            if (!Number.isFinite(u.pos.x) || !Number.isFinite(u.pos.y) || u.hp < 0 || u.hp > u.maxHp) {
+              throw new Error(`Invalid unit state during ${bid} (${dt}) smoke test on ${u.id}`);
+            }
+          }
+        }
+      }
+
+      console.log(
+        `13 Damage-Type Synergy Engine Starting Boons & 27 Combo Payoff/Enabler Items PASSED! (${BLESSING_LIST.length} total deities, ${ITEMS.length} total items)`,
       );
     }
   }

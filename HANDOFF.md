@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 9 — Silvanus Forage Fix, Healing Potion Auto-Equip, Locked Battle Speed, Procedural Legendary Names, 220+ New D&D Items + Off-Hand Slot & Camp Toggle, Uncatered Random `?` Events, Static Act II/III Boons + Starting Boon Pivot, Enemy Tactical Traits & 3 Unique Act Bosses** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 9 suite); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 10 — 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities) & 27 Damage-Type Combo Payoff/Enabler Items (283 Total Items)** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including 13 Damage-Type Synergy Engines & 27 Combo Items suite); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,29 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 10: 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities) & 27 Combo Payoff/Enabler Items (`main`)
+- **13 Damage-Type Synergy Engine Starting Boons (`src/data/blessings.ts`, `src/sim/combatEngine.ts`, `src/screens/blessingScreen.ts`):**
+  - Added 1 dedicated build-defining synergy engine / combo starter boon for every single 5e `DamageType` (55 total starting deities: 40 Standard including 13 Damage-Type Synergy Engines + 15 Sacrificial Pacts):
+    - **Force (`azuth_arcane_bounty`)**: +5 Gold immediately on every Force kill + +1 bonus Force damage per 20 Gold carried (cap +12).
+    - **Thunder (`akadi_first_thunder`)**: Battle-start AoE `2d6 (+1d6/Act)` Thunder Strike banking immediate party Thunder hits + every 3rd party Thunder hit triggers a 12 ft `1d8` Thunder + Prone Sonic Shockwave.
+    - **Slashing (`red_knight_arterial_combo`)**: Stacking +2 Slashing per hit on target (cap +12); killing at 3+ stacks surges Action Timer +50%.
+    - **Piercing (`shevarash_pinning_volley`)**: +1 Crit range per Piercing hit on target (up to 16–20) & Piercing Crits fire a free `1d8` Piercing Ricochet Bolt.
+    - **Bludgeoning (`clangeddin_concussive_echo`)**: -1 AC per hit (cap -5); every 3rd Bludgeoning hit on the same foe Stuns 2.5s & blasts 10 ft `1d8` Bludgeoning.
+    - **Fire (`imix_pyre_cascade`)**: Battle-start Cinder Wave ignites 2 foes (`1d6` Fire + Burning); Fire hits vs Burning cascade `+1d4` Fire across all Burning foes.
+    - **Cold (`levistus_glacial_echo`)**: Battle-start Stygian Ice (`1d8` Cold + Restrained 4s); Cold hits chill, add +2 Cold per chilled/restrained foe & surge Timer +15%.
+    - **Lightning (`valkur_arc_conduit`)**: Every hero's 1st hit adds `+1d8` Lightning; Lightning hits chain 50% Lightning within 15 ft.
+    - **Acid (`ghaunadaur_corrosive_melt`)**: Battle-start AoE `1d4` Acid (-2 AC); Acid hits shred AC (cap -6) & amplify all incoming damage up to +35%.
+    - **Poison (`moander_venom_catalyst`)**: Battle-start Blight Spores Poison 2 foes (`1d4` Poison); Poison hits vs Poisoned trigger `1d6` Poison across all Poisoned foes.
+    - **Necrotic (`jergal_soul_ledger`)**: Battle-start `1d8` Necrotic Doom Toll; every 3rd party Necrotic hit drains `2d6` Necrotic & heals lowest-HP hero for 100%.
+    - **Radiant (`pelor_solar_prism`)**: Battle-start `2d6` Radiant Sunbeam + Mark; Radiant hits heal lowest-HP hero 3 HP & every 4th Radiant hit triggers 14 ft `2d6` Solar Nova.
+    - **Psychic (`savras_mind_fracture`)**: Battle-start AoE `1d6` Psychic Tremor; Psychic hits inflict -1 Attack/Spell DC (cap -4) & surge slowest hero's Action Timer +12%.
+  - Updated `pickBlessingChoices` to guarantee at least 1 Damage-Type Synergy Engine boon, 1 Classic Godly Boon, and 1 Sacrificial Pact in every 3-choice starting draft, with dynamic deity count and Synergy Engine badges on `BlessingScreen`.
+- **27 Damage-Type Combo Payoff & Enabler Items (`src/data/items.ts`, `src/data/itemsCatalog.ts`, `src/sim/types.ts`, `src/sim/characterGen.ts`, `src/sim/combatEngine.ts`):**
+  - Added 6 composable `GearBonuses` hooks (`damageTypeHitScaleBonus`, `damageTypeKillGold`, `damageTypeOnHitEcho`, `damageTypeHealOnHit`, `damageTypeTimerSurge`, `convertWeaponDamageType`) and 27 new items (**283 total items**), including **Stormcaller's Tuning Fork** (+1 Thunder dmg per party Thunder hit, cap +25), **Aether-Mint Signet** (+5G Force kills), **Astral Forceblade**, **Thunderclap Warhammer**, and full enabler + scaling payoff pairs for all 13 damage types.
+- **In-Combat Bounty Gold Flow (`src/sim/combatEngine.ts`, `src/sim/economy.ts`, `src/screens/combatScreen.ts`, `src/ui/postCombatModal.ts`):**
+  - Added `partyDamageTypeHits`, `partyDamageTypeKills`, and `combatBonusGold` tracking in `CombatEngine`, wired cleanly into `applyPostCombatSync` and displayed in `PostCombatModalUI`.
+- **Verification:** `npm run typecheck`, `npm test` (including new 13-damage-type synergy & 27-combo-item suite), and `npm run build` all passed (`0` errors).
 
 ### 2026-12-09 — Milestone 9: Silvanus Forage Fix, Healing Potion Auto-Equip, Locked Speed, Procedural Legendary Names, 220+ New Items + Off-Hand Slot, Uncatered Events, Static Act II/III Boons + Pivot, Enemy Weaknesses & Unique Act Bosses (`main`)
 - **Fixed Silvanus's Foraging Bonus (`src/sim/economy.ts`, `src/ui/postCombatModal.ts`, `src/screens/combatScreen.ts`):** Filtered out unusable `diamond_300gp`, normalized 2-slot `quickBelt` arrays, routed foraged consumables cleanly (last-fight hero → active party → Party Pouch → Bench → `+8G` full-belt fallback), and displayed the foraged item & destination in `PostCombatModalUI` plus a post-victory toast.
@@ -412,23 +435,25 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 8.1 — Rename to *Auto Party*, Minimal Title & Act Map Screens, Remove Redundant `[I] Character Sheet & Items` Button & Default-Hidden Combat Log**
 - [x] **Milestone 8.2–8.4 — Full 5e Expansion (34 Feats, 13 Fighting Styles, 18 Skills + Expertise, 16 Races, 14 Backgrounds, 55 Spells w/ 3D VFX), Strict 5e ASI Schedule, Natural-20 Legendaries & 42 Starting Boon Deities**
 - [x] **Milestone 9 — Silvanus Forage Fix, Healing Potion Auto-Equip to Last-Fight Members, Locked Battle Speed, Procedural Legendary Names, 220+ New D&D Items (256 Total) + Off-Hand Weapon Slot & Campfire Frequency Toggle, Truly Random Uncatered `?` Events, Static Act II/III Boons + 4th Option to Pivot Starting Boon, Enemy Tactical Strengths/Weaknesses (10 Traits) & 3 Unique Act Bosses**
+- [x] **Milestone 10 — 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities, 1 per 5e Damage Type, guaranteed 1 per starting draft) & 27 Damage-Type Combo Payoff/Enabler Items (283 Total Items) with Party Hit/Kill Tracking & In-Combat Bounty Gold**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 9 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 10 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Test **Silvanus's Forager Pouch** after combat (verify guaranteed usable consumable + post-combat callout/toast) and **Healing Potion Auto-Equip** to a hero who fought in the last battle.
-   - Test **Locked Battle Speed** (`0.5x / 1x / 2x` with `🔒` badge persists across fights and page reloads).
-   - Test **Off-Hand Weapon Slot** in `[I]` Roster (click/drag `Off-Hand` items or light `Weapon / Off` weapons) and **Campfire Off-Hand Usage Frequency** toggle (`Off / Rare / 50% / Often / Always`), plus the **220+ new D&D items** (rings, amulets, held gems, jewelry, artifacts) and **Procedural Legendary Names**.
-   - Test **Uncatered Random `?` Events** (verify Race / Background / Skill / Proficiency wild affinities do not cater to the party and unmatched checks pick a random hero).
-   - Test **Act II / Act III Boss Boon Screen** (verify 4 total options: 3 static Act boons + 4th option to pivot/reroll your starting boon from 3 fresh choices).
-   - Test **Enemy Weaknesses/Strengths** (`EnemyStrip` & `Dossier` tooltips) and the **3 Unique Act Bosses** (bespoke 48×48 boss sprites, rotating runic pedestals, Phase 2 transformations, and unique Legendary Actions).
-2. **Future Polish Backlog (`docs/ROADMAP.md`):**
+1. **Milestone 10.1 (Next Up — Requested by User):**
+   - Full-heal party after Boss fights.
+   - Contain all units cleanly inside arena viewport bounds during combat (no moving/knockback off screen).
+   - Auto-swap Reserve Bench for favorable matchups based on enemy weaknesses & hero strengths.
+   - Remove the unused Wounded stacks system completely across sim, data, and UI.
+   - Overhaul Town Outfitter shop: always stock 1 of each item slot (`weapon`, `offhand`, `armor`) + 3 `attunement` items + 1 static Act-scaled healing/elixir potion (Act 1 regular, Act 2 greater, Act 3 superior/elixir), plus the same reroll system as Recruitment Office.
+2. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
+   - Test all **13 Damage-Type Synergy Engine Starting Boons** (e.g., *Azuth's Force Bounty* +5G Force kills & Gold-scaled Force damage, *Akadi's First Thunder* battle-start AoE Thunder Strike + *Stormcaller's Tuning Fork* Thunder hit counter scaling) and the **27 new Combo Payoff/Enabler items**.
+3. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.

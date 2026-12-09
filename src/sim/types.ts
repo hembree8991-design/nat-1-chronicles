@@ -373,6 +373,29 @@ export interface Unit {
   critImmune?: boolean;
   auraAllyAc?: number;
   auraAllyDamage?: number;
+  /** Damage-type synergy & combo item hooks */
+  damageTypeHitScaleBonuses?: Array<{
+    damageType: DamageType;
+    perHitDamage: number;
+    cap?: number;
+    triggerOn: 'any' | 'matching';
+  }>;
+  damageTypeKillGolds?: Array<{ damageType: DamageType; gold: number }>;
+  damageTypeOnHitEchoes?: Array<{
+    triggerType: DamageType;
+    bonusDice: string;
+    bonusType: DamageType;
+    aoeRadius?: number;
+  }>;
+  damageTypeHealOnHits?: Array<{
+    damageType: DamageType;
+    healFlat: number;
+    target?: 'self' | 'lowest_ally';
+  }>;
+  damageTypeTimerSurges?: Array<{ damageType: DamageType; surgePct: number }>;
+  acidAcShred?: number;
+  bludgeoningAcShred?: number;
+  psychicFractureStacks?: number;
 }
 
 export interface Summon {

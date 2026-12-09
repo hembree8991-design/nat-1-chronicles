@@ -86,6 +86,44 @@ export class CombatEngine {
   private amaunatorNoonTriggered = false;
   private aurilHeroChillCleared = false;
   private rimeChilledUnits = new Set<string>();
+  /** Per-battle count of times the party has dealt each 5e damage type (powers combo payoffs!) */
+  public partyDamageTypeHits: Record<DamageType, number> = {
+    slashing: 0,
+    piercing: 0,
+    bludgeoning: 0,
+    fire: 0,
+    cold: 0,
+    lightning: 0,
+    acid: 0,
+    poison: 0,
+    necrotic: 0,
+    radiant: 0,
+    psychic: 0,
+    force: 0,
+    thunder: 0,
+  };
+  /** Per-battle count of enemies killed by each 5e damage type */
+  public partyDamageTypeKills: Record<DamageType, number> = {
+    slashing: 0,
+    piercing: 0,
+    bludgeoning: 0,
+    fire: 0,
+    cold: 0,
+    lightning: 0,
+    acid: 0,
+    poison: 0,
+    necrotic: 0,
+    radiant: 0,
+    psychic: 0,
+    force: 0,
+    thunder: 0,
+  };
+  /** Bonus Gold earned in combat from synergy boons & items (e.g., Azuth Force kills +5G) */
+  public combatBonusGold = 0;
+  private targetDamageTypeHits = new Map<string, Partial<Record<DamageType, number>>>();
+  private coldChilledUnits = new Set<string>();
+  private valkurConduitUsed = new Set<string>();
+  private timerSurgeLastTime = new Map<string, number>();
 
   constructor(
     encounterId: EncounterId,
@@ -117,6 +155,21 @@ export class CombatEngine {
 
   public hasBlessing(id: BlessingId): boolean {
     return this.blessings.includes(id);
+  }
+
+  private getTargetDamageTypeHits(targetId: string, dt: DamageType): number {
+    return this.targetDamageTypeHits.get(targetId)?.[dt] ?? 0;
+  }
+
+  private incrementTargetDamageTypeHits(targetId: string, dt: DamageType): number {
+    let rec = this.targetDamageTypeHits.get(targetId);
+    if (!rec) {
+      rec = {};
+      this.targetDamageTypeHits.set(targetId, rec);
+    }
+    const next = (rec[dt] ?? 0) + 1;
+    rec[dt] = next;
+    return next;
   }
 
   private getWaukeenBonus(unit: Unit): number {
@@ -978,6 +1031,205 @@ export class CombatEngine {
       for (const u of this.units) {
         if (u.team === 'hero' && !u.isShadowDecoy) {
           u.speedFt = Math.max(10, u.speedFt - 10);
+        }
+      }
+    }
+
+    // === 13 DAMAGE-TYPE SYNERGY ENGINE STARTING BOON BATTLE-START TRIGGERS ===
+    const leadHero = this.units.find((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u));
+    const enemiesAtStart = this.units.filter((u) => u.team === 'enemy' && isConscious(u));
+
+    if (leadHero && enemiesAtStart.length > 0) {
+      // 1. Akadi's First Thunder: divine Thunder Strike blasts ALL enemies for 2d6 (+1d6/Act) Thunder!
+      if (this.hasBlessing('akadi_first_thunder')) {
+        const diceCount = 1 + this.actNumber; // 2d6 Act 1, 3d6 Act 2, 4d6 Act 3
+        const anchor = enemiesAtStart[0];
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leadHero.id,
+          team: 'hero',
+          text: "AKADI'S THUNDER STRIKE!",
+          style: 'gold',
+          isBanner: true,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: leadHero.id,
+          unitName: leadHero.name,
+          abilityId: 'shatter',
+          abilityName: "Akadi's Thunder Strike",
+          slotLevel: 2,
+          point: { x: anchor.pos.x, y: anchor.pos.y },
+          aoeRadius: 24,
+        });
+        for (const e of enemiesAtStart) {
+          if (isConscious(e)) {
+            this.applyDamage(
+              leadHero,
+              e,
+              this.rng.roll(`${diceCount}d6`).total,
+              'thunder',
+              false,
+              "Akadi's Thunder Strike",
+            );
+          }
+        }
+      }
+
+      // 2. Imix's Wildfire Cascade: Cinder Wave hits up to 2 random enemies for 1d6 Fire & ignites them!
+      if (this.hasBlessing('imix_pyre_cascade')) {
+        const pool = [...enemiesAtStart];
+        const picked: Unit[] = [];
+        while (picked.length < 2 && pool.length > 0) {
+          const idx = Math.floor(this.rng.chance() * pool.length);
+          picked.push(pool.splice(idx, 1)[0]);
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leadHero.id,
+          team: 'hero',
+          text: "IMIX'S CINDER WAVE!",
+          style: 'gold',
+        });
+        for (const e of picked) {
+          if (isConscious(e)) {
+            this.addStatus(e, 'burning', leadHero.id, 12);
+            this.applyDamage(leadHero, e, this.rng.d(6), 'fire', false, "Imix's Cinder Wave");
+          }
+        }
+      }
+
+      // 3. Levistus's Stygian Tempo: encases strongest enemy in Stygian Ice (1d8 Cold + Restrained 4s)!
+      if (this.hasBlessing('levistus_glacial_echo')) {
+        const strongest = [...enemiesAtStart].sort((a, b) => b.maxHp - a.maxHp)[0];
+        if (strongest && isConscious(strongest)) {
+          this.addStatus(strongest, 'restrained', leadHero.id, 4);
+          if (!this.coldChilledUnits.has(strongest.id)) {
+            this.coldChilledUnits.add(strongest.id);
+            strongest.speedFt = Math.max(10, strongest.speedFt - 5);
+          }
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: strongest.id,
+            team: strongest.team,
+            text: 'STYGIAN ICE!',
+            style: 'gold',
+          });
+          this.applyDamage(leadHero, strongest, this.rng.d(8), 'cold', false, "Levistus's Ice");
+        }
+      }
+
+      // 4. Valkur's Chain Conduit: announces Static Conduit charge across all heroes!
+      if (this.hasBlessing('valkur_arc_conduit')) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leadHero.id,
+          team: 'hero',
+          text: "VALKUR'S STATIC CONDUIT!",
+          style: 'gold',
+        });
+      }
+
+      // 5. Ghaunadaur's Acidic Meltdown: drenches ALL enemies in Corrosive Ooze (1d4 Acid & -2 AC)!
+      if (this.hasBlessing('ghaunadaur_corrosive_melt')) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leadHero.id,
+          team: 'hero',
+          text: 'CORROSIVE OOZE!',
+          style: 'gold',
+        });
+        for (const e of enemiesAtStart) {
+          if (isConscious(e)) {
+            const shred = Math.min(2, 6 - (e.acidAcShred ?? 0));
+            if (shred > 0) {
+              e.acidAcShred = (e.acidAcShred ?? 0) + shred;
+              e.ac = Math.max(6, e.ac - shred);
+            }
+            this.applyDamage(leadHero, e, this.rng.d(4), 'acid', false, "Ghaunadaur's Ooze");
+          }
+        }
+      }
+
+      // 6. Moander's Venom Catalyst: Blight Spore cloud Poisons up to 2 random enemies (1d4 Poison)!
+      if (this.hasBlessing('moander_venom_catalyst')) {
+        const pool = [...enemiesAtStart];
+        const picked: Unit[] = [];
+        while (picked.length < 2 && pool.length > 0) {
+          const idx = Math.floor(this.rng.chance() * pool.length);
+          picked.push(pool.splice(idx, 1)[0]);
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leadHero.id,
+          team: 'hero',
+          text: 'BLIGHT SPORES!',
+          style: 'gold',
+        });
+        for (const e of picked) {
+          if (isConscious(e)) {
+            this.addStatus(e, 'poisoned', leadHero.id, 12);
+            this.applyDamage(leadHero, e, this.rng.d(4), 'poison', false, "Moander's Spores");
+          }
+        }
+      }
+
+      // 7. Jergal's Soul Ledger: marks highest-HP enemy with Doom Toll (1d8 Necrotic)!
+      if (this.hasBlessing('jergal_soul_ledger')) {
+        const highest = [...enemiesAtStart].sort((a, b) => b.maxHp - a.maxHp)[0];
+        if (highest && isConscious(highest)) {
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: highest.id,
+            team: highest.team,
+            text: "JERGAL'S DOOM TOLL!",
+            style: 'gold',
+          });
+          this.applyDamage(leadHero, highest, this.rng.d(8), 'necrotic', false, "Jergal's Doom Toll");
+        }
+      }
+
+      // 8. Pelor's Solar Prism: Sunbeam strikes frontmost enemy for 2d6 Radiant & Marks them!
+      if (this.hasBlessing('pelor_solar_prism')) {
+        const frontmost = [...enemiesAtStart].sort(
+          (a, b) => dist(a.pos, leadHero.pos) - dist(b.pos, leadHero.pos),
+        )[0];
+        if (frontmost && isConscious(frontmost)) {
+          this.addStatus(frontmost, 'marked', leadHero.id, 12);
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: frontmost.id,
+            team: frontmost.team,
+            text: "PELOR'S SUNBEAM!",
+            style: 'gold',
+          });
+          this.applyDamage(leadHero, frontmost, this.rng.roll('2d6').total, 'radiant', false, "Pelor's Sunbeam");
+        }
+      }
+
+      // 9. Savras's Mind Fracture: Psychic Tremor strikes ALL enemies for 1d6 Psychic!
+      if (this.hasBlessing('savras_mind_fracture')) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leadHero.id,
+          team: 'hero',
+          text: 'PSYCHIC TREMOR!',
+          style: 'gold',
+        });
+        for (const e of enemiesAtStart) {
+          if (isConscious(e)) {
+            this.applyDamage(leadHero, e, this.rng.d(6), 'psychic', false, "Savras's Tremor");
+          }
         }
       }
     }
@@ -2429,7 +2681,8 @@ export class CombatEngine {
   ): void {
     const agonyBonus =
       (unit.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (unit.agonyStacks ?? 0) : 0) +
-      this.getWaukeenBonus(unit);
+      this.getWaukeenBonus(unit) -
+      (unit.team === 'enemy' ? (unit.psychicFractureStacks ?? 0) : 0);
     const hazardSpellMult = this.endlessHazard === 'Arcane Overcharge' && ab.kind === 'spell' ? 1.25 : 1.0;
     const totalMult = powerMult * hazardSpellMult;
 
@@ -3206,7 +3459,19 @@ export class CombatEngine {
     if (this.endlessHazard === 'Bloodmoon Frenzy') {
       effCritMin = Math.min(effCritMin, 19);
     }
+    if (
+      attacker.team === 'hero' &&
+      target.team === 'enemy' &&
+      ab.damageType === 'piercing' &&
+      this.hasBlessing('shevarash_pinning_volley')
+    ) {
+      const pierceHits = this.getTargetDamageTypeHits(target.id, 'piercing');
+      if (pierceHits > 0) {
+        effCritMin = Math.max(16, effCritMin - Math.min(4, pierceHits));
+      }
+    }
 
+    const psychicPenalty = attacker.team === 'enemy' ? -(attacker.psychicFractureStacks ?? 0) : 0;
     const totalAtkBonus =
       (ab.attackBonus ?? 4) +
       oilBonus +
@@ -3214,7 +3479,8 @@ export class CombatEngine {
       ascWrathAtk +
       ascOverloadAtk +
       agonyBonus +
-      quickDrawPenalty;
+      quickDrawPenalty +
+      psychicPenalty;
 
     let atk = rollAttack(
       this.rng,
@@ -3956,6 +4222,7 @@ export class CombatEngine {
     damageType: DamageType,
     isCrit: boolean,
     extraNote?: string,
+    isSynergyProc = false,
   ): void {
     if (target.state === 'dead') return;
     if (source.team === 'enemy' && amount > 0) {
@@ -3975,6 +4242,39 @@ export class CombatEngine {
       amount > 0
     ) {
       amount = Math.max(1, Math.round(amount * 0.75));
+    }
+
+    // Damage-Type Synergy Engine Pre-Damage Scaling (Hero -> Enemy)
+    if (source.team === 'hero' && target.team === 'enemy' && amount > 0) {
+      // Azuth's Force Bounty: +1 bonus Force damage per 20 Gold carried (up to +12)
+      if (damageType === 'force' && this.hasBlessing('azuth_arcane_bounty')) {
+        const goldBonus = Math.min(12, Math.floor(Math.max(0, this.startingGold + this.combatBonusGold) / 20));
+        if (goldBonus > 0) amount += goldBonus;
+      }
+      // Red Knight's Arterial Gambit: +2 bonus Slashing per prior Slashing hit on this foe (up to +12)
+      if (damageType === 'slashing' && this.hasBlessing('red_knight_arterial_combo')) {
+        const priorSlash = this.getTargetDamageTypeHits(target.id, 'slashing');
+        const hemBonus = Math.min(12, priorSlash * 2);
+        if (hemBonus > 0) amount += hemBonus;
+      }
+      // Levistus's Stygian Tempo: +2 bonus Cold per Chilled/Restrained enemy on the battlefield
+      if (damageType === 'cold' && this.hasBlessing('levistus_glacial_echo')) {
+        const chilledCount = this.units.filter(
+          (u) =>
+            u.team === 'enemy' &&
+            isConscious(u) &&
+            (this.coldChilledUnits.has(u.id) || hasStatus(u, 'restrained')),
+        ).length;
+        if (chilledCount > 0) amount += chilledCount * 2;
+      }
+      // Ghaunadaur's Acidic Meltdown: +5% ALL incoming damage per Acid hit target has received (up to +35%)
+      if (this.hasBlessing('ghaunadaur_corrosive_melt')) {
+        const acidHits = this.getTargetDamageTypeHits(target.id, 'acid');
+        if (acidHits > 0) {
+          const amp = 1 + Math.min(0.35, acidHits * 0.05);
+          amount = Math.max(1, Math.round(amount * amp));
+        }
+      }
     }
 
     const isPhysical =
@@ -4153,6 +4453,7 @@ export class CombatEngine {
     }
 
     // Temp HP absorption
+    const hitLanded = amount > 0;
     if ((target.tempHp ?? 0) > 0 && amount > 0) {
       const absorbed = Math.min(target.tempHp ?? 0, amount);
       target.tempHp = (target.tempHp ?? 0) - absorbed;
@@ -4174,6 +4475,323 @@ export class CombatEngine {
       isCrit,
       extraNote,
     });
+
+    // === 13 DAMAGE-TYPE SYNERGY ENGINE & COMBO ITEM TRACKING + PROCS (Hero -> Enemy) ===
+    if (source.team === 'hero' && target.team === 'enemy' && hitLanded) {
+      const prevPartyHits = this.partyDamageTypeHits[damageType] ?? 0;
+      const partyHitsNow = prevPartyHits + 1;
+      this.partyDamageTypeHits[damageType] = partyHitsNow;
+      const targetHitsNow = this.incrementTargetDamageTypeHits(target.id, damageType);
+
+      // 1. Akadi's First Thunder: every 3rd party Thunder hit unleashes a 12 ft Sonic Shockwave (1d8 Thunder + Prone)!
+      if (
+        damageType === 'thunder' &&
+        this.hasBlessing('akadi_first_thunder') &&
+        extraNote !== "Akadi's Shockwave" &&
+        partyHitsNow % 3 === 0
+      ) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: target.id,
+          team: 'hero',
+          text: 'SONIC SHOCKWAVE!',
+          style: 'gold',
+        });
+        const waveDmg = this.rng.d(8);
+        for (const foe of this.units) {
+          if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 12 + foe.radius) {
+            this.addStatus(foe, 'prone', source.id, 4);
+            this.applyDamage(source, foe, waveDmg, 'thunder', false, "Akadi's Shockwave", true);
+          }
+        }
+      }
+
+      // 2. Jergal's Soul Ledger: every 3rd party Necrotic hit triggers Soul Harvest (2d6 Necrotic drain -> 100% heal to lowest-HP hero)!
+      if (
+        damageType === 'necrotic' &&
+        this.hasBlessing('jergal_soul_ledger') &&
+        extraNote !== "Jergal's Harvest" &&
+        partyHitsNow % 3 === 0
+      ) {
+        const drainTarget = this.units
+          .filter((u) => u.team === 'enemy' && isConscious(u))
+          .sort((a, b) => a.hp - b.hp)[0];
+        if (drainTarget) {
+          const drainDmg = this.rng.roll('2d6').total;
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: drainTarget.id,
+            team: 'hero',
+            text: 'SOUL HARVEST!',
+            style: 'gold',
+          });
+          this.applyDamage(source, drainTarget, drainDmg, 'necrotic', false, "Jergal's Harvest", true);
+          const lowestHero = this.units
+            .filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u))
+            .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+          if (lowestHero) {
+            this.applyHealing(source, lowestHero, drainDmg, "Jergal's Soul Harvest");
+          }
+        }
+      }
+
+      // 3. Pelor's Solar Prism: every 4th party Radiant hit unleashes a 14 ft Solar Nova (2d6 Radiant)!
+      if (
+        damageType === 'radiant' &&
+        this.hasBlessing('pelor_solar_prism') &&
+        extraNote !== "Pelor's Nova" &&
+        partyHitsNow % 4 === 0
+      ) {
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: target.id,
+          team: 'hero',
+          text: 'SOLAR NOVA!',
+          style: 'gold',
+        });
+        const novaDmg = this.rng.roll('2d6').total;
+        for (const foe of this.units) {
+          if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 14 + foe.radius) {
+            this.applyDamage(source, foe, novaDmg, 'radiant', false, "Pelor's Nova", true);
+          }
+        }
+      }
+
+      // Non-recursive Synergy Engine & Combo Item Procs
+      if (!isSynergyProc) {
+        // Valkur's Chain Conduit: first hit per hero adds +1d8 Lightning
+        if (
+          this.hasBlessing('valkur_arc_conduit') &&
+          !this.valkurConduitUsed.has(source.id) &&
+          target.hp > 0
+        ) {
+          this.valkurConduitUsed.add(source.id);
+          this.applyDamage(source, target, this.rng.d(8), 'lightning', false, "Valkur's Conduit", true);
+        }
+
+        // Valkur's Chain Conduit: Lightning hits arc 50% (min 2) Lightning to nearest enemy within 15 ft!
+        if (damageType === 'lightning' && this.hasBlessing('valkur_arc_conduit')) {
+          const arcTarget = this.units
+            .filter((u) => u.team === 'enemy' && u.id !== target.id && isConscious(u) && dist(u.pos, target.pos) <= 15)
+            .sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos))[0];
+          if (arcTarget) {
+            const arcDmg = Math.max(2, Math.floor(Math.max(1, amount) * 0.5));
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: arcTarget.id,
+              team: 'hero',
+              text: 'CHAIN ARC!',
+              style: 'gold',
+            });
+            this.applyDamage(source, arcTarget, arcDmg, 'lightning', false, "Valkur's Arc", true);
+          }
+        }
+
+        // Shevarash's Weakpoint Volley: Piercing Crits fire a free 1d8 Piercing Ricochet Bolt at nearest other enemy!
+        if (damageType === 'piercing' && isCrit && this.hasBlessing('shevarash_pinning_volley')) {
+          const ricTarget = this.units
+            .filter((u) => u.team === 'enemy' && u.id !== target.id && isConscious(u))
+            .sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos))[0];
+          if (ricTarget) {
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: ricTarget.id,
+              team: 'hero',
+              text: 'RICOCHET BOLT!',
+              style: 'crit',
+            });
+            this.applyDamage(source, ricTarget, this.rng.d(8), 'piercing', false, "Shevarash's Ricochet", true);
+          }
+        }
+
+        // Clangeddin's Concussive Hammer: Bludgeoning hits shred -1 AC (cap -5); every 3rd hit on target Stuns 2.5s + 10 ft 1d8 Tremor!
+        if (damageType === 'bludgeoning' && this.hasBlessing('clangeddin_concussive_echo')) {
+          if (target.hp > 0 && (target.bludgeoningAcShred ?? 0) < 5) {
+            target.bludgeoningAcShred = (target.bludgeoningAcShred ?? 0) + 1;
+            target.ac = Math.max(6, target.ac - 1);
+          }
+          if (targetHitsNow % 3 === 0) {
+            if (target.hp > 0) this.addStatus(target, 'stunned', source.id, 2.5);
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: target.id,
+              team: 'hero',
+              text: 'CONCUSSIVE TREMOR!',
+              style: 'gold',
+            });
+            const tremDmg = this.rng.d(8);
+            for (const foe of this.units) {
+              if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= 10 + foe.radius) {
+                this.applyDamage(source, foe, tremDmg, 'bludgeoning', false, "Clangeddin's Tremor", true);
+              }
+            }
+          }
+        }
+
+        // Imix's Wildfire Cascade: Fire hits vs Burning foes erupt ALL Burning foes for +1d4 Fire!
+        if (
+          damageType === 'fire' &&
+          this.hasBlessing('imix_pyre_cascade') &&
+          hasStatus(target, 'burning') &&
+          extraNote !== "Imix's Cinder Wave"
+        ) {
+          const burningFoes = this.units.filter(
+            (u) => u.team === 'enemy' && isConscious(u) && hasStatus(u, 'burning'),
+          );
+          if (burningFoes.length > 0) {
+            const cascadeDmg = this.rng.d(4);
+            for (const foe of burningFoes) {
+              this.applyDamage(source, foe, cascadeDmg, 'fire', false, "Imix's Cascade", true);
+            }
+          }
+        }
+
+        // Levistus's Stygian Tempo: Cold hits chill (-5 ft speed) & surge attacker Action Timer +15%!
+        if (damageType === 'cold' && this.hasBlessing('levistus_glacial_echo')) {
+          if (target.hp > 0 && !this.coldChilledUnits.has(target.id)) {
+            this.coldChilledUnits.add(target.id);
+            target.speedFt = Math.max(10, target.speedFt - 5);
+          }
+          const lastSurge = this.timerSurgeLastTime.get(`lev_${source.id}`) ?? -1;
+          if (isConscious(source) && this.time !== lastSurge) {
+            this.timerSurgeLastTime.set(`lev_${source.id}`, this.time);
+            source.timer = Math.min(0.98, source.timer + 0.15);
+          }
+        }
+
+        // Ghaunadaur's Acidic Meltdown: Acid hits strip -1 AC (up to -6 total)
+        if (
+          damageType === 'acid' &&
+          this.hasBlessing('ghaunadaur_corrosive_melt') &&
+          extraNote !== "Ghaunadaur's Ooze" &&
+          target.hp > 0 &&
+          (target.acidAcShred ?? 0) < 6
+        ) {
+          target.acidAcShred = (target.acidAcShred ?? 0) + 1;
+          target.ac = Math.max(6, target.ac - 1);
+        }
+
+        // Moander's Venom Catalyst: Poison hits vs Poisoned foes detonate 1d6 Poison across ALL Poisoned foes!
+        if (
+          damageType === 'poison' &&
+          this.hasBlessing('moander_venom_catalyst') &&
+          hasStatus(target, 'poisoned') &&
+          extraNote !== "Moander's Spores"
+        ) {
+          const poisonedFoes = this.units.filter(
+            (u) => u.team === 'enemy' && isConscious(u) && hasStatus(u, 'poisoned'),
+          );
+          if (poisonedFoes.length > 0) {
+            const catDmg = this.rng.d(6);
+            for (const foe of poisonedFoes) {
+              this.applyDamage(source, foe, catDmg, 'poison', false, "Moander's Catalyst", true);
+            }
+          }
+        }
+
+        // Pelor's Solar Prism: every Radiant hit heals lowest-HP hero for 3 HP
+        if (damageType === 'radiant' && this.hasBlessing('pelor_solar_prism')) {
+          const lowestHero = this.units
+            .filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u) && u.hp < u.maxHp)
+            .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+          if (lowestHero) {
+            this.applyHealing(source, lowestHero, 3, "Pelor's Prism");
+          }
+        }
+
+        // Savras's Mind Fracture: Psychic hits inflict -1 Atk/DC (cap -4) & surge slowest hero's Action Timer +12%
+        if (damageType === 'psychic' && this.hasBlessing('savras_mind_fracture')) {
+          if (target.hp > 0) {
+            target.psychicFractureStacks = Math.min(4, (target.psychicFractureStacks ?? 0) + 1);
+          }
+          const lastSav = this.timerSurgeLastTime.get('savras_party') ?? -1;
+          if (this.time !== lastSav) {
+            this.timerSurgeLastTime.set('savras_party', this.time);
+            const slowestHero = this.units
+              .filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u))
+              .sort((a, b) => a.timer - b.timer)[0];
+            if (slowestHero) {
+              slowestHero.timer = Math.min(0.98, slowestHero.timer + 0.12);
+            }
+          }
+        }
+
+        // === ITEM COMBO PAYOFFS ===
+        // A. Party Damage-Type Hit Counter Scaling (e.g., Stormcaller's Tuning Fork: +1 Thunder dmg per party Thunder hit!)
+        if (source.damageTypeHitScaleBonuses?.length && target.hp > 0) {
+          for (const entry of source.damageTypeHitScaleBonuses) {
+            if (entry.triggerOn === 'any' || damageType === entry.damageType) {
+              const count = this.partyDamageTypeHits[entry.damageType] ?? 0;
+              const bonus = Math.min(entry.cap ?? 25, Math.floor(count * entry.perHitDamage));
+              if (bonus > 0 && target.hp > 0) {
+                this.applyDamage(
+                  source,
+                  target,
+                  bonus,
+                  entry.damageType,
+                  false,
+                  `${entry.damageType.toUpperCase()} Combo (${count}x)`,
+                  true,
+                );
+              }
+            }
+          }
+        }
+
+        // B. Item Damage-Type On-Hit Echoes (single-target or AoE splash)
+        if (source.damageTypeOnHitEchoes?.length) {
+          for (const echo of source.damageTypeOnHitEchoes) {
+            if (damageType !== echo.triggerType) continue;
+            const echoDmg = this.rng.roll(echo.bonusDice).total;
+            if (echo.aoeRadius && echo.aoeRadius > 0) {
+              for (const foe of this.units) {
+                if (foe.team === 'enemy' && isConscious(foe) && dist(foe.pos, target.pos) <= echo.aoeRadius + foe.radius) {
+                  this.applyDamage(source, foe, echoDmg, echo.bonusType, false, `${echo.bonusType.toUpperCase()} Echo`, true);
+                }
+              }
+            } else if (target.hp > 0) {
+              this.applyDamage(source, target, echoDmg, echo.bonusType, false, `${echo.bonusType.toUpperCase()} Echo`, true);
+            }
+          }
+        }
+
+        // C. Item Damage-Type Heal On Hit
+        if (source.damageTypeHealOnHits?.length) {
+          for (const healCfg of source.damageTypeHealOnHits) {
+            if (damageType !== healCfg.damageType) continue;
+            const recipient =
+              healCfg.target === 'lowest_ally'
+                ? this.units
+                    .filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u))
+                    .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
+                : isConscious(source)
+                  ? source
+                  : undefined;
+            if (recipient) {
+              this.applyHealing(source, recipient, healCfg.healFlat, `${healCfg.damageType.toUpperCase()} Siphon`);
+            }
+          }
+        }
+
+        // D. Item Damage-Type Action Timer Surge (capped once per attack/cast timestamp)
+        if (source.damageTypeTimerSurges?.length && isConscious(source)) {
+          for (const surgeCfg of source.damageTypeTimerSurges) {
+            if (damageType !== surgeCfg.damageType) continue;
+            const key = `item_surge_${source.id}_${surgeCfg.damageType}`;
+            if (this.timerSurgeLastTime.get(key) !== this.time) {
+              this.timerSurgeLastTime.set(key, this.time);
+              source.timer = Math.min(0.98, source.timer + surgeCfg.surgePct);
+            }
+          }
+        }
+      }
+    }
 
     // Chronomancer's Pocket Astrolabe: once per fight when damaged, surge turn timer +35%
     if (
@@ -4432,8 +5050,14 @@ export class CombatEngine {
       });
     }
 
-    // Drop to 0 HP
-    if (target.hp === 0 && prevHp > 0) {
+    // Drop to 0 HP (guard against double-death if a nested synergy proc already killed/downed target)
+    if (
+      target.hp === 0 &&
+      prevHp > 0 &&
+      target.state !== 'dead' &&
+      target.state !== 'downed' &&
+      target.state !== 'stable'
+    ) {
       if (target.concentration) {
         this.breakConcentration(target, 'Dropped to 0 HP');
       }
@@ -4535,6 +5159,58 @@ export class CombatEngine {
           unitName: target.name,
           team: target.team,
         });
+        if (source.team === 'hero') {
+          this.partyDamageTypeKills[damageType] = (this.partyDamageTypeKills[damageType] ?? 0) + 1;
+
+          // Azuth's Force Bounty: killing an enemy with Force damage immediately grants +5 Gold!
+          if (damageType === 'force' && this.hasBlessing('azuth_arcane_bounty')) {
+            this.combatBonusGold += 5;
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: source.id,
+              team: 'hero',
+              text: '+5G FORCE BOUNTY!',
+              style: 'gold',
+            });
+          }
+
+          // Red Knight's Arterial Gambit: killing a foe with 3+ Slashing Hemorrhage stacks surges Timer +50%!
+          if (
+            this.hasBlessing('red_knight_arterial_combo') &&
+            this.getTargetDamageTypeHits(target.id, 'slashing') >= 3 &&
+            isConscious(source)
+          ) {
+            source.timer = Math.min(0.98, source.timer + 0.5);
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: source.id,
+              team: 'hero',
+              text: 'ARTERIAL SURGE!',
+              style: 'gold',
+            });
+          }
+
+          // Item Damage-Type Kill Gold Bounties (e.g., Aether-Mint Signet +5G Force kill, Astral Forceblade +3G, Viper-Spite Dirk +4G Poison)
+          if (source.damageTypeKillGolds?.length) {
+            let itemGold = 0;
+            for (const kg of source.damageTypeKillGolds) {
+              if (kg.damageType === damageType) itemGold += kg.gold;
+            }
+            if (itemGold > 0) {
+              this.combatBonusGold += itemGold;
+              this.events.push({
+                t: this.time,
+                type: 'CALLOUT',
+                unitId: source.id,
+                team: 'hero',
+                text: `+${itemGold}G ${damageType.toUpperCase()} KILL!`,
+                style: 'gold',
+              });
+            }
+          }
+        }
         // Bloodreaver, Scythe of the Cinder Lord: killing an enemy refunds +50% timer & heals 2d6 HP!
         if (
           source.team === 'hero' &&

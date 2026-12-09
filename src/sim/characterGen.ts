@@ -2578,6 +2578,9 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   const critMin = Math.min(itemCritMin, subCrit === 19 || hasLucky ? 19 : 20);
 
   const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  const convertedWeaponDmgType = items.find(
+    (it) => it.slot !== 'offhand' && it.bonuses.convertWeaponDamageType,
+  )?.bonuses.convertWeaponDamageType;
 
   const pushMelee = (
     id: string,
@@ -2590,6 +2593,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     const atk = sheet.profBonus + statMod + wepAtkBonus + styleMeleeAtk + (hasGwm ? -1 : 0);
     const dmg = statMod + wepDmgBonus + styleMeleeDmg + featMeleeDmg + (hasGwm ? 5 : 0);
     const reach = hasPam ? 10 : 5;
+    const effectiveDmgType = convertedWeaponDmgType ?? dmgType;
     list.push({
       id,
       name: hero.equipment.weapon ? hero.equipment.weapon.name : defaultName,
@@ -2608,10 +2612,10 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       effect: 'melee_attack',
       attackBonus: atk,
       damageDice: `${die}${fmtMod(dmg)}`,
-      damageType: dmgType,
+      damageType: effectiveDmgType,
       multiattack: extraAttacks,
       critMin,
-      description: `Melee ${reach} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${dmgType}.`,
+      description: `Melee ${reach} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${effectiveDmgType}.`,
     });
   };
 
@@ -2625,6 +2629,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   ) => {
     const atk = sheet.profBonus + statMod + wepAtkBonus + styleRangedAtk;
     const dmg = statMod + wepDmgBonus + styleRangedDmg + featRangedDmg + (hasSharp ? 5 : 0);
+    const effectiveDmgType: DamageType = convertedWeaponDmgType ?? 'piercing';
     list.push({
       id,
       name,
@@ -2643,10 +2648,10 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       effect: 'ranged_attack',
       attackBonus: atk,
       damageDice: `${die}${fmtMod(dmg)}`,
-      damageType: 'piercing',
+      damageType: effectiveDmgType,
       multiattack: extraAttacks,
       critMin,
-      description: `Ranged ${rangeFt} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} piercing.`,
+      description: `Ranged ${rangeFt} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${effectiveDmgType}.`,
     });
   };
 
@@ -3581,6 +3586,21 @@ export function heroToCombatUnit(
   const critImmune = items.some((it) => it.bonuses.critImmune);
   const auraAllyAc = items.reduce((s, it) => s + (it.bonuses.auraAllyAc ?? 0), 0);
   const auraAllyDamage = items.reduce((s, it) => s + (it.bonuses.auraAllyDamage ?? 0), 0);
+  const damageTypeHitScaleBonuses = items
+    .map((it) => it.bonuses.damageTypeHitScaleBonus)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const damageTypeKillGolds = items
+    .map((it) => it.bonuses.damageTypeKillGold)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const damageTypeOnHitEchoes = items
+    .map((it) => it.bonuses.damageTypeOnHitEcho)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const damageTypeHealOnHits = items
+    .map((it) => it.bonuses.damageTypeHealOnHit)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const damageTypeTimerSurges = items
+    .map((it) => it.bonuses.damageTypeTimerSurge)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
   const offhand = hero.equipment.offhand;
 
   return {
@@ -3736,6 +3756,11 @@ export function heroToCombatUnit(
     critImmune: critImmune || undefined,
     auraAllyAc: auraAllyAc > 0 ? auraAllyAc : undefined,
     auraAllyDamage: auraAllyDamage > 0 ? auraAllyDamage : undefined,
+    damageTypeHitScaleBonuses: damageTypeHitScaleBonuses.length > 0 ? damageTypeHitScaleBonuses : undefined,
+    damageTypeKillGolds: damageTypeKillGolds.length > 0 ? damageTypeKillGolds : undefined,
+    damageTypeOnHitEchoes: damageTypeOnHitEchoes.length > 0 ? damageTypeOnHitEchoes : undefined,
+    damageTypeHealOnHits: damageTypeHealOnHits.length > 0 ? damageTypeHealOnHits : undefined,
+    damageTypeTimerSurges: damageTypeTimerSurges.length > 0 ? damageTypeTimerSurges : undefined,
     relentlessEnduranceUsed: false,
     bahamutSwapUsed: false,
   };

@@ -1,4 +1,4 @@
-import type { RngLike } from '../sim/types.ts';
+import type { DamageType, RngLike } from '../sim/types.ts';
 
 export type PatronId =
   | 'tymora'
@@ -30,6 +30,20 @@ export type PatronId =
   | 'chauntea'
   | 'amaunator'
   | 'mielikki'
+  // 13 Damage-Type Synergy Engine Patrons (1 per 5e Damage Type)
+  | 'azuth'
+  | 'akadi'
+  | 'red_knight'
+  | 'shevarash'
+  | 'clangeddin'
+  | 'imix'
+  | 'levistus'
+  | 'valkur'
+  | 'ghaunadaur'
+  | 'moander'
+  | 'jergal'
+  | 'pelor'
+  | 'savras'
   // 6 Original Sacrificial Dark-God Patrons
   | 'bhaal'
   | 'loviatar'
@@ -78,6 +92,20 @@ export type BlessingId =
   | 'chauntea_golden_harvest'
   | 'amaunator_solar_noon'
   | 'mielikki_forest_pack'
+  // 13 Damage-Type Synergy Engine Starting Boons (1 per 5e Damage Type)
+  | 'azuth_arcane_bounty'
+  | 'akadi_first_thunder'
+  | 'red_knight_arterial_combo'
+  | 'shevarash_pinning_volley'
+  | 'clangeddin_concussive_echo'
+  | 'imix_pyre_cascade'
+  | 'levistus_glacial_echo'
+  | 'valkur_arc_conduit'
+  | 'ghaunadaur_corrosive_melt'
+  | 'moander_venom_catalyst'
+  | 'jergal_soul_ledger'
+  | 'pelor_solar_prism'
+  | 'savras_mind_fracture'
   // Sacrificial Dark-God & High-Tradeoff Pacts (15)
   | 'bhaal_crimson_tithe'
   | 'loviatar_agony_pact'
@@ -120,6 +148,10 @@ export interface BlessingDef {
   accent: string;
   sacrificial: boolean;
   isAscension?: boolean;
+  /** Optional primary D&D damage type anchored by this synergy-engine starting boon */
+  damageType?: DamageType;
+  /** True for dedicated damage-type synergy engine / combo starter boons */
+  synergyEngine?: boolean;
   boonText: string;
   priceText?: string;
   summary: string;
@@ -818,6 +850,215 @@ export const PATRON_PROFILES: Record<PatronId, PatronProfile> = {
       lore: 'Freeze the world brittle until every dying foe shatters into lethal ice.',
     },
   },
+  // === 13 DAMAGE-TYPE SYNERGY ENGINE PATRONS ===
+  azuth: {
+    id: 'azuth',
+    name: 'Azuth, Lord of Spells',
+    domain: 'FORCE · SYNERGY ENGINE',
+    sigil: '✧',
+    accent: '#8b5cf6',
+    sacrificial: false,
+    startingBoonId: 'azuth_arcane_bounty',
+    ascensionFlavor: {
+      wrathName: "Azuth's Sovereign Force",
+      aegisName: "Azuth's Forcefield Mantle",
+      relicName: "Azuth's Gilded Grimoire",
+      championName: "Azuth's High Magister",
+      lore: 'Pure arcane Force mints both coin and supremacy.',
+    },
+  },
+  akadi: {
+    id: 'akadi',
+    name: 'Akadi, Queen of Air',
+    domain: 'THUNDER · SYNERGY ENGINE',
+    sigil: '⚡',
+    accent: '#6366f1',
+    sacrificial: false,
+    startingBoonId: 'akadi_first_thunder',
+    ascensionFlavor: {
+      wrathName: "Akadi's Sonic Cataclysm",
+      aegisName: "Akadi's Cyclone Wall",
+      relicName: "Akadi's Thunderhead Relic",
+      championName: "Akadi's Storm Herald",
+      lore: 'Strike with the first clap of thunder and let every echo grow louder.',
+    },
+  },
+  red_knight: {
+    id: 'red_knight',
+    name: 'Red Knight, Lady of Strategy',
+    domain: 'SLASHING · SYNERGY ENGINE',
+    sigil: '⚔',
+    accent: '#dc2626',
+    sacrificial: false,
+    startingBoonId: 'red_knight_arterial_combo',
+    ascensionFlavor: {
+      wrathName: "Red Knight's Checkmating Edge",
+      aegisName: "Red Knight's Tactical Guard",
+      relicName: "Red Knight's Crimson Gambit",
+      championName: "Red Knight's Grandmaster",
+      lore: 'Every cut prepares the killing stroke three moves ahead.',
+    },
+  },
+  shevarash: {
+    id: 'shevarash',
+    name: 'Shevarash, The Black Archer',
+    domain: 'PIERCING · SYNERGY ENGINE',
+    sigil: '➶',
+    accent: '#0f766e',
+    sacrificial: false,
+    startingBoonId: 'shevarash_pinning_volley',
+    ascensionFlavor: {
+      wrathName: "Shevarash's Heartseeker Volley",
+      aegisName: "Shevarash's Black Quiver",
+      relicName: "Shevarash's Oathbow Vault",
+      championName: "Shevarash's Night-Arrow",
+      lore: 'Find one chink in their mail, and every arrow after finds the heart.',
+    },
+  },
+  clangeddin: {
+    id: 'clangeddin',
+    name: 'Clangeddin, Father of Battle',
+    domain: 'BLUDGEONING · SYNERGY ENGINE',
+    sigil: '⚒',
+    accent: '#b45309',
+    sacrificial: false,
+    startingBoonId: 'clangeddin_concussive_echo',
+    ascensionFlavor: {
+      wrathName: "Clangeddin's Earthshaker Blow",
+      aegisName: "Clangeddin's Iron Anvil",
+      relicName: "Clangeddin's Twin Warhammers",
+      championName: "Clangeddin's Stonebreaker",
+      lore: 'Crack the helm, rattle the bones, drop the giant to its knees.',
+    },
+  },
+  imix: {
+    id: 'imix',
+    name: 'Imix, Prince of Elemental Fire',
+    domain: 'FIRE · SYNERGY ENGINE',
+    sigil: '🔥',
+    accent: '#ea580c',
+    sacrificial: false,
+    startingBoonId: 'imix_pyre_cascade',
+    ascensionFlavor: {
+      wrathName: "Imix's Wildfire Chain",
+      aegisName: "Imix's Magma Mantle",
+      relicName: "Imix's Furnace Heart",
+      championName: "Imix's Pyre Sovereign",
+      lore: 'When one ember lights the dry brush, the whole field burns together.',
+    },
+  },
+  levistus: {
+    id: 'levistus',
+    name: 'Levistus, Prince of Stygia',
+    domain: 'COLD · SYNERGY ENGINE',
+    sigil: '❄',
+    accent: '#0284c7',
+    sacrificial: false,
+    startingBoonId: 'levistus_glacial_echo',
+    ascensionFlavor: {
+      wrathName: "Levistus's Permafrost Surge",
+      aegisName: "Levistus's Glacier Tomb",
+      relicName: "Levistus's Stygian Prism",
+      championName: "Levistus's Frostbound Champion",
+      lore: 'Lock them in Stygian ice and strike twice before they thaw.',
+    },
+  },
+  valkur: {
+    id: 'valkur',
+    name: 'Valkur, Captain of the Waves',
+    domain: 'LIGHTNING · SYNERGY ENGINE',
+    sigil: '⚡',
+    accent: '#2563eb',
+    sacrificial: false,
+    startingBoonId: 'valkur_arc_conduit',
+    ascensionFlavor: {
+      wrathName: "Valkur's Fulminating Chain",
+      aegisName: "Valkur's Storm-Rigging",
+      relicName: "Valkur's Compass of Sparks",
+      championName: "Valkur's Arc-Navigator",
+      lore: 'One spark across wet iron leaps through the entire boarding crew.',
+    },
+  },
+  ghaunadaur: {
+    id: 'ghaunadaur',
+    name: 'Ghaunadaur, That Which Lurks',
+    domain: 'ACID · SYNERGY ENGINE',
+    sigil: '☣',
+    accent: '#65a30d',
+    sacrificial: false,
+    startingBoonId: 'ghaunadaur_corrosive_melt',
+    ascensionFlavor: {
+      wrathName: "Ghaunadaur's Dissolving Tide",
+      aegisName: "Ghaunadaur's Caustic Film",
+      relicName: "Ghaunadaur's Vitriol Vat",
+      championName: "Ghaunadaur's Ooze-Touched",
+      lore: 'Melt plate to slag until every blow strikes raw flesh.',
+    },
+  },
+  moander: {
+    id: 'moander',
+    name: 'Moander, The Jawed God',
+    domain: 'POISON · SYNERGY ENGINE',
+    sigil: '☠',
+    accent: '#16a34a',
+    sacrificial: false,
+    startingBoonId: 'moander_venom_catalyst',
+    ascensionFlavor: {
+      wrathName: "Moander's Spore Cataclysm",
+      aegisName: "Moander's Blight Shell",
+      relicName: "Moander's Rotten Seed",
+      championName: "Moander's Venom-Harvester",
+      lore: 'One toxin in the bloodstream makes every drop of venom burst in unison.',
+    },
+  },
+  jergal: {
+    id: 'jergal',
+    name: 'Jergal, Scribe of the Doomed',
+    domain: 'NECROTIC · SYNERGY ENGINE',
+    sigil: '☠',
+    accent: '#7c3aed',
+    sacrificial: false,
+    startingBoonId: 'jergal_soul_ledger',
+    ascensionFlavor: {
+      wrathName: "Jergal's Final Tally",
+      aegisName: "Jergal's Ossuary Ledger",
+      relicName: "Jergal's Bone Quill",
+      championName: "Jergal's Grim Seneschal",
+      lore: 'Count three marks of decay, then collect the soul in full.',
+    },
+  },
+  pelor: {
+    id: 'pelor',
+    name: 'Pelor, The Dawnfather',
+    domain: 'RADIANT · SYNERGY ENGINE',
+    sigil: '☀',
+    accent: '#f59e0b',
+    sacrificial: false,
+    startingBoonId: 'pelor_solar_prism',
+    ascensionFlavor: {
+      wrathName: "Pelor's Zenith Corona",
+      aegisName: "Pelor's Sunlit Aegis",
+      relicName: "Pelor's Golden Prism",
+      championName: "Pelor's Sun-Bearer",
+      lore: 'Every ray of dawn mends the faithful and builds toward blinding noon.',
+    },
+  },
+  savras: {
+    id: 'savras',
+    name: 'Savras, The All-Seeing',
+    domain: 'PSYCHIC · SYNERGY ENGINE',
+    sigil: '◉',
+    accent: '#db2777',
+    sacrificial: false,
+    startingBoonId: 'savras_mind_fracture',
+    ascensionFlavor: {
+      wrathName: "Savras's Shattered Oracle",
+      aegisName: "Savras's Crystal Third-Eye",
+      relicName: "Savras's Scepter of Sight",
+      championName: "Savras's Mind-Seer",
+      lore: 'Break their concentration, steal their tempo, foresee their ruin.',
+    },
+  },
 };
 
 export const BLESSINGS: Record<BlessingId, BlessingDef> = {
@@ -1489,6 +1730,229 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     lore: 'Endure the bite of endless winter and watch your enemies crack like glass.',
   },
 
+  // === 13 DAMAGE-TYPE SYNERGY ENGINE STARTING BOONS (1 PER 5E DAMAGE TYPE) ===
+  azuth_arcane_bounty: {
+    id: 'azuth_arcane_bounty',
+    patronId: 'azuth',
+    name: "Azuth's Force Bounty",
+    patron: 'Azuth, Lord of Spells',
+    domain: 'FORCE · SYNERGY ENGINE',
+    sigil: '✧',
+    accent: '#8b5cf6',
+    sacrificial: false,
+    damageType: 'force',
+    synergyEngine: true,
+    boonText:
+      'Every time your party kills an enemy with Force damage, gain +5 Gold immediately! Additionally, all party Force damage deals +1 bonus Force damage per 20 Gold carried (up to +12).',
+    summary:
+      'FORCE ENGINE: +5 Gold per Force kill & +1 Force damage per 20 Gold carried (cap +12).',
+    lore: 'Weave raw Force into coin, and let a heavy purse sharpen every bolt.',
+  },
+  akadi_first_thunder: {
+    id: 'akadi_first_thunder',
+    patronId: 'akadi',
+    name: "Akadi's First Thunder",
+    patron: 'Akadi, Queen of Air',
+    domain: 'THUNDER · SYNERGY ENGINE',
+    sigil: '⚡',
+    accent: '#6366f1',
+    sacrificial: false,
+    damageType: 'thunder',
+    synergyEngine: true,
+    boonText:
+      'At the start of every battle, a divine Thunder Strike blasts ALL enemies for 2d6 (+1d6/Act) Thunder damage (instantly banking party Thunder hits for combo items!). Every 3rd party Thunder hit unleashes a 12 ft Sonic Shockwave (1d8 Thunder + Prone).',
+    summary:
+      'THUNDER ENGINE: Battle-start AoE 2d6 (+1d6/Act) Thunder Strike + every 3rd Thunder hit blasts 12 ft 1d8 Thunder & Prone.',
+    lore: 'The first clap shakes the valley; every echo after shatters the line.',
+  },
+  red_knight_arterial_combo: {
+    id: 'red_knight_arterial_combo',
+    patronId: 'red_knight',
+    name: "Red Knight's Arterial Gambit",
+    patron: 'Red Knight, Lady of Strategy',
+    domain: 'SLASHING · SYNERGY ENGINE',
+    sigil: '⚔',
+    accent: '#dc2626',
+    sacrificial: false,
+    damageType: 'slashing',
+    synergyEngine: true,
+    boonText:
+      'Every Slashing hit carves a stacking Hemorrhage mark onto that foe (+2 bonus Slashing damage per prior Slashing hit on them, up to +12). Killing an enemy with 3+ Hemorrhage marks surges the slayer’s Action Timer +50%!',
+    summary:
+      'SLASHING ENGINE: Stacking +2 Slashing per hit on target (cap +12); killing at 3+ stacks surges Action Timer +50%.',
+    lore: 'Open the flank, press the wound, and take the board in one tempo.',
+  },
+  shevarash_pinning_volley: {
+    id: 'shevarash_pinning_volley',
+    patronId: 'shevarash',
+    name: "Shevarash's Weakpoint Volley",
+    patron: 'Shevarash, The Black Archer',
+    domain: 'PIERCING · SYNERGY ENGINE',
+    sigil: '➶',
+    accent: '#0f766e',
+    sacrificial: false,
+    damageType: 'piercing',
+    synergyEngine: true,
+    boonText:
+      'Every Piercing hit opens a Weakpoint on that enemy, expanding Crit range against them by +1 per Piercing hit (up to 16–20)! Every Piercing Crit fires a free 1d8 Piercing Ricochet Bolt at the next closest enemy.',
+    summary:
+      'PIERCING ENGINE: +1 Crit range per Piercing hit on foe (up to 16–20) & Piercing Crits ricochet 1d8 Piercing.',
+    lore: 'Pin one seam in their armor and watch the volley thread the whole squad.',
+  },
+  clangeddin_concussive_echo: {
+    id: 'clangeddin_concussive_echo',
+    patronId: 'clangeddin',
+    name: "Clangeddin's Concussive Hammer",
+    patron: 'Clangeddin, Father of Battle',
+    domain: 'BLUDGEONING · SYNERGY ENGINE',
+    sigil: '⚒',
+    accent: '#b45309',
+    sacrificial: false,
+    damageType: 'bludgeoning',
+    synergyEngine: true,
+    boonText:
+      'Every Bludgeoning hit shatters enemy armor (-1 AC per hit on that foe, up to -5). Every 3rd Bludgeoning hit on the same enemy Stuns them for 2.5s and triggers a 10 ft 1d8 Bludgeoning Tremor!',
+    summary:
+      'BLUDGEONING ENGINE: -1 AC per hit (cap -5); every 3rd hit on a foe Stuns 2.5s & blasts 10 ft 1d8 Bludgeoning.',
+    lore: 'Dent the breastplate, ring the bell, and let the floorboards quake.',
+  },
+  imix_pyre_cascade: {
+    id: 'imix_pyre_cascade',
+    patronId: 'imix',
+    name: "Imix's Wildfire Cascade",
+    patron: 'Imix, Prince of Elemental Fire',
+    domain: 'FIRE · SYNERGY ENGINE',
+    sigil: '🔥',
+    accent: '#ea580c',
+    sacrificial: false,
+    damageType: 'fire',
+    synergyEngine: true,
+    boonText:
+      'At battle start, a Cinder Wave hits 2 random enemies for 1d6 Fire & ignites them (Burning). Whenever your party deals Fire damage to a Burning foe, ALL Burning enemies erupt for +1d4 Fire cascade damage!',
+    summary:
+      'FIRE ENGINE: Battle-start ignites 2 foes (1d6 Fire + Burning); Fire hits vs Burning cascade +1d4 Fire to ALL Burning foes.',
+    lore: 'Light two torches at the bell, then fan the whole room into an inferno.',
+  },
+  levistus_glacial_echo: {
+    id: 'levistus_glacial_echo',
+    patronId: 'levistus',
+    name: "Levistus's Stygian Tempo",
+    patron: 'Levistus, Prince of Stygia',
+    domain: 'COLD · SYNERGY ENGINE',
+    sigil: '❄',
+    accent: '#0284c7',
+    sacrificial: false,
+    damageType: 'cold',
+    synergyEngine: true,
+    boonText:
+      'At battle start, encases the strongest enemy in Stygian Ice (1d8 Cold + Restrained 4s). Every Cold hit chills foes (-5 ft speed), deals +2 bonus Cold per Chilled/Restrained enemy on the field, and surges the attacker’s Action Timer +15%!',
+    summary:
+      'COLD ENGINE: Battle-start Restrain (1d8 Cold); Cold hits chill, deal +2 Cold per chilled foe & surge Timer +15%.',
+    lore: 'Steal their warmth and spend it as speed.',
+  },
+  valkur_arc_conduit: {
+    id: 'valkur_arc_conduit',
+    patronId: 'valkur',
+    name: "Valkur's Chain Conduit",
+    patron: 'Valkur, Captain of the Waves',
+    domain: 'LIGHTNING · SYNERGY ENGINE',
+    sigil: '⚡',
+    accent: '#2563eb',
+    sacrificial: false,
+    damageType: 'lightning',
+    synergyEngine: true,
+    boonText:
+      'At battle start, charges every hero with Static Conduit (each hero’s first hit deals +1d8 Lightning). Every Lightning hit arcs 50% damage (min 2) as Lightning to the nearest enemy within 15 ft—doubling Lightning combo hits!',
+    summary:
+      'LIGHTNING ENGINE: Every hero’s 1st hit adds +1d8 Lightning; all Lightning hits chain 50% Lightning within 15 ft.',
+    lore: 'Touch one mast with the storm and every blade on deck sparks in unison.',
+  },
+  ghaunadaur_corrosive_melt: {
+    id: 'ghaunadaur_corrosive_melt',
+    patronId: 'ghaunadaur',
+    name: "Ghaunadaur's Acidic Meltdown",
+    patron: 'Ghaunadaur, That Which Lurks',
+    domain: 'ACID · SYNERGY ENGINE',
+    sigil: '☣',
+    accent: '#65a30d',
+    sacrificial: false,
+    damageType: 'acid',
+    synergyEngine: true,
+    boonText:
+      'At battle start, drenches ALL enemies in Corrosive Ooze (1d4 Acid & -2 AC). Every Acid hit strips an extra -1 AC (up to -6 total) and increases ALL damage that foe takes from your party by +5% per Acid hit received (up to +35%)!',
+    summary:
+      'ACID ENGINE: Battle-start AoE 1d4 Acid (-2 AC); Acid hits shred AC (cap -6) & amplify all incoming damage up to +35%.',
+    lore: 'Dissolve the shield first—everything else falls twice as fast.',
+  },
+  moander_venom_catalyst: {
+    id: 'moander_venom_catalyst',
+    patronId: 'moander',
+    name: "Moander's Venom Catalyst",
+    patron: 'Moander, The Jawed God',
+    domain: 'POISON · SYNERGY ENGINE',
+    sigil: '☠',
+    accent: '#16a34a',
+    sacrificial: false,
+    damageType: 'poison',
+    synergyEngine: true,
+    boonText:
+      'At battle start, releases a Blight Spore cloud (1d4 Poison & Poisons 2 random foes for 12s). Whenever your party deals Poison damage to a Poisoned enemy, Venom Catalyst detonates 1d6 Poison across ALL Poisoned foes!',
+    summary:
+      'POISON ENGINE: Battle-start Poisons 2 foes (1d4 Poison); Poison hits vs Poisoned trigger 1d6 Poison on ALL Poisoned foes.',
+    lore: 'Seed the lungs early, then let every fang detonate the plague.',
+  },
+  jergal_soul_ledger: {
+    id: 'jergal_soul_ledger',
+    patronId: 'jergal',
+    name: "Jergal's Soul Ledger",
+    patron: 'Jergal, Scribe of the Doomed',
+    domain: 'NECROTIC · SYNERGY ENGINE',
+    sigil: '☠',
+    accent: '#7c3aed',
+    sacrificial: false,
+    damageType: 'necrotic',
+    synergyEngine: true,
+    boonText:
+      'At battle start, marks the highest-HP enemy with Doom Toll (1d8 Necrotic). Every 3rd Necrotic hit dealt by your party triggers Soul Harvest—draining 2d6 Necrotic from the lowest-HP foe and healing your lowest-HP hero for 100% of the drain!',
+    summary:
+      'NECROTIC ENGINE: Battle-start 1d8 Necrotic; every 3rd party Necrotic hit drains 2d6 Necrotic & heals lowest-HP hero 100%.',
+    lore: 'Three strokes of the bone quill balance life against death.',
+  },
+  pelor_solar_prism: {
+    id: 'pelor_solar_prism',
+    patronId: 'pelor',
+    name: "Pelor's Solar Prism",
+    patron: 'Pelor, The Dawnfather',
+    domain: 'RADIANT · SYNERGY ENGINE',
+    sigil: '☀',
+    accent: '#f59e0b',
+    sacrificial: false,
+    damageType: 'radiant',
+    synergyEngine: true,
+    boonText:
+      'At battle start, a Sunbeam strikes the frontmost enemy for 2d6 Radiant & Marks them. Every Radiant hit heals your lowest-HP hero for 3 HP, and every 4th party Radiant hit unleashes a 14 ft Solar Nova (2d6 Radiant)!',
+    summary:
+      'RADIANT ENGINE: Battle-start 2d6 Radiant + Mark; Radiant hits heal 3 HP & every 4th Radiant hit triggers 14 ft 2d6 Radiant Nova.',
+    lore: 'Refract one beam of dawn into healing light and blinding novas.',
+  },
+  savras_mind_fracture: {
+    id: 'savras_mind_fracture',
+    patronId: 'savras',
+    name: "Savras's Mind Fracture",
+    patron: 'Savras, The All-Seeing',
+    domain: 'PSYCHIC · SYNERGY ENGINE',
+    sigil: '◉',
+    accent: '#db2777',
+    sacrificial: false,
+    damageType: 'psychic',
+    synergyEngine: true,
+    boonText:
+      'At battle start, a Psychic Tremor hits ALL enemies for 1d6 Psychic. Every Psychic hit fractures enemy focus (-1 Attack & Spell DC on that foe, up to -4) and surges your slowest hero’s Action Timer +12%!',
+    summary:
+      'PSYCHIC ENGINE: Battle-start AoE 1d6 Psychic; Psychic hits inflict -1 Atk/DC (cap -4) & surge slowest hero’s Timer +12%.',
+    lore: 'Shatter their foresight and spend their hesitation as extra turns.',
+  },
+
   // === PATRON ASCENSION BLESSINGS (Post-Boss Same-Patron Escalations) ===
   asc_domain_wrath: {
     id: 'asc_domain_wrath',
@@ -1713,6 +2177,22 @@ const ACTIVE_STANDARD_IDS: BlessingId[] = [
   'mielikki_forest_pack',
 ];
 
+const DAMAGE_SYNERGY_IDS: BlessingId[] = [
+  'azuth_arcane_bounty',
+  'akadi_first_thunder',
+  'red_knight_arterial_combo',
+  'shevarash_pinning_volley',
+  'clangeddin_concussive_echo',
+  'imix_pyre_cascade',
+  'levistus_glacial_echo',
+  'valkur_arc_conduit',
+  'ghaunadaur_corrosive_melt',
+  'moander_venom_catalyst',
+  'jergal_soul_ledger',
+  'pelor_solar_prism',
+  'savras_mind_fracture',
+];
+
 const ACTIVE_SACRIFICIAL_IDS: BlessingId[] = [
   'bhaal_crimson_tithe',
   'loviatar_agony_pact',
@@ -1731,7 +2211,24 @@ const ACTIVE_SACRIFICIAL_IDS: BlessingId[] = [
   'auril_frostmaiden_rime',
 ];
 
-export const STANDARD_BOONS: BlessingDef[] = ACTIVE_STANDARD_IDS.map((id) => BLESSINGS[id]);
+export const DAMAGE_SYNERGY_BOONS: BlessingDef[] = DAMAGE_SYNERGY_IDS.map((id) => BLESSINGS[id]);
+export const DAMAGE_TYPE_BOON_MAP: Record<DamageType, BlessingId> = {
+  slashing: 'red_knight_arterial_combo',
+  piercing: 'shevarash_pinning_volley',
+  bludgeoning: 'clangeddin_concussive_echo',
+  fire: 'imix_pyre_cascade',
+  cold: 'levistus_glacial_echo',
+  lightning: 'valkur_arc_conduit',
+  acid: 'ghaunadaur_corrosive_melt',
+  poison: 'moander_venom_catalyst',
+  necrotic: 'jergal_soul_ledger',
+  radiant: 'pelor_solar_prism',
+  psychic: 'savras_mind_fracture',
+  force: 'azuth_arcane_bounty',
+  thunder: 'akadi_first_thunder',
+};
+export const CLASSIC_STANDARD_BOONS: BlessingDef[] = ACTIVE_STANDARD_IDS.map((id) => BLESSINGS[id]);
+export const STANDARD_BOONS: BlessingDef[] = [...CLASSIC_STANDARD_BOONS, ...DAMAGE_SYNERGY_BOONS];
 export const SACRIFICIAL_PACTS: BlessingDef[] = ACTIVE_SACRIFICIAL_IDS.map((id) => BLESSINGS[id]);
 export const BLESSING_LIST: BlessingDef[] = [...STANDARD_BOONS, ...SACRIFICIAL_PACTS];
 
@@ -1745,16 +2242,21 @@ function shuffleWithRng<T>(items: T[], rng: RngLike): T[] {
 }
 
 /**
- * Drafts `count` Boons (default 3) guaranteeing at least 1 Standard Godly Boon
- * and at least 1 Sacrificial Dark-God Pact whenever available!
+ * Drafts `count` Boons (default 3) guaranteeing at least 1 Classic Godly Boon,
+ * at least 1 Damage-Type Synergy Engine Boon, and at least 1 Sacrificial Dark-God Pact
+ * whenever available!
  */
 export function pickBlessingChoices(
   rng: RngLike,
   owned: BlessingId[],
   count = 3,
 ): BlessingDef[] {
-  const stdPool = shuffleWithRng(
-    STANDARD_BOONS.filter((b) => !owned.includes(b.id)),
+  const classicPool = shuffleWithRng(
+    CLASSIC_STANDARD_BOONS.filter((b) => !owned.includes(b.id)),
+    rng,
+  );
+  const synergyPool = shuffleWithRng(
+    DAMAGE_SYNERGY_BOONS.filter((b) => !owned.includes(b.id)),
     rng,
   );
   const darkPool = shuffleWithRng(
@@ -1763,14 +2265,17 @@ export function pickBlessingChoices(
   );
 
   const chosen: BlessingDef[] = [];
-  if (stdPool.length > 0 && chosen.length < count) {
-    chosen.push(stdPool.shift()!);
+  if (synergyPool.length > 0 && chosen.length < count) {
+    chosen.push(synergyPool.shift()!);
+  }
+  if (classicPool.length > 0 && chosen.length < count) {
+    chosen.push(classicPool.shift()!);
   }
   if (darkPool.length > 0 && chosen.length < count) {
     chosen.push(darkPool.shift()!);
   }
 
-  const remainder = shuffleWithRng([...stdPool, ...darkPool], rng);
+  const remainder = shuffleWithRng([...classicPool, ...synergyPool, ...darkPool], rng);
   while (chosen.length < count && remainder.length > 0) {
     chosen.push(remainder.shift()!);
   }

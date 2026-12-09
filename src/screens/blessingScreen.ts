@@ -1,5 +1,6 @@
 import { BACKGROUND_LIST, type BackgroundId } from '../data/backgrounds.ts';
 import {
+  BLESSING_LIST,
   BLESSINGS,
   PATRON_PROFILES,
   getStaticActBoons,
@@ -197,7 +198,7 @@ export class BlessingScreen implements Screen {
           ? run.act < 3
             ? `Choose one of the <strong>3 static ${targetActLabel} Boons</strong> (always available regardless of your starting God), or choose the <strong>4th option</strong> to pivot off <strong>${currentStarter?.name ?? patronProfile?.name ?? 'your starting boon'}</strong> into a fresh choice of 3 starting blessings.`
             : `The Obsidian Arch-Warlord has fallen! Claim one of the <strong>3 static Act III Boons</strong> or pivot your starting boon before sealing your Level 12 Chronicle.`
-          : 'Your Level 3 Starter Party stands before the shrine of 42 deities. Choose 1 of 3 unique build-defining blessings to anchor your Act I run (you can pivot later at Act II or Act III).';
+          : `Your Level 3 Starter Party stands before the shrine of ${BLESSING_LIST.length} deities (including 13 Damage-Type Synergy Engines). Choose 1 of 3 unique build-defining blessings to anchor your Act I run (you can pivot later at Act II or Act III).`;
 
     this.root.innerHTML = '';
 
@@ -206,7 +207,7 @@ export class BlessingScreen implements Screen {
     shell.innerHTML = `
       <div class="altar-banner parchment">
         <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px;">
-          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && this.rerollMode ? `STARTING BOON PIVOT · CHOOSE 1 OF 3` : isPost ? `${targetActLabel.toUpperCase()} SANCTUM · 3 STATIC BOONS + PIVOT` : 'GOD / PATRON VISITATION · 42 DEITIES'}</div>
+          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && this.rerollMode ? `STARTING BOON PIVOT · CHOOSE 1 OF 3` : isPost ? `${targetActLabel.toUpperCase()} SANCTUM · 3 STATIC BOONS + PIVOT` : `GOD / PATRON VISITATION · ${BLESSING_LIST.length} DEITIES`}</div>
           <h1 class="title-font" style="margin:2px 0; font-size:22px;">${heading}</h1>
           <p style="margin:0; font-size:12px; max-width:820px;">${subtext}</p>
           ${isPost && this.rerollMode ? `<button type="button" id="btn-back-act-boons" class="retro-btn parchment-btn" style="margin-top:4px; font-size:11px;">← Back to ${targetActLabel} Static Boons</button>` : ''}
@@ -229,6 +230,12 @@ export class BlessingScreen implements Screen {
       card.style.setProperty('--boon-accent', b.accent);
 
       const sealClass = b.sacrificial ? 'wax-seal crimson cracked-seal' : 'wax-seal gold';
+      const standardHeader =
+        isPost && !this.rerollMode
+          ? 'STATIC ACT BLESSING'
+          : b.synergyEngine && b.damageType
+            ? `${b.damageType.toUpperCase()} SYNERGY ENGINE`
+            : 'GODLY BOON';
       const bodyHtml = b.sacrificial
         ? `
           <div class="pact-boon-block">
@@ -242,7 +249,7 @@ export class BlessingScreen implements Screen {
         `
         : `
           <div class="tarot-stat-callout">
-            <div class="pact-label-gold" style="margin-bottom:3px;">✦ ${isPost && !this.rerollMode ? 'STATIC ACT BLESSING' : 'GODLY BOON'}</div>
+            <div class="pact-label-gold" style="margin-bottom:3px;">✦ ${standardHeader}</div>
             ${b.boonText}
           </div>
         `;
