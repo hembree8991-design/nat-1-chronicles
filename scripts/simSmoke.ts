@@ -36,8 +36,10 @@ import {
   getHeroSpellSource,
   getPendingLevelUps,
   heroToCombatUnit,
+  isAsiLevel,
   LEGENDARY_RECRUITS,
   POINT_BUY_BUDGET,
+  previewNextLevelUnlocks,
   pruneHeroAbility,
   roll4d6DropLowest,
   spendLevelUpFeat,
@@ -536,8 +538,8 @@ console.log(`All 96 Act 1–3 '?' Events (32 per Act) verified!`);
   if (starter.length !== 4 || distinctClasses.size !== 4) {
     throw new Error('Starter party must have 4 distinct classes');
   }
-  if (starter.some((h) => h.isLegendary)) {
-    throw new Error('Starter party must exclude Legendary Recruits');
+  if (starter.some((h) => Boolean(h.legendaryTemplateId))) {
+    throw new Error('Starter party must exclude Named Legendary Recruits');
   }
   if (
     starter.some(
@@ -939,12 +941,12 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       const TRIALS = 2000;
       for (let i = 0; i < TRIALS; i++) {
         const ws = generateWaystation(shopRun, shopRng);
-        const legs = ws.contracts.filter((c) => c.hero.isLegendary).length;
-        if (legs > 1) throw new Error(`Waystation generated >1 Legendary recruit (${legs})`);
+        const legs = ws.contracts.filter((c) => Boolean(c.hero.legendaryTemplateId)).length;
+        if (legs > 1) throw new Error(`Waystation generated >1 Named Legendary recruit (${legs})`);
         if (legs === 1) genLegHits++;
         const rrOk = rerollWaystation(shopRun, shopRng);
-        const rrLegs = rrOk ? (shopRun.waystation?.contracts.filter((c) => c.hero.isLegendary).length ?? 0) : 0;
-        if (rrLegs > 1) throw new Error(`Reroll generated >1 Legendary recruit (${rrLegs})`);
+        const rrLegs = rrOk ? (shopRun.waystation?.contracts.filter((c) => Boolean(c.hero.legendaryTemplateId)).length ?? 0) : 0;
+        if (rrLegs > 1) throw new Error(`Reroll generated >1 Named Legendary recruit (${rrLegs})`);
         if (rrLegs === 1) rerollLegHits++;
         shopRun.gold = 99999;
       }
@@ -1045,6 +1047,74 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         throw new Error(`Expected 12 distinct hero visualKinds, got ${seenVisualKinds.size}`);
       }
       console.log(`12 Distinct Party Character Models PASSED! (${Array.from(seenVisualKinds).join(', ')})`);
+
+      // Verify strict 5e ASI schedule (4, 8, 12; Fighter 6; Rogue 10) + Next-Level Preview
+      for (let lvl = 1; lvl <= 12; lvl++) {
+        const stdExpected = lvl === 4 || lvl === 8 || lvl === 12;
+        if (isAsiLevel('wizard', lvl) !== stdExpected) {
+          throw new Error(`Wizard Lv.${lvl} isAsiLevel mismatch: expected ${stdExpected}`);
+        }
+        const ftrExpected = stdExpected || lvl === 6;
+        if (isAsiLevel('fighter', lvl) !== ftrExpected) {
+          throw new Error(`Fighter Lv.${lvl} isAsiLevel mismatch: expected ${ftrExpected}`);
+        }
+        const rogExpected = stdExpected || lvl === 10;
+        if (isAsiLevel('rogue', lvl) !== rogExpected) {
+          throw new Error(`Rogue Lv.${lvl} isAsiLevel mismatch: expected ${rogExpected}`);
+        }
+      }
+      const asiRng = new SeededRng(88421);
+      const lv4Wiz = generateHero(asiRng, { level: 4, classId: 'wizard' });
+      const prev5 = previewNextLevelUnlocks(lv4Wiz);
+      if (prev5.grantsAsi || prev5.nextAsiClassLevel !== 8) {
+        throw new Error(`Wizard Lv.4->5 preview should not grant ASI (next 8), got ${JSON.stringify(prev5)}`);
+      }
+      const res5 = applyInteractiveLevelUp(lv4Wiz, [], asiRng);
+      if (res5.gainedAsi || lv4Wiz.levelUpPoints !== 0) {
+        throw new Error(`Wizard Lv.4->5 must NOT grant ASI, got gainedAsi=${res5.gainedAsi}, pts=${lv4Wiz.levelUpPoints}`);
+      }
+      const lv9Rog = generateHero(asiRng, { level: 9, classId: 'rogue' });
+      const res10 = applyInteractiveLevelUp(lv9Rog, [], asiRng);
+      if (!res10.gainedAsi || lv9Rog.levelUpPoints !== 1) {
+        throw new Error(`Rogue Lv.9->10 must grant 5e ASI, got gainedAsi=${res10.gainedAsi}, pts=${lv9Rog.levelUpPoints}`);
+      }
+
+      // Verify Named Legendaries always have 20 primary stat + bonus feat, and standard natural-20 rolls promote to Legendary
+      const statKeysAll: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+      for (let i = 0; i < 24; i++) {
+        const leg = generateLegendaryHero(asiRng, 3);
+        const pri = CLASS_SPECS[leg.classId].primaryStat;
+        if (leg.stats[pri] !== 20 || !leg.isLegendary || !leg.bonusFeat || !leg.campFeats.includes(leg.bonusFeat)) {
+          throw new Error(`Named Legendary ${leg.name} must have primary ${pri}=20 and bonus feat, got ${leg.stats[pri]} / ${leg.bonusFeat}`);
+        }
+      }
+      let naturalLegCount = 0;
+      let standardNonLegCount = 0;
+      for (let i = 0; i < 600; i++) {
+        const h = generateHero(asiRng, { level: 3 });
+        const pri = CLASS_SPECS[h.classId].primaryStat;
+        const maxStat = Math.max(...statKeysAll.map((k) => h.stats[k]));
+        if (h.stats[pri] < maxStat) {
+          throw new Error(`Standard hero ${h.name} (${h.classId}) primary ${pri}=${h.stats[pri]} < max ${maxStat}`);
+        }
+        if (h.stats[pri] === 20) {
+          naturalLegCount++;
+          if (!h.isLegendary || !h.bonusFeat || !h.campFeats.includes(h.bonusFeat)) {
+            throw new Error(`Natural-20 hero ${h.name} must be promoted to Legendary with +1 Bonus Feat`);
+          }
+        } else {
+          standardNonLegCount++;
+          if (h.isLegendary) {
+            throw new Error(`Non-20 hero ${h.name} (${pri}=${h.stats[pri]}) must NOT be marked Legendary`);
+          }
+        }
+      }
+      if (naturalLegCount === 0 || standardNonLegCount === 0) {
+        throw new Error(`Expected both natural-20 Legendaries (${naturalLegCount}) and standard non-Legendaries (${standardNonLegCount})`);
+      }
+      console.log(
+        `5e ASI Schedule & Natural-20 Legendary Generation PASSED! (${naturalLegCount}/600 natural-20 Legendaries, ${standardNonLegCount} standard heroes)`,
+      );
     }
   }
 }

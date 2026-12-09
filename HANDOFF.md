@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 8.2 — Fix Corellon & Class Names Modal Z-Index + Full 5e Expansion (34 Feats, 13 Fighting Styles, 18 Skills + Expertise, 16 Races, 14 Backgrounds & 55 Spells)** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 8.3 — Strict D&D 5e Level-Up Progression (Rogue 10 ASI, 5e Next-Level Preview, Retroactive CON HP) + Natural-20 High-Rolled Legendary Generation** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
@@ -51,6 +51,17 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 8.3: Strict D&D 5e Level-Up Progression & Natural-20 Legendary Generation (`main`)
+- **Strict D&D 5e Level-Up Progression (`src/sim/characterGen.ts`, `src/screens/campfireScreen.ts`):**
+  - Updated `isAsiLevel` (and Lv.4+ generated mercs) to exact 5e class-level ASI milestones: **Class Levels 4, 8, 12** for all classes, plus **Fighter 6** and **Rogue 10** (multiclassing strictly follows individual class level).
+  - Added `previewNextLevelUnlocks` and `getNextAsiClassLevel` so the Level-Up Folio displays exact upcoming 5e HP gain, class/subclass milestones (Extra Attack, Fast Movement, Aura of Protection, Evasion, Indomitable, Brutal Critical, Spell Slot tiers), and whether the next class level grants an ASI/Feat or when the next ASI unlocks; hid the `ASI / Feat Drafts: 0` counter on non-ASI levels.
+  - Applied exact 5e minimum `+1` HP gain per level, retroactive CON HP scaling on half-feats (`spendLevelUpFeat`), and feat draft cleanup when multiple ASI points are pending.
+- **Natural-20 High-Rolled Legendaries & Standard Hero Stat Rolls (`src/sim/characterGen.ts`, `scripts/simSmoke.ts`):**
+  - Non-legendaries keep standard `4d6 drop lowest` arrays with their highest stat guaranteed in their class's primary stat (even after racial bonuses) without artificially high-rolling.
+  - Any naturally generated character sheet that rolls a **20** in their primary stat (before Lv.4+ ASIs) is automatically promoted to **Legendary** (`isLegendary = true`) with a natural epithet and **+1 extra Bonus Feat**.
+  - Named Legendary Recruits (`generateLegendaryHero`) now roll naturally high-rolled `4d6 drop lowest` sheets (`rollHighRolled4d6Array`, best-of-4 arrays), always have **20** in their primary stat, and keep their extra Bonus Feat.
+- **Verification:** `npm run typecheck`, `npm test` (including new 5e ASI + Natural-20 Legendary assertions), `npm run build`, and sim decoupling check all passed.
 
 ### 2026-12-09 — Milestone 8.2: Corellon & Class Names Modal Fix + Full 5e Mechanics Expansion (`main`)
 - **Fixed Corellon Subclass Picker & Class Names Modal Stacking (`src/screens/blessingScreen.ts`, `src/screens/mainMenuScreen.ts`):** Switched both modals from unstyled `.modal-backdrop` to `.center-modal-backdrop` with `z-index: 120` and `applyPaperSurface`, so Corellon's Subclass Mastery window renders cleanly in front of the boon cards and is fully interactable.

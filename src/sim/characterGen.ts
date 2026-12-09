@@ -778,10 +778,73 @@ export function roll4d6DropLowest(rng: SeededRng): number {
   return rolls[1] + rolls[2] + rolls[3];
 }
 
+/**
+ * Rolls multiple 6-stat 4d6-drop-lowest arrays and picks the highest-total array,
+ * producing an authentic, naturally high-rolled tabletop stat sheet for Legendaries.
+ */
+export function rollHighRolled4d6Array(rng: SeededRng, tries = 4): number[] {
+  let best: number[] = [];
+  let bestSum = -1;
+  for (let t = 0; t < Math.max(1, tries); t++) {
+    const arr = [
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+      roll4d6DropLowest(rng),
+    ];
+    const sum = arr.reduce((a, b) => a + b, 0);
+    if (sum > bestSum) {
+      bestSum = sum;
+      best = arr;
+    }
+  }
+  return best;
+}
+
 export function isAsiLevel(classId: AnyClassId, level: number): boolean {
   if (level === 4 || level === 8 || level === 12) return true;
   if (classId === 'fighter' && level === 6) return true;
+  if (classId === 'rogue' && level === 10) return true;
   return false;
+}
+
+export function getNextAsiClassLevel(classId: AnyClassId, currentClassLevel: number): number | null {
+  for (let lvl = currentClassLevel + 1; lvl <= 12; lvl++) {
+    if (isAsiLevel(classId, lvl)) return lvl;
+  }
+  return null;
+}
+
+const NATURAL_LEGENDARY_EPITHETS: string[] = [
+  'Fated Prodigy',
+  'Born Legend',
+  'Touched by Fortune',
+  'Natural Paragon',
+  'Once-in-a-Generation',
+];
+
+const CLASS_NATURAL_LEGENDARY_FEATS: Record<AnyClassId, string[]> = {
+  barbarian: ['Great Weapon Master', 'Tough', 'Sentinel', 'Savage Attacker', 'Crusher', 'Alert'],
+  bard: ['War Caster', 'Inspiring Leader', 'Fey Touched', 'Lucky', 'Alert', 'Skill Expert'],
+  cleric: ['War Caster', 'Heavy Armor Master', 'Resilient', 'Tough', 'Healer', 'Alert'],
+  druid: ['War Caster', 'Resilient', 'Fey Touched', 'Spell Sniper', 'Alert', 'Tough'],
+  fighter: ['Great Weapon Master', 'Sentinel', 'Polearm Master', 'Heavy Armor Master', 'Tough', 'Alert'],
+  monk: ['Mobile', 'Alert', 'Tough', 'Crusher', 'Sentinel', 'Lucky'],
+  paladin: ['Great Weapon Master', 'Sentinel', 'Shield Master', 'Tough', 'Inspiring Leader', 'War Caster'],
+  ranger: ['Sharpshooter', 'Crossbow Expert', 'Alert', 'Mobile', 'Piercer', 'Skulker'],
+  rogue: ['Alert', 'Sharpshooter', 'Skulker', 'Mobile', 'Lucky', 'Piercer'],
+  sorcerer: ['Metamagic Adept', 'War Caster', 'Elemental Adept', 'Spell Sniper', 'Fey Touched', 'Lucky'],
+  warlock: ['Spell Sniper', 'War Caster', 'Fey Touched', 'Lucky', 'Metamagic Adept', 'Alert'],
+  wizard: ['War Caster', 'Spell Sniper', 'Fey Touched', 'Alert', 'Elemental Adept', 'Lucky'],
+};
+
+function pickNaturalLegendaryFeat(classId: AnyClassId, rng: SeededRng): string {
+  const preferred = CLASS_NATURAL_LEGENDARY_FEATS[classId] ?? [];
+  const valid = preferred.filter((fid) => CAMP_FEAT_POOL.some((f) => f.id === fid));
+  const pool = valid.length > 0 ? valid : CAMP_FEAT_POOL.map((f) => f.id);
+  return pool[Math.floor(rng.chance() * pool.length)];
 }
 
 export function getHeroClassSummary(hero: HeroCharacter): string {
@@ -1180,6 +1243,7 @@ export function generateHero(
     forcedSubclass?: string | null;
     starterBelt?: boolean;
     forceOptimalPrimary?: boolean;
+    rollMode?: 'standard' | 'legendary';
   },
 ): HeroCharacter {
   const classId =
@@ -1197,14 +1261,17 @@ export function generateHero(
     moral: MORAL_AXES[Math.floor(rng.chance() * MORAL_AXES.length)],
   };
 
-  const rolled = [
-    roll4d6DropLowest(rng),
-    roll4d6DropLowest(rng),
-    roll4d6DropLowest(rng),
-    roll4d6DropLowest(rng),
-    roll4d6DropLowest(rng),
-    roll4d6DropLowest(rng),
-  ];
+  const isLegendaryRoll = opts.rollMode === 'legendary';
+  const rolled = isLegendaryRoll
+    ? rollHighRolled4d6Array(rng, 4)
+    : [
+        roll4d6DropLowest(rng),
+        roll4d6DropLowest(rng),
+        roll4d6DropLowest(rng),
+        roll4d6DropLowest(rng),
+        roll4d6DropLowest(rng),
+        roll4d6DropLowest(rng),
+      ];
 
   const keys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const stats = {} as Record<AbilityScore, number>;
@@ -1227,11 +1294,36 @@ export function generateHero(
     stats[k] = Math.min(20, stats[k] + (race.statBonuses[k] ?? 0));
   }
 
+  // Ensure the class's most relevant stat stays the hero's highest stat even after racial bonuses
+  let highestKey: AbilityScore = spec.primaryStat;
+  for (const k of keys) {
+    if (stats[k] > stats[highestKey]) {
+      highestKey = k;
+    }
+  }
+  if (highestKey !== spec.primaryStat) {
+    const tmp = stats[spec.primaryStat];
+    stats[spec.primaryStat] = stats[highestKey];
+    stats[highestKey] = tmp;
+  }
+
+  if (isLegendaryRoll) {
+    stats[spec.primaryStat] = 20;
+  }
+
+  // Natural 20 check BEFORE Level 4+ ASIs: any naturally generated sheet that rolls a 20 is Legendary (+1 Bonus Feat)
+  const naturalLegendary = !isLegendaryRoll && stats[spec.primaryStat] >= 20;
+  const naturalBonusFeat = naturalLegendary ? pickNaturalLegendaryFeat(classId, rng) : undefined;
+  const naturalEpithet = naturalLegendary
+    ? NATURAL_LEGENDARY_EPITHETS[Math.floor(rng.chance() * NATURAL_LEGENDARY_EPITHETS.length)]
+    : undefined;
+
   const level = Math.max(1, Math.min(12, opts.level));
   const asiCount =
     (level >= 4 ? 1 : 0) +
     (level >= 6 && classId === 'fighter' ? 1 : 0) +
     (level >= 8 ? 1 : 0) +
+    (level >= 10 && classId === 'rogue' ? 1 : 0) +
     (level >= 12 ? 1 : 0);
   for (let i = 0; i < asiCount; i++) {
     if (stats[spec.primaryStat] < 20) {
@@ -1295,7 +1387,7 @@ export function generateHero(
   const currentSlots = getSlotsForClassLevel(classId, level, subclassName);
   const classCharges = getDefaultClassCharges(classId, level, subclassName, stats.cha);
 
-  return {
+  const hero: HeroCharacter = {
     id: `${opts.idPrefix ?? 'hero'}_${nextGenId++}_${classId}`,
     name,
     raceId: race.id,
@@ -1315,7 +1407,7 @@ export function generateHero(
     pendingSpellDrafts: 0,
     draftedFeatIds: [],
     draftedSpellIds: [],
-    campFeats: [],
+    campFeats: naturalBonusFeat ? [naturalBonusFeat] : [],
     trimmedAbilityIds: [],
     stats,
     saveProfs: [...spec.saveProfs],
@@ -1343,13 +1435,27 @@ export function generateHero(
     stagedBuffs: [],
     alive: true,
     hireCostBasis: opts.hireCostBasis ?? 6 + level * 3,
+    isLegendary: naturalLegendary || undefined,
+    epithet: naturalEpithet,
+    signatureQuirk: naturalLegendary
+      ? 'Naturally rolled a 20 in their signature ability score.'
+      : undefined,
+    bonusFeat: naturalBonusFeat,
   };
+
+  if (naturalLegendary) {
+    const sheet = computeEffectiveSheet(hero);
+    hero.maxHp = sheet.maxHp;
+    hero.currentHp = sheet.maxHp;
+  }
+
+  return hero;
 }
 
 /**
  * Generates a named MTG-style Legendary Recruit with a distinct epithet, signature quirk,
- * 1 Bonus Feat above standard level progression, and their highest rolled ability score
- * guaranteed in their class's primary stat! Excluded from run-start starter parties.
+ * naturally high-rolled 4d6-drop-lowest stat sheet, guaranteed 20 in their class's primary stat,
+ * and 1 Bonus Feat above standard level progression! Excluded from run-start starter parties.
  */
 export function generateLegendaryHero(
   rng: SeededRng,
@@ -1375,6 +1481,7 @@ export function generateLegendaryHero(
     forcedSubclass: tpl.subclassName,
     starterBelt: false,
     forceOptimalPrimary: true,
+    rollMode: 'legendary',
   });
 
   h.isLegendary = true;
@@ -1385,21 +1492,8 @@ export function generateLegendaryHero(
   if (!h.campFeats.includes(tpl.bonusFeat)) {
     h.campFeats.push(tpl.bonusFeat);
   }
-  // Guarantee highest ability score sits in the class's primary stat (even after racial bonuses)
   const primary = CLASS_SPECS[h.classId].primaryStat;
-  const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-  let highestKey: AbilityScore = primary;
-  for (const k of statKeys) {
-    if (h.stats[k] > h.stats[highestKey]) {
-      highestKey = k;
-    }
-  }
-  if (highestKey !== primary) {
-    const tmp = h.stats[primary];
-    h.stats[primary] = h.stats[highestKey];
-    h.stats[highestKey] = tmp;
-  }
-  h.stats[primary] = Math.max(16, h.stats[primary]);
+  h.stats[primary] = 20;
   const sheet = computeEffectiveSheet(h);
   h.maxHp = sheet.maxHp;
   h.currentHp = sheet.maxHp;
@@ -1644,6 +1738,115 @@ export function draftSpellOptionsForHero(hero: HeroCharacter, rng: SeededRng): s
   return pool.slice(0, 3);
 }
 
+export interface NextLevelPreview {
+  nextTotalLevel: number;
+  nextClassId: AnyClassId;
+  nextClassLevel: number;
+  hpGain: number;
+  unlocks: string[];
+  grantsAsi: boolean;
+  nextAsiClassLevel: number | null;
+  grantsSpellDraft: boolean;
+}
+
+/**
+ * Previews exact D&D 5e unlocks for advancing a hero by 1 level (either in their primary class
+ * or via multiclassing), so the Level-Up Folio transparently shows class features vs. ASI levels.
+ */
+export function previewNextLevelUnlocks(
+  hero: HeroCharacter,
+  multiclassTarget?: AnyClassId,
+): NextLevelPreview {
+  const isMulticlassing =
+    Boolean(multiclassTarget) &&
+    multiclassTarget !== hero.classId &&
+    (!hero.secondaryClassId || hero.secondaryClassId === multiclassTarget);
+  const nextClassId: AnyClassId =
+    isMulticlassing && multiclassTarget ? multiclassTarget : hero.classId;
+  const nextTotalLevel = Math.min(12, hero.level + 1);
+  const primaryLvl = hero.primaryClassLevel ?? hero.level - (hero.secondaryClassLevel ?? 0);
+  const nextClassLevel = isMulticlassing
+    ? (hero.secondaryClassLevel ?? 0) + 1
+    : primaryLvl + 1;
+  const spec = CLASS_SPECS[nextClassId];
+  const race = RACES[hero.raceId];
+  const hpGain = Math.max(1, spec.hpPerLvl + mod(hero.stats.con) + race.bonusHpPerLevel);
+  const unlocks: string[] = [];
+
+  if (isMulticlassing && nextClassLevel === 1) {
+    unlocks.push(`Multiclass Dip: ${nextClassId.charAt(0).toUpperCase() + nextClassId.slice(1)} Lv.1 Proficiencies & Features`);
+  }
+  if (!isMulticlassing && nextClassLevel >= 3 && !hero.subclassName) {
+    unlocks.push('Subclass Specialization Unlock');
+  }
+  if (nextTotalLevel === 5) unlocks.push('+3 Proficiency Bonus & Cantrip Scaling');
+  if (nextTotalLevel === 9) unlocks.push('+4 Proficiency Bonus');
+  if (nextTotalLevel === 11) unlocks.push('Master Cantrip Scaling');
+
+  if (nextClassLevel === 5 && ['fighter', 'barbarian', 'paladin', 'ranger', 'monk'].includes(nextClassId)) {
+    unlocks.push('Extra Attack (2× strikes/action)');
+  }
+  if (
+    nextClassLevel === 6 &&
+    !isMulticlassing &&
+    (hero.subclassName === 'College of Valor' ||
+      hero.subclassName === 'College of Swords' ||
+      hero.subclassName === 'Bladesinging')
+  ) {
+    unlocks.push('Extra Attack (2× strikes/action)');
+  }
+  if (nextClassLevel === 11 && nextClassId === 'fighter') unlocks.push('Extra Attack (3× strikes/action)');
+  if (nextClassLevel === 5 && nextClassId === 'barbarian') unlocks.push('Fast Movement (+10 ft Speed)');
+  if (nextClassLevel === 9 && nextClassId === 'barbarian') unlocks.push('Brutal Critical');
+  if (nextClassLevel === 6 && nextClassId === 'paladin') unlocks.push('Aura of Protection');
+  if (nextClassLevel === 9 && nextClassId === 'fighter') unlocks.push('Indomitable');
+  if (nextClassLevel === 5 && nextClassId === 'rogue') unlocks.push('Uncanny Dodge & 3d6 Sneak Attack');
+  if (nextClassLevel === 7 && nextClassId === 'rogue') unlocks.push('Evasion & 4d6 Sneak Attack');
+  if (nextClassLevel === 7 && nextClassId === 'monk') unlocks.push('Evasion');
+  if (nextClassLevel === 9 && nextClassId === 'rogue') unlocks.push('5d6 Sneak Attack');
+  if (nextClassLevel === 11 && nextClassId === 'rogue') unlocks.push('6d6 Sneak Attack');
+
+  const grantsAsi = isAsiLevel(nextClassId, nextClassLevel);
+  if (grantsAsi) {
+    unlocks.push('Ability Score Improvement (+2 / +1+1) or 1-of-3 Feat');
+  }
+
+  const prevMaxSlot = getMaxCastableSlotLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
+  const nextMaxSlot = getMaxCastableSlotLevel(
+    hero.classId,
+    nextTotalLevel,
+    hero.subclassName,
+    isMulticlassing ? nextClassId : hero.secondaryClassId,
+    isMulticlassing ? nextClassLevel : (hero.secondaryClassLevel ?? 0),
+  );
+  if (nextMaxSlot > prevMaxSlot) {
+    unlocks.push(`Unlocks Level ${nextMaxSlot} Spell Slots`);
+  }
+
+  const grantsSpellDraft =
+    isHeroCaster(hero) || (isMulticlassing && CLASS_SPECS[nextClassId].casterType !== 'none');
+  if (grantsSpellDraft) {
+    unlocks.push('Spellbook Scroll Draft (+1 Spell)');
+  }
+
+  return {
+    nextTotalLevel,
+    nextClassId,
+    nextClassLevel,
+    hpGain,
+    unlocks,
+    grantsAsi,
+    nextAsiClassLevel: getNextAsiClassLevel(nextClassId, nextClassLevel),
+    grantsSpellDraft,
+  };
+}
+
 /**
  * Interactive single-level advancement used inside the Camp/Town Level-Up Folio.
  * Supports advancing the primary class OR multiclassing into a second 5e class starting at the first Town visit!
@@ -1679,6 +1882,14 @@ export function applyInteractiveLevelUp(
   if (hero.primaryClassLevel === undefined) {
     hero.primaryClassLevel = hero.level - (hero.secondaryClassLevel ?? 0);
   }
+
+  const prevMaxSlot = getMaxCastableSlotLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
 
   hero.level = Math.min(12, hero.level + 1);
   if (hero.pendingRestLevels > 0) hero.pendingRestLevels -= 1;
@@ -1736,7 +1947,8 @@ export function applyInteractiveLevelUp(
     }
   }
 
-  const lvlHp = Math.max(3, spec.hpPerLvl + conMod + race.bonusHpPerLevel);
+  // Exact D&D 5e fixed HP gain per level (minimum +1 HP per level)
+  const lvlHp = Math.max(1, spec.hpPerLvl + conMod + race.bonusHpPerLevel);
   hero.baseMaxHp += lvlHp;
 
   if (hero.level === 5) autoUnlocks.push('+3 Proficiency Bonus & Cantrip Scaling');
@@ -1748,15 +1960,43 @@ export function applyInteractiveLevelUp(
   ) {
     autoUnlocks.push('Extra Attack (2x strikes/action)');
   }
+  if (
+    classLvl === 6 &&
+    !isMulticlassing &&
+    (hero.subclassName === 'College of Valor' ||
+      hero.subclassName === 'College of Swords' ||
+      hero.subclassName === 'Bladesinging')
+  ) {
+    autoUnlocks.push('Extra Attack (2x strikes/action)');
+  }
   if (classLvl === 11 && activeClassId === 'fighter') {
     autoUnlocks.push('Extra Attack (3x strikes/action)');
   }
+  if (classLvl === 5 && activeClassId === 'barbarian') {
+    hero.speedFt += 10;
+    autoUnlocks.push('Fast Movement (+10 ft Speed)');
+  }
+  if (classLvl === 9 && activeClassId === 'barbarian') autoUnlocks.push('Brutal Critical');
+  if (classLvl === 6 && activeClassId === 'paladin') autoUnlocks.push('Aura of Protection');
+  if (classLvl === 9 && activeClassId === 'fighter') autoUnlocks.push('Indomitable');
   if (classLvl === 5 && activeClassId === 'rogue') {
     autoUnlocks.push('Uncanny Dodge & 3d6 Sneak Attack');
   }
-  if (classLvl === 7 && activeClassId === 'rogue') autoUnlocks.push('4d6 Sneak Attack');
+  if (classLvl === 7 && activeClassId === 'rogue') autoUnlocks.push('Evasion & 4d6 Sneak Attack');
+  if (classLvl === 7 && activeClassId === 'monk') autoUnlocks.push('Evasion');
   if (classLvl === 9 && activeClassId === 'rogue') autoUnlocks.push('5d6 Sneak Attack');
   if (classLvl === 11 && activeClassId === 'rogue') autoUnlocks.push('6d6 Sneak Attack');
+
+  const newMaxSlot = getMaxCastableSlotLevel(
+    hero.classId,
+    hero.level,
+    hero.subclassName,
+    hero.secondaryClassId,
+    hero.secondaryClassLevel ?? 0,
+  );
+  if (newMaxSlot > prevMaxSlot) {
+    autoUnlocks.push(`Unlocked Level ${newMaxSlot} Spell Slots`);
+  }
 
   let gainedAsi = false;
   if (isAsiLevel(activeClassId, classLvl)) {
@@ -1859,7 +2099,9 @@ export function spendLevelUpFeat(
   blessings: BlessingId[] = [],
 ): boolean {
   if (hero.levelUpPoints <= 0 || hero.campFeats.includes(featId)) return false;
+  const prevConMod = mod(hero.stats.con);
   hero.campFeats.push(featId);
+  hero.draftedFeatIds = hero.draftedFeatIds.filter((id) => id !== featId);
   hero.levelUpPoints -= 1;
   const bump = (stat: AbilityScore) => {
     if (hero.stats[stat] < 20) hero.stats[stat] += 1;
@@ -1899,6 +2141,10 @@ export function spendLevelUpFeat(
     if (nextSkill) hero.skills.push(nextSkill);
     const nextExp = hero.skills.find((s) => !hero.expertise!.includes(s));
     if (nextExp) hero.expertise.push(nextExp);
+  }
+  const newConMod = mod(hero.stats.con);
+  if (newConMod > prevConMod) {
+    hero.baseMaxHp += (newConMod - prevConMod) * hero.level;
   }
   const prevMax = hero.maxHp;
   const sheet = computeEffectiveSheet(hero, blessings);

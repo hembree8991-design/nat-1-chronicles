@@ -26,6 +26,7 @@ import {
   getSubclassTooltip,
   isHeroCaster,
   learnDraftedSpell,
+  previewNextLevelUnlocks,
   setHeroAiBias,
   spendAsiSplit,
   spendLevelUpFeat,
@@ -593,13 +594,28 @@ export class CampfireScreen implements Screen {
       ? [h.secondaryClassId]
       : ALL_CLASS_IDS.filter((cid) => cid !== h.classId);
 
+    const primaryPreview = pendLvls > 0 ? previewNextLevelUnlocks(h) : null;
+    const primaryAsiNote = primaryPreview
+      ? primaryPreview.grantsAsi
+        ? '<strong>5e ASI / Feat Level!</strong>'
+        : primaryPreview.nextAsiClassLevel
+          ? `No ASI this level (next ${h.classId.toUpperCase()} ASI at Class Lv.${primaryPreview.nextAsiClassLevel})`
+          : 'No further ASI levels'
+      : '';
+    const primaryPreviewText = primaryPreview
+      ? `+${primaryPreview.hpGain} Max HP${primaryPreview.unlocks.length > 0 ? ` · ${primaryPreview.unlocks.join(' · ')}` : ''} · ${primaryAsiNote}`
+      : '';
+
     const pendingLevelHtml =
       pendLvls > 0
         ? `
       <div class="folio-panel-box" style="background:rgba(160,108,24,0.1);">
         <div class="folio-section-label">Pending Level-Up (${pendLvls} Available) — Advance Primary Class or Multiclass</div>
-        <div style="font-size:14px; color:var(--ink-muted); margin-bottom:8px;">
-          Starting at your first Town visit, you may advance in your primary class OR <strong>Multiclass</strong> into a second D&amp;D 5e class to gain its Hit Die, proficiencies, class features, and spellcasting!
+        <div style="font-size:13.5px; color:var(--ink-muted); margin-bottom:6px;">
+          <strong>Next ${h.classId.toUpperCase()} Level (Class Lv.${primaryPreview?.nextClassLevel ?? h.level + 1}):</strong> ${primaryPreviewText}
+        </div>
+        <div style="font-size:13px; color:var(--ink-muted); margin-bottom:8px;">
+          D&amp;D 5e Rules: Ability Score Improvements / Feats unlock strictly at <strong>Class Levels 4, 8, 12</strong> (<strong>Fighter 6</strong>, <strong>Rogue 10</strong>) — multiclassing follows individual class level.
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
           <button type="button" id="lf-adv-primary" class="retro-btn primary">
@@ -641,7 +657,7 @@ export class CampfireScreen implements Screen {
         <span><strong>AC:</strong> ${sheet.ac}</span>
         <span><strong>Proficiency:</strong> +${sheet.profBonus}</span>
         <span><strong>Spell DC:</strong> ${sheet.spellSaveDc}</span>
-        <span><strong>ASI / Feat Drafts:</strong> ${h.levelUpPoints}</span>
+        ${h.levelUpPoints > 0 ? `<span><strong>ASI / Feat Drafts:</strong> ${h.levelUpPoints}</span>` : ''}
         ${isHeroCaster(h) ? `<span><strong>Spell Scrolls:</strong> ${h.pendingSpellDrafts}</span>` : ''}
       </div>
 
@@ -649,7 +665,7 @@ export class CampfireScreen implements Screen {
         h.levelUpPoints > 0
           ? `
         <div class="folio-panel-box">
-          <div class="folio-section-label">ASI / Feat Draft (Levels 4, 6 Fighter, 8, 12) — ${h.levelUpPoints} Remaining</div>
+          <div class="folio-section-label">Ability Score Improvement / Feat (5e Class Levels 4, 8, 12 · Fighter 6 · Rogue 10) — ${h.levelUpPoints} Remaining</div>
           <div style="font-size:14px; color:var(--ink-muted); margin-bottom:6px;">
             Choose <strong>+2 to one stat</strong>, <strong>+1 / +1 to two stats</strong>${this.splitStatA ? ` (picked +1 ${this.splitStatA.toUpperCase()} — pick 2nd stat!)` : ''}, or draft <strong>1 of 3 D&amp;D Feats</strong>:
           </div>
