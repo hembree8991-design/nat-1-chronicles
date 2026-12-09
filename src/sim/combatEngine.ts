@@ -482,6 +482,28 @@ export class CombatEngine {
       });
     }
 
+    // Inspiring Leader feat: grant all conscious heroes (Level + CHA mod) Temp HP at battle start
+    for (const leader of this.units) {
+      if (leader.team === 'hero' && !leader.isShadowDecoy && isConscious(leader) && leader.feats?.includes('Inspiring Leader')) {
+        const lvlMatch = /Lvl\s+(\d+)/i.exec(leader.classOrKind);
+        const lvl = lvlMatch ? Number(lvlMatch[1]) : 3;
+        const thp = Math.max(3, lvl + Math.max(1, mod(leader.stats.cha)));
+        for (const ally of this.units) {
+          if (ally.team === 'hero' && isConscious(ally)) {
+            ally.tempHp = Math.max(ally.tempHp ?? 0, thp);
+          }
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: leader.id,
+          team: leader.team,
+          text: `INSPIRING LEADER (+${thp} THP)`,
+          style: 'gold',
+        });
+      }
+    }
+
     // Tiamat's Five-Headed Avarice: if fewer than 4 conscious heroes enter battle, -20% Max HP
     if (this.hasBlessing('tiamat_five_heads')) {
       const consciousHeroes = this.units.filter((u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u));
@@ -3237,6 +3259,83 @@ export class CombatEngine {
       target.pos.y = clamp(target.pos.y + (dy / d) * 5, -20, 20);
     }
 
+    // Fighting Style & Feat & Skill & Racial on-hit hooks
+    if (isConscious(target)) {
+      const feats = attacker.feats ?? [];
+      if (!isRangedOrFinesseOrSpell) {
+        if (
+          attacker.fightingStyle === 'Two-Weapon Fighting' ||
+          attacker.fightingStyle === 'Unarmed Fighting' ||
+          attacker.fightingStyle === 'Superior Technique'
+        ) {
+          this.applyDamage(attacker, target, this.rng.d(4), 'slashing', false, attacker.fightingStyle);
+        }
+        if (feats.includes('Dual Wielder') && isConscious(target)) {
+          this.applyDamage(attacker, target, this.rng.d(6), 'slashing', false, 'Dual Wielder');
+        }
+        if (feats.includes('Savage Attacker') && isConscious(target)) {
+          this.applyDamage(attacker, target, this.rng.d(4), 'slashing', false, 'Savage Attacker');
+        }
+        if (feats.includes('Tavern Brawler') && isConscious(target)) {
+          this.applyDamage(attacker, target, this.rng.d(4), 'bludgeoning', false, 'Tavern Brawler');
+        }
+        if (feats.includes('Crusher') && isConscious(target)) {
+          const dx = target.pos.x - attacker.pos.x;
+          const dy = target.pos.y - attacker.pos.y;
+          const d = Math.hypot(dx, dy) || 1;
+          target.pos.x = clamp(target.pos.x + (dx / d) * 5, -42, 42);
+          target.pos.y = clamp(target.pos.y + (dy / d) * 5, -20, 20);
+        }
+        if (feats.includes('Slasher') && isConscious(target)) {
+          this.addStatus(target, 'restrained', attacker.id, 3);
+        }
+        if (feats.includes('Shield Master') && isConscious(target) && this.rng.chance() < 0.25) {
+          this.addStatus(target, 'prone', attacker.id, 3);
+        }
+      } else {
+        if (feats.includes('Elemental Adept') && isConscious(target)) {
+          this.applyDamage(attacker, target, this.rng.d(6), 'fire', false, 'Elemental Adept');
+        }
+        if (feats.includes('Telekinetic') && isConscious(target)) {
+          const dx = target.pos.x - attacker.pos.x;
+          const dy = target.pos.y - attacker.pos.y;
+          const d = Math.hypot(dx, dy) || 1;
+          target.pos.x = clamp(target.pos.x + (dx / d) * 5, -42, 42);
+          target.pos.y = clamp(target.pos.y + (dy / d) * 5, -20, 20);
+        }
+      }
+
+      if (feats.includes('Gift of the Chromatic Dragon') && isConscious(target)) {
+        this.applyDamage(attacker, target, this.rng.d(4), 'lightning', false, 'Chromatic Infusion');
+      }
+      if (isCrit && feats.includes('Piercer') && isConscious(target)) {
+        this.applyDamage(attacker, target, this.rng.d(8), 'piercing', true, 'Piercer Crit');
+      }
+      if (
+        feats.includes('Mage Slayer') &&
+        isConscious(target) &&
+        target.abilities.some((a) => a.kind === 'spell')
+      ) {
+        this.applyDamage(attacker, target, this.rng.d(6), 'force', false, 'Mage Slayer');
+      }
+      // Opening-strike triggers (first action of combat)
+      if ((attacker.actionsThisFight ?? 0) <= 1 && isConscious(target)) {
+        if (feats.includes('Shadow Touched')) {
+          this.applyDamage(attacker, target, this.rng.d(6), 'necrotic', false, 'Shadow Touched');
+        }
+        if (feats.includes('Skulker') && isConscious(target)) {
+          this.applyDamage(attacker, target, this.rng.d(6), 'piercing', false, 'Skulker Ambush');
+        }
+        if (attacker.skills?.includes('stealth') && isConscious(target)) {
+          const stealthDie = attacker.expertise?.includes('stealth') ? 6 : 4;
+          this.applyDamage(attacker, target, this.rng.d(stealthDie), 'piercing', false, 'Stealth Ambush');
+        }
+        if (attacker.raceId === 'dragonborn' && isConscious(target)) {
+          this.applyDamage(attacker, target, this.rng.roll('2d6').total, 'fire', false, 'Dragonborn Breath');
+        }
+      }
+    }
+
     // Tiamat's Fivefold Tithe: cycling +1d4 elemental (Fire/Cold/Lightning/Acid/Poison)
     if (this.hasBlessing('tiamat_five_heads') && isConscious(target)) {
       const elems: DamageType[] = ['fire', 'cold', 'lightning', 'acid', 'poison'];
@@ -3588,6 +3687,22 @@ export class CombatEngine {
       }
 
       if (target.team === 'hero') {
+        // Half-Orc Relentless Endurance: once per fight, drop to 1 HP instead of 0 HP
+        if (target.raceId === 'half_orc' && !target.relentlessEnduranceUsed) {
+          target.relentlessEnduranceUsed = true;
+          target.hp = 1;
+          target.state = 'idle';
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: target.id,
+            team: target.team,
+            text: 'RELENTLESS ENDURANCE!',
+            style: 'gold',
+          });
+          return;
+        }
+
         // Lathander's Dawn Rebirth: once per fight per hero, dropping to 0 HP revives at 25% HP and blasts foes within 15 ft for 1d8 Radiant!
         if (this.hasBlessing('lathander_dawn_rebirth') && !target.lathanderRebirthUsed) {
           target.lathanderRebirthUsed = true;
@@ -3859,6 +3974,15 @@ export class CombatEngine {
 
   private applyHealing(source: Unit, target: Unit, amount: number, spellName: string): void {
     if (target.state === 'dead') return;
+    if (source.team === 'hero') {
+      if (source.feats?.includes('Healer')) amount += 4;
+      if (source.skills?.includes('medicine')) {
+        amount += source.expertise?.includes('medicine') ? 4 : 2;
+      }
+    }
+    if (target.team === 'hero' && target.feats?.includes('Durable')) {
+      amount = Math.ceil(amount * 1.2);
+    }
     if (source.team === 'hero' && this.hasBlessing('blessing_mercy')) {
       amount = Math.ceil(amount * 1.3);
     }

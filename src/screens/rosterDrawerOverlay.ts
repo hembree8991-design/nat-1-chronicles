@@ -2,6 +2,7 @@ import { alignmentLabel, alignmentSummary } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
 import { BLESSINGS } from '../data/blessings.ts';
 import { RACES } from '../data/races.ts';
+import { SKILLS } from '../data/skills.ts';
 import { SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Overlay, Router } from '../app/router.ts';
@@ -421,6 +422,19 @@ export class RosterDrawerOverlay implements Overlay {
       })
       .join('<span class="paper-sep">, </span>');
 
+    const skillsHtml = (h.skills ?? [])
+      .map((sid) => {
+        const sd = SKILLS[sid];
+        if (!sd) return '';
+        const isExp = h.expertise?.includes(sid) ?? false;
+        const totalMod = mod(sheet.stats[sd.ability]) + sheet.profBonus * (isExp ? 2 : 1);
+        const sign = totalMod >= 0 ? `+${totalMod}` : `${totalMod}`;
+        const tip = escAttr(`${sd.summary}${isExp ? ' (Expertise: 2× Proficiency Bonus!)' : ''}`);
+        return `<span class="pencil-word has-tip" data-tip-title="${escAttr(`${sd.name} (${sd.ability.toUpperCase()}) ${sign}`)}" data-tip="${tip}">${isExp ? '★ ' : ''}${sd.name} ${sign}</span>`;
+      })
+      .filter(Boolean)
+      .join('<span class="paper-sep">, </span>');
+
     const oddsLinesHtml = odds.action
       .slice(0, 4)
       .map((o) => {
@@ -565,6 +579,14 @@ export class RosterDrawerOverlay implements Overlay {
             <div class="paper-field-lbl">SPELLS &amp; CANTRIPS (HOVER FOR SOURCE &amp; RULES)</div>
             <div class="pencil-text paper-inline-list">${spellEntriesHtml || '<span class="paper-empty-note">None prepared</span>'}</div>
           </div>
+          ${
+            skillsHtml
+              ? `<div class="paper-ruled-block">
+                   <div class="paper-field-lbl">SKILLS (★ = EXPERTISE)</div>
+                   <div class="pencil-text paper-inline-list">${skillsHtml}</div>
+                 </div>`
+              : ''
+          }
           <div class="paper-ruled-block">
             <div class="paper-field-lbl">PROFICIENCIES</div>
             <div class="pencil-text paper-inline-list">${profsHtml}</div>

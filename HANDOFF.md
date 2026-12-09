@@ -14,7 +14,7 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 8.1 — Rename to *Auto Party*, Minimal Title & Act Map Screens, Remove Redundant `[I] Character Sheet & Items` Button & Default-Hidden Combat Log** *(pushed to `main`)* |
+| **Current Milestone** | **Milestone 8.2 — Fix Corellon & Class Names Modal Z-Index + Full 5e Expansion (34 Feats, 13 Fighting Styles, 18 Skills + Expertise, 16 Races, 14 Backgrounds & 55 Spells)** *(pushed to `main`)* |
 | **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
@@ -51,6 +51,15 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 8.2: Corellon & Class Names Modal Fix + Full 5e Mechanics Expansion (`main`)
+- **Fixed Corellon Subclass Picker & Class Names Modal Stacking (`src/screens/blessingScreen.ts`, `src/screens/mainMenuScreen.ts`):** Switched both modals from unstyled `.modal-backdrop` to `.center-modal-backdrop` with `z-index: 120` and `applyPaperSurface`, so Corellon's Subclass Mastery window renders cleanly in front of the boon cards and is fully interactable.
+- **34 Official 5e Feats (`src/sim/characterGen.ts`, `src/sim/combatEngine.ts`):** Expanded `CAMP_FEAT_POOL` from 10 to **34** feats (adding `Polearm Master`, `Crossbow Expert`, `Mobile`, `Shield Master`, `Dual Wielder`, `Mage Slayer`, `Savage Attacker`, `Elemental Adept`, `Fey Touched`, `Shadow Touched`, `Crusher`, `Piercer`, `Slasher`, `Inspiring Leader`, `Healer`, `Metamagic Adept`, `Telekinetic`, `Skill Expert`, `Skulker`, `Medium Armor Master`, `Durable`, `Defensive Duelist`, `Tavern Brawler`, `Gift of the Chromatic Dragon`) with full half-feat stat bumps, sheet stats, and active combat hooks.
+- **13 Official 5e Fighting Styles (`src/sim/characterGen.ts`, `src/sim/combatEngine.ts`):** Expanded `FIGHTING_STYLES` from 4 to **13** (`Two-Weapon Fighting`, `Protection`, `Interception`, `Blind Fighting`, `Thrown Weapon Fighting`, `Unarmed Fighting`, `Blessed Warrior`, `Druidic Warrior`, `Superior Technique`, plus College of Swords Bard support).
+- **Full 18-Skill 5e System + Expertise (`src/data/skills.ts`, `src/sim/characterGen.ts`, `src/sim/eventResolver.ts`, `src/sim/combatEngine.ts`, `src/screens/rosterDrawerOverlay.ts`):** Added all 18 5e skills, class + background + racial skill picks, Rogue/Bard/Ranger/Skill Expert Expertise (`2× prof`), Character Sheet display (`SKILLS (★ = EXPERTISE)`), `?` Event skill check bonuses, and combat hooks (`Perception` init, `Stealth` ambush, `Medicine` healing).
+- **16 Official 5e Races (`src/data/races.ts`, `src/sim/combatEngine.ts`):** Expanded `RACES` from 8 to **16** (adding `Drow`, `Dragonborn`, `Half-Elf`, `Rock Gnome`, `Goliath`, `Aasimar`, `Tabaxi`, `Warforged`) with racial resistances, Half-Orc Relentless Endurance, Dragonborn opening breath burst, and skill/save/AC bonuses.
+- **14 Official 5e Backgrounds (`src/data/backgrounds.ts`):** Expanded `BACKGROUNDS` from 7 to **14** (adding `Folk Hero`, `Guild Artisan`, `Hermit`, `Entertainer`, `Sailor`, `Urchin`, `Haunted One`).
+- **55 Spells + Thunder Damage (`src/data/spells.ts`, `src/sim/types.ts`):** Added 14 iconic 5e combat spells (`Chill Touch`, `Toll the Dead`, `Booming Blade`, `Chromatic Orb`, `Faerie Fire`, `Thunderwave`, `Scorching Ray`, `Mirror Image`, `Blindness / Deafness`, `Lightning Bolt`, `Slow`, `Blight`, `Ice Storm`, `Disintegrate`) and `'thunder'` to `DamageType`.
 
 ### 2026-12-09 — Milestone 8.1: Rename to *Auto Party*, Minimal Title & Act Map Screens, Default-Hidden Combat Log (`main`)
 - **Renamed Game to *Auto Party* (`index.html`, `src/app/config.ts`):** Updated document `<title>` and `GAME_TITLE` to `Auto Party`.

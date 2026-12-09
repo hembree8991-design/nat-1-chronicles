@@ -298,13 +298,14 @@ export class MainMenuScreen implements Screen {
     const saved = meta.customClassNames ?? {};
 
     const backdrop = document.createElement('div');
-    backdrop.className = 'modal-backdrop';
+    backdrop.className = 'center-modal-backdrop';
+    backdrop.style.zIndex = '120';
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) this.hideClassNamesModal();
     });
 
     const card = document.createElement('div');
-    card.className = 'modal-card parchment paper-surface';
+    card.className = 'parchment-card parchment paper-surface';
     card.style.maxWidth = '640px';
     card.style.width = '94vw';
     card.style.maxHeight = '86vh';

@@ -9,6 +9,7 @@ import {
   type GearItemDef,
 } from '../data/items.ts';
 import { HERO_QUIRKS } from '../data/quirks.ts';
+import { getSkillsForAbility, normalizeSkillId } from '../data/skills.ts';
 import { SPELLS } from '../data/spells.ts';
 import {
   CAMP_FEAT_POOL,
@@ -49,14 +50,25 @@ export interface EventResolutionResult {
 function findBestHeroForAbility(
   party: HeroCharacter[],
   ability: AbilityScore,
+  skillLabel?: string,
 ): { hero: HeroCharacter; bonus: number } | null {
   const living = party.filter((h) => h.alive);
   if (living.length === 0) return null;
+  const targetSkill = skillLabel ? normalizeSkillId(skillLabel) : null;
+  const abilitySkills = getSkillsForAbility(ability);
   let best = living[0];
   let bestBonus = -99;
   for (const h of living) {
     const sheet = computeEffectiveSheet(h);
-    const prof = h.saveProfs.includes(ability) ? sheet.profBonus : 0;
+    let prof = 0;
+    if (targetSkill && h.skills?.includes(targetSkill)) {
+      prof = h.expertise?.includes(targetSkill) ? sheet.profBonus * 2 : sheet.profBonus;
+    } else if (!targetSkill && h.skills && h.skills.some((s) => abilitySkills.includes(s))) {
+      const hasExp = h.expertise?.some((s) => abilitySkills.includes(s));
+      prof = hasExp ? sheet.profBonus * 2 : sheet.profBonus;
+    } else if (h.saveProfs.includes(ability)) {
+      prof = sheet.profBonus;
+    }
     const b = mod(sheet.stats[ability]) + prof;
     if (b > bestBonus) {
       bestBonus = b;
@@ -263,7 +275,7 @@ export function resolveDungeonEventChoice(
       autoPassed = true;
       heroName = autoHero.name;
     } else {
-      const best = findBestHeroForAbility(run.activeParty, choice.checkAbility);
+      const best = findBestHeroForAbility(run.activeParty, choice.checkAbility, choice.skillLabel);
       heroName = best?.hero.name ?? 'Party';
       bonus = best?.bonus ?? 0;
       roll = rng.d(20);

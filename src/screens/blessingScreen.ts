@@ -12,6 +12,7 @@ import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import { applyPaperSurface } from '../ui/paperTheme.ts';
 import {
   ALL_CLASS_IDS,
   CAMP_FEAT_POOL,
@@ -288,17 +289,19 @@ export class BlessingScreen implements Screen {
   private openCorellonSubclassModal(run: RunState, blessing: BlessingDef): void {
     this.closeModal();
     const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
+    modal.className = 'center-modal-backdrop';
+    modal.style.zIndex = '120';
     modal.addEventListener('click', (e) => {
       if (e.target === modal) this.closeModal();
     });
 
     const card = document.createElement('div');
-    card.className = 'modal-card parchment';
+    card.className = 'parchment-card parchment paper-surface';
     card.style.maxWidth = '680px';
     card.style.width = '94vw';
     card.style.maxHeight = '86vh';
     card.style.overflowY = 'auto';
+    applyPaperSurface(card);
 
     const picks = new Map<string, string>();
     for (const h of run.activeParty) {

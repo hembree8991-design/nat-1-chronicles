@@ -24,7 +24,8 @@ export type DamageType =
   | 'necrotic'
   | 'radiant'
   | 'psychic'
-  | 'force';
+  | 'force'
+  | 'thunder';
 
 export type Team = 'hero' | 'enemy';
 
@@ -321,6 +322,10 @@ export interface Unit {
   quirks?: string[];
   subclassFirstHitUsed?: boolean;
   bahamutSwapUsed?: boolean;
+  raceId?: string;
+  skills?: string[];
+  expertise?: string[];
+  relentlessEnduranceUsed?: boolean;
 }
 
 export interface Summon {

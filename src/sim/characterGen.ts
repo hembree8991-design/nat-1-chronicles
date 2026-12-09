@@ -10,6 +10,12 @@ import {
 } from '../data/items.ts';
 import { RACES, RACE_LIST, type RaceId } from '../data/races.ts';
 import type { HeroQuirkId } from '../data/quirks.ts';
+import {
+  ALL_SKILL_IDS,
+  CLASS_SKILL_CONFIG,
+  normalizeSkillId,
+  type SkillId,
+} from '../data/skills.ts';
 import { CLASS_SPELL_LISTS, SPELLS } from '../data/spells.ts';
 import {
   CLASS_SUBCLASSES_MAP,
@@ -308,18 +314,113 @@ export const FIGHTING_STYLES: Array<{ id: string; label: string; summary: string
   { id: 'Archery', label: 'Archery', summary: '+2 attack bonus with ranged weapons.' },
   { id: 'Defense', label: 'Defense', summary: '+1 AC while wearing armor.' },
   { id: 'Great Weapon Fighting', label: 'Great Weapon Fighting', summary: '+2 melee damage & expanded martial strike power.' },
+  { id: 'Two-Weapon Fighting', label: 'Two-Weapon Fighting', summary: '+1d4 off-hand weapon damage on every melee hit.' },
+  { id: 'Protection', label: 'Protection', summary: '+1 AC & imposes Disadvantage on enemy attacks near you.' },
+  { id: 'Interception', label: 'Interception', summary: 'Reduces incoming physical damage by 2 & bolsters frontline defense.' },
+  { id: 'Blind Fighting', label: 'Blind Fighting', summary: '+1 melee attack, +2 Initiative & ignores Invisibility/blindness penalties.' },
+  { id: 'Thrown Weapon Fighting', label: 'Thrown Weapon Fighting', summary: '+2 ranged & thrown weapon damage.' },
+  { id: 'Unarmed Fighting', label: 'Unarmed Fighting', summary: '+1d4 unarmed brawl damage on melee hits & +1 Athletics/grapple power.' },
+  { id: 'Blessed Warrior', label: 'Blessed Warrior', summary: '+1 Spell Save DC & learns Sacred Flame / Guidance cantrips.' },
+  { id: 'Druidic Warrior', label: 'Druidic Warrior', summary: '+1 Spell Save DC & learns Thorn Whip / Guidance cantrips.' },
+  { id: 'Superior Technique', label: 'Superior Technique', summary: '+1 attack, +1d4 maneuver bonus damage on melee hits & +1 Initiative.' },
 ];
 
 export const CLASS_FIGHTING_STYLES: Partial<Record<AnyClassId, string[]>> = {
-  fighter: ['Dueling', 'Archery', 'Defense', 'Great Weapon Fighting'],
-  paladin: ['Dueling', 'Defense', 'Great Weapon Fighting'],
-  ranger: ['Archery', 'Dueling', 'Defense'],
+  fighter: [
+    'Dueling',
+    'Archery',
+    'Defense',
+    'Great Weapon Fighting',
+    'Two-Weapon Fighting',
+    'Protection',
+    'Interception',
+    'Blind Fighting',
+    'Thrown Weapon Fighting',
+    'Unarmed Fighting',
+    'Superior Technique',
+  ],
+  paladin: [
+    'Dueling',
+    'Defense',
+    'Great Weapon Fighting',
+    'Protection',
+    'Interception',
+    'Blind Fighting',
+    'Blessed Warrior',
+  ],
+  ranger: [
+    'Archery',
+    'Dueling',
+    'Defense',
+    'Two-Weapon Fighting',
+    'Blind Fighting',
+    'Thrown Weapon Fighting',
+    'Druidic Warrior',
+  ],
+  bard: ['Dueling', 'Two-Weapon Fighting'],
 };
 
 function pickFightingStyleForClass(classId: AnyClassId, rng: SeededRng): string | undefined {
   const pool = CLASS_FIGHTING_STYLES[classId];
   if (!pool || pool.length === 0) return undefined;
   return pool[Math.floor(rng.chance() * pool.length)];
+}
+
+export function rollHeroSkills(
+  classId: AnyClassId,
+  background: BackgroundId,
+  raceId: RaceId,
+  rng: SeededRng,
+): { skills: SkillId[]; expertise: SkillId[] } {
+  const chosen = new Set<SkillId>();
+  const bg = BACKGROUNDS[background];
+  if (bg) {
+    for (const raw of bg.skillProfs) {
+      const sid = normalizeSkillId(raw);
+      if (sid) chosen.add(sid);
+    }
+  }
+  const race = RACES[raceId];
+  if (race?.bonusSkills) {
+    for (const sid of race.bonusSkills) chosen.add(sid);
+  }
+  const cfg = CLASS_SKILL_CONFIG[classId] ?? { count: 2, pool: ALL_SKILL_IDS };
+  const pool = [...cfg.pool].filter((s) => !chosen.has(s));
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.chance() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  let needed = cfg.count;
+  for (const s of pool) {
+    if (needed <= 0) break;
+    chosen.add(s);
+    needed--;
+  }
+  if (needed > 0) {
+    for (const s of ALL_SKILL_IDS) {
+      if (needed <= 0) break;
+      if (!chosen.has(s)) {
+        chosen.add(s);
+        needed--;
+      }
+    }
+  }
+  const skills = Array.from(chosen);
+  const expertise: SkillId[] = [];
+  const expCount = cfg.expertiseCount ?? 0;
+  if (expCount > 0) {
+    // Prefer signature combat/utility skills for Expertise
+    const preferred: SkillId[] = ['stealth', 'perception', 'persuasion', 'athletics', 'acrobatics', 'arcana', 'medicine'];
+    for (const p of preferred) {
+      if (expertise.length >= expCount) break;
+      if (chosen.has(p)) expertise.push(p);
+    }
+    for (const s of skills) {
+      if (expertise.length >= expCount) break;
+      if (!expertise.includes(s)) expertise.push(s);
+    }
+  }
+  return { skills, expertise };
 }
 
 export const XP_THRESHOLDS: number[] = [
@@ -336,7 +437,31 @@ export const CAMP_FEAT_POOL: Array<{ id: string; label: string; summary: string 
   { id: 'Resilient', label: 'Resilient', summary: '+1 CON and +2 to all Saving Throws.' },
   { id: 'Lucky', label: 'Lucky', summary: '+1 Attack, +1 Save, and lucky crits on 19–20.' },
   { id: 'Spell Sniper', label: 'Spell Sniper', summary: '+2 Spell Attack, +1 Spell DC & +30 ft spell range.' },
-  { id: 'Heavy Armor Master', label: 'Heavy Armor Master', summary: '+2 AC and reduces incoming physical weapon damage.' },
+  { id: 'Heavy Armor Master', label: 'Heavy Armor Master', summary: '+2 AC and reduces incoming physical weapon damage by 3.' },
+  { id: 'Polearm Master', label: 'Polearm Master', summary: '+5 ft melee reach & +3 bonus haft-strike melee damage.' },
+  { id: 'Crossbow Expert', label: 'Crossbow Expert', summary: '+2 ranged attack, ignores melee range disadvantage & faster ranged cadence.' },
+  { id: 'Mobile', label: 'Mobile', summary: '+10 ft movement speed & +1 AC against opportunity attacks.' },
+  { id: 'Shield Master', label: 'Shield Master', summary: '+1 AC, +2 Saving Throws & shield bash chance to knock foes Prone.' },
+  { id: 'Dual Wielder', label: 'Dual Wielder', summary: '+1 AC & +1d6 off-hand twin-strike damage on melee hits.' },
+  { id: 'Mage Slayer', label: 'Mage Slayer', summary: '+2 Saves vs spells & +1d6 bonus damage against enemy spellcasters.' },
+  { id: 'Savage Attacker', label: 'Savage Attacker', summary: '+1d4 rerolled ferocious weapon damage on every melee hit.' },
+  { id: 'Elemental Adept', label: 'Elemental Adept', summary: '+1d6 elemental spell damage & +1 Spell Save DC.' },
+  { id: 'Fey Touched', label: 'Fey Touched', summary: '+1 mental stat, +1 Spell DC & learns Misty Step.' },
+  { id: 'Shadow Touched', label: 'Shadow Touched', summary: '+1 mental stat, starts combat Invisible & +1d6 Necrotic opening strike.' },
+  { id: 'Crusher', label: 'Crusher', summary: '+1 STR/CON, +2 melee damage & melee hits push enemies 5 ft back.' },
+  { id: 'Piercer', label: 'Piercer', summary: '+1 DEX/STR, +2 weapon damage & crits deal +1d8 extra piercing damage.' },
+  { id: 'Slasher', label: 'Slasher', summary: '+1 STR/DEX, +2 melee damage & melee hits slow/restrain targets.' },
+  { id: 'Inspiring Leader', label: 'Inspiring Leader', summary: '+1 CHA & grants all allies (Level + CHA mod) Temp HP at battle start.' },
+  { id: 'Healer', label: 'Healer', summary: '+4 bonus HP on every heal & +2 Medicine triage.' },
+  { id: 'Metamagic Adept', label: 'Metamagic Adept', summary: '+1 Spell DC, +1 Spell Attack & 10% faster spell cadence.' },
+  { id: 'Telekinetic', label: 'Telekinetic', summary: '+1 mental stat, +1 Spell DC & shoves foes 5 ft on spell hits.' },
+  { id: 'Skill Expert', label: 'Skill Expert', summary: '+1 primary stat, +1 new Skill Proficiency & +1 Skill Expertise.' },
+  { id: 'Skulker', label: 'Skulker', summary: '+1 DEX, Stealth Expertise & +1d6 ambush damage on opening attack.' },
+  { id: 'Medium Armor Master', label: 'Medium Armor Master', summary: '+1 AC in armor & +1 Initiative.' },
+  { id: 'Durable', label: 'Durable', summary: '+1 CON, +1 Max HP/level & +20% healing received.' },
+  { id: 'Defensive Duelist', label: 'Defensive Duelist', summary: '+2 AC parry stance & +1 melee attack.' },
+  { id: 'Tavern Brawler', label: 'Tavern Brawler', summary: '+1 STR/CON, +1d4 brawl damage on melee hits & +1 AC.' },
+  { id: 'Gift of the Chromatic Dragon', label: 'Gift of the Chromatic Dragon', summary: '+1d4 elemental weapon damage & Fire/Cold/Lightning Resistance.' },
 ];
 
 export interface HeroEquipment {
@@ -380,6 +505,8 @@ export interface HeroCharacter {
   saveProfs: AbilityScore[];
   background: BackgroundId;
   proficiencies: ProficiencyId[];
+  skills?: SkillId[];
+  expertise?: SkillId[];
   trait: TraitId;
   alignment: Alignment;
   aiBias: AiBias;
@@ -1117,9 +1244,10 @@ export function generateHero(
   const subRoll = rollClassSubclass(classId, level, rng, opts.forcedSubclass);
   const { subclassName, subclassOrigin, subclassSourceClass } = subRoll;
 
-  const fightingStyle = spec.hasFightingStyle
-    ? pickFightingStyleForClass(classId, rng)
-    : undefined;
+  const fightingStyle =
+    spec.hasFightingStyle || subclassName === 'College of Swords'
+      ? pickFightingStyleForClass(classId, rng)
+      : undefined;
 
   const conMod = mod(stats.con);
   const maxHp = Math.max(
@@ -1146,6 +1274,7 @@ export function generateHero(
   if (subDef?.bonusProfs) {
     profs.push(...subDef.bonusProfs);
   }
+  const { skills, expertise } = rollHeroSkills(classId, bg.id, race.id, rng);
   const namePool = NAMES_BY_CLASS[classId];
   const savedClassName = customClassNameOverrides[classId];
   const name =
@@ -1154,6 +1283,15 @@ export function generateHero(
       ? savedClassName.trim()
       : namePool[Math.floor(rng.chance() * namePool.length)]);
   const preparedSpellIds = getTierUnlockedSpells(classId, level, subclassName, rng, race.id);
+  if (fightingStyle === 'Blessed Warrior') {
+    for (const sid of ['sacred_flame', 'guidance']) {
+      if (SPELLS[sid] && !preparedSpellIds.includes(sid)) preparedSpellIds.push(sid);
+    }
+  } else if (fightingStyle === 'Druidic Warrior') {
+    for (const sid of ['thorn_whip', 'guidance']) {
+      if (SPELLS[sid] && !preparedSpellIds.includes(sid)) preparedSpellIds.push(sid);
+    }
+  }
   const currentSlots = getSlotsForClassLevel(classId, level, subclassName);
   const classCharges = getDefaultClassCharges(classId, level, subclassName, stats.cha);
 
@@ -1183,6 +1321,8 @@ export function generateHero(
     saveProfs: [...spec.saveProfs],
     background: bg.id,
     proficiencies: Array.from(new Set(profs)),
+    skills,
+    expertise,
     trait,
     alignment,
     aiBias: 'balanced',
@@ -1721,8 +1861,44 @@ export function spendLevelUpFeat(
   if (hero.levelUpPoints <= 0 || hero.campFeats.includes(featId)) return false;
   hero.campFeats.push(featId);
   hero.levelUpPoints -= 1;
-  if (featId === 'Resilient' && hero.stats.con < 20) {
-    hero.stats.con += 1;
+  const bump = (stat: AbilityScore) => {
+    if (hero.stats[stat] < 20) hero.stats[stat] += 1;
+  };
+  const mentalStat: AbilityScore =
+    ['wizard'].includes(hero.classId)
+      ? 'int'
+      : ['cleric', 'druid', 'ranger', 'monk'].includes(hero.classId)
+        ? 'wis'
+        : 'cha';
+  if (featId === 'Resilient' || featId === 'Durable') bump('con');
+  else if (featId === 'Fey Touched') {
+    bump(mentalStat);
+    if (SPELLS.misty_step && !hero.preparedSpellIds.includes('misty_step')) {
+      hero.preparedSpellIds.push('misty_step');
+    }
+  } else if (featId === 'Shadow Touched' || featId === 'Telekinetic') {
+    bump(mentalStat);
+  } else if (featId === 'Crusher' || featId === 'Tavern Brawler') {
+    bump(hero.stats.str >= hero.stats.con ? 'str' : 'con');
+  } else if (featId === 'Piercer' || featId === 'Slasher') {
+    bump(hero.stats.dex >= hero.stats.str ? 'dex' : 'str');
+  } else if (featId === 'Inspiring Leader') {
+    bump('cha');
+  } else if (featId === 'Skulker') {
+    bump('dex');
+    if (!hero.skills) hero.skills = [];
+    if (!hero.expertise) hero.expertise = [];
+    if (!hero.skills.includes('stealth')) hero.skills.push('stealth');
+    if (!hero.expertise.includes('stealth')) hero.expertise.push('stealth');
+  } else if (featId === 'Skill Expert') {
+    const pri = getClassStatPriority(hero)[0] ?? 'str';
+    bump(pri);
+    if (!hero.skills) hero.skills = [];
+    if (!hero.expertise) hero.expertise = [];
+    const nextSkill = ALL_SKILL_IDS.find((s) => !hero.skills!.includes(s));
+    if (nextSkill) hero.skills.push(nextSkill);
+    const nextExp = hero.skills.find((s) => !hero.expertise!.includes(s));
+    if (nextExp) hero.expertise.push(nextExp);
   }
   const prevMax = hero.maxHp;
   const sheet = computeEffectiveSheet(hero, blessings);
@@ -1886,10 +2062,18 @@ export function computeEffectiveSheet(
   for (const item of items) {
     ac += item.bonuses.acBonus ?? 0;
   }
+  const raceDef = RACES[hero.raceId];
+  if (raceDef?.bonusAc) ac += raceDef.bonusAc;
   if (subDef?.acBonus) ac += subDef.acBonus;
-  if (hero.fightingStyle === 'Defense') ac += 1;
+  if (hero.fightingStyle === 'Defense' || hero.fightingStyle === 'Protection') ac += 1;
   if (hero.campFeats.includes('Heavy Armor Master')) ac += 2;
   if (hero.campFeats.includes('Sentinel')) ac += 1;
+  if (hero.campFeats.includes('Dual Wielder')) ac += 1;
+  if (hero.campFeats.includes('Mobile')) ac += 1;
+  if (hero.campFeats.includes('Shield Master')) ac += 1;
+  if (hero.campFeats.includes('Medium Armor Master')) ac += 1;
+  if (hero.campFeats.includes('Defensive Duelist')) ac += 2;
+  if (hero.campFeats.includes('Tavern Brawler')) ac += 1;
   if (hero.alignment.law === 'neutral' || hero.alignment.moral === 'neutral') {
     ac += 1;
   }
@@ -1909,8 +2093,9 @@ export function computeEffectiveSheet(
     hero.campFeats.includes('Tough') || hero.campFeats.includes('Tough (+2 HP/Lvl)')
       ? hero.level * 2
       : 0;
+  const durableHpBonus = hero.campFeats.includes('Durable') ? hero.level : 0;
   const subHpBonus = (subDef?.hpPerLevelBonus ?? 0) * hero.level;
-  let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus + subHpBonus);
+  let maxHp = Math.max(8, hero.baseMaxHp + conDiff * hero.level + toughBonus + durableHpBonus + subHpBonus);
   if (hasLoviatar) {
     maxHp = Math.max(8, Math.round(maxHp * 0.85));
   }
@@ -1921,8 +2106,11 @@ export function computeEffectiveSheet(
     maxHp = Math.max(8, Math.round(maxHp * 1.15));
   }
 
-  let saveBonus = hero.alignment.law === 'lawful' ? 1 : 0;
-  let initBonus = hero.alignment.law === 'chaotic' ? 1 : 0;
+  let saveBonus = (hero.alignment.law === 'lawful' ? 1 : 0) + (raceDef?.bonusSave ?? 0);
+  let initBonus = (hero.alignment.law === 'chaotic' ? 1 : 0) + (raceDef?.bonusInit ?? 0);
+  if (hero.skills?.includes('perception')) {
+    initBonus += hero.expertise?.includes('perception') ? 2 : 1;
+  }
   let spellDcBonus = 0;
   let spellAttackBonus = 0;
 
@@ -1934,13 +2122,28 @@ export function computeEffectiveSheet(
       spellAttackBonus += item.bonuses.attackBonus ?? 0;
     }
   }
+  if (hero.fightingStyle === 'Blind Fighting') initBonus += 2;
+  if (hero.fightingStyle === 'Superior Technique') initBonus += 1;
+  if (hero.fightingStyle === 'Blessed Warrior' || hero.fightingStyle === 'Druidic Warrior') {
+    spellDcBonus += 1;
+  }
   if (hero.campFeats.includes('Alert') || hero.campFeats.includes('Alert (+3 Init)')) initBonus += 5;
+  if (hero.campFeats.includes('Medium Armor Master')) initBonus += 1;
   if (hero.campFeats.includes('War Caster') || hero.campFeats.includes('War Caster (+2 Saves)')) saveBonus += 2;
   if (hero.campFeats.includes('Resilient')) saveBonus += 2;
+  if (hero.campFeats.includes('Shield Master')) saveBonus += 2;
+  if (hero.campFeats.includes('Mage Slayer')) saveBonus += 2;
   if (hero.campFeats.includes('Lucky')) saveBonus += 1;
   if (hero.campFeats.includes('Spell Sniper')) {
     spellAttackBonus += 2;
     spellDcBonus += 1;
+  }
+  if (hero.campFeats.includes('Elemental Adept')) spellDcBonus += 1;
+  if (hero.campFeats.includes('Fey Touched')) spellDcBonus += 1;
+  if (hero.campFeats.includes('Telekinetic')) spellDcBonus += 1;
+  if (hero.campFeats.includes('Metamagic Adept')) {
+    spellDcBonus += 1;
+    spellAttackBonus += 1;
   }
   if (subDef?.initBonus) initBonus += subDef.initBonus;
   if (subDef?.saveBonus) saveBonus += subDef.saveBonus;
@@ -2027,9 +2230,26 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   const hasGwm = hero.campFeats.includes('Great Weapon Master');
   const hasSharp = hero.campFeats.includes('Sharpshooter');
   const hasLucky = hero.campFeats.includes('Lucky');
+  const hasPam = hero.campFeats.includes('Polearm Master');
+  const hasCbe = hero.campFeats.includes('Crossbow Expert');
+  const hasDefDuel = hero.campFeats.includes('Defensive Duelist');
+  const featMeleeDmg =
+    (hasPam ? 3 : 0) +
+    (hero.campFeats.includes('Crusher') ? 2 : 0) +
+    (hero.campFeats.includes('Piercer') ? 2 : 0) +
+    (hero.campFeats.includes('Slasher') ? 2 : 0);
+  const featRangedDmg = hero.campFeats.includes('Piercer') ? 2 : 0;
+  const styleMeleeAtk =
+    (hero.fightingStyle === 'Blind Fighting' ? 1 : 0) +
+    (hero.fightingStyle === 'Superior Technique' ? 1 : 0) +
+    (hasDefDuel ? 1 : 0);
   const styleMeleeDmg =
     hero.fightingStyle === 'Dueling' || hero.fightingStyle === 'Great Weapon Fighting' ? 2 : 0;
-  const styleRangedAtk = hero.fightingStyle === 'Archery' ? 2 : 0;
+  const styleRangedAtk =
+    (hero.fightingStyle === 'Archery' ? 2 : 0) +
+    (hero.fightingStyle === 'Superior Technique' ? 1 : 0) +
+    (hasCbe ? 2 : 0);
+  const styleRangedDmg = hero.fightingStyle === 'Thrown Weapon Fighting' ? 2 : 0;
   const extraAttacks =
     hero.classId === 'fighter' && hero.level >= 11
       ? 3
@@ -2050,16 +2270,17 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     statMod: number,
     baseWeight = 10,
   ) => {
-    const atk = sheet.profBonus + statMod + wepAtkBonus + (hasGwm ? -1 : 0);
-    const dmg = statMod + wepDmgBonus + styleMeleeDmg + (hasGwm ? 5 : 0);
+    const atk = sheet.profBonus + statMod + wepAtkBonus + styleMeleeAtk + (hasGwm ? -1 : 0);
+    const dmg = statMod + wepDmgBonus + styleMeleeDmg + featMeleeDmg + (hasGwm ? 5 : 0);
+    const reach = hasPam ? 10 : 5;
     list.push({
       id,
       name: hero.equipment.weapon ? hero.equipment.weapon.name : defaultName,
       kind: 'weapon',
       economy: 'action',
       slotLevel: 0,
-      rangeFt: 5,
-      reachFt: 5,
+      rangeFt: reach,
+      reachFt: reach,
       isRanged: false,
       concentration: false,
       windup: 0,
@@ -2073,7 +2294,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       damageType: dmgType,
       multiattack: extraAttacks,
       critMin,
-      description: `Melee 5 ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${dmgType}.`,
+      description: `Melee ${reach} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${dmgType}.`,
     });
   };
 
@@ -2086,7 +2307,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     baseWeight = 9,
   ) => {
     const atk = sheet.profBonus + statMod + wepAtkBonus + styleRangedAtk;
-    const dmg = statMod + wepDmgBonus + (hasSharp ? 5 : 0);
+    const dmg = statMod + wepDmgBonus + styleRangedDmg + featRangedDmg + (hasSharp ? 5 : 0);
     list.push({
       id,
       name,
@@ -2908,9 +3129,11 @@ export function heroToCombatUnit(
   }
 
   const abilities = buildHeroAbilities(hero, sheet);
+  const raceDef = RACES[hero.raceId];
   const speedBonus =
     (items.some((i) => i.id === 'boots_of_striding') ? 5 : 0) +
     (subDef?.speedBonusFt ?? 0) +
+    (hero.campFeats.includes('Mobile') ? 10 : 0) +
     (quirks.includes('iron_lunged') ? 10 : 0);
   const bg = BACKGROUNDS[hero.background];
   const healMult =
@@ -2920,10 +3143,10 @@ export function heroToCombatUnit(
   const legendaryEffects = items
     .map((i) => i.bonuses.specialEffect)
     .filter((e): e is NonNullable<typeof e> => Boolean(e));
-  const physicalDmgReduction = items.reduce(
-    (s, it) => s + (it.bonuses.physicalDmgReduction ?? 0),
-    0,
-  );
+  const physicalDmgReduction =
+    items.reduce((s, it) => s + (it.bonuses.physicalDmgReduction ?? 0), 0) +
+    (hero.campFeats.includes('Heavy Armor Master') ? 3 : 0) +
+    (hero.fightingStyle === 'Interception' ? 2 : 0);
 
   const rawAcNoNeutral =
     hero.alignment.law === 'neutral' || hero.alignment.moral === 'neutral'
@@ -2940,7 +3163,20 @@ export function heroToCombatUnit(
     (blessings.includes('asc_domain_aegis') ? 12 : 0) +
     (subDef?.startTempHp ?? 0);
 
-  const resistances: DamageType[] = subDef?.resistanceTypes ? [...subDef.resistanceTypes] : [];
+  const resSet = new Set<DamageType>(subDef?.resistanceTypes ?? []);
+  if (raceDef?.resistances) {
+    for (const r of raceDef.resistances) resSet.add(r);
+  }
+  if (hero.campFeats.includes('Gift of the Chromatic Dragon')) {
+    resSet.add('fire');
+    resSet.add('cold');
+    resSet.add('lightning');
+  }
+  const resistances: DamageType[] = Array.from(resSet);
+
+  const featCadenceMult =
+    (hero.campFeats.includes('Metamagic Adept') ? 0.92 : 1) *
+    (hero.campFeats.includes('Crossbow Expert') ? 0.92 : 1);
 
   return {
     id: hero.id,
@@ -2964,22 +3200,33 @@ export function heroToCombatUnit(
     facing: Math.PI,
     state: 'idle',
     timer: 0,
-    basePeriod,
+    basePeriod: basePeriod * featCadenceMult,
     slots,
     concentration: null,
     reactionAvailable: true,
-    statuses:
-      startWounded > 0
+    statuses: [
+      ...(startWounded > 0
         ? [
             {
               id: `st_wounded_init_${hero.id}`,
-              kind: 'wounded',
+              kind: 'wounded' as const,
               sourceId: hero.id,
               expiresAt: 9999,
               stacks: startWounded,
             },
           ]
-        : [],
+        : []),
+      ...(hero.campFeats.includes('Shadow Touched')
+        ? [
+            {
+              id: `st_shadow_invis_${hero.id}`,
+              kind: 'invisible' as const,
+              sourceId: hero.id,
+              expiresAt: 8,
+            },
+          ]
+        : []),
+    ],
     deathSaves: { s: 0, f: 0 },
     trait: hero.trait,
     alignment: { ...hero.alignment },
@@ -3008,7 +3255,9 @@ export function heroToCombatUnit(
     healWeightMult: healMult,
     suppressMelee: items.some((i) => i.bonuses.suppressMelee),
     cursedLockMelee: items.some((i) => i.bonuses.cursedLockMelee),
-    attackersDisadvantage: items.some((i) => i.bonuses.attackersDisadvantage),
+    attackersDisadvantage:
+      items.some((i) => i.bonuses.attackersDisadvantage) ||
+      hero.fightingStyle === 'Protection',
     extraWeaponDmgDice: extraDiceItem?.bonuses.extraDamageDice,
     extraWeaponDmgType: extraDiceItem?.bonuses.extraDamageType,
     stagedBuffs: [...hero.stagedBuffs],
@@ -3041,10 +3290,14 @@ export function heroToCombatUnit(
     quickBelt: (hero.quickBelt ?? [null, null]).map((c) => (c ? { ...c } : null)),
     potionsDrunkThisFight: 0,
     legendaryEffects,
-    ignoreRangedMeleeDisadv: items.some((i) => i.bonuses.ignoreRangedMeleeDisadv),
+    ignoreRangedMeleeDisadv:
+      items.some((i) => i.bonuses.ignoreRangedMeleeDisadv) ||
+      hero.campFeats.includes('Crossbow Expert'),
     immuneProneRestrained: items.some((i) => i.bonuses.immuneProneRestrained),
     physicalDmgReduction,
-    concAdvantage: items.some((i) => i.bonuses.concAdvantage),
+    concAdvantage:
+      items.some((i) => i.bonuses.concAdvantage) ||
+      hero.campFeats.includes('War Caster'),
     timeSlipUsed: false,
     firstStrikeSurgeUsed: false,
     bastionReflectUsedThisCycle: false,
@@ -3055,6 +3308,10 @@ export function heroToCombatUnit(
     justiceMarked: false,
     quirks: quirks.length > 0 ? [...quirks] : undefined,
     subclassFirstHitUsed: false,
+    raceId: hero.raceId,
+    skills: hero.skills ? [...hero.skills] : undefined,
+    expertise: hero.expertise ? [...hero.expertise] : undefined,
+    relentlessEnduranceUsed: false,
     bahamutSwapUsed: false,
   };
 }
@@ -3585,6 +3842,7 @@ export function createCustomAvatarHero(
     saveProfs: [...spec.saveProfs],
     background: specInput.background,
     proficiencies: Array.from(new Set([...spec.proficiencies, ...race.bonusProfs, ...extraProfs])),
+    ...rollHeroSkills(specInput.classId, specInput.background, specInput.raceId, new SeededRng(nextGenId * 97 + 77)),
     trait: specInput.trait,
     alignment: { ...specInput.alignment },
     aiBias: specInput.aiBias,
