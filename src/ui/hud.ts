@@ -17,8 +17,6 @@ function statusToKeyword(kind: StatusKind): string | null {
       return 'restrained';
     case 'prone':
       return 'prone';
-    case 'wounded':
-      return 'wounded';
     default:
       return null;
   }
@@ -280,7 +278,6 @@ export class HudUI {
       seen.add(st.kind);
       const chip = document.createElement('span');
       const warn =
-        st.kind === 'wounded' ||
         st.kind === 'lethargic' ||
         st.kind === 'restrained' ||
         st.kind === 'prone' ||

@@ -935,6 +935,7 @@ export function rollStsGearDrop(
   rareOffset: number,
   excludeIds: string[] = [],
   minRarity?: ItemRarity,
+  slotFilter?: GearSlot,
 ): StsLootRollResult {
   const minRank = minRarity ? RARITY_RANK[minRarity] : -1;
 
@@ -999,15 +1000,23 @@ export function rollStsGearDrop(
     chosenRarity = minRarity!;
   }
 
+  const matchesSlot = (it: GearItemDef) => !slotFilter || it.slot === slotFilter;
   const filterPool = (rarity: ItemRarity) =>
-    ITEMS.filter((it) => it.rarity === rarity && !excludeIds.includes(it.id));
+    ITEMS.filter((it) => matchesSlot(it) && it.rarity === rarity && !excludeIds.includes(it.id));
 
   let pool = filterPool(chosenRarity);
   if (pool.length === 0) {
-    // Graceful fallback if all items of chosen rarity are already excluded
+    // Graceful fallback within the requested slot if chosen rarity is exhausted
     pool = ITEMS.filter(
-      (it) => !excludeIds.includes(it.id) && (minRank < 0 || RARITY_RANK[it.rarity] >= minRank),
+      (it) =>
+        matchesSlot(it) &&
+        !excludeIds.includes(it.id) &&
+        (minRank < 0 || RARITY_RANK[it.rarity] >= minRank),
     );
+  }
+  if (pool.length === 0 && slotFilter) {
+    // Fallback allowing already-owned items of the requested slot so the slot is ALWAYS guaranteed
+    pool = ITEMS.filter((it) => matchesSlot(it));
   }
   if (pool.length === 0) {
     return { item: null, nextOffset: rareOffset };

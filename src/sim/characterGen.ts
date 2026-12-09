@@ -529,7 +529,6 @@ export interface HeroCharacter {
   quickBelt: Array<ConsumableDef | null>;
   currentSlots?: UnitSlots;
   classCharges: Record<string, ClassChargePool>;
-  woundedStacks: number;
   tempHpFights?: { amount: number; fightsLeft: number };
   stagedBuffs: string[];
   alive: boolean;
@@ -1139,7 +1138,6 @@ export function restoreHeroResources(
 
   if (restKind === 'long') {
     hero.currentSlots = cloneSlots(maxSlots);
-    hero.woundedStacks = 0;
   } else if (hasPact) {
     // Warlock Pact Magic recovers on Short Rest!
     hero.currentSlots = cloneSlots(maxSlots);
@@ -1440,7 +1438,6 @@ export function generateHero(
       : [null, null],
     currentSlots,
     classCharges,
-    woundedStacks: 0,
     stagedBuffs: [],
     alive: true,
     hireCostBasis: opts.hireCostBasis ?? 6 + level * 3,
@@ -3531,11 +3528,9 @@ export function heroToCombatUnit(
       ? sheet.ac - 1
       : sheet.ac;
 
-  const startWounded = (hero.woundedStacks ?? 0) + (blessings.includes('asc_pact_overload') ? 1 : 0);
-  const effectiveMaxHp =
-    startWounded > 0
-      ? Math.max(1, Math.floor(sheet.maxHp * Math.max(0.4, 1 - 0.1 * startWounded)))
-      : sheet.maxHp;
+  const effectiveMaxHp = blessings.includes('asc_pact_overload')
+    ? Math.max(1, Math.floor(sheet.maxHp * 0.9))
+    : sheet.maxHp;
   const startTempHp =
     (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0 ? hero.tempHpFights.amount : 0) +
     items.reduce((s, it) => s + (it.bonuses.startTempHp ?? 0), 0) +
@@ -3630,17 +3625,6 @@ export function heroToCombatUnit(
     concentration: null,
     reactionAvailable: true,
     statuses: [
-      ...(startWounded > 0
-        ? [
-            {
-              id: `st_wounded_init_${hero.id}`,
-              kind: 'wounded' as const,
-              sourceId: hero.id,
-              expiresAt: 9999,
-              stacks: startWounded,
-            },
-          ]
-        : []),
       ...(hero.campFeats.includes('Shadow Touched')
         ? [
             {
@@ -3663,7 +3647,6 @@ export function heroToCombatUnit(
     sneakUsedThisTurn: false,
     martialAdvantageUsedThisTurn: false,
     surpriseUsed: false,
-    woundedSkipBonus: false,
     skipNextTurn: false,
     pendingAction: null,
     windupRemaining: 0,
@@ -3830,7 +3813,6 @@ export function createDefaultSandboxHeroes(): HeroCharacter[] {
       quickBelt: [null, null],
       currentSlots: getSlotsForClassLevel(classId, 3, sub),
       classCharges: getDefaultClassCharges(classId, 3, sub, tpl.stats.cha),
-      woundedStacks: 0,
       stagedBuffs: [],
       alive: true,
       hireCostBasis: 10,
@@ -4307,7 +4289,6 @@ export function createCustomAvatarHero(
     quickBelt: [null, null],
     currentSlots: getSlotsForClassLevel(specInput.classId, level, subclassName, blessings),
     classCharges: getDefaultClassCharges(specInput.classId, level, subclassName, finalStats.cha, blessings),
-    woundedStacks: 0,
     stagedBuffs: [],
     alive: true,
     hireCostBasis: 0,

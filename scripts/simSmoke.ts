@@ -66,13 +66,17 @@ import {
   dropSpellInTown,
   equipFromPack,
   generateWaystation,
+  getOutfitterRerollCost,
   getRerollCost,
   grantBlessing,
   hireContract,
   installMortalAvatar,
+  optimizePartyForEncounter,
   performCampAction,
   performCampfireLongRest,
+  rerollOutfitter,
   rerollWaystation,
+  scoreHeroForEncounter,
   SHOP_LEGENDARY_RECRUIT_CHANCE,
   swapActiveBench,
   swapStartingBoon,
@@ -90,6 +94,7 @@ import {
   getReachableNodeIds,
   verifyAct1CampfireInvariant,
 } from '../src/sim/mapGen.ts';
+import { ARENA_BOUNDS } from '../src/sim/rules5e.ts';
 import type { AbilityScore, EncounterId } from '../src/sim/types.ts';
 
 interface Metrics {
@@ -138,6 +143,16 @@ function runEncounterBatch(encounterId: EncounterId, runs: number): Metrics {
       for (const u of engine.units) {
         if (!Number.isFinite(u.pos.x) || !Number.isFinite(u.pos.y)) {
           throw new Error(`NaN position detected on ${u.id} in ${encounterId} seed ${seed}`);
+        }
+        if (
+          u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+          u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+          u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+          u.pos.y > ARENA_BOUNDS.maxY + 0.01
+        ) {
+          throw new Error(
+            `Unit ${u.id} escaped ARENA_BOUNDS (${u.pos.x.toFixed(1)}, ${u.pos.y.toFixed(1)}) in ${encounterId} seed ${seed}`,
+          );
         }
         if (u.hp < 0 || u.hp > u.maxHp) {
           throw new Error(`HP out of bounds (${u.hp}/${u.maxHp}) on ${u.id} in ${encounterId} seed ${seed}`);
@@ -1515,6 +1530,119 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
       console.log(
         `13 Damage-Type Synergy Engine Starting Boons & 27 Combo Payoff/Enabler Items PASSED! (${BLESSING_LIST.length} total deities, ${ITEMS.length} total items)`,
+      );
+
+      // === MILESTONE 10.1 VERIFICATION SUITE ===
+      // (Boss Full Heal, Arena Bounds Containment, Auto-Swap Bench Matchup Optimizer, Wounded Removal, Outfitter Stock & Reroll)
+      const m10Rng = new SeededRng(101010);
+
+      // 1. Boss Fight Full Heal (active party + living bench heroes restored to 100% Max HP)
+      {
+        const bParty = createStarterLevel3Party(m10Rng);
+        const bRun = createRunFromDraft(10101, bParty, m10Rng, 'run', 'normal');
+        const bBench = generateHero(m10Rng, { level: 3, classId: 'paladin', idPrefix: 'bench_heal' });
+        bBench.currentHp = 4;
+        bRun.bench.push(bBench);
+        for (const h of bRun.activeParty) h.currentHp = 3;
+        const bUnits = bRun.activeParty.map((h, i) => {
+          const u = heroToCombatUnit(h, { x: 14 + i * 4, y: 0 }, 0, bRun.blessings);
+          u.hp = 3;
+          return u;
+        });
+        const bSync = applyPostCombatSync(bRun, bUnits, true, m10Rng, 'miniboss');
+        if (!bSync.bossFullHealed) {
+          throw new Error('Expected bossFullHealed=true after defeating miniboss');
+        }
+        for (const h of [...bRun.activeParty, ...bRun.bench]) {
+          if (h.alive && h.currentHp !== h.maxHp) {
+            throw new Error(`Hero ${h.name} was not full healed after boss fight (${h.currentHp}/${h.maxHp})`);
+          }
+        }
+      }
+
+      // 2. Auto-Swap Bench for Favorable Matchups (Radiant hero swapped in vs Undead Fortitude encounter)
+      {
+        const mParty = [
+          generateHero(m10Rng, { level: 4, classId: 'fighter', idPrefix: 'm_ftr' }),
+          generateHero(m10Rng, { level: 4, classId: 'rogue', idPrefix: 'm_rog' }),
+          generateHero(m10Rng, { level: 4, classId: 'barbarian', idPrefix: 'm_brb' }),
+          generateHero(m10Rng, { level: 4, classId: 'ranger', idPrefix: 'm_rng' }),
+        ];
+        // Give rogue lower HP + put a full-HP Paladin with Radiant Smite on bench against undead crypt
+        mParty[1].currentHp = Math.max(1, Math.floor(mParty[1].maxHp * 0.4));
+        const mRun = createRunFromDraft(10102, mParty, m10Rng, 'run', 'normal');
+        const benchPal = generateHero(m10Rng, { level: 4, classId: 'paladin', idPrefix: 'm_pal' });
+        benchPal.equipment.weapon = ITEMS_BY_ID.dawnforged_halberd; // Radiant weapon!
+        mRun.bench.push(benchPal);
+
+        const palScore = scoreHeroForEncounter(benchPal, 'act1_barrow_undead', mRun.blessings);
+        const rogScore = scoreHeroForEncounter(mParty[1], 'act1_barrow_undead', mRun.blessings);
+        if (palScore.score <= rogScore.score) {
+          throw new Error(`Expected Radiant Paladin (${palScore.score}) to outscore Rogue (${rogScore.score}) vs act1_barrow_undead`);
+        }
+        const opt = optimizePartyForEncounter(mRun, 'act1_barrow_undead');
+        if (!opt.swapped || !mRun.activeParty.some((h) => h.id === benchPal.id)) {
+          throw new Error(`optimizePartyForEncounter failed to swap Radiant Paladin into active party: ${JSON.stringify(opt)}`);
+        }
+      }
+
+      // 3. Outfitter Guaranteed Stock (1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements + Static Act Potion) + Outfitter Reroll
+      for (const actNum of [1, 2, 3] as const) {
+        const sParty = createStarterLevel3Party(m10Rng);
+        const sRun = createRunFromDraft(10200 + actNum, sParty, m10Rng, 'run', 'normal');
+        sRun.act = actNum;
+        sRun.gold = 100;
+        const ws = generateWaystation(sRun, m10Rng);
+
+        const checkShopInvariants = (label: string) => {
+          const gearSvcs = ws.services.filter((s) => s.kind === 'gear_crate' && s.itemId);
+          const slotCounts = { weapon: 0, offhand: 0, armor: 0, attunement: 0 };
+          for (const g of gearSvcs) {
+            const def = ITEMS_BY_ID[g.itemId!];
+            if (def) slotCounts[def.slot] += 1;
+          }
+          if (
+            slotCounts.weapon < 1 ||
+            slotCounts.offhand < 1 ||
+            slotCounts.armor < 1 ||
+            slotCounts.attunement < 3
+          ) {
+            throw new Error(
+              `${label} Act ${actNum} failed slot guarantee: ${JSON.stringify(slotCounts)}`,
+            );
+          }
+          const expectedPotId =
+            actNum === 1
+              ? 'potion_healing'
+              : actNum === 2
+                ? 'potion_greater_healing'
+                : 'potion_superior_healing';
+          const staticPot = ws.services.find((s) => s.isStaticActPotion);
+          if (!staticPot || staticPot.consumableId !== expectedPotId) {
+            throw new Error(
+              `${label} Act ${actNum} expected static potion ${expectedPotId}, got ${staticPot?.consumableId}`,
+            );
+          }
+        };
+
+        checkShopInvariants('Initial Outfitter');
+        const c0 = getOutfitterRerollCost(sRun);
+        if (c0 !== 3 && c0 !== 2) {
+          throw new Error(`Expected initial Outfitter reroll cost 2-3G, got ${c0}`);
+        }
+        const ok1 = rerollOutfitter(sRun, m10Rng);
+        if (!ok1 || sRun.waystation!.outfitterRerollCount !== 1) {
+          throw new Error('rerollOutfitter failed on first reroll');
+        }
+        const c1 = getOutfitterRerollCost(sRun);
+        if (c1 <= c0) {
+          throw new Error(`Expected escalating Outfitter reroll cost (${c0} -> ${c1})`);
+        }
+        checkShopInvariants('Rerolled Outfitter');
+      }
+
+      console.log(
+        'Milestone 10.1 Full Suite PASSED! (Boss Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Optimizer, Wounded System Removed, Structured Outfitter 1W/1OH/1A/3Att + Static Act Potions + Reroll)',
       );
     }
   }

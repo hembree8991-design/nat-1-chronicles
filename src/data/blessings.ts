@@ -1434,9 +1434,9 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     accent: '#64748b',
     sacrificial: false,
     boonText:
-      'Downed heroes automatically stabilize instead of risking failed Death Saves, and revived heroes never suffer Wounded stacks.',
+      'Downed heroes automatically stabilize instead of risking failed Death Saves, and revived heroes rise with +10 Temporary HP.',
     summary:
-      'Downed heroes auto-stabilize immediately & never gain Wounded stacks.',
+      'Downed heroes auto-stabilize immediately & revived heroes gain +10 Temp HP.',
     lore: 'When it is not yet your hour, the Judge holds the scales still.',
   },
   moradin_anvil_heart: {
@@ -2027,8 +2027,8 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     boonText:
       'All heroes gain +25% faster Action cycles, +3 Attack & Spell DC, and Crits on 19–20 across weapons & spells.',
     priceText:
-      'All heroes start each battle with 1 Wounded stack (-10% Max HP) until healed at Town.',
-    summary: 'BOON: +25% speed, +3 Atk/DC, 19–20 Crits | PRICE: Start fights with 1 Wounded stack.',
+      'All heroes have -10% Max HP in combat.',
+    summary: 'BOON: +25% speed, +3 Atk/DC, 19–20 Crits | PRICE: -10% Max HP in combat.',
     lore: 'Sign the second clause in deeper crimson.',
   },
   asc_pact_dominion: {
@@ -2089,8 +2089,8 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     sigil: '✚',
     accent: '#4cd97b',
     sacrificial: false,
-    boonText: '+30% healing power and first revive ignores Wounded penalty.',
-    summary: '+30% healing power; revived heroes ignore first Wounded stack.',
+    boonText: '+30% healing power and first revive per hero restores +50% bonus HP.',
+    summary: '+30% healing power; first revive restores +50% bonus HP.',
     lore: 'No companion falls beyond the reach of silver light.',
   },
   blessing_war: {

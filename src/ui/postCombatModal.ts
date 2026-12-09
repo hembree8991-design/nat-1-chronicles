@@ -76,6 +76,7 @@ export class PostCombatModalUI {
       droppedItem?: GearItemDef;
       silvanusForaged?: { itemName: string; destination: string };
       autoEquippedPotions?: string[];
+      bossFullHealed?: boolean;
       goldForfeitedByAvatar?: boolean;
       goldForfeitRemaining?: number;
     } | null,
@@ -126,6 +127,9 @@ export class PostCombatModalUI {
       ? `${(lootSummary?.combatBonusGold ?? 0) > 0 ? `+${lootSummary!.combatBonusGold} Gold (Combo Bounty) · ` : ''}0 Base Gold <em>(Avatar Tithe${(lootSummary.goldForfeitRemaining ?? 0) > 0 ? ` — ${lootSummary.goldForfeitRemaining} fight left` : ' — fulfilled!'})</em>`
       : `+${lootSummary?.goldEarned ?? 0} Gold${bountySuffix}`;
 
+    const bossHealStr = lootSummary?.bossFullHealed
+      ? `<div style="margin-top:4px; font-size:11.5px; color:#1c5f32; font-weight:700;">✨ Boss Defeated — Party &amp; Bench Full Healed (100% HP)!</div>`
+      : '';
     const silvanusStr = lootSummary?.silvanusForaged
       ? `<div style="margin-top:4px; font-size:11.5px; color:#1c5f32; font-weight:700;">🌿 Silvanus's Forager Pouch: +${lootSummary.silvanusForaged.itemName} → ${lootSummary.silvanusForaged.destination}</div>`
       : '';
@@ -135,7 +139,7 @@ export class PostCombatModalUI {
         : '';
 
     const lootLine = lootSummary
-      ? `<strong>Spoils (${diffCfg.label}):</strong> ${goldPart} · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}${silvanusStr}${autoPotionStr}`
+      ? `<strong>Spoils (${diffCfg.label}):</strong> ${goldPart} · +${lootSummary.xpEarned} Roster XP${droppedStr}${lootSummary.strippedFallenCount > 0 ? ` · ${lootSummary.strippedFallenCount} gear item(s) recovered to Party Pack` : ''}${bossHealStr}${silvanusStr}${autoPotionStr}`
       : 'Roster synced to Party Pack.';
 
     const legCalloutHtml =

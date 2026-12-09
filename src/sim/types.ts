@@ -130,7 +130,6 @@ export type StatusKind =
   | 'lethargic'
   | 'restrained'
   | 'prone'
-  | 'wounded'
   | 'shielded'
   | 'leadership'
   | 'enraged'
@@ -273,7 +272,6 @@ export interface Unit {
   sneakUsedThisTurn: boolean;
   martialAdvantageUsedThisTurn: boolean;
   surpriseUsed: boolean;
-  woundedSkipBonus: boolean;
   skipNextTurn: boolean;
   pendingAction: PendingAction | null;
   windupRemaining: number;
@@ -683,7 +681,6 @@ export type SimEvent =
       unitId: string;
       unitName: string;
       hp: number;
-      woundedStacks: number;
     }
   | {
       t: number;

@@ -258,7 +258,7 @@ export class CombatLogUI {
         break;
       case 'UNIT_REVIVED':
         this.addEntry(
-          `${ts}${ev.unitName} rises at ${ev.hp} HP (Wounded x${ev.woundedStacks})!`,
+          `${ts}${ev.unitName} rises at ${ev.hp} HP!`,
           'heal',
         );
         break;

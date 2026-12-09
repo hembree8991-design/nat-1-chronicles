@@ -1,6 +1,8 @@
 import { TRAITS } from '../data/traits.ts';
 import {
+  ARENA_BOUNDS,
   clamp,
+  clampToArena,
   dist,
   edgeDistance,
   edgeDistanceToPoint,
@@ -878,17 +880,20 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
             const dy = tgt.pos.y - engager.pos.y;
             const len = Math.hypot(dx, dy) || 1;
             const offset = tgt.radius + unit.radius + 1.5;
-            return {
-              x: clamp(tgt.pos.x + (dx / len) * offset, -56, 56),
-              y: clamp(tgt.pos.y + (dy / len) * offset, -27, 27),
-            };
+            return clampToArena(
+              {
+                x: tgt.pos.x + (dx / len) * offset,
+                y: tgt.pos.y + (dy / len) * offset,
+              },
+              1,
+            );
           }
         }
-        return { ...tgt.pos };
+        return clampToArena(tgt.pos, 1);
       }
     }
     if (unit.pendingAction.point) {
-      return { ...unit.pendingAction.point };
+      return clampToArena(unit.pendingAction.point, 1);
     }
   }
 
@@ -909,12 +914,12 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       const hurtAlly = findMostHurtAlly(unit, units);
       if (hurtAlly && hurtAlly.hp < hurtAlly.maxHp * 0.65) {
         const threat = findThreatToAlly(hurtAlly, enemies);
-        if (threat) return { ...threat.pos };
+        if (threat) return clampToArena(threat.pos, 1);
       }
-      return { ...nearest.pos };
+      return clampToArena(nearest.pos, 1);
     }
     case 'bruiser':
-      return { ...nearest.pos };
+      return clampToArena(nearest.pos, 1);
     case 'leader': {
       let best = nearest;
       let mostAllies = -1;
@@ -925,10 +930,10 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
           best = e;
         }
       }
-      return { ...best.pos };
+      return clampToArena(best.pos, 1);
     }
     case 'boss':
-      return { ...nearest.pos };
+      return clampToArena(nearest.pos, 1);
     case 'skirmisher': {
       // Rogue: flank opposite an engaging ally around nearest/engaged enemy
       let target = nearest;
@@ -946,15 +951,18 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
         const dy = target.pos.y - engager.pos.y;
         const len = Math.hypot(dx, dy) || 1;
         const offset = target.radius + unit.radius + 1.5;
-        return {
-          x: clamp(target.pos.x + (dx / len) * offset, -56, 56),
-          y: clamp(target.pos.y + (dy / len) * offset, -27, 27),
-        };
+        return clampToArena(
+          {
+            x: target.pos.x + (dx / len) * offset,
+            y: target.pos.y + (dy / len) * offset,
+          },
+          1,
+        );
       }
-      return { ...target.pos };
+      return clampToArena(target.pos, 1);
     }
     case 'flanker': {
-      // Dire Wolves path along outer lanes (|y| ≈ 24) toward lowest AC/HP hero, then dive
+      // Dire Wolves path along outer lanes inside the arena toward lowest AC/HP hero, then dive
       let prey = enemies[0];
       let preyScore = Infinity;
       for (const e of enemies) {
@@ -964,36 +972,46 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
           prey = e;
         }
       }
-      const laneY = unit.pos.y >= 0 ? 24 : -24;
+      const laneY = unit.pos.y >= 0 ? ARENA_BOUNDS.maxY - 2 : ARENA_BOUNDS.minY + 2;
       if (unit.pos.x < prey.pos.x - 10 && Math.abs(unit.pos.y - prey.pos.y) > 8) {
-        return { x: clamp(prey.pos.x, -54, 54), y: laneY };
+        return { x: clamp(prey.pos.x, ARENA_BOUNDS.minX + 2, ARENA_BOUNDS.maxX - 2), y: laneY };
       }
-      return { ...prey.pos };
+      return clampToArena(prey.pos, 1);
     }
     case 'sniper': {
-      // Goblin Archer stays around x = -50 and >= 30 ft from nearest hero
-      if (nearestD < 30) {
-        const awayX = clamp(unit.pos.x - 14, -56, -10);
-        const awayY = clamp(unit.pos.y + (unit.pos.y >= nearest.pos.y ? 10 : -10), -26, 26);
+      // Enemy Archers kite inside the visible arena edge (x >= minX + 2)
+      if (nearestD < 26) {
+        const awayX = clamp(unit.pos.x - 12, ARENA_BOUNDS.minX + 2, -8);
+        const awayY = clamp(
+          unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
+          ARENA_BOUNDS.minY + 2,
+          ARENA_BOUNDS.maxY - 2,
+        );
         return { x: awayX, y: awayY };
       }
-      return { x: -50, y: clamp(unit.pos.y, -24, 24) };
+      return {
+        x: ARENA_BOUNDS.minX + 4,
+        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+      };
     }
     case 'support': {
       if (unit.team === 'hero') {
-        // Cleric holds ~16 ft behind frontliner
+        // Cleric holds ~14 ft behind frontliner inside visible arena
         const fighter = units.find(
           (u) => u.team === 'hero' && u.id !== unit.id && isConscious(u) && u.archetype === 'frontliner',
         );
         if (fighter) {
           return {
-            x: clamp(fighter.pos.x + 16, 4, 54),
-            y: clamp(fighter.pos.y - 4, -25, 25),
+            x: clamp(fighter.pos.x + 14, 4, ARENA_BOUNDS.maxX - 3),
+            y: clamp(fighter.pos.y - 3, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
           };
         }
-        return { x: clamp(nearest.pos.x + 24, -50, 54), y: unit.pos.y };
+        return {
+          x: clamp(nearest.pos.x + 20, ARENA_BOUNDS.minX + 4, ARENA_BOUNDS.maxX - 3),
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        };
       } else {
-        // Goblin Shaman holds 15 ft behind nearest friendly bruiser/leader
+        // Enemy Shaman holds 12 ft behind nearest friendly bruiser/leader inside visible arena
         const frontline = units.find(
           (u) =>
             u.team === 'enemy' &&
@@ -1003,22 +1021,32 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
         );
         if (frontline) {
           return {
-            x: clamp(frontline.pos.x - 15, -55, -10),
-            y: clamp(frontline.pos.y, -24, 24),
+            x: clamp(frontline.pos.x - 12, ARENA_BOUNDS.minX + 2, -8),
+            y: clamp(frontline.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
           };
         }
-        return { x: -42, y: unit.pos.y };
+        return {
+          x: ARENA_BOUNDS.minX + 6,
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        };
       }
     }
     case 'caster': {
-      // Wizard stays around x = 42, retreating if an enemy gets closer than 25 ft
-      if (nearestD < 25) {
+      // Hero Casters stay around x = 32, retreating inside ARENA_BOUNDS if an enemy closes in
+      if (nearestD < 22) {
         return {
-          x: clamp(unit.pos.x + 16, 10, 55),
-          y: clamp(unit.pos.y + (unit.pos.y >= nearest.pos.y ? 10 : -10), -25, 25),
+          x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
+          y: clamp(
+            unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
+            ARENA_BOUNDS.minY + 2,
+            ARENA_BOUNDS.maxY - 2,
+          ),
         };
       }
-      return { x: 42, y: clamp(unit.pos.y, -22, 22) };
+      return {
+        x: ARENA_BOUNDS.maxX - 4,
+        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+      };
     }
   }
 }

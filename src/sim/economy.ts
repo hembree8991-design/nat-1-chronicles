@@ -4,6 +4,8 @@ import {
   type BlessingId,
   type PatronId,
 } from '../data/blessings.ts';
+import { ENCOUNTERS } from '../data/encounters.ts';
+import { ENEMY_TEMPLATES } from '../data/enemies.ts';
 import {
   CONSUMABLES,
   CONSUMABLES_BY_ID,
@@ -15,10 +17,12 @@ import {
   STS_INITIAL_RARE_OFFSET,
   type ConsumableDef,
   type GearItemDef,
+  type GearSlot,
   type ItemRarity,
 } from '../data/items.ts';
 import { ALL_HERO_SPELL_IDS, SPELLS } from '../data/spells.ts';
 import {
+  buildHeroAbilities,
   CAMP_FEAT_POOL,
   cloneSlots,
   computeEffectiveSheet,
@@ -39,7 +43,7 @@ import {
   type DifficultyId,
 } from './difficulty.ts';
 import { generateActMap, generateTutorialMap, type ActMapState } from './mapGen.ts';
-import type { EncounterId, ResourceStance, Unit } from './types.ts';
+import type { DamageType, EncounterId, ResourceStance, Unit } from './types.ts';
 
 export interface MercenaryContract {
   id: string;
@@ -58,12 +62,18 @@ export interface GuildServiceOffer {
   purchased: boolean;
   consumableId?: string;
   itemId?: string;
+  /** Equipment slot tag for structured Outfitter stocking (weapon, offhand, armor, attunement) */
+  gearSlot?: GearSlot;
+  /** True for the guaranteed static Act-scaled Healing Potion/Elixir in Outfitter */
+  isStaticActPotion?: boolean;
 }
 
 export interface WaystationState {
   contracts: MercenaryContract[];
   services: GuildServiceOffer[];
   rerollCount: number;
+  /** Separate reroll counter for Town Outfitter & Armory (same cost curve as Tavern) */
+  outfitterRerollCount: number;
   /** Number of spells dropped from spellbooks during this Town visit (max 1 per visit). */
   spellDropsUsed: number;
 }
@@ -110,6 +120,8 @@ export interface RunState {
   endless?: EndlessState;
   activeParty: HeroCharacter[];
   bench: HeroCharacter[];
+  /** When enabled, automatically swaps Reserve Bench heroes into Active Party for favorable enemy matchups before each fight */
+  autoSwapBench?: boolean;
   /** Hero IDs who participated in the most recent combat (used to auto-equip Healing Potions & Silvanus forage). */
   lastCombatHeroIds?: string[];
   /** Last staged battlefield coordinates keyed by heroId and slot index ('slot_0'..'slot_3'). */
@@ -614,7 +626,7 @@ export interface CampfireRestReport {
 
 /**
  * Unified Long Rest inside Camp/Town Waystation:
- * - Restores 100% HP, clears all Wounded stacks, refills ALL Spell Slots (1-6), Pact Slots & Class Charges!
+ * - Restores 100% HP, refills ALL Spell Slots (1-6), Pact Slots & Class Charges!
  * - Level-ups are strictly XP-driven (no free rest levels injected, preventing double-leveling bugs).
  */
 export function performCampfireLongRest(run: RunState): CampfireRestReport[] {
@@ -1029,16 +1041,80 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
   }
   run.pinnedContracts = [];
 
-  // Outfitter & Armory stock: 6 (+2 Waukeen) StS-rarity-weighted (class-unweighted) gear items + 3 Consumables + Services
-  const armoryRoll = rollStsGearBatch(
-    rng,
-    'shop',
-    6 + (hasWaukeen ? 2 : 0),
-    run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET,
-    run.partyPack.map((i) => i.id),
-  );
-  run.rarePityOffset = armoryRoll.nextOffset;
-  const armoryItems = armoryRoll.items;
+  const services = buildOutfitterServices(run, rng);
+
+  const ws: WaystationState = {
+    contracts,
+    services,
+    rerollCount: 0,
+    outfitterRerollCount: 0,
+    spellDropsUsed: 0,
+  };
+  run.waystation = ws;
+  return ws;
+}
+
+/**
+ * Returns the static Act-scaled Healing Potion / Elixir ID for the Town Outfitter:
+ * - Act 1: Potion of Healing (regular)
+ * - Act 2: Greater Healing Potion
+ * - Act 3 / Endless: Superior Healing Potion
+ */
+export function getActHealingPotionId(act: 1 | 2 | 3, isEndless = false): string {
+  if (isEndless || act >= 3) return 'potion_superior_healing';
+  if (act === 2) return 'potion_greater_healing';
+  return 'potion_healing';
+}
+
+/**
+ * Builds guaranteed Town Outfitter stock:
+ * - Always 1 Weapon + 1 Off-Hand + 1 Armor + 3 Attunements (+2 Waukeen bonus gear if blessed)
+ * - Always 1 static Act-scaled Healing Potion / Elixir (Act 1 Regular, Act 2 Greater, Act 3 Superior)
+ * - 2 additional tactical consumables (scrolls, oils, elixirs) + Temple Resurrection if needed
+ */
+export function buildOutfitterServices(
+  run: RunState,
+  rng: SeededRng,
+  existingStaticPotion?: GuildServiceOffer | null,
+): GuildServiceOffer[] {
+  const bgPool = run.blessings.includes('sune_rapturous_aura')
+    ? [...run.activeParty, ...run.bench]
+    : run.activeParty;
+  const flags = getPartyBackgroundFlags(bgPool);
+  const hasWaukeen = run.blessings.includes('waukeen_gilded_tide');
+  const tiamatPriceMult = run.blessings.includes('tiamat_five_heads') ? 1.5 : 1;
+
+  const excluded = [...run.partyPack.map((i) => i.id)];
+  let offset = run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET;
+  const guaranteedSlots: GearSlot[] = [
+    'weapon',
+    'offhand',
+    'armor',
+    'attunement',
+    'attunement',
+    'attunement',
+  ];
+
+  const armoryItems: GearItemDef[] = [];
+  for (const slot of guaranteedSlots) {
+    const res = rollStsGearDrop(rng, 'shop', offset, excluded, undefined, slot);
+    offset = res.nextOffset;
+    if (res.item) {
+      armoryItems.push(res.item);
+      excluded.push(res.item.id);
+    }
+  }
+
+  // Waukeen's Merchant Charter grants +2 extra Outfitter items
+  if (hasWaukeen) {
+    const bonus = rollStsGearBatch(rng, 'shop', 2, offset, excluded);
+    offset = bonus.nextOffset;
+    for (const item of bonus.items) {
+      armoryItems.push(item);
+      excluded.push(item.id);
+    }
+  }
+  run.rarePityOffset = offset;
 
   const services: GuildServiceOffer[] = [];
   for (const gear of armoryItems) {
@@ -1050,12 +1126,38 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
       costGold: Math.max(1, Math.round(gear.costGold * tiamatPriceMult)),
       purchased: false,
       itemId: gear.id,
+      gearSlot: gear.slot,
     });
   }
 
-  const consPool = CONSUMABLES.filter((c) => c.id !== 'diamond_300gp');
-  for (let i = 0; i < 3; i++) {
-    const potOffer = consPool[(Math.floor(rng.chance() * consPool.length) + i) % consPool.length];
+  // Guaranteed static Act-scaled Healing Potion / Elixir (Act 1 Regular, Act 2 Greater, Act 3 Superior)
+  const staticPotId = getActHealingPotionId(run.act, run.mode === 'endless');
+  const staticPotDef = CONSUMABLES_BY_ID[staticPotId] ?? CONSUMABLES_BY_ID.potion_healing;
+  if (existingStaticPotion && existingStaticPotion.consumableId === staticPotDef.id) {
+    services.push({ ...existingStaticPotion });
+  } else {
+    services.push({
+      id: `srv_static_pot_${nextEconId++}`,
+      kind: 'consumable',
+      name: staticPotDef.name,
+      description: `[Act ${run.mode === 'endless' ? 'III+' : run.act} Static Stock] ${staticPotDef.summary}`,
+      costGold: Math.max(1, Math.round(staticPotDef.costGold * tiamatPriceMult)),
+      purchased: false,
+      consumableId: staticPotDef.id,
+      isStaticActPotion: true,
+    });
+  }
+
+  // 2 additional random tactical consumables (excluding diamond_300gp and the static healing potion)
+  const extraConsPool = CONSUMABLES.filter(
+    (c) => c.id !== 'diamond_300gp' && c.id !== staticPotDef.id,
+  );
+  const pickedConsIds = new Set<string>();
+  for (let i = 0; i < 2 && extraConsPool.length > 0; i++) {
+    const remaining = extraConsPool.filter((c) => !pickedConsIds.has(c.id));
+    const pool = remaining.length > 0 ? remaining : extraConsPool;
+    const potOffer = pool[Math.floor(rng.chance() * pool.length)];
+    pickedConsIds.add(potOffer.id);
     services.push({
       id: `srv_cons_${nextEconId++}`,
       kind: 'consumable',
@@ -1080,14 +1182,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     });
   }
 
-  const ws: WaystationState = {
-    contracts,
-    services,
-    rerollCount: 0,
-    spellDropsUsed: 0,
-  };
-  run.waystation = ws;
-  return ws;
+  return services;
 }
 
 /**
@@ -1117,8 +1212,7 @@ export function dropSpellInTown(
   return { ok: true };
 }
 
-export function getRerollCost(run: RunState): number {
-  const count = run.waystation?.rerollCount ?? 0;
+function computeBoardRerollCost(run: RunState, count: number): number {
   const hasFreeFirst =
     run.blessings.includes('asmodeus_infernal_ledger') ||
     run.blessings.includes('waukeen_gilded_tide');
@@ -1132,6 +1226,31 @@ export function getRerollCost(run: RunState): number {
   const flags = getPartyBackgroundFlags(bgPool);
   const base = flags.hasNoble ? 2 : 3;
   return Math.max(1, Math.round(base * Math.pow(1.75, paidCount)));
+}
+
+export function getRerollCost(run: RunState): number {
+  return computeBoardRerollCost(run, run.waystation?.rerollCount ?? 0);
+}
+
+export function getOutfitterRerollCost(run: RunState): number {
+  return computeBoardRerollCost(run, run.waystation?.outfitterRerollCount ?? 0);
+}
+
+/**
+ * Rerolls the Town Outfitter & Armory using the exact same escalating cost curve as the Tavern!
+ * Always restocks 1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements (+2 Waukeen) & 2 tactical consumables,
+ * while preserving the guaranteed static Act Healing Potion.
+ */
+export function rerollOutfitter(run: RunState, rng: SeededRng): boolean {
+  if (!run.waystation) return false;
+  const cost = getOutfitterRerollCost(run);
+  if (run.gold < cost) return false;
+  run.gold -= cost;
+
+  const existingStaticPot = run.waystation.services.find((s) => s.isStaticActPotion) ?? null;
+  run.waystation.services = buildOutfitterServices(run, rng, existingStaticPot);
+  run.waystation.outfitterRerollCount = (run.waystation.outfitterRerollCount ?? 0) + 1;
+  return true;
 }
 
 export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
@@ -1391,6 +1510,7 @@ export function applyPostCombatSync(
   droppedItem?: GearItemDef;
   silvanusForaged?: { itemName: string; destination: string };
   autoEquippedPotions?: string[];
+  bossFullHealed?: boolean;
   goldForfeitedByAvatar?: boolean;
   goldForfeitRemaining?: number;
 } {
@@ -1423,9 +1543,6 @@ export function applyPostCombatSync(
         );
       }
       ensureHeroQuickBelt(hero);
-      const combatWounded = unit.statuses.find((s) => s.kind === 'wounded')?.stacks ?? 0;
-      const overloadWounded = run.blessings.includes('asc_pact_overload') ? 1 : 0;
-      hero.woundedStacks = Math.max(hero.woundedStacks ?? 0, Math.max(0, combatWounded - overloadWounded));
       if (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0) {
         hero.tempHpFights.fightsLeft -= 1;
         if (hero.tempHpFights.fightsLeft <= 0) hero.tempHpFights = undefined;
@@ -1453,6 +1570,7 @@ export function applyPostCombatSync(
   let droppedItem: GearItemDef | undefined;
   let silvanusForaged: { itemName: string; destination: string } | undefined;
   const autoEquippedPotions: string[] = [];
+  let bossFullHealed = false;
   let goldForfeitedByAvatar = false;
 
   if (victory) {
@@ -1469,7 +1587,10 @@ export function applyPostCombatSync(
     const flags = getPartyBackgroundFlags(bgPool);
     const fortuneMult = run.blessings.includes('blessing_fortune') ? 1.25 : 1;
     const isBoss =
-      encounterId === 'miniboss' || encounterId === 'act2_boss' || encounterId === 'act3_boss';
+      encounterId === 'miniboss' ||
+      encounterId === 'act2_boss' ||
+      encounterId === 'act3_boss' ||
+      Boolean(run.mode === 'endless' && run.endless && run.endless.wave % 5 === 0);
     const isElite =
       encounterId === 'elite_pack' ||
       encounterId === 'act1_elite_ogre' ||
@@ -1524,10 +1645,13 @@ export function applyPostCombatSync(
       if (h.alive) h.xp += benchXp;
     }
 
-    // Kelemvor's Spare the Dying: revived heroes never suffer Wounded stacks
-    if (run.blessings.includes('kelemvor_fated_verdict')) {
+    // Boss Fight Victory Full Heal: restore 100% Max HP to all living party & bench heroes!
+    if (isBoss) {
+      bossFullHealed = true;
       for (const h of [...run.activeParty, ...run.bench]) {
-        h.woundedStacks = 0;
+        if (h.alive) {
+          h.currentHp = h.maxHp;
+        }
       }
     }
 
@@ -1728,9 +1852,315 @@ export function applyPostCombatSync(
     droppedItem,
     silvanusForaged,
     autoEquippedPotions: autoEquippedPotions.length > 0 ? autoEquippedPotions : undefined,
+    bossFullHealed: bossFullHealed || undefined,
     goldForfeitedByAvatar,
     goldForfeitRemaining: run.goldForfeitFightsRemaining ?? 0,
   };
+}
+
+export interface HeroMatchupScore {
+  heroId: string;
+  heroName: string;
+  score: number;
+  reasons: string[];
+}
+
+export interface BenchOptimizationResult {
+  swapped: boolean;
+  swaps: Array<{
+    inHeroId: string;
+    inHeroName: string;
+    outHeroId?: string;
+    outHeroName?: string;
+    reason: string;
+  }>;
+}
+
+/**
+ * Evaluates a hero's tactical matchup against an upcoming encounter based on
+ * enemy vulnerabilities, resistances, immunities, tactical traits, and hero strengths.
+ */
+export function scoreHeroForEncounter(
+  hero: HeroCharacter,
+  encounterId: EncounterId,
+  blessings: BlessingId[] = [],
+): HeroMatchupScore {
+  if (!hero.alive) {
+    return { heroId: hero.id, heroName: hero.name, score: -9999, reasons: ['Fallen'] };
+  }
+
+  const enc = ENCOUNTERS[encounterId];
+  const sheet = computeEffectiveSheet(hero, blessings);
+  const abilities = buildHeroAbilities(hero, sheet);
+  const reasons = new Set<string>();
+
+  // Gather hero's offensive damage types, primary damage types, AoE/save capability, and resistances
+  const allHeroDmgTypes = new Set<DamageType>();
+  const primaryDmgTypes = new Set<DamageType>();
+  let hasAoe = false;
+  let hasSaveSpell = false;
+  let isPureArcaneCaster = ['wizard', 'sorcerer', 'warlock'].includes(hero.classId);
+  let isMartial = ['fighter', 'barbarian', 'rogue', 'ranger', 'monk', 'paladin'].includes(hero.classId);
+  const heroRes = new Set<DamageType>();
+
+  for (const ab of abilities) {
+    if (ab.damageType) {
+      allHeroDmgTypes.add(ab.damageType);
+      if (ab.slotLevel === 0 && (ab.kind === 'weapon' || ab.kind === 'spell')) {
+        primaryDmgTypes.add(ab.damageType);
+      }
+    }
+    if (ab.tags.includes('aoe') || ab.targeting === 'point-aoe' || ab.targeting === 'cone') {
+      hasAoe = true;
+    }
+    if (ab.kind === 'spell' && ab.saveAbility) {
+      hasSaveSpell = true;
+    }
+  }
+
+  const eqItems = [
+    hero.equipment.weapon,
+    hero.equipment.offhand,
+    hero.equipment.armor,
+    ...hero.equipment.attunement,
+  ].filter((it): it is GearItemDef => Boolean(it));
+  for (const it of eqItems) {
+    if (it.bonuses.extraDamageType) allHeroDmgTypes.add(it.bonuses.extraDamageType);
+    if (it.bonuses.convertWeaponDamageType) {
+      allHeroDmgTypes.add(it.bonuses.convertWeaponDamageType);
+      primaryDmgTypes.add(it.bonuses.convertWeaponDamageType);
+    }
+    if (it.bonuses.resistances) {
+      for (const r of it.bonuses.resistances) heroRes.add(r);
+    }
+  }
+  if (hero.classId === 'paladin') {
+    allHeroDmgTypes.add('radiant'); // Divine Smite
+  }
+
+  let score = hero.level * 2 + (hero.currentHp / Math.max(1, hero.maxHp)) * 8 + (hero.isLegendary ? 4 : 0);
+
+  if (!enc) {
+    return { heroId: hero.id, heroName: hero.name, score, reasons: [] };
+  }
+
+  for (const spawn of enc.enemies) {
+    const tpl = ENEMY_TEMPLATES[spawn.templateId];
+    if (!tpl) continue;
+
+    // 1. Damage Vulnerabilities (huge bonus!)
+    if (tpl.vulnerabilities?.length) {
+      for (const vuln of tpl.vulnerabilities) {
+        if (allHeroDmgTypes.has(vuln)) {
+          score += 14;
+          reasons.add(`${vuln.toUpperCase()} vs vulnerable ${tpl.name}`);
+        }
+      }
+    }
+
+    // 2. Resistances & Immunities penalty vs hero's primary attack/cantrip types
+    for (const dt of primaryDmgTypes) {
+      if (tpl.immunities?.includes(dt)) {
+        score -= 12;
+      } else if (tpl.resistances?.includes(dt)) {
+        score -= 5;
+      }
+    }
+
+    // 3. Enemy Tactical Traits vs Hero Archetype / Damage Strengths
+    const traits = tpl.enemyTraits ?? [];
+    for (const tr of traits) {
+      switch (tr) {
+        case 'regenerator':
+          if (allHeroDmgTypes.has('fire') || allHeroDmgTypes.has('acid') || allHeroDmgTypes.has('radiant')) {
+            score += 12;
+            reasons.add('Fire/Acid/Radiant suppresses Regenerator');
+          }
+          break;
+        case 'undead_fortitude':
+          if (allHeroDmgTypes.has('radiant')) {
+            score += 12;
+            reasons.add('Radiant bypasses Undead Fortitude');
+          }
+          break;
+        case 'anti_mage_ward':
+        case 'spell_absorber':
+          if (isMartial) {
+            score += 8;
+            reasons.add('Martial counter vs Anti-Mage/Spell-Absorber');
+          } else if (isPureArcaneCaster) {
+            score -= 8;
+          }
+          break;
+        case 'phalanx_bulwark':
+          if (hasSaveSpell || allHeroDmgTypes.has('force') || allHeroDmgTypes.has('radiant') || allHeroDmgTypes.has('fire')) {
+            score += 9;
+            reasons.add('Saves/Elemental bypass Phalanx Bulwark');
+          } else if (hero.archetype === 'frontliner' || hero.archetype === 'skirmisher') {
+            score -= 4;
+          }
+          break;
+        case 'pack_frenzy':
+          if (hasAoe) {
+            score += 8;
+            reasons.add('AoE clears Pack Frenzy');
+          }
+          break;
+        case 'sniper_hunter':
+          if (sheet.ac >= 16 || hero.archetype === 'frontliner') {
+            score += 6;
+            reasons.add('High AC resists Sniper Hunter');
+          } else if (sheet.ac <= 13) {
+            score -= 4;
+          }
+          break;
+        case 'skirmisher_evasion':
+          if (hasSaveSpell || hero.classId === 'ranger' || hero.classId === 'fighter' || hero.classId === 'monk') {
+            score += 6;
+            reasons.add('Reliable pressure vs Skirmisher Evasion');
+          }
+          break;
+        case 'armor_shredder':
+        case 'reckless_cleaver':
+          if (hero.archetype === 'caster' || hero.classId === 'ranger' || hero.classId === 'barbarian') {
+            score += 5;
+            reasons.add('Strong matchup vs Heavy Cleavers');
+          }
+          break;
+      }
+    }
+
+    // 4. Defensive Resistance Matchups (hero resists enemy's primary damage type)
+    for (const eAb of tpl.abilities) {
+      if (eAb.damageType && heroRes.has(eAb.damageType)) {
+        score += 5;
+        reasons.add(`Resists ${eAb.damageType.toUpperCase()}`);
+        break;
+      }
+    }
+  }
+
+  return {
+    heroId: hero.id,
+    heroName: hero.name,
+    score: Math.round(score * 10) / 10,
+    reasons: Array.from(reasons).slice(0, 3),
+  };
+}
+
+/**
+ * Automatically swaps living Reserve Bench heroes into the Active Party when they have
+ * strictly better matchup scores against the upcoming encounter's enemy weaknesses/traits
+ * (or fills open/fallen active slots). Preserves at least 1 frontliner when reasonable.
+ */
+export function optimizePartyForEncounter(
+  run: RunState,
+  encounterId: EncounterId,
+): BenchOptimizationResult {
+  const livingBench = run.bench.filter((h) => h.alive);
+  if (livingBench.length === 0) {
+    return { swapped: false, swaps: [] };
+  }
+
+  const swaps: BenchOptimizationResult['swaps'] = [];
+
+  // Step 1: Fill any open active slot (<4) or replace any fallen active hero with best living bench hero
+  while (run.bench.some((b) => b.alive)) {
+    const deadActiveIdx = run.activeParty.findIndex((h) => !h.alive);
+    const hasOpenSlot = run.activeParty.length < 4;
+    if (!hasOpenSlot && deadActiveIdx < 0) break;
+
+    const bestBench = run.bench
+      .map((h, idx) => ({ h, idx, eval: scoreHeroForEncounter(h, encounterId, run.blessings) }))
+      .filter((x) => x.h.alive)
+      .sort((a, b) => b.eval.score - a.eval.score)[0];
+    if (!bestBench) break;
+
+    if (hasOpenSlot) {
+      const [promoted] = run.bench.splice(bestBench.idx, 1);
+      run.activeParty.push(promoted);
+      swaps.push({
+        inHeroId: promoted.id,
+        inHeroName: promoted.name,
+        reason: bestBench.eval.reasons[0] ?? 'Deployed into open active slot',
+      });
+    } else if (deadActiveIdx >= 0) {
+      const outHero = run.activeParty[deadActiveIdx];
+      swapActiveBench(run, deadActiveIdx, bestBench.idx);
+      swaps.push({
+        inHeroId: bestBench.h.id,
+        inHeroName: bestBench.h.name,
+        outHeroId: outHero.id,
+        outHeroName: outHero.name,
+        reason: bestBench.eval.reasons[0] ?? 'Replaced fallen ally',
+      });
+    }
+  }
+
+  // Step 2: Greedily swap living bench heroes who outscore an active hero for this encounter
+  for (let pass = 0; pass < run.bench.length; pass++) {
+    const activeScores = run.activeParty.map((h, idx) => ({
+      h,
+      idx,
+      eval: scoreHeroForEncounter(h, encounterId, run.blessings),
+    }));
+    const benchScores = run.bench
+      .map((h, idx) => ({
+        h,
+        idx,
+        eval: scoreHeroForEncounter(h, encounterId, run.blessings),
+      }))
+      .filter((x) => x.h.alive);
+
+    if (benchScores.length === 0 || activeScores.length === 0) break;
+
+    const frontlinerCount = run.activeParty.filter(
+      (h) => h.alive && h.archetype === 'frontliner',
+    ).length;
+
+    let bestPair: {
+      activeIdx: number;
+      benchIdx: number;
+      gain: number;
+      inHero: HeroCharacter;
+      outHero: HeroCharacter;
+      reasons: string[];
+    } | null = null;
+
+    for (const b of benchScores) {
+      for (const a of activeScores) {
+        let gain = b.eval.score - a.eval.score;
+        // Soft role guard: avoid benching the sole frontliner unless bench replacement is also a frontliner or gain is huge
+        const wouldLoseLastTank =
+          frontlinerCount === 1 &&
+          a.h.archetype === 'frontliner' &&
+          b.h.archetype !== 'frontliner';
+        const threshold = wouldLoseLastTank ? 14 : 3;
+        if (gain >= threshold && (!bestPair || gain > bestPair.gain)) {
+          bestPair = {
+            activeIdx: a.idx,
+            benchIdx: b.idx,
+            gain,
+            inHero: b.h,
+            outHero: a.h,
+            reasons: b.eval.reasons,
+          };
+        }
+      }
+    }
+
+    if (!bestPair) break;
+    swapActiveBench(run, bestPair.activeIdx, bestPair.benchIdx);
+    swaps.push({
+      inHeroId: bestPair.inHero.id,
+      inHeroName: bestPair.inHero.name,
+      outHeroId: bestPair.outHero.id,
+      outHeroName: bestPair.outHero.name,
+      reason: bestPair.reasons.length > 0 ? bestPair.reasons.join(' · ') : `Higher matchup score (+${Math.round(bestPair.gain)})`,
+    });
+  }
+
+  return { swapped: swaps.length > 0, swaps };
 }
 
 export { pickRandomGear };

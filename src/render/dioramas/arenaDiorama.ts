@@ -299,7 +299,7 @@ function createIllustratedArenaDiorama(
 
   // Subtle staging overlays (shown during pre-combat Staging, nearly hidden during Combat)
   const centerLine = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.45, 56),
+    new THREE.PlaneGeometry(0.45, 34),
     new THREE.MeshBasicMaterial({ color: 0xf4d284, transparent: true, opacity: 0.45, depthWrite: false }),
   );
   centerLine.rotation.x = -Math.PI / 2;
@@ -307,19 +307,19 @@ function createIllustratedArenaDiorama(
   group.add(centerLine);
 
   const heroZone = new THREE.Mesh(
-    new THREE.PlaneGeometry(54, 54),
+    new THREE.PlaneGeometry(34, 34),
     new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.14, depthWrite: false }),
   );
   heroZone.rotation.x = -Math.PI / 2;
-  heroZone.position.set(28, 0.03, 0);
+  heroZone.position.set(21, 0.03, 0);
   group.add(heroZone);
 
   const enemyZone = new THREE.Mesh(
-    new THREE.PlaneGeometry(54, 54),
+    new THREE.PlaneGeometry(34, 34),
     new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.12, depthWrite: false }),
   );
   enemyZone.rotation.x = -Math.PI / 2;
-  enemyZone.position.set(-28, 0.03, 0);
+  enemyZone.position.set(-21, 0.03, 0);
   group.add(enemyZone);
 
   // Theme-matched ambient point lights & particles so units match the arena mood

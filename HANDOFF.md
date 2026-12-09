@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 10 — 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities) & 27 Damage-Type Combo Payoff/Enabler Items (283 Total Items)** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including 13 Damage-Type Synergy Engines & 27 Combo Items suite); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 10.1 — Boss Fight Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Matchup Optimizer, Wounded System Removal & Town Outfitter Overhaul (Guaranteed Slots, Static Act Potions & Rerolls)** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including strict `ARENA_BOUNDS` tick checks across 400 runs & Milestone 10.1 suite); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,25 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 10.1: Boss Fight Full Heal, Arena Bounds Containment, Auto-Swap Bench Matchup Optimizer, Wounded Removal & Town Outfitter Overhaul (`main`)
+- **Full Heal After Boss Fights (`src/sim/economy.ts`, `src/screens/combatScreen.ts`, `src/ui/postCombatModal.ts`):**
+  - `applyPostCombatSync` now detects boss victories (`miniboss`, `act2_boss`, `act3_boss`, and Endless boss waves divisible by 5) and restores all living active party and bench heroes to 100% Max HP, returning `bossFullHealed: true` and displaying a celebratory banner in `PostCombatModalUI` plus a post-victory toast.
+- **Strict Arena Bounds Containment (`src/sim/rules5e.ts`, `src/sim/ai.ts`, `src/sim/combatEngine.ts`, `src/data/formations.ts`, `src/render/dioramas/arenaDiorama.ts`, `src/screens/combatScreen.ts`):**
+  - Defined canonical `ARENA_BOUNDS` (`x ∈ [-38, 38]`, `y ∈ [-17, 17]`, `heroStageMinX: 4`, `heroStageMaxX: 36`) and `clampToArena(pos, margin)` sized strictly inside the visible camera frustum (`(0, 48, 92)` `fov 40°`) clear of Top Bar and Bottom HUD.
+  - Clamped all AI kiting/flanking/caster target points, unit spawns, staging placement, movement, collision separation, knockbacks, leaps, dashes, misty step, minion spawns, Umberlee wall-slam checks, formation presets (`2F2B`, `1T3B`, `SPREAD`), arena floor staging zones, and bench drag-and-drop previews to `ARENA_BOUNDS`.
+  - Enforced strict per-tick `ARENA_BOUNDS` invariant across all 400 combat runs in `scripts/simSmoke.ts`.
+- **Auto-Swap Reserve Bench for Favorable Matchups (`src/sim/economy.ts`, `src/ui/benchDrawer.ts`, `src/screens/combatScreen.ts`):**
+  - Added `scoreHeroForEncounter(hero, encounterId, blessings)` and `optimizePartyForEncounter(run, encounterId)` scoring enemy vulnerabilities, resistances, immunities, tactical traits (`regenerator`, `undead_fortitude`, `anti_mage_ward`, `spell_absorber`, `phalanx_bulwark`, `pack_frenzy`, `sniper_hunter`, `skirmisher_evasion`, `armor_shredder`, `reckless_cleaver`), hero resistances, HP readiness, and frontliner coverage.
+  - Added a one-click **`⚡ Auto-Matchup`** button and a persistent **`Auto-Swap: ON/OFF`** toggle pill (`RunState.autoSwapBench`) in `BenchDrawerUI`; automatically optimizes the lineup on entering Pre-Fight Staging, Endless wave transitions, and Sandbox encounter switches when enabled.
+- **Removed Wounded Stacks System Completely (`src/sim/types.ts`, `src/sim/characterGen.ts`, `src/sim/combatEngine.ts`, `src/sim/economy.ts`, `src/data/blessings.ts`, `src/data/keywords.ts`, `src/data/events.ts`, `src/sim/eventResolver.ts`, `src/ui/hud.ts`, `src/ui/combatLog.ts`, `src/screens/campfireScreen.ts`, `src/screens/placeholderScreen.ts`):**
+  - Deleted `'wounded'` from `StatusKind`, `woundedStacks` from `HeroCharacter` & `UNIT_REVIVED`, `woundedSkipBonus` from `Unit`, `wounded` from `KEYWORDS`, and `woundedAll`/`clearWounded` from events/resolvers.
+  - Rebalanced affected blessings (`kelemvor_fated_verdict` now grants `+10 Temp HP` on revive; `asc_pact_overload` applies a clean `0.9×` Max HP multiplier; legacy `blessing_mercy` grants `+50%` bonus HP on first revive) and updated all event & UI copy.
+- **Town Outfitter Shop Overhaul & Reroll System (`src/data/items.ts`, `src/sim/economy.ts`, `src/screens/campfireScreen.ts`):**
+  - Added `slotFilter?: GearSlot` to `rollStsGearDrop`, `getActHealingPotionId(act, isEndless)`, `buildOutfitterServices`, `getOutfitterRerollCost(run)`, and `rerollOutfitter(run, rng)` (`WaystationState.outfitterRerollCount`).
+  - Town Outfitter now **always stocks 1 Weapon + 1 Off-Hand + 1 Armor + 3 Attunements** (+2 extra Waukeen gear if blessed) plus **1 static Act-scaled Healing/Elixir Potion** (Act 1: *Potion of Healing*, Act 2: *Potion of Greater Healing*, Act 3 / Endless: *Potion of Superior Healing*), 2 tactical consumables, and Temple Resurrection when needed.
+  - Added a **`Reroll Outfitter`** button in the Town Outfitter header using the exact same escalating reroll curve (`3G`/`2G × 1.75`, plus Waukeen/Asmodeus free first reroll) as the Recruitment Office, plus slot & `ACT X STATIC POTION` badges on shop cards.
+- **Verification:** `npm run typecheck`, `npm test` (all suites including strict 400-run `ARENA_BOUNDS` checks & Milestone 10.1 suite), `npm run build`, and sim/data decoupling check all passed (`0` errors).
 
 ### 2026-12-09 — Milestone 10: 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities) & 27 Combo Payoff/Enabler Items (`main`)
 - **13 Damage-Type Synergy Engine Starting Boons (`src/data/blessings.ts`, `src/sim/combatEngine.ts`, `src/screens/blessingScreen.ts`):**
@@ -436,24 +455,20 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 8.2–8.4 — Full 5e Expansion (34 Feats, 13 Fighting Styles, 18 Skills + Expertise, 16 Races, 14 Backgrounds, 55 Spells w/ 3D VFX), Strict 5e ASI Schedule, Natural-20 Legendaries & 42 Starting Boon Deities**
 - [x] **Milestone 9 — Silvanus Forage Fix, Healing Potion Auto-Equip to Last-Fight Members, Locked Battle Speed, Procedural Legendary Names, 220+ New D&D Items (256 Total) + Off-Hand Weapon Slot & Campfire Frequency Toggle, Truly Random Uncatered `?` Events, Static Act II/III Boons + 4th Option to Pivot Starting Boon, Enemy Tactical Strengths/Weaknesses (10 Traits) & 3 Unique Act Bosses**
 - [x] **Milestone 10 — 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities, 1 per 5e Damage Type, guaranteed 1 per starting draft) & 27 Damage-Type Combo Payoff/Enabler Items (283 Total Items) with Party Hit/Kill Tracking & In-Combat Bounty Gold**
+- [x] **Milestone 10.1 — Boss Fight Full Heal, Strict Arena Bounds Containment (`ARENA_BOUNDS` enforced across spawns/AI/movement/knockbacks/formations/staging), Auto-Swap Reserve Bench Matchup Optimizer (`⚡ Auto-Matchup` + `Auto-Swap: ON/OFF`), Complete Wounded System Removal & Town Outfitter Overhaul (1W/1OH/1A/3Att + Static Act Potions + Escalating Reroll)**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 10 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestones 10 & 10.1 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **Milestone 10.1 (Next Up — Requested by User):**
-   - Full-heal party after Boss fights.
-   - Contain all units cleanly inside arena viewport bounds during combat (no moving/knockback off screen).
-   - Auto-swap Reserve Bench for favorable matchups based on enemy weaknesses & hero strengths.
-   - Remove the unused Wounded stacks system completely across sim, data, and UI.
-   - Overhaul Town Outfitter shop: always stock 1 of each item slot (`weapon`, `offhand`, `armor`) + 3 `attunement` items + 1 static Act-scaled healing/elixir potion (Act 1 regular, Act 2 greater, Act 3 superior/elixir), plus the same reroll system as Recruitment Office.
-2. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - Test all **13 Damage-Type Synergy Engine Starting Boons** (e.g., *Azuth's Force Bounty* +5G Force kills & Gold-scaled Force damage, *Akadi's First Thunder* battle-start AoE Thunder Strike + *Stormcaller's Tuning Fork* Thunder hit counter scaling) and the **27 new Combo Payoff/Enabler items**.
-3. **Future Polish Backlog (`docs/ROADMAP.md`):**
+1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
+   - **Milestone 10:** Test the **13 Damage-Type Synergy Engine Starting Boons** (e.g., *Azuth's Force Bounty* +5G Force kills & Gold-scaled Force damage, *Akadi's First Thunder* battle-start AoE Thunder Strike + *Stormcaller's Tuning Fork* Thunder hit counter scaling) and the **27 new Combo Payoff/Enabler items**.
+   - **Milestone 10.1:** Verify units stay strictly inside the visible arena during combat (including kiting, knockbacks, leaps, and boss fights), confirm full HP heal across party + bench after Boss fights, try the **`⚡ Auto-Matchup`** button & **`Auto-Swap: ON/OFF`** bench toggle before fights, confirm zero Wounded UI/stacks remain, and test the **Town Outfitter** guaranteed slots (1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements + static Act healing potion) and **Reroll Outfitter** button.
+2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.

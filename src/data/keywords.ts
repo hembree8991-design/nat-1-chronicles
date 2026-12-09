@@ -16,10 +16,6 @@ export const KEYWORDS: Record<string, KeywordDef> = {
     title: 'Disadvantage',
     body: 'Roll 2d20 and take the lower result. Ranged attacks suffer Disadvantage when an enemy is within 5 ft.',
   },
-  wounded: {
-    title: 'Wounded (Anti-Yo-Yo)',
-    body: 'Standing up from 0 HP inflicts 1 Wounded stack (-10% Max HP until Long Rest) and skips the hero’s next Bonus Action.',
-  },
   reach: {
     title: 'Weapon Reach',
     body: 'Edge-to-edge melee distance (5 ft standard, 10 ft for long spears/morningstars). Determines body-blocking and Opportunity Attacks.',

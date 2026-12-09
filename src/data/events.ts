@@ -26,8 +26,6 @@ export interface EventOutcomeSpec {
   unweightedMinRarity?: ItemRarity;
   grantConsumableId?: string;
   grantConsumableIds?: string[];
-  woundedAll?: number;
-  clearWounded?: boolean;
   tempHpFights?: { amount: number; fights: number };
   shortRest?: boolean;
   rerollNextTwoRows?: boolean;
@@ -168,15 +166,15 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
     choices: [
       {
         id: 'cleanse_pact',
-        label: 'Cleanse Active Sacrificial Pact (100 Gold + 1 Wounded)',
+        label: 'Cleanse Active Sacrificial Pact (100 Gold & -8 HP)',
         costGold: 100,
-        summary: 'Pay 100G & take 1 Wounded stack across party to purge an active Sacrificial Pact.',
+        summary: 'Pay 100G & suffer 8 HP searing damage across the party to purge an active Sacrificial Pact.',
         onSuccess: {
           cleansePatron: true,
-          woundedAll: 1,
+          damageAll: 8,
           xpGrant: 50,
           narrative:
-            'Golden fire burns away the dark contract from your ledger, leaving every hero scarred (1 Wounded) yet free.',
+            'Golden fire burns away the dark contract from your ledger, leaving every hero singed (-8 HP) yet free.',
         },
       },
       {
@@ -356,14 +354,13 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
       {
         id: 'drink_dawn_grace',
         label: 'Drink & Anoint the Party',
-        summary: 'Clear ALL Wounded stacks and grant +10 Temporary HP for the next 2 battles.',
+        summary: 'Restore +20% HP and grant +10 Temporary HP for the next 2 battles.',
         onSuccess: {
-          clearWounded: true,
           tempHpFights: { amount: 10, fights: 2 },
           healPct: 0.25,
           xpGrant: 45,
           narrative:
-            'All Wounded penalties vanish in golden mist, and every hero carries +10 Temporary HP into the next 2 battles!',
+            'Golden mist knits bruises away, and every hero carries +10 Temporary HP into the next 2 battles!',
         },
       },
     ],
@@ -414,13 +411,13 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
       {
         id: 'endure_fog',
         label: 'Push Through the Barrow Fog',
-        summary: 'Inflicts 1 Wounded stack across the party and costs 15 Gold in corroded tribute.',
+        summary: 'Deals 8 Necrotic damage across the party and costs 15 Gold in corroded tribute.',
         onSuccess: {
-          woundedAll: 1,
+          damageAll: 8,
           goldDelta: -15,
           xpGrant: 40,
           narrative:
-            'Grave-chill settles into every hero’s bones (+1 Wounded stack) and blackens 15 Gold in your purse.',
+            'Grave-chill bites every hero (-8 HP) and blackens 15 Gold in your purse.',
         },
       },
       {
@@ -429,17 +426,17 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
         checkAbility: 'con',
         skillLabel: 'Constitution Save (CON)',
         dc: 14,
-        summary: 'DC 14 CON: Avoid Wounded & lose only 5G; fail suffers 1 Wounded stack & -15 Gold.',
+        summary: 'DC 14 CON: Avoid harm & lose only 5G; fail suffers -8 HP & -15 Gold.',
         onSuccess: {
           goldDelta: -5,
           xpGrant: 55,
           narrative: 'You sprint clear of the grave-mist unscathed, dropping only 5 Gold in the brambles!',
         },
         onFailure: {
-          woundedAll: 1,
+          damageAll: 8,
           goldDelta: -15,
           xpGrant: 30,
-          narrative: 'The choking miasma overtakes the march (+1 Wounded stack, -15 Gold).',
+          narrative: 'The choking miasma overtakes the march (-8 HP, -15 Gold).',
         },
       },
     ],
@@ -778,7 +775,6 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
         onSuccess: {
           refillSlotsAll: true,
           healPct: 0.45,
-          clearWounded: true,
           xpGrant: 45,
           narrative: 'Radiant mist rises from the basin, mending wounds and refilling every arcane reservoir and martial charge!',
         },
@@ -1009,7 +1005,7 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
         checkAbility: 'cha',
         skillLabel: 'Performance (CHA)',
         dc: 14,
-        summary: 'DC 14 CHA: Refill ALL Spell Slots + +1 Primary Stat on 1 hero; fail adds +1 Wounded.',
+        summary: 'DC 14 CHA: Refill ALL Spell Slots + +1 Primary Stat on 1 hero; fail deals 8 HP exhaustion.',
         onSuccess: {
           refillSlotsAll: true,
           statBoostRandomHero: { stat: 'primary', delta: 1 },
@@ -1017,20 +1013,19 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
           narrative: 'Delighted Fey sprites shower your party in starlight, refilling all magic and blessing one hero with lasting prowess!',
         },
         onFailure: {
-          woundedAll: 1,
+          damageAll: 8,
           refillSlotsAll: true,
           xpGrant: 45,
-          narrative: 'Hours vanish in an exhausting spin (+1 Wounded), though arcane energy still refills your slots.',
+          narrative: 'Hours vanish in an exhausting spin (-8 HP), though arcane energy still refills your slots.',
         },
       },
       {
         id: 'leave_tribute',
         label: 'Leave 15 Gold as Fey Tribute',
         costGold: 15,
-        summary: 'Pay 15 Gold: +12 Temp HP for 2 fights & Clear all Wounded stacks.',
+        summary: 'Pay 15 Gold: +12 Temp HP for 2 fights across the party.',
         onSuccess: {
           tempHpFights: { amount: 12, fights: 2 },
-          clearWounded: true,
           xpGrant: 45,
           narrative: 'Warm dew lifts every ache from your bones and wraps your party in Fey glamour.',
         },
@@ -1228,10 +1223,9 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
         id: 'vitality_broth',
         label: 'Buy Bowls of Vitality Broth (15 Gold)',
         costGold: 15,
-        summary: 'Pay 15 Gold: +6 Max HP to all heroes & Clear all Wounded stacks.',
+        summary: 'Pay 15 Gold: +6 Max HP permanently to all heroes.',
         onSuccess: {
           maxHpBonusAll: 6,
-          clearWounded: true,
           healPct: 0.25,
           xpGrant: 40,
           narrative: 'Hearty herbal warmth mends bruises and permanently strengthens every hero (+6 Max HP)!',
@@ -1240,7 +1234,7 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
       {
         id: 'experimental_brew',
         label: 'Sample the Glowing Star-Moss Tonic',
-        summary: '50% chance: +1 Primary Stat to ALL active heroes! 50% chance: 15 Acid dmg & Wounded.',
+        summary: '50% chance: +1 Primary Stat to ALL active heroes! 50% chance: 15 Acid dmg.',
         onSuccess: {
           gambleAlchemist: true,
           xpGrant: 55,
@@ -1329,17 +1323,15 @@ export const ACT1_EVENTS: DungeonEventDef[] = [
         skillLabel: 'Religion (WIS)',
         dc: 13,
         autoPassBackground: 'acolyte',
-        summary: 'DC 13 WIS (Acolyte Auto-Pass): Heal 60% HP, Clear Wounded & +10 Temp HP for 2 fights.',
+        summary: 'DC 13 WIS (Acolyte Auto-Pass): Heal 60% HP & +10 Temp HP for 2 fights.',
         onSuccess: {
           healPct: 0.6,
-          clearWounded: true,
           tempHpFights: { amount: 10, fights: 2 },
           xpGrant: 50,
           narrative: 'A warm beam of sunrise breaks through the clouds, restoring vitality and warding every champion!',
         },
         onFailure: {
           healPct: 0.35,
-          clearWounded: true,
           xpGrant: 40,
           narrative: 'Quiet warmth eases your wounds and clears fatigue.',
         },
@@ -1572,8 +1564,8 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
       {
         id: 'claim_saint',
         label: 'Rest & Claim the Saint’s Offering',
-        summary: 'Short Rest (50% HP + Short-Rest/Pact slots), clear Wounded, & +55 Gold.',
-        onSuccess: { shortRest: true, clearWounded: true, goldDelta: 55, xpGrant: 60, narrative: 'Warm gold light restores strength, clears Wounded stacks, and fills your coffers.' },
+        summary: 'Short Rest (50% HP + Short-Rest/Pact slots) & +55 Gold.',
+        onSuccess: { shortRest: true, goldDelta: 55, xpGrant: 60, narrative: 'Warm gold light restores strength and fills your coffers.' },
       },
     ],
   },
@@ -1618,9 +1610,9 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
         checkAbility: 'con',
         skillLabel: 'Constitution (CON)',
         dc: 15,
-        summary: 'DC 15 CON: Take no harm & loot +45G; fail inflicts 1 Wounded & -10 HP.',
+        summary: 'DC 15 CON: Take no harm & loot +45G; fail deals -10 HP.',
         onSuccess: { goldDelta: 45, xpGrant: 70, narrative: 'Torchfire incinerates the cloud cleanly, uncovering 45 Gold!' },
-        onFailure: { woundedAll: 1, damageAll: 10, xpGrant: 40, narrative: 'Choking spores coat your lungs (+1 Wounded, -10 HP).' },
+        onFailure: { damageAll: 10, xpGrant: 40, narrative: 'Choking spores coat your lungs (-10 HP).' },
       },
     ],
   },
@@ -1731,7 +1723,7 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
     artPath: './assets/art/events/forgotten_altar.png',
     prompt: 'Your Patron’s sigil blazes through the ashen mist.',
     choices: [
-      { id: 'blessing', label: 'Invoke a 2-Fight Barrier', summary: '+14 Temp HP for 2 fights & clear Wounded.', onSuccess: { clearWounded: true, tempHpFights: { amount: 14, fights: 2 }, xpGrant: 55, narrative: 'Your Patron shields your company for the next two fights!' } },
+      { id: 'blessing', label: 'Invoke a 2-Fight Barrier', summary: '+14 Temp HP for 2 fights across your warband.', onSuccess: { tempHpFights: { amount: 14, fights: 2 }, xpGrant: 55, narrative: 'Your Patron shields your company for the next two fights!' } },
       { id: 'deepen', label: 'Offer Battle Vows', summary: '+50 Gold, +1 DM Inspiration, Oil of Sharpness across party.', onSuccess: { goldDelta: 50, inspirationDelta: 1, stagedBuffAll: 'oil_sharpness', xpGrant: 60, narrative: 'Your vow echoes across the sunken marsh.' } },
     ],
   },
@@ -2065,10 +2057,9 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
         id: 'anoint_statue',
         label: 'Anoint a Fallen Champion with Sacred Oil (25 Gold)',
         costGold: 25,
-        summary: 'Pay 25 Gold: 1 active hero gains +1 Primary Stat & Clear all Wounded stacks.',
+        summary: 'Pay 25 Gold: 1 active hero gains +1 Primary Stat.',
         onSuccess: {
           statBoostRandomHero: { stat: 'primary', delta: 1 },
-          clearWounded: true,
           xpGrant: 60,
           narrative: 'A grateful spirit drifts free from the marble, bestowing its battle prowess upon one of your heroes!',
         },
@@ -2099,10 +2090,9 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
         id: 'buy_inoculation',
         label: 'Purchase Full Party Inoculation (25 Gold)',
         costGold: 25,
-        summary: 'Pay 25 Gold: +8 Max HP all, Clear Wounded & Gain 2 Antitoxins.',
+        summary: 'Pay 25 Gold: +8 Max HP all & Gain 2 Antitoxins.',
         onSuccess: {
           maxHpBonusAll: 8,
-          clearWounded: true,
           grantConsumableIds: ['antitoxin', 'antitoxin'],
           xpGrant: 50,
           narrative: 'Bitter herbal draughts fortify every hero\'s constitution (+8 Max HP) and fill your belt with Antitoxin!',
@@ -2111,7 +2101,7 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
       {
         id: 'risk_crimson_tincture',
         label: 'Drink the Experimental Crimson Tincture',
-        summary: '50% chance: +1 Primary Stat ALL active heroes! 50% chance: 15 Acid dmg & Wounded.',
+        summary: '50% chance: +1 Primary Stat ALL active heroes! 50% chance: 15 Acid dmg.',
         onSuccess: {
           gambleAlchemist: true,
           xpGrant: 65,
@@ -2261,11 +2251,10 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
         id: 'feast_rest',
         label: 'Pay 20 Gold for Hot Stew & Hearth-Rest',
         costGold: 20,
-        summary: 'Pay 20 Gold: Road Short Rest, Refill ALL Spell Slots & Clear Wounded stacks!',
+        summary: 'Pay 20 Gold: Road Short Rest & Refill ALL Spell Slots!',
         onSuccess: {
           shortRest: true,
           refillSlotsAll: true,
-          clearWounded: true,
           xpGrant: 60,
           narrative: 'Spiced mutton stew and roaring hearth-fire restore mind, body, and every single spell slot!',
         },
@@ -2318,7 +2307,7 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
         checkAbility: 'con',
         skillLabel: 'Endurance (CON)',
         dc: 15,
-        summary: 'DC 15 CON: +8 Max HP all & +1 Primary Stat on 1 hero; fail adds +1 Wounded + +75 Gold.',
+        summary: 'DC 15 CON: +8 Max HP all & +1 Primary Stat on 1 hero; fail deals -8 HP + +75 Gold.',
         onSuccess: {
           maxHpBonusAll: 8,
           statBoostRandomHero: { stat: 'primary', delta: 1 },
@@ -2326,10 +2315,10 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
           narrative: 'Radiant heat courses through your veins without burning, permanently elevating your vitality and might!',
         },
         onFailure: {
-          woundedAll: 1,
+          damageAll: 8,
           goldDelta: 75,
           xpGrant: 50,
-          narrative: 'The scalding draft blisters throats (+1 Wounded), though cooled droplets leave 75 Gold behind.',
+          narrative: 'The scalding draft blisters throats (-8 HP), though cooled droplets leave 75 Gold behind.',
         },
       },
       {
@@ -2516,7 +2505,6 @@ export const ACT2_EVENTS: DungeonEventDef[] = [
         onSuccess: {
           healPct: 0.7,
           refillSlotsAll: true,
-          clearWounded: true,
           xpGrant: 55,
           narrative: 'Cool silver light washes over your party, mending wounds and refilling all magic!',
         },
@@ -2661,7 +2649,7 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
     artPath: './assets/art/events/silver_harp.png',
     prompt: 'A quiet pocket of silver light shelters your heroes from the planar storm.',
     choices: [
-      { id: 'rest', label: 'Take a Planar Short Rest', summary: '50% HP heal, Short-Rest/Pact slots restored, clear Wounded, +1 Inspiration.', onSuccess: { shortRest: true, clearWounded: true, inspirationDelta: 1, xpGrant: 75, narrative: 'Restored and focused, your champions prepare for the Spire peak!' } },
+      { id: 'rest', label: 'Take a Planar Short Rest', summary: '50% HP heal, Short-Rest/Pact slots restored, +1 Inspiration.', onSuccess: { shortRest: true, inspirationDelta: 1, xpGrant: 75, narrative: 'Restored and focused, your champions prepare for the Spire peak!' } },
     ],
   },
   {
@@ -2711,7 +2699,7 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
     artPath: './assets/art/events/forgotten_altar.png',
     prompt: 'Starlight pools in an obsidian crater, washing away every scar.',
     choices: [
-      { id: 'drink', label: 'Bathe in Starlight', summary: 'Clear all Wounded stacks & +18 Temporary HP for 2 fights.', onSuccess: { clearWounded: true, tempHpFights: { amount: 18, fights: 2 }, healPct: 0.35, xpGrant: 75, narrative: 'Radiant starlight wraps the party in +18 Temp HP for 2 fights!' } },
+      { id: 'drink', label: 'Bathe in Starlight', summary: 'Heal 35% HP & +18 Temporary HP for 2 fights.', onSuccess: { tempHpFights: { amount: 18, fights: 2 }, healPct: 0.35, xpGrant: 75, narrative: 'Radiant starlight wraps the party in +18 Temp HP for 2 fights!' } },
     ],
   },
   {
@@ -2750,7 +2738,7 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
     artPath: './assets/art/events/forgotten_altar.png',
     prompt: 'Your Patron’s voice booms through the planar thunder before the final battle.',
     choices: [
-      { id: 'cleanse', label: 'Cleanse Sacrificial Pact (100G + 1 Wounded)', costGold: 100, summary: 'Purge an active Sacrificial Pact before the Final Boss.', onSuccess: { cleansePatron: true, woundedAll: 1, xpGrant: 75, narrative: 'Your dark debt dissolves in astral fire.' } },
+      { id: 'cleanse', label: 'Cleanse Sacrificial Pact (100G & -8 HP)', costGold: 100, summary: 'Purge an active Sacrificial Pact before the Final Boss.', onSuccess: { cleansePatron: true, damageAll: 8, xpGrant: 75, narrative: 'Your dark debt dissolves in astral fire.' } },
       { id: 'empower', label: 'Receive Final War-Blessing', summary: '+60 Gold, +1 Inspiration, Oil of Sharpness & +15 Temp HP for 2 fights.', onSuccess: { goldDelta: 60, inspirationDelta: 1, stagedBuffAll: 'oil_sharpness', tempHpFights: { amount: 15, fights: 2 }, xpGrant: 85, narrative: 'Your Patron’s full might blazes across your blades!' } },
     ],
   },
@@ -2769,9 +2757,9 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
         checkAbility: 'con',
         skillLabel: 'Constitution (CON)',
         dc: 16,
-        summary: 'DC 16 CON: Avoid harm & claim +60G; fail inflicts 1 Wounded & -20 Gold.',
+        summary: 'DC 16 CON: Avoid harm & claim +60G; fail deals -8 HP & -20 Gold.',
         onSuccess: { goldDelta: 60, xpGrant: 85, narrative: 'You stride through the planar storm and harvest 60G in star-crystals!' },
-        onFailure: { woundedAll: 1, goldDelta: -20, xpGrant: 50, narrative: 'Planar static batters the party (+1 Wounded, -20 Gold).' },
+        onFailure: { damageAll: 8, goldDelta: -20, xpGrant: 50, narrative: 'Planar static batters the party (-8 HP, -20 Gold).' },
       },
     ],
   },
@@ -2996,10 +2984,9 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
       {
         id: 'rest_dome',
         label: 'Take Shelter Beneath the Starlight Dome',
-        summary: 'Road Short Rest (+50% HP & Short-Rest Charges) & Clear Wounded.',
+        summary: 'Road Short Rest (+50% HP & Short-Rest Charges).',
         onSuccess: {
           shortRest: true,
-          clearWounded: true,
           xpGrant: 60,
           narrative: 'Silent starlight shields your brief rest before the final ascent.',
         },
@@ -3071,10 +3058,9 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
       {
         id: 'bathe_dawn',
         label: 'Step into the Solar Mist',
-        summary: 'Heal 80% HP, Clear Wounded, Refill ALL Spell Slots & +20 Temp HP for 2 fights!',
+        summary: 'Heal 80% HP, Refill ALL Spell Slots & +20 Temp HP for 2 fights!',
         onSuccess: {
           healPct: 0.8,
-          clearWounded: true,
           refillSlotsAll: true,
           tempHpFights: { amount: 20, fights: 2 },
           xpGrant: 75,
@@ -3170,7 +3156,7 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
       {
         id: 'drink_starlight',
         label: 'Drink the Unstable Starlight Elixir',
-        summary: '50% chance: +1 Primary Stat to ALL active heroes! 50% chance: 15 Acid dmg & Wounded.',
+        summary: '50% chance: +1 Primary Stat to ALL active heroes! 50% chance: 15 Acid dmg.',
         onSuccess: {
           gambleAlchemist: true,
           xpGrant: 85,
@@ -3226,7 +3212,6 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
         onSuccess: {
           healPct: 0.6,
           refillSlotsAll: true,
-          clearWounded: true,
           rerollNextTwoRows: true,
           xpGrant: 80,
           narrative: 'Time ripples backward—closing wounds, refilling spellbooks, and reshaping fate along the spire!',
@@ -3291,16 +3276,14 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
         skillLabel: 'Religion (WIS)',
         dc: 15,
         autoPassBackground: 'acolyte',
-        summary: 'DC 15 WIS (Acolyte Auto-Pass): +1 Primary Stat on 1 hero & Clear Wounded.',
+        summary: 'DC 15 WIS (Acolyte Auto-Pass): +1 Primary Stat on 1 hero.',
         onSuccess: {
           statBoostRandomHero: { stat: 'primary', delta: 1 },
-          clearWounded: true,
           xpGrant: 80,
           narrative: 'A feather dissolves into warm starlight across one hero\'s brow—permanently raising their prime ability!',
         },
         onFailure: {
           healPct: 0.4,
-          clearWounded: true,
           xpGrant: 60,
           narrative: 'Gentle radiance clears all wounds and restores 40% HP.',
         },
@@ -3438,7 +3421,7 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
         skillLabel: 'Willpower (WIS)',
         dc: 16,
         autoPassBackground: 'noble',
-        summary: 'DC 16 WIS (Noble Auto-Pass): 1 active hero masters a Bonus Feat & +100 Gold; fail adds +1 Wounded + 120 Gold.',
+        summary: 'DC 16 WIS (Noble Auto-Pass): 1 active hero masters a Bonus Feat & +100 Gold; fail deals -8 HP + 120 Gold.',
         onSuccess: {
           grantRandomFeatOneHero: true,
           goldDelta: 100,
@@ -3446,10 +3429,10 @@ export const ACT3_EVENTS: DungeonEventDef[] = [
           narrative: 'You master the crown\'s ancient battle-memories, unlocking a permanent D&D Feat and royal treasury!',
         },
         onFailure: {
-          woundedAll: 1,
+          damageAll: 8,
           goldDelta: 120,
           xpGrant: 65,
-          narrative: 'The crown\'s psychic weight bruises your resolve (+1 Wounded), though its gems yield 120 Gold.',
+          narrative: 'The crown\'s psychic weight bruises your resolve (-8 HP), though its gems yield 120 Gold.',
         },
       },
       {

@@ -9,6 +9,8 @@ export interface BenchDragFeedback {
 
 export interface BenchDrawerCallbacks {
   onSwapBench: (activeIdx: number, benchIdx: number) => void;
+  onAutoMatchup?: () => void;
+  onToggleAutoSwap?: () => void;
   onBenchDragStart?: (benchIdx: number, hero: HeroCharacter) => void;
   onBenchDragMove?: (
     benchIdx: number,
@@ -62,6 +64,7 @@ export class BenchDrawerUI {
         .map((b) => `${b.id}:${b.level}:${b.currentHp}/${b.maxHp}:${b.alive}:${b.classId}:${b.visualKind}`)
         .join(','),
       run.activeParty.length,
+      run.autoSwapBench ? '1' : '0',
     ].join('|');
 
     if (key === this.lastKey) return;
@@ -80,7 +83,23 @@ export class BenchDrawerUI {
       run.activeParty.length >= 4
         ? '4/4 Active — drag a bench card onto a battlefield hero (GREEN) to swap'
         : `${run.activeParty.length}/4 Active — drag a bench card onto the battlefield to deploy`;
-    this.headerEl.innerHTML = `<span class="bench-tray-title">RESERVE BENCH (${benchCount}/2)</span><span class="bench-tray-hint">${fullNote}</span>`;
+    const autoOn = Boolean(run.autoSwapBench);
+    this.headerEl.innerHTML = `
+      <span class="bench-tray-title">RESERVE BENCH (${benchCount}/2)</span>
+      <span class="bench-tray-hint">${fullNote}</span>
+      <span style="display:inline-flex; gap:5px; align-items:center; margin-left:auto;">
+        <button type="button" class="retro-btn parchment-btn" data-auto-matchup style="font-size:10px; padding:2px 7px;" data-tip="Swap in Reserve Bench heroes with favorable damage/trait matchups against this fight's enemies.">⚡ Auto-Matchup</button>
+        <button type="button" class="retro-btn ${autoOn ? 'active' : 'parchment-btn'}" data-toggle-autoswap style="font-size:10px; padding:2px 7px;" data-tip="When ON, automatically swaps Reserve Bench heroes for favorable enemy matchups at the start of every Staging phase.">Auto-Swap: ${autoOn ? 'ON' : 'OFF'}</button>
+      </span>
+    `;
+    this.headerEl.querySelector('[data-auto-matchup]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb?.onAutoMatchup?.();
+    });
+    this.headerEl.querySelector('[data-toggle-autoswap]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb?.onToggleAutoSwap?.();
+    });
 
     this.cardsRow.innerHTML = '';
     for (let bIdx = 0; bIdx < 2; bIdx++) {

@@ -46,10 +46,12 @@ import {
   dropSpellInTown,
   generateWaystation,
   getEndlessWaveMeta,
+  getOutfitterRerollCost,
   getRerollCost,
   hireContract,
   performCampAction,
   performCampfireLongRest,
+  rerollOutfitter,
   rerollWaystation,
   sellPackItem,
   swapActiveBench,
@@ -534,7 +536,7 @@ export class CampfireScreen implements Screen {
               </div>`,
           )
           .join('')
-      : `<div style="font-size:14px; color:var(--ink-muted);">Click <strong>Take Long Rest</strong> above to restore 100% HP, clear Wounded stacks, refresh all Spell Slots &amp; Class Charges, and grant <strong>+1 Level</strong> to your active heroes!</div>`;
+      : `<div style="font-size:14px; color:var(--ink-muted);">Click <strong>Take Long Rest</strong> above to restore 100% HP, refresh all Spell Slots &amp; Class Charges, and prepare your heroes!</div>`;
 
     const autoSummaryHtml =
       this.autoLevelSummaries.length > 0
@@ -927,7 +929,7 @@ export class CampfireScreen implements Screen {
           <div style="font-size:14px; color:var(--ink-muted);">Recruits roll across all 12 classes with authentic class subclasses—plus rare named <strong>Legendary Recruits</strong> carrying a Bonus Feat!</div>
         </div>
         <button type="button" id="ct-reroll" class="retro-btn parchment-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
-          Reroll Tavern (${rerollCost === 0 ? '1 Free · Asmodeus' : `${rerollCost}G`})
+          Reroll Tavern (${rerollCost === 0 ? '1 Free' : `${rerollCost}G`})
         </button>
       </div>
       <div class="camp-tavern-grid" id="ct-contracts"></div>
@@ -1055,6 +1057,7 @@ export class CampfireScreen implements Screen {
     if (!ws) return;
 
     const beltUsed = run.consumableBelt.filter(Boolean).length;
+    const outfitterRerollCost = getOutfitterRerollCost(run);
     const wrap = document.createElement('div');
     wrap.className = 'parchment';
     wrap.style.padding = '12px 14px';
@@ -1062,16 +1065,28 @@ export class CampfireScreen implements Screen {
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <div class="title-font" style="font-size:22px;">Town Outfitter &amp; Armory</div>
-          <div style="font-size:14px; color:var(--ink-muted);">100% Unweighted Gear Stock across all 12 classes &amp; rarity tiers (including rare golden <strong>Legendary Relics</strong>) + Potions &amp; Scrolls (Pouch: <strong>${beltUsed}/4</strong>).</div>
+          <div style="font-size:14px; color:var(--ink-muted);">Guaranteed Stock: <strong>1 Weapon · 1 Off-Hand · 1 Armor · 3 Attunements</strong> + <strong>Act ${run.mode === 'endless' ? 'III+' : run.act} Static Healing Potion</strong> &amp; Scrolls (Pouch: <strong>${beltUsed}/4</strong>).</div>
         </div>
-        <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Quick-Belts [I]</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" id="ct-outfitter-reroll" class="retro-btn parchment-btn" ${run.gold < outfitterRerollCost ? 'disabled' : ''}>
+            Reroll Outfitter (${outfitterRerollCost === 0 ? '1 Free' : `${outfitterRerollCost}G`})
+          </button>
+          <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Quick-Belts [I]</button>
+        </div>
       </div>
       <div class="camp-outfitter-grid" id="ct-services"></div>
       <div style="margin-top:14px; padding-top:6px;">
-        <div style="font-size:15px; font-weight:700; margin-bottom:5px;">Sell Spare Gear from Party Pack (+50% Gold)</div>
+        <div style="font-size:15px; font-weight:700; margin-bottom:5px;">Sell Spare Gear from Party Pack (${run.blessings.includes('waukeen_gilded_tide') ? '100% Waukeen Value' : '+50% Gold'})</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;" id="ct-sell-row"></div>
       </div>
     `;
+    wrap.querySelector('#ct-outfitter-reroll')?.addEventListener('click', () => {
+      if (rerollOutfitter(run, this.rng)) {
+        this.audio.play('dice');
+        this.toast.show('Outfitter shelves restocked! (1 Weapon · 1 Off-Hand · 1 Armor · 3 Attunements)');
+        this.render();
+      }
+    });
     wrap.querySelector('#ct-open-items')?.addEventListener('click', () => {
       this.audio.play('blip');
       this.router.openOverlay('ROSTER_DRAWER');
@@ -1089,6 +1104,16 @@ export class CampfireScreen implements Screen {
             ? `<span class="prof-badge-ok">✓ Proficient: ${profHeroes.map((h) => h.name).join(', ')}</span>`
             : `<span class="prof-badge-warn">⚠ Non-Proficient for Current Party (${itemDef.proficiencyReq.replace('_', ' ')})</span>`;
       }
+
+      const slotLabel = svc.isStaticActPotion
+        ? `ACT ${run.mode === 'endless' ? 'III+' : run.act} STATIC POTION`
+        : itemDef
+          ? itemDef.slot === 'offhand'
+            ? 'OFF-HAND'
+            : itemDef.slot.toUpperCase()
+          : svc.kind === 'consumable'
+            ? 'CONSUMABLE'
+            : 'TEMPLE';
 
       const allHeroes = [...run.activeParty, ...run.bench];
       const equipDropdownHtml =
@@ -1112,7 +1137,10 @@ export class CampfireScreen implements Screen {
       row.style.cursor = 'default';
       row.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <strong style="font-size:12px; ${isLeg ? 'color:#6d4400;' : ''}">${isLeg ? '✦ ' : ''}${svc.name}</strong>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="badge-pill" style="font-size:9px; padding:1px 6px;">${slotLabel}</span>
+            <strong style="font-size:12px; ${isLeg ? 'color:#6d4400;' : ''}">${isLeg ? '✦ ' : ''}${svc.name}</strong>
+          </div>
           <span class="wax-seal gold">${svc.costGold}G</span>
         </div>
         ${isLeg ? `<div style="font-size:9.5px; font-weight:800; color:#8a5200; margin-top:2px;">LEGENDARY RELIC · BUILD-DEFINING ABILITY</div>` : ''}

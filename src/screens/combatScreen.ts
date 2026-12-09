@@ -21,10 +21,12 @@ import {
   deployFromBench,
   getEndlessWaveMeta,
   getPartyBackgroundFlags,
+  optimizePartyForEncounter,
   swapActiveBench,
   useConsumable,
   type RunState,
 } from '../sim/economy.ts';
+import { ARENA_BOUNDS } from '../sim/rules5e.ts';
 import type { EncounterId, SimEvent, Unit, Vec2 } from '../sim/types.ts';
 import { BenchDrawerUI, type BenchDragFeedback } from '../ui/benchDrawer.ts';
 import { CalloutsUI } from '../ui/callouts.ts';
@@ -76,6 +78,7 @@ export class CombatScreen implements Screen {
     droppedItem?: GearItemDef;
     silvanusForaged?: { itemName: string; destination: string };
     autoEquippedPotions?: string[];
+    bossFullHealed?: boolean;
     goldForfeitedByAvatar?: boolean;
     goldForfeitRemaining?: number;
   } | null = null;
@@ -237,6 +240,19 @@ export class CombatScreen implements Screen {
 
     this.benchDrawer = new BenchDrawerUI(this.uiRoot, {
       onSwapBench: (activeIdx, benchIdx) => this.handleBenchSwap(activeIdx, benchIdx),
+      onAutoMatchup: () => this.runAutoMatchup(false),
+      onToggleAutoSwap: () => {
+        const run = this.getRunState();
+        run.autoSwapBench = !run.autoSwapBench;
+        this.audio.play('blip');
+        if (run.autoSwapBench) {
+          this.toast.show('Auto-Swap Bench ON — automatically swapping favorable matchups before each fight!');
+          this.runAutoMatchup(true);
+        } else {
+          this.toast.show('Auto-Swap Bench OFF — manual Reserve Bench control.');
+        }
+        this.benchDrawer?.sync(run);
+      },
       onBenchDragStart: () => {
         this.audio.play('blip');
         this.dossier?.show(null, this.engine, 0, 0);
@@ -292,6 +308,15 @@ export class CombatScreen implements Screen {
                 ? `ENDLESS WAVE ${run.endless.wave} ELITE!`
                 : `ENDLESS WAVE ${run.endless.wave}!`,
           );
+          if (run.autoSwapBench && run.bench.some((b) => b.alive)) {
+            const opt = optimizePartyForEncounter(run, this.currentEncounter);
+            if (opt.swapped) {
+              const desc = opt.swaps
+                .map((s) => (s.outHeroName ? `${s.inHeroName} ↔ ${s.outHeroName} (${s.reason})` : `${s.inHeroName} deployed`))
+                .join(' · ');
+              this.toast.show(`⚡ Auto-Matchup Bench: ${desc}`);
+            }
+          }
           this.reset();
         }
       },
@@ -308,6 +333,15 @@ export class CombatScreen implements Screen {
       onMainMenu: () => this.router.goTo('MAIN_MENU'),
     });
 
+    if (enterRun.autoSwapBench && enterRun.bench.some((b) => b.alive)) {
+      const opt = optimizePartyForEncounter(enterRun, this.currentEncounter);
+      if (opt.swapped) {
+        const desc = opt.swaps
+          .map((s) => (s.outHeroName ? `${s.inHeroName} ↔ ${s.outHeroName} (${s.reason})` : `${s.inHeroName} deployed`))
+          .join(' · ');
+        this.toast.show(`⚡ Auto-Matchup Bench: ${desc}`);
+      }
+    }
     this.reset(this.currentSeed);
     this.changeSubState(id);
   }
@@ -428,8 +462,8 @@ export class CombatScreen implements Screen {
     const floor = this.sceneManager.raycastFloor(ndc);
     const floorPos = floor
       ? {
-          x: Math.max(-46, Math.min(56, floor.x)),
-          y: Math.max(-27, Math.min(27, floor.z)),
+          x: Math.max(ARENA_BOUNDS.minX, Math.min(ARENA_BOUNDS.maxX, floor.x)),
+          y: Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, floor.z)),
         }
       : null;
 
@@ -492,8 +526,8 @@ export class CombatScreen implements Screen {
     const isFull = livingActiveCount >= 4;
     const onHeroSide = target.floorPos.x >= 2;
     const clampedHeroPos: Vec2 = {
-      x: Math.max(4, Math.min(56, target.floorPos.x)),
-      y: Math.max(-27, Math.min(27, target.floorPos.y)),
+      x: Math.max(ARENA_BOUNDS.heroStageMinX, Math.min(ARENA_BOUNDS.heroStageMaxX, target.floorPos.x)),
+      y: Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, target.floorPos.y)),
     };
 
     if (isFull) {
@@ -553,8 +587,8 @@ export class CombatScreen implements Screen {
     }
 
     const deployPos: Vec2 = {
-      x: Math.max(4, Math.min(56, target.floorPos.x)),
-      y: Math.max(-27, Math.min(27, target.floorPos.y)),
+      x: Math.max(ARENA_BOUNDS.heroStageMinX, Math.min(ARENA_BOUNDS.heroStageMaxX, target.floorPos.x)),
+      y: Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, target.floorPos.y)),
     };
     this.handleBenchDeploy(benchIdx, hero, deployPos);
   }
@@ -627,6 +661,53 @@ export class CombatScreen implements Screen {
     }
     if (nextActive && oldUnit) {
       preserved.set(nextActive.id, { ...oldUnit.pos });
+    }
+    this.engine = new CombatEngine(
+      this.currentEncounter,
+      this.currentSeed,
+      this.buildCustomHeroUnits(run, preserved),
+      run.difficulty,
+      run.blessings,
+      {
+        act: run.act,
+        endlessWave: run.mode === 'endless' ? (run.endless?.wave ?? 1) : 0,
+        endlessHazard: run.endless?.hazardName ?? '',
+        startingGold: run.gold,
+        resourceStance: run.resourceStance,
+      },
+    );
+    this.engine.inspiration = { ...run.inspiration };
+    this.saveCurrentFormation();
+    this.stats = new BattleStatsTracker();
+    this.stats.seedUnits(this.engine.units);
+    this.vfx?.clearAll();
+    this.vfx?.syncUnits(this.engine, 0.016);
+    this.syncUI(0.016);
+  }
+
+  private runAutoMatchup(silentIfNoSwap = false): void {
+    if (this.engine.phase !== 'staging') return;
+    const run = this.getRunState();
+    const res = optimizePartyForEncounter(run, this.currentEncounter);
+    if (!res.swapped) {
+      if (!silentIfNoSwap) {
+        this.audio.play('blip');
+        this.toast.show('Active party already has the strongest matchup for this encounter!');
+      }
+      return;
+    }
+
+    const desc = res.swaps
+      .map((s) => (s.outHeroName ? `${s.inHeroName} ↔ ${s.outHeroName} (${s.reason})` : `${s.inHeroName} deployed`))
+      .join(' · ');
+    this.audio.play('equip');
+    this.toast.show(`⚡ Auto-Matchup: ${desc}`);
+
+    const preserved = new Map<string, Vec2>();
+    for (const u of this.engine.units) {
+      if (u.team === 'hero') {
+        preserved.set(u.heroCharacterId ?? u.id, { ...u.pos });
+      }
     }
     this.engine = new CombatEngine(
       this.currentEncounter,
@@ -731,6 +812,16 @@ export class CombatScreen implements Screen {
 
   public setEncounter(id: EncounterId): void {
     this.currentEncounter = id;
+    const run = this.getRunState();
+    if (run.autoSwapBench && run.bench.some((b) => b.alive)) {
+      const opt = optimizePartyForEncounter(run, this.currentEncounter);
+      if (opt.swapped) {
+        const desc = opt.swaps
+          .map((s) => (s.outHeroName ? `${s.inHeroName} ↔ ${s.outHeroName} (${s.reason})` : `${s.inHeroName} deployed`))
+          .join(' · ');
+        this.toast.show(`⚡ Auto-Matchup Bench: ${desc}`);
+      }
+    }
     this.reset();
   }
 
@@ -1010,6 +1101,9 @@ export class CombatScreen implements Screen {
           this.engine.encounterId,
           this.engine.combatBonusGold,
         );
+        if (this.lastPostCombatSummary.bossFullHealed) {
+          this.toast.show('✨ Boss Defeated! Party & Bench restored to 100% HP!');
+        }
         if (this.lastPostCombatSummary.silvanusForaged) {
           const sf = this.lastPostCombatSummary.silvanusForaged;
           this.toast.show(`🌿 Silvanus foraged ${sf.itemName} → ${sf.destination}!`);

@@ -470,21 +470,6 @@ export function resolveDungeonEventChoice(
     effects.push(`-${dmg} Trap Damage (${spec.damageDiceAll}) across Party`);
   }
 
-  if (spec.woundedAll && spec.woundedAll > 0) {
-    for (const h of run.activeParty) {
-      if (!h.alive) continue;
-      h.woundedStacks = (h.woundedStacks ?? 0) + spec.woundedAll;
-    }
-    effects.push(`+${spec.woundedAll} Wounded Stack (Active Party)`);
-  }
-
-  if (spec.clearWounded) {
-    for (const h of [...run.activeParty, ...run.bench]) {
-      h.woundedStacks = 0;
-    }
-    effects.push('Cleared All Wounded Stacks');
-  }
-
   if (spec.tempHpFights) {
     for (const h of [...run.activeParty, ...run.bench]) {
       if (!h.alive) continue;
@@ -547,10 +532,9 @@ export function resolveDungeonEventChoice(
       for (const h of run.activeParty) {
         if (!h.alive) continue;
         h.currentHp = Math.max(1, h.currentHp - 15);
-        h.woundedStacks = (h.woundedStacks ?? 0) + 1;
       }
-      narrative = 'Caustic bile erupts from the vial! Every hero suffers 15 Acid damage and toxic sickness (+1 Wounded).';
-      effects.push('-15 Acid Damage & Poisoned/Wounded across Party');
+      narrative = 'Caustic bile erupts from the vial! Every hero suffers 15 Acid damage.';
+      effects.push('-15 Acid Damage across Party');
       passed = false;
     }
   }

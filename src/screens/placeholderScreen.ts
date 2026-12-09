@@ -21,7 +21,7 @@ const PLANNED_BULLETS: Partial<Record<ScreenId, string[]>> = {
     'All leveling up, Ability Score Increases, and Feats happen at guaranteed Act Campfires.',
   ],
   CAMPFIRE: [
-    'Crackling night campsite with Long Rest (100% HP/Slots, clear Wounded) vs Short Rest + Camp Action.',
+    'Crackling night campsite with Long Rest (100% HP/Slots) vs Short Rest + Camp Action.',
     'Interactive Level-Up Desk with live-updating AI Behavior Bar & exact spell cast probabilities.',
     'Level-Up Points for Subclasses (Lvl 3), Feats/ASIs (4/8/12), Prepared Spell pruning & Tactical Directives.',
   ],

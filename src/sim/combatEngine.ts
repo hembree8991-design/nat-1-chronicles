@@ -11,7 +11,9 @@ import {
   type DifficultyId,
 } from './difficulty.ts';
 import {
+  ARENA_BOUNDS,
   clamp,
+  clampToArena,
   dist,
   edgeDistance,
   edgeDistanceToPoint,
@@ -221,8 +223,8 @@ export class CombatEngine {
           tempHp: hu.tempHp ?? 0,
           stats: { ...hu.stats },
           saveProfs: [...hu.saveProfs],
-          pos: { ...hu.pos },
-          desiredPoint: { ...hu.pos },
+          pos: clampToArena(hu.pos),
+          desiredPoint: clampToArena(hu.pos),
           slots: {
             1: { ...hu.slots[1] },
             2: { ...hu.slots[2] },
@@ -284,7 +286,7 @@ export class CombatEngine {
           ac: h.ac + extraAc,
           speedFt: h.speedFt,
           radius: h.radius,
-          pos: { ...h.defaultPos },
+          pos: clampToArena(h.defaultPos),
           facing: Math.PI,
           state: 'idle',
           timer: 0,
@@ -317,7 +319,6 @@ export class CombatEngine {
           sneakUsedThisTurn: false,
           martialAdvantageUsedThisTurn: false,
           surpriseUsed: false,
-          woundedSkipBonus: false,
           skipNextTurn: false,
           pendingAction: null,
           windupRemaining: 0,
@@ -381,7 +382,7 @@ export class CombatEngine {
         ac: tpl.ac,
         speedFt: tpl.speedFt,
         radius: tpl.radius,
-        pos: { ...spawn.pos },
+        pos: clampToArena(spawn.pos),
         facing: 0,
         state: 'idle',
         timer: 0,
@@ -404,13 +405,12 @@ export class CombatEngine {
         sneakUsedThisTurn: false,
         martialAdvantageUsedThisTurn: false,
         surpriseUsed: false,
-        woundedSkipBonus: false,
         skipNextTurn: false,
         pendingAction: null,
         windupRemaining: 0,
         windupDuration: 0,
         vetoedThisTurn: [],
-        desiredPoint: { ...spawn.pos },
+        desiredPoint: clampToArena(spawn.pos),
         isBoss: tpl.isBoss,
         legendary: tpl.isBoss
           ? {
@@ -459,8 +459,8 @@ export class CombatEngine {
     const hero = this.units.find((u) => u.id === id && u.team === 'hero');
     if (!hero) return;
 
-    let nx = clamp(x, 4, 56);
-    let ny = clamp(y, -27, 27);
+    let nx = clamp(x, ARENA_BOUNDS.heroStageMinX, ARENA_BOUNDS.heroStageMaxX);
+    let ny = clamp(y, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
 
     // Push away from overlapping allies
     for (let iter = 0; iter < 4; iter++) {
@@ -474,8 +474,8 @@ export class CombatEngine {
           const push = minD - d + 0.05;
           const ux = d > 0.001 ? dx / d : 1;
           const uy = d > 0.001 ? dy / d : 0;
-          nx = clamp(nx + ux * push, 4, 56);
-          ny = clamp(ny + uy * push, -27, 27);
+          nx = clamp(nx + ux * push, ARENA_BOUNDS.heroStageMinX, ARENA_BOUNDS.heroStageMaxX);
+          ny = clamp(ny + uy * push, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
         }
       }
     }
@@ -651,7 +651,6 @@ export class CombatEngine {
         sneakUsedThisTurn: false,
         martialAdvantageUsedThisTurn: false,
         surpriseUsed: false,
-        woundedSkipBonus: false,
         skipNextTurn: false,
         pendingAction: null,
         windupRemaining: 0,
@@ -733,7 +732,6 @@ export class CombatEngine {
         sneakUsedThisTurn: false,
         martialAdvantageUsedThisTurn: false,
         surpriseUsed: false,
-        woundedSkipBonus: false,
         skipNextTurn: false,
         pendingAction: null,
         windupRemaining: 0,
@@ -815,7 +813,6 @@ export class CombatEngine {
         sneakUsedThisTurn: false,
         martialAdvantageUsedThisTurn: false,
         surpriseUsed: false,
-        woundedSkipBonus: false,
         skipNextTurn: false,
         pendingAction: null,
         windupRemaining: 0,
@@ -914,7 +911,6 @@ export class CombatEngine {
           sneakUsedThisTurn: false,
           martialAdvantageUsedThisTurn: false,
           surpriseUsed: false,
-          woundedSkipBonus: false,
           skipNextTurn: false,
           pendingAction: null,
           windupRemaining: 0,
@@ -943,8 +939,8 @@ export class CombatEngine {
         const dy = frontHero.pos.y - farthest.pos.y;
         const d = Math.hypot(dx, dy) || 1;
         const pull = Math.min(15, Math.max(0, d - 5));
-        farthest.pos.x = clamp(farthest.pos.x + (dx / d) * pull, -42, 42);
-        farthest.pos.y = clamp(farthest.pos.y + (dy / d) * pull, -20, 20);
+        farthest.pos.x = clamp(farthest.pos.x + (dx / d) * pull, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+        farthest.pos.y = clamp(farthest.pos.y + (dy / d) * pull, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
         this.events.push({
           t: this.time,
           type: 'CALLOUT',
@@ -1410,7 +1406,7 @@ export class CombatEngine {
           });
           this.applyDamage(victim, victim, this.rng.roll('2d6').total, 'lightning', false, "Talos's Wild Lightning");
           const pushDir = victim.team === 'enemy' ? -1 : 1;
-          victim.pos.x = clamp(victim.pos.x + pushDir * 10, -42, 42);
+          victim.pos.x = clamp(victim.pos.x + pushDir * 10, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
         }
       }
 
@@ -1700,9 +1696,7 @@ export class CombatEngine {
       return '';
     }
     const id = uid('st');
-    if (kind !== 'wounded') {
-      this.removeStatusesByKind(unit, kind);
-    }
+    this.removeStatusesByKind(unit, kind);
     unit.statuses.push({
       id,
       kind,
@@ -2432,16 +2426,10 @@ export class CombatEngine {
       }
 
       if (isConscious(unit)) {
-        if (unit.woundedSkipBonus) {
-          unit.woundedSkipBonus = false;
+        const startedBonusWindup = this.tryBonusAction(unit);
+        if (!startedBonusWindup) {
           unit.timer = 0;
           unit.state = 'idle';
-        } else {
-          const startedBonusWindup = this.tryBonusAction(unit);
-          if (!startedBonusWindup) {
-            unit.timer = 0;
-            unit.state = 'idle';
-          }
         }
       } else {
         unit.timer = 0;
@@ -2746,7 +2734,7 @@ export class CombatEngine {
       case 'misty_step': {
         this.addStatus(unit, 'disengaged', unit.id, 4);
         const dirX = unit.team === 'hero' ? 1 : -1;
-        unit.pos.x = clamp(unit.pos.x + dirX * 22, -55, 55);
+        unit.pos.x = clamp(unit.pos.x + dirX * 22, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
         this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MISTY STEP!', style: 'normal' });
         break;
       }
@@ -3213,7 +3201,7 @@ export class CombatEngine {
         const isSkirmisher =
           unit.visualKind === 'rogue' || unit.visualKind === 'monk' || unit.visualKind === 'ranger';
         const dirX = unit.team === 'hero' ? (isSkirmisher ? -6 : 6) : -8;
-        unit.pos.x = clamp(unit.pos.x + dirX, -56, 56);
+        unit.pos.x = clamp(unit.pos.x + dirX, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
         break;
       }
       case 'brutal_cleave': {
@@ -3223,8 +3211,8 @@ export class CombatEngine {
       case 'earthshaker_leap': {
         // Act 1 Boss (Krag-Maw): Leaps onto the target cluster, dealing 2d8+3 Bludgeoning + DC 14 STR save or Prone!
         const dst = point ?? unit.pos;
-        unit.pos.x = clamp(dst.x, -54, 54);
-        unit.pos.y = clamp(dst.y, -26, 26);
+        unit.pos.x = clamp(dst.x, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+        unit.pos.y = clamp(dst.y, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
         const rad = ab.aoe?.radius ?? 14;
         const dc = ab.saveDc ?? 14;
         this.events.push({
@@ -4073,8 +4061,8 @@ export class CombatEngine {
         const dx = target.pos.x - attacker.pos.x;
         const dy = target.pos.y - attacker.pos.y;
         const d = Math.hypot(dx, dy) || 1;
-        target.pos.x = clamp(target.pos.x + (dx / d) * subDef.onHitPushFt, -42, 42);
-        target.pos.y = clamp(target.pos.y + (dy / d) * subDef.onHitPushFt, -20, 20);
+        target.pos.x = clamp(target.pos.x + (dx / d) * subDef.onHitPushFt, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+        target.pos.y = clamp(target.pos.y + (dy / d) * subDef.onHitPushFt, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
       }
       if (subDef.onHitCondition && isConscious(target) && this.rng.chance() < subDef.onHitCondition.chance) {
         const dur = subDef.onHitCondition.duration ?? 2.5;
@@ -4090,8 +4078,8 @@ export class CombatEngine {
       const dx = target.pos.x - attacker.pos.x;
       const dy = target.pos.y - attacker.pos.y;
       const d = Math.hypot(dx, dy) || 1;
-      target.pos.x = clamp(target.pos.x + (dx / d) * 5, -42, 42);
-      target.pos.y = clamp(target.pos.y + (dy / d) * 5, -20, 20);
+      target.pos.x = clamp(target.pos.x + (dx / d) * 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+      target.pos.y = clamp(target.pos.y + (dy / d) * 5, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
     }
 
     // Fighting Style & Feat & Skill & Racial on-hit hooks
@@ -4118,8 +4106,8 @@ export class CombatEngine {
           const dx = target.pos.x - attacker.pos.x;
           const dy = target.pos.y - attacker.pos.y;
           const d = Math.hypot(dx, dy) || 1;
-          target.pos.x = clamp(target.pos.x + (dx / d) * 5, -42, 42);
-          target.pos.y = clamp(target.pos.y + (dy / d) * 5, -20, 20);
+          target.pos.x = clamp(target.pos.x + (dx / d) * 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+          target.pos.y = clamp(target.pos.y + (dy / d) * 5, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
         }
         if (feats.includes('Slasher') && isConscious(target)) {
           this.addStatus(target, 'restrained', attacker.id, 3);
@@ -4135,8 +4123,8 @@ export class CombatEngine {
           const dx = target.pos.x - attacker.pos.x;
           const dy = target.pos.y - attacker.pos.y;
           const d = Math.hypot(dx, dy) || 1;
-          target.pos.x = clamp(target.pos.x + (dx / d) * 5, -42, 42);
-          target.pos.y = clamp(target.pos.y + (dy / d) * 5, -20, 20);
+          target.pos.x = clamp(target.pos.x + (dx / d) * 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+          target.pos.y = clamp(target.pos.y + (dy / d) * 5, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
         }
       }
 
@@ -4931,9 +4919,9 @@ export class CombatEngine {
       const len = Math.hypot(dx, dy) || 1;
       const nx = target.pos.x + (dx / len) * 10;
       const ny = target.pos.y + (dy / len) * 10;
-      const hitWall = nx < -55 || nx > 55 || ny < -32 || ny > 32;
-      target.pos.x = clamp(nx, -55, 55);
-      target.pos.y = clamp(ny, -32, 32);
+      const hitWall = nx < ARENA_BOUNDS.minX || nx > ARENA_BOUNDS.maxX || ny < ARENA_BOUNDS.minY || ny > ARENA_BOUNDS.maxY;
+      target.pos.x = clamp(nx, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+      target.pos.y = clamp(ny, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
       const hitUnit = this.units.some(
         (u) => u.id !== target.id && isConscious(u) && dist(u.pos, target.pos) <= target.radius + u.radius + 1,
       );
@@ -5028,7 +5016,7 @@ export class CombatEngine {
         // Act 1 Bugbear War-Chief: summons a flanking wolf if fewer than 2 wolves alive!
         const wolvesAlive = this.units.filter((u) => u.team === 'enemy' && u.visualKind === 'dire_wolf' && isConscious(u)).length;
         if (wolvesAlive < 2) {
-          this.spawnBossMinion('dire_wolf', { x: clamp(target.pos.x - 4, -50, 50), y: clamp(target.pos.y + 10, -24, 24) }, 'Blood-Frenzy Wolf');
+          this.spawnBossMinion('dire_wolf', { x: clamp(target.pos.x - 4, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX), y: clamp(target.pos.y + 10, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) }, 'Blood-Frenzy Wolf');
         }
       }
 
@@ -5260,8 +5248,8 @@ export class CombatEngine {
             const dy = nextFoe.pos.y - source.pos.y;
             const d = Math.hypot(dx, dy) || 1;
             const step = Math.min(15, Math.max(0, d - 5));
-            source.pos.x = clamp(source.pos.x + (dx / d) * step, -42, 42);
-            source.pos.y = clamp(source.pos.y + (dy / d) * step, -20, 20);
+            source.pos.x = clamp(source.pos.x + (dx / d) * step, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            source.pos.y = clamp(source.pos.y + (dy / d) * step, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
           }
           const thp = this.rng.d(8) + source.prof * 2;
           this.grantTempHp(source, thp, true);
@@ -5430,7 +5418,6 @@ export class CombatEngine {
         sneakUsedThisTurn: false,
         martialAdvantageUsedThisTurn: false,
         surpriseUsed: false,
-        woundedSkipBonus: false,
         skipNextTurn: false,
         pendingAction: null,
         windupRemaining: 0,
@@ -5506,38 +5493,22 @@ export class CombatEngine {
     const wasDowned = target.state === 'downed' || target.state === 'stable';
 
     if (wasDowned) {
-      const mercyRelief =
+      const hasKelemvor = target.team === 'hero' && this.hasBlessing('kelemvor_fated_verdict');
+      const mercyFirstRevive =
         target.team === 'hero' &&
-        (this.hasBlessing('kelemvor_fated_verdict') ||
-          (this.hasBlessing('blessing_mercy') && !this.mercyUsedByUnit.has(target.id)));
+        this.hasBlessing('blessing_mercy') &&
+        !this.mercyUsedByUnit.has(target.id);
 
-      let stacks = target.statuses.find((s) => s.kind === 'wounded')?.stacks ?? 0;
-      if (mercyRelief) {
-        if (this.hasBlessing('blessing_mercy')) this.mercyUsedByUnit.add(target.id);
-        target.state = 'idle';
-        target.deathSaves = { s: 0, f: 0 };
-        target.woundedSkipBonus = false;
-        target.hp = Math.min(target.maxHp, amount);
-      } else {
-        // Anti-yo-yo: +1 Wounded stack (-10% maxHp) & skip next Bonus Action
-        const existingWounded = target.statuses.find((s) => s.kind === 'wounded');
-        stacks = (existingWounded?.stacks ?? 0) + 1;
-        if (existingWounded) {
-          existingWounded.stacks = stacks;
-        } else {
-          target.statuses.push({
-            id: uid('st'),
-            kind: 'wounded',
-            sourceId: source.id,
-            expiresAt: 9999,
-            stacks,
-          });
-        }
-        target.maxHp = Math.max(1, Math.floor(target.baseMaxHp * (1 - 0.1 * stacks)));
-        target.state = 'idle';
-        target.deathSaves = { s: 0, f: 0 };
-        target.woundedSkipBonus = true;
-        target.hp = Math.min(target.maxHp, amount);
+      let reviveAmount = amount;
+      if (mercyFirstRevive) {
+        this.mercyUsedByUnit.add(target.id);
+        reviveAmount = Math.round(amount * 1.5);
+      }
+      target.state = 'idle';
+      target.deathSaves = { s: 0, f: 0 };
+      target.hp = Math.min(target.maxHp, reviveAmount);
+      if (hasKelemvor) {
+        this.grantTempHp(target, 10, true);
       }
 
       this.events.push({
@@ -5546,15 +5517,14 @@ export class CombatEngine {
         unitId: target.id,
         unitName: target.name,
         hp: target.hp,
-        woundedStacks: stacks,
       });
       this.events.push({
         t: this.time,
         type: 'CALLOUT',
         unitId: target.id,
         team: target.team,
-        text: mercyRelief ? 'SPARED!' : 'BACK UP!',
-        style: mercyRelief ? 'gold' : 'normal',
+        text: hasKelemvor || mercyFirstRevive ? 'SPARED!' : 'BACK UP!',
+        style: hasKelemvor || mercyFirstRevive ? 'gold' : 'normal',
       });
     } else {
       target.hp = Math.min(target.maxHp, target.hp + amount);
@@ -5613,6 +5583,9 @@ export class CombatEngine {
       unit.hp = 1;
       unit.state = 'idle';
       unit.deathSaves = { s: 0, f: 0 };
+      if (unit.team === 'hero' && this.hasBlessing('kelemvor_fated_verdict')) {
+        this.grantTempHp(unit, 10, true);
+      }
       this.events.push({
         t: this.time,
         type: 'DEATH_SAVE_ROLLED',
@@ -5629,7 +5602,6 @@ export class CombatEngine {
         unitId: unit.id,
         unitName: unit.name,
         hp: 1,
-        woundedStacks: unit.statuses.find((s) => s.kind === 'wounded')?.stacks ?? 0,
       });
       this.events.push({
         t: this.time,
@@ -5720,7 +5692,7 @@ export class CombatEngine {
       ac: tpl.ac,
       speedFt: tpl.speedFt,
       radius: tpl.radius,
-      pos: { x: clamp(pos.x, -52, 52), y: clamp(pos.y, -24, 24) },
+      pos: { x: clamp(pos.x, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX), y: clamp(pos.y, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
       facing: 0,
       state: 'idle',
       timer: 0.35,
@@ -5739,7 +5711,6 @@ export class CombatEngine {
       sneakUsedThisTurn: false,
       martialAdvantageUsedThisTurn: false,
       surpriseUsed: false,
-      woundedSkipBonus: false,
       skipNextTurn: false,
       pendingAction: null,
       windupRemaining: 0,
@@ -5768,7 +5739,7 @@ export class CombatEngine {
       if (minionsAlive < 2) {
         this.spawnBossMinion(
           'skeleton_guard',
-          { x: boss.pos.x + 6, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), -22, 22) },
+          { x: boss.pos.x + 6, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
           'Risen Ossuary Guard',
         );
         this.events.push({
@@ -5835,8 +5806,8 @@ export class CombatEngine {
           const dx = h.pos.x - boss.pos.x;
           const dy = h.pos.y - boss.pos.y;
           const d = Math.hypot(dx, dy) || 1;
-          h.pos.x = clamp(h.pos.x + (dx / d) * 8, -54, 54);
-          h.pos.y = clamp(h.pos.y + (dy / d) * 8, -25, 25);
+          h.pos.x = clamp(h.pos.x + (dx / d) * 8, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+          h.pos.y = clamp(h.pos.y + (dy / d) * 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
         }
       }
       this.events.push({
@@ -5875,8 +5846,8 @@ export class CombatEngine {
       const dy = nearest.pos.y - boss.pos.y;
       const d = Math.hypot(dx, dy) || 1;
       const stepDist = Math.min(10, Math.max(0, d - boss.radius - nearest.radius - 2));
-      boss.pos.x = clamp(boss.pos.x + (dx / d) * stepDist, -56, 56);
-      boss.pos.y = clamp(boss.pos.y + (dy / d) * stepDist, -27, 27);
+      boss.pos.x = clamp(boss.pos.x + (dx / d) * stepDist, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+      boss.pos.y = clamp(boss.pos.y + (dy / d) * stepDist, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
     }
 
     this.events.push({
@@ -6038,8 +6009,8 @@ export class CombatEngine {
       const speedFtPerSec = (u.speedFt / 4) * hastedMult * webMult * zocSlow;
       const moveAmt = Math.min(d, speedFtPerSec * dt);
 
-      u.pos.x = clamp(u.pos.x + dirX * moveAmt, -58, 58);
-      u.pos.y = clamp(u.pos.y + dirY * moveAmt, -28, 28);
+      u.pos.x = clamp(u.pos.x + dirX * moveAmt, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+      u.pos.y = clamp(u.pos.y + dirY * moveAmt, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
       u.facing = Math.atan2(dirY, dirX);
 
       if (u.state === 'idle' && moveAmt > 0.01) {
@@ -6067,10 +6038,10 @@ export class CombatEngine {
             const ux = d > 0.001 ? dx / d : 1;
             const uy = d > 0.001 ? dy / d : 0;
             const half = overlap * 0.5;
-            a.pos.x = clamp(a.pos.x - ux * half, -58, 58);
-            a.pos.y = clamp(a.pos.y - uy * half, -28, 28);
-            b.pos.x = clamp(b.pos.x + ux * half, -58, 58);
-            b.pos.y = clamp(b.pos.y + uy * half, -28, 28);
+            a.pos.x = clamp(a.pos.x - ux * half, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            a.pos.y = clamp(a.pos.y - uy * half, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+            b.pos.x = clamp(b.pos.x + ux * half, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            b.pos.y = clamp(b.pos.y + uy * half, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
           }
         }
       }

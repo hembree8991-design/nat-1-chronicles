@@ -9,6 +9,26 @@ export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+/**
+ * Playable combat arena bounds sized strictly inside the 3D camera frustum
+ * and safe-zone HUD margins so units never walk, kite, or knock back off screen.
+ */
+export const ARENA_BOUNDS = {
+  minX: -38,
+  maxX: 38,
+  minY: -17,
+  maxY: 17,
+  heroStageMinX: 4,
+  heroStageMaxX: 36,
+} as const;
+
+export function clampToArena(pos: Vec2, margin = 0): Vec2 {
+  return {
+    x: clamp(pos.x, ARENA_BOUNDS.minX + margin, ARENA_BOUNDS.maxX - margin),
+    y: clamp(pos.y, ARENA_BOUNDS.minY + margin, ARENA_BOUNDS.maxY - margin),
+  };
+}
+
 export function dist(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
