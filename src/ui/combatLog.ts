@@ -15,7 +15,7 @@ export class CombatLogUI {
   private readonly list: HTMLElement;
   private readonly tabBtns = new Map<LogFilter, HTMLButtonElement>();
 
-  private collapsed = false;
+  private collapsed = true;
   private filter: LogFilter = 'all';
   private entries: LogEntry[] = [];
   private readonly maxEntries = 300;
@@ -27,7 +27,7 @@ export class CombatLogUI {
 
     this.toggleBtn = document.createElement('button');
     this.toggleBtn.className = 'retro-btn';
-    this.toggleBtn.textContent = 'Hide Log (L)';
+    this.toggleBtn.textContent = 'Show Log (L)';
     this.toggleBtn.addEventListener('click', () => {
       this.toggleBtn.blur();
       this.toggle();
@@ -35,7 +35,7 @@ export class CombatLogUI {
     this.dock.appendChild(this.toggleBtn);
 
     this.panel = document.createElement('div');
-    this.panel.className = 'combat-log-panel retro-panel';
+    this.panel.className = 'combat-log-panel retro-panel collapsed';
 
     const hdr = document.createElement('div');
     hdr.className = 'combat-log-header';

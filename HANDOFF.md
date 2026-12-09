@@ -8,14 +8,14 @@
 
 | Field | Value |
 | :--- | :--- |
-| **Working Title** | *Nat 1 Chronicles* (`GAME_TITLE` in `src/app/config.ts`) |
+| **Working Title** | *Auto Party* (`GAME_TITLE` in `src/app/config.ts`, formerly *Nat 1 Chronicles*) |
 | **Tech Stack** | TypeScript, Vite 6, Three.js, tsx, Web Audio API |
 | **Environment** | **Cloud-only** (remote Linux VM; no local workstation, no local-only workflows or paths) |
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 8 — Full 5e Subclass Catalog (104 Official Subclasses w/ Mechanics), Reworked Interactive Gods, XP-Driven Leveling & Double-Level Fix, Title Menu Class Name Changer & Quirky `?` Events (96 Total)** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed, incl. 96 events, Act 1 E2E L6/6/6/6, XP-driven Campfire rest & 12 distinct party models); `npm run build` (clean `86`-module bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 8.1 — Rename to *Auto Party*, Minimal Title & Act Map Screens, Remove Redundant `[I] Character Sheet & Items` Button & Default-Hidden Combat Log** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,12 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 8.1: Rename to *Auto Party*, Minimal Title & Act Map Screens, Default-Hidden Combat Log (`main`)
+- **Renamed Game to *Auto Party* (`index.html`, `src/app/config.ts`):** Updated document `<title>` and `GAME_TITLE` to `Auto Party`.
+- **Decluttered Title Screen (`src/screens/mainMenuScreen.ts`):** Removed all non-interactable text (kicker, subtitle, `Expedition Difficulty` label, difficulty description note, and version text) so only the `Auto Party` title and interactable buttons remain.
+- **Decluttered Act Map Screen (`src/screens/actMapScreen.ts`):** Simplified the header to show only the Act number (`Act 1`/`Act 2`/`Act 3` or `Tutorial`), kept the Roman numeral rank markers and interactive node trail, removed the redundant `[I] Character Sheet & Items` button underneath `[I] Party`, and removed the redundant bottom inspector/patron/party footer.
+- **Combat Log Hidden by Default (`src/ui/combatLog.ts`):** Initialized `CombatLogUI` with `collapsed = true`, `.collapsed` class applied, and toggle button labeled `Show Log (L)` so the combat log starts hidden and can be unhidden on demand.
 
 ### 2026-12-09 — Milestone 8: 104 Official 5e Subclasses, Interactive God Rework, XP-Driven Leveling & Double-Level Fix, Class Name Changer & Quirky `?` Events (`main`)
 - **Full Official 5e Subclass Catalog With Real Combat Mechanics (`src/data/subclasses.ts`, `src/sim/characterGen.ts`, `src/sim/combatEngine.ts`):**
@@ -354,6 +360,7 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 7.3 — Handwritten `Caveat` + `Patrick Hand` Black-Ink Redo & Browser Force-Dark-Mode Opt-Out (`color-scheme: light only`, `darkreader-lock`)**
 - [x] **Milestone 7.4 — 12 Distinct Party Member Character Models (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) with Unique Sprites, Poses, Portraits, Ground Rings & Formation/AI Parity**
 - [x] **Milestone 8 — 104 Official 5e Subclasses (PHB + Xanathar's + Tasha's + Fizban's/EGtW) w/ Real Mechanics, Interactive God Rework (Tiamat Sole Raw-Stats God), 100% XP-Driven Leveling & Campfire Double-Level Bug Fix, Title Menu Class Name Changer & 96 Quirky `?` Events**
+- [x] **Milestone 8.1 — Rename to *Auto Party*, Minimal Title & Act Map Screens, Remove Redundant `[I] Character Sheet & Items` Button & Default-Hidden Combat Log**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
 - [ ] **User functional testing of Milestone 8 (104 subclasses, reworked interactive gods incl. Corellon Subclass Mastery modal & Lathander 2-potion belts, XP-driven leveling & Campfire single Leave button, Title Menu Class Name Changer, and new Quirk/Mutating Relic/Map-Twist events) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**

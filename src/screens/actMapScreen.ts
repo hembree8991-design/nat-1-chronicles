@@ -1,9 +1,7 @@
-import { BLESSINGS, PATRON_PROFILES } from '../data/blessings.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { getPendingLevelUps } from '../sim/characterGen.ts';
 import type { RunState } from '../sim/economy.ts';
 import {
   ACT_NAMES,
@@ -45,7 +43,6 @@ function nodeCoords(node: MapNode, maxRank: number): { xPct: number; yPct: numbe
 export class ActMapScreen implements Screen {
   private root: HTMLElement | null = null;
   private topBar: TopBarUI | null = null;
-  private hoveredNode: MapNode | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -57,7 +54,6 @@ export class ActMapScreen implements Screen {
   ) {}
 
   public enter(_id: ScreenId): void {
-    this.hoveredNode = null;
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
     this.audio.playMusic('music:map');
@@ -111,40 +107,10 @@ export class ActMapScreen implements Screen {
     this.topBar?.syncRun(run, false, true, isTutorial ? 'Guided Tutorial Expedition' : ACT_NAMES[map.act]);
     this.root.innerHTML = '';
 
-    // Top margin text written directly on the antique scroll (no boxes or digital lines)
+    // Minimal Act header on the scroll
     const header = document.createElement('div');
     header.className = 'map-scroll-header';
-    const readyCount = [...run.activeParty, ...run.bench].filter(
-      (h) => getPendingLevelUps(h) > 0,
-    ).length;
-    const canSwapSubclass =
-      !run.firstCombatStarted &&
-      !run.tymoraFreeSwapUsed &&
-      run.blessings.includes('tymora_wild_reroll');
-
-    header.innerHTML = `
-      <div>
-        <div style="display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;">
-          <span class="map-scroll-title">${isTutorial ? 'Tutorial Expedition (1 of Every Node)' : `Act ${map.act}/3 — ${ACT_NAMES[map.act]}`}</span>
-          ${map.bloodInkActive ? `<span class="pencil-accent-red" style="font-size:16px; font-weight:700;">Blood-Ink Paths Unlocked</span>` : ''}
-        </div>
-        <div class="map-scroll-sub">
-          ${
-            isTutorial
-              ? 'Follow the charcoal trail through 1 Skirmish, 1 "?" Event, 1 Town Hub, 1 Elite, and 1 Act Boss.'
-              : '3 Guaranteed Town Hubs (Ranks IV, VIII &amp; XII · +1 Level each)'
-          }${canSwapSubclass ? ' · <strong class="pencil-accent-red">Open Character Sheet [I] before Fight 1 for your 1 Free Tymora Swap!</strong>' : ''}
-        </div>
-      </div>
-      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-        ${readyCount > 0 ? `<span class="pencil-accent-green" style="font-size:17px; font-weight:700;">★ ${readyCount} Hero Ready to Level!</span>` : ''}
-        <button type="button" id="map-roster-btn" class="paper-action-link" style="font-size:20px;">[I] Character Sheet &amp; Items</button>
-      </div>
-    `;
-    header.querySelector('#map-roster-btn')?.addEventListener('click', () => {
-      this.audio.play('blip');
-      this.router.openOverlay('ROSTER_DRAWER');
-    });
+    header.innerHTML = `<span class="map-scroll-title">${isTutorial ? 'Tutorial' : `Act ${map.act}`}</span>`;
 
     // Main node & trail canvas filling the entire center of map.png
     const board = document.createElement('div');
@@ -236,80 +202,11 @@ export class ActMapScreen implements Screen {
         <span class="map-node-icon">${isVis ? '✓' : NODE_SVG[node.type]}</span>
         <span class="map-node-caption">${NODE_TAG[node.type]}</span>
       `;
-      btn.addEventListener('mouseenter', () => {
-        this.hoveredNode = node;
-        this.updateInspector(this.root!, run);
-      });
       btn.addEventListener('click', () => this.selectNode(node));
       board.appendChild(btn);
     }
 
-    // Bottom margin inspector & party summary written directly on the scroll
-    const footer = document.createElement('div');
-    footer.className = 'map-scroll-footer';
-    footer.innerHTML = `
-      <div class="map-inspector" id="map-inspector"></div>
-      <div class="map-party-strip" id="map-party-strip"></div>
-    `;
-
-    this.root.append(header, board, footer);
-    this.updateInspector(this.root, run);
-    this.renderPartyStrip(footer.querySelector('#map-party-strip')!, run);
-  }
-
-  private updateInspector(host: HTMLElement, run: RunState): void {
-    const el = host.querySelector('#map-inspector');
-    if (!el) return;
-    const reachable = getReachableNodeIds(run.actMap);
-    const preview = this.hoveredNode ?? getMapNode(run.actMap, reachable[0] ?? null);
-
-    if (!preview) {
-      el.innerHTML = `<strong>Act ${run.act} Complete!</strong> Proceed to your Patron Ascension Visitation.`;
-      return;
-    }
-
-    const canGo = reachable.includes(preview.id);
-    const visited = run.actMap.visitedNodeIds.includes(preview.id);
-    const statusTxt = visited ? 'Cleared' : canGo ? 'Click to Embark' : `Rank ${preview.rank} (Ahead)`;
-    const bloodHint =
-      run.actMap.bloodInkActive && preview.hiddenRewardHint
-        ? `<span class="pencil-accent-red" style="margin-left:6px; font-weight:700;">${preview.hiddenRewardHint}</span>`
-        : '';
-
-    el.innerHTML = `
-      <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
-        <span class="pencil-accent-red" style="font-size:15px; font-weight:700;">${NODE_TAG[preview.type]}:</span>
-        <strong class="title-font" style="font-size:21px;">${preview.label}</strong>
-        <span style="font-size:15px; font-weight:700; color:${canGo ? '#114b24' : '#2d251e'};">(${statusTxt})</span>
-        ${bloodHint}
-      </div>
-      <div style="font-size:15px; color:var(--ink-muted); margin-top:1px;">
-        ${preview.subtitle}
-      </div>
-    `;
-  }
-
-  private renderPartyStrip(host: HTMLElement, run: RunState): void {
-    const patronProfile = run.selectedPatronId ? PATRON_PROFILES[run.selectedPatronId] : null;
-    const patronPrefix = patronProfile
-      ? `<span class="pencil-accent-gold" style="font-weight:700;">Patron: ${patronProfile.name}</span> · `
-      : '';
-    const blessTxt =
-      run.blessings.length > 0
-        ? run.blessings
-            .map((id) => `${BLESSINGS[id]?.name ?? id}`)
-            .join(', ')
-        : 'No Boon';
-    const heroesHtml = run.activeParty
-      .map((h) => {
-        const pend = getPendingLevelUps(h);
-        return `<span class="map-hero-chip ${!h.alive ? 'fallen' : ''}"><strong>${h.name}</strong> L${h.level} (${h.currentHp}/${h.maxHp})${pend > 0 ? ' ★' : ''}</span>`;
-      })
-      .join(' · ');
-    host.innerHTML = `
-      <div style="font-size:15px; font-weight:700; color:var(--ink); margin-bottom:2px;">${patronPrefix}Boons: ${blessTxt}</div>
-      <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px;">${heroesHtml}</div>
-    `;
+    this.root.append(header, board);
   }
 
   public onKey(): boolean {

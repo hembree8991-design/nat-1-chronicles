@@ -35,7 +35,6 @@ export class MainMenuScreen implements Screen {
   private selectedIndex = 0; // Default highlight on Start Adventure
   private muteBtn: HTMLButtonElement | null = null;
   private diffWrap: HTMLElement | null = null;
-  private diffNote: HTMLElement | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -68,22 +67,13 @@ export class MainMenuScreen implements Screen {
 
     const crest = document.createElement('div');
     crest.className = 'title-paper-header';
-    crest.innerHTML = `
-      <div class="title-paper-kicker">Acts I–III · Levels 3 → 12 · 12 D&amp;D 5e Classes</div>
-      <h1 class="menu-game-title pencil-heading">${GAME_TITLE}</h1>
-      <div class="menu-subtitle">Tabletop 5e Autobattler · Hands-Off Party AI${bestWave > 0 ? ` · Best Endless Wave: ${bestWave}` : ''}</div>
-    `;
+    crest.innerHTML = `<h1 class="menu-game-title pencil-heading">${GAME_TITLE}</h1>`;
     sheetCol.appendChild(crest);
 
     const diffSection = document.createElement('div');
     diffSection.className = 'menu-diff-section';
-    const diffHdr = document.createElement('div');
-    diffHdr.className = 'folio-section-label';
-    diffHdr.textContent = 'Expedition Difficulty';
     this.diffWrap = document.createElement('div');
     this.diffWrap.className = 'wax-diff-row';
-    this.diffNote = document.createElement('div');
-    this.diffNote.className = 'menu-diff-note';
 
     for (const did of DIFFICULTY_ORDER) {
       const cfg = DIFFICULTIES[did];
@@ -108,7 +98,7 @@ export class MainMenuScreen implements Screen {
       });
       this.diffWrap.appendChild(wb);
     }
-    diffSection.append(diffHdr, this.diffWrap, this.diffNote);
+    diffSection.append(this.diffWrap);
     sheetCol.appendChild(diffSection);
 
     const menuBox = document.createElement('nav');
@@ -218,12 +208,8 @@ export class MainMenuScreen implements Screen {
     sheetCol.appendChild(menuBox);
     root.appendChild(sheetCol);
 
-    // Bottom-right handwritten Version + Audio Toggle directly on the paper
     const footer = document.createElement('div');
     footer.className = 'menu-footer-paper';
-    const ver = document.createElement('span');
-    ver.className = 'pencil-meta-note';
-    ver.textContent = `v${GAME_VERSION}`;
 
     this.muteBtn = document.createElement('button');
     this.muteBtn.type = 'button';
@@ -237,7 +223,7 @@ export class MainMenuScreen implements Screen {
       this.syncMuteBtn();
     });
 
-    footer.append(ver, this.muteBtn);
+    footer.append(this.muteBtn);
     root.appendChild(footer);
 
     this.uiRoot.appendChild(root);
@@ -250,13 +236,9 @@ export class MainMenuScreen implements Screen {
 
   public syncDifficultySeals(): void {
     const d = this.getSettings().gameplay.difficulty;
-    const cfg = DIFFICULTIES[d];
     this.diffWrap?.querySelectorAll<HTMLButtonElement>('.wax-diff-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.diff === d);
     });
-    if (this.diffNote) {
-      this.diffNote.textContent = `${cfg.tagline} — ${formatDifficultySummary(d)}`;
-    }
   }
 
   private syncMuteBtn(): void {
@@ -470,6 +452,5 @@ export class MainMenuScreen implements Screen {
     this.itemBtns = [];
     this.muteBtn = null;
     this.diffWrap = null;
-    this.diffNote = null;
   }
 }
