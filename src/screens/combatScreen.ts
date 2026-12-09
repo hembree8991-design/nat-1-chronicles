@@ -1,5 +1,4 @@
 import { FORMATIONS, type FormationId } from '../data/formations.ts';
-import type { GearItemDef } from '../data/items.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
@@ -19,11 +18,13 @@ import {
   applyPostCombatSync,
   createRunFromDraft,
   deployFromBench,
+  equipSpoilItemToHero,
   getEndlessWaveMeta,
   getPartyBackgroundFlags,
   optimizePartyForEncounter,
   swapActiveBench,
   useConsumable,
+  type PostCombatSyncSummary,
   type RunState,
 } from '../sim/economy.ts';
 import { ARENA_BOUNDS } from '../sim/rules5e.ts';
@@ -69,19 +70,7 @@ export class CombatScreen implements Screen {
   private hudAcc = 0;
   private postCombatTimer: number | null = null;
   private activeSubState: ScreenId = 'STAGING';
-  private lastPostCombatSummary: {
-    goldEarned: number;
-    combatBonusGold?: number;
-    xpEarned: number;
-    strippedFallenCount: number;
-    droppedItemName?: string;
-    droppedItem?: GearItemDef;
-    silvanusForaged?: { itemName: string; destination: string };
-    autoEquippedPotions?: string[];
-    bossFullHealed?: boolean;
-    goldForfeitedByAvatar?: boolean;
-    goldForfeitRemaining?: number;
-  } | null = null;
+  private lastPostCombatSummary: PostCombatSyncSummary | null = null;
   private consumablePickerEl: HTMLElement | null = null;
   private readonly FIXED_DT = 1 / 30;
 
@@ -331,6 +320,29 @@ export class CombatScreen implements Screen {
       onRunSummary: () => this.router.goTo('RUN_SUMMARY', { victory: false }),
       onWaystation: () => this.router.goTo('RECRUITMENT'),
       onMainMenu: () => this.router.goTo('MAIN_MENU'),
+      onEquipSpoil: (itemId, heroId, prevEquippedHeroId, attuneIdx, targetSlot) => {
+        const run = this.getRunState();
+        const res = equipSpoilItemToHero(
+          run,
+          itemId,
+          heroId,
+          prevEquippedHeroId,
+          attuneIdx,
+          targetSlot,
+        );
+        if (res.ok) {
+          this.audio.play('equip');
+          const swapNote = res.replacedItemName
+            ? ` (replaced ${res.replacedItemName} → Party Pack)`
+            : '';
+          this.toast.show(`Equipped spoil on ${res.heroName ?? 'hero'}${swapNote}!`);
+          this.syncUI(0.016);
+        } else {
+          this.audio.play('blip');
+          this.toast.show(res.warning ?? 'Could not equip item.');
+        }
+        return res;
+      },
     });
 
     if (enterRun.autoSwapBench && enterRun.bench.some((b) => b.alive)) {
@@ -380,6 +392,7 @@ export class CombatScreen implements Screen {
           act: run.act,
           endlessWave,
           endlessPitStop,
+          run,
         },
       );
     } else {

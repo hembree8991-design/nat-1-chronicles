@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 10.1 — Boss Fight Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Matchup Optimizer, Wounded System Removal & Town Outfitter Overhaul (Guaranteed Slots, Static Act Potions & Rerolls)** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including strict `ARENA_BOUNDS` tick checks across 400 runs & Milestone 10.1 suite); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 10.2 — Post-Combat Spoils Hover Tooltips, Proficiency-Filtered Direct Equip Dropdown, Side-by-Side Build Comparison Popover (Green `+` / Red `−`) & 100% Shared Party EXP for Non-Participating Bench Members** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 10.2 suite: 100% shared bench XP, proficiency filtering, build-aware gear comparison & spoils equip); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-09 |
 
@@ -51,6 +51,20 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-09 — Milestone 10.2: Post-Combat Spoils Hover Tooltips, Proficiency Equip Dropdown, Side-by-Side Build Gear Comparison (Green `+` / Red `−`) & 100% Shared Bench EXP (`main`)
+- **Post-Combat Item Spoils Hover Tooltips (`src/ui/postCombatModal.ts`, `src/ui/gearComparePopover.ts`, `src/sim/economy.ts`, `src/style.css`):**
+  - Expanded `PostCombatSyncSummary` to return all dropped gear (`droppedItems`), dropped healing/consumable spoils (`droppedConsumable`), and full `silvanusForaged.item` definitions.
+  - Added an interactive **Spoils Loot Tray** inside `PostCombatModalUI` where hovering any dropped gear item, legendary relic callout, healing potion, or Silvanus foraged consumable displays complete item details (rarity, slot, full mechanical stat lines, proficiency requirement, summary, and gold value) via `TooltipUI`.
+- **Direct Equip Dropdown Filtered by Proficiency (`src/ui/postCombatModal.ts`, `src/sim/economy.ts`, `src/screens/combatScreen.ts`):**
+  - Added `isHeroProficientWithItem`, `getItemEquipBlockReason`, and `equipSpoilItemToHero` in `src/sim/economy.ts`.
+  - Every dropped gear item on the Post-Combat screen includes an interactive **`Equip to Party ▾`** dropdown listing living Active & Reserve Bench heroes who satisfy the item's proficiency requirement (when applicable — non-proficient items like rings/amulets/attunements/universal items or Moradin's blessing list all living party members), sorted by best build fit and supporting seamless direct equipping or re-assignment to another hero right from the Post-Combat modal.
+- **Side-by-Side Equipment Swap Preview With Green `+` / Red `−` Party Build Verdict (`src/sim/economy.ts`, `src/ui/gearComparePopover.ts`, `src/style.css`):**
+  - Added `evaluateGearSwapForBuild(run, hero, candidate)` scoring both the currently equipped item and the candidate spoil across real 5e effective sheet deltas (AC, Max HP, Saves, Init, Spell DC, Spell Attack), class role weights, weapon/off-hand/spell/healing/aura mechanics, and **party-wide Damage-Type Synergy Engine boon & spell/gear matching**.
+  - Hovering any character row in the Post-Combat equip dropdown displays `GearComparePopoverUI` side by side (`Currently Equipped` vs `Considering to Equip`) with a prominent **green `+`** badge on the better item and **red `−`** badge on the worse item for your party build, plus concrete stat/synergy delta summary lines.
+- **100% Shared Party EXP for Non-Participating Members (`src/sim/economy.ts`, `src/ui/postCombatModal.ts`):**
+  - Updated `applyPostCombatSync` so all living Reserve Bench / non-participating party members receive **100% of party combat EXP** (up from 80%), displaying `Shared Party XP (shared w/ X bench)` on the Post-Combat ledger.
+- **Verification:** `npm run typecheck`, `npm test` (including new Milestone 10.2 suite verifying 100% bench XP share, proficiency filtering, build-aware gear comparison + boon synergy boost, and spoils equip/re-assign), `npm run build`, and sim/data decoupling check all passed (`0` errors).
 
 ### 2026-12-09 — Milestone 10.1: Boss Fight Full Heal, Arena Bounds Containment, Auto-Swap Bench Matchup Optimizer, Wounded Removal & Town Outfitter Overhaul (`main`)
 - **Full Heal After Boss Fights (`src/sim/economy.ts`, `src/screens/combatScreen.ts`, `src/ui/postCombatModal.ts`):**
@@ -456,9 +470,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 9 — Silvanus Forage Fix, Healing Potion Auto-Equip to Last-Fight Members, Locked Battle Speed, Procedural Legendary Names, 220+ New D&D Items (256 Total) + Off-Hand Weapon Slot & Campfire Frequency Toggle, Truly Random Uncatered `?` Events, Static Act II/III Boons + 4th Option to Pivot Starting Boon, Enemy Tactical Strengths/Weaknesses (10 Traits) & 3 Unique Act Bosses**
 - [x] **Milestone 10 — 13 Damage-Type Synergy Engine Starting Boons (55 Total Deities, 1 per 5e Damage Type, guaranteed 1 per starting draft) & 27 Damage-Type Combo Payoff/Enabler Items (283 Total Items) with Party Hit/Kill Tracking & In-Combat Bounty Gold**
 - [x] **Milestone 10.1 — Boss Fight Full Heal, Strict Arena Bounds Containment (`ARENA_BOUNDS` enforced across spawns/AI/movement/knockbacks/formations/staging), Auto-Swap Reserve Bench Matchup Optimizer (`⚡ Auto-Matchup` + `Auto-Swap: ON/OFF`), Complete Wounded System Removal & Town Outfitter Overhaul (1W/1OH/1A/3Att + Static Act Potions + Escalating Reroll)**
+- [x] **Milestone 10.2 — Post-Combat Spoils Hover Tooltips, Proficiency-Filtered Direct Equip Dropdown (`Equip to Party ▾`), Side-by-Side Build Comparison Popover (Green `+` / Red `−`) & 100% Shared Party EXP for Non-Participating Bench Members**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestones 10 & 10.1 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestones 10, 10.1 & 10.2 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -468,6 +483,7 @@ Full design and UI specifications live in the repository:
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
    - **Milestone 10:** Test the **13 Damage-Type Synergy Engine Starting Boons** (e.g., *Azuth's Force Bounty* +5G Force kills & Gold-scaled Force damage, *Akadi's First Thunder* battle-start AoE Thunder Strike + *Stormcaller's Tuning Fork* Thunder hit counter scaling) and the **27 new Combo Payoff/Enabler items**.
    - **Milestone 10.1:** Verify units stay strictly inside the visible arena during combat (including kiting, knockbacks, leaps, and boss fights), confirm full HP heal across party + bench after Boss fights, try the **`⚡ Auto-Matchup`** button & **`Auto-Swap: ON/OFF`** bench toggle before fights, confirm zero Wounded UI/stacks remain, and test the **Town Outfitter** guaranteed slots (1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements + static Act healing potion) and **Reroll Outfitter** button.
+   - **Milestone 10.2:** After a battle victory, hover item spoils to inspect full item info, open **`Equip to Party ▾`** to see proficient party members, hover any hero in the dropdown to view the side-by-side comparison card with **green `+` / red `−`** party-build indicators, equip directly from the spoils screen, and confirm bench heroes receive 100% shared party EXP.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.

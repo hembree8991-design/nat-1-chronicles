@@ -12,6 +12,7 @@ import { ENEMY_TEMPLATES } from '../src/data/enemies.ts';
 import { ACT1_EVENTS, EVENTS_BY_ACT } from '../src/data/events.ts';
 import { FORMATIONS } from '../src/data/formations.ts';
 import {
+  BASIC_STARTER_ITEMS,
   CONSUMABLES_BY_ID,
   ITEMS,
   ITEMS_BY_ID,
@@ -65,12 +66,15 @@ import {
   dismissHero,
   dropSpellInTown,
   equipFromPack,
+  equipSpoilItemToHero,
+  evaluateGearSwapForBuild,
   generateWaystation,
   getOutfitterRerollCost,
   getRerollCost,
   grantBlessing,
   hireContract,
   installMortalAvatar,
+  isHeroProficientWithItem,
   optimizePartyForEncounter,
   performCampAction,
   performCampfireLongRest,
@@ -1643,6 +1647,111 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
       console.log(
         'Milestone 10.1 Full Suite PASSED! (Boss Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Optimizer, Wounded System Removed, Structured Outfitter 1W/1OH/1A/3Att + Static Act Potions + Reroll)',
+      );
+
+      // === MILESTONE 10.2 VERIFICATION SUITE ===
+      // (100% Shared EXP to Non-Participating Bench Members, Proficiency Filtering, Side-by-Side Build Gear Evaluator, Direct Post-Combat Spoils Equip & Re-assign)
+      const m102Rng = new SeededRng(102020);
+
+      // 1. 100% Shared Party EXP to non-participating (bench) party members
+      {
+        const xpParty = createStarterLevel3Party(m102Rng);
+        const xpRun = createRunFromDraft(10201, xpParty, m102Rng, 'run', 'normal');
+        const benchHero = generateHero(m102Rng, { level: 3, classId: 'cleric', idPrefix: 'xp_bench' });
+        const benchXpBefore = benchHero.xp;
+        const activeXpBefore = xpRun.activeParty[0].xp;
+        xpRun.bench.push(benchHero);
+
+        // Only active party fights in combatUnits (benchHero does NOT participate)
+        const combatUnits = xpRun.activeParty.map((h, i) =>
+          heroToCombatUnit(h, { x: 14 + i * 4, y: 0 }, 0, xpRun.blessings),
+        );
+        const sync = applyPostCombatSync(xpRun, combatUnits, true, m102Rng, 'skirmish');
+        const activeGained = xpRun.activeParty[0].xp - activeXpBefore;
+        const benchGained = benchHero.xp - benchXpBefore;
+        if (sync.xpEarned <= 0 || activeGained !== sync.xpEarned || benchGained !== sync.xpEarned) {
+          throw new Error(
+            `Expected 100% shared XP for non-participating bench hero (xpEarned=${sync.xpEarned}, active=${activeGained}, bench=${benchGained})`,
+          );
+        }
+        if (sync.benchXpSharedCount !== 1) {
+          throw new Error(`Expected benchXpSharedCount=1, got ${sync.benchXpSharedCount}`);
+        }
+      }
+
+      // 2. Proficiency filtering + build-aware side-by-side gear comparison + party boon synergy weighting
+      {
+        const ftr = generateHero(m102Rng, { level: 4, classId: 'fighter', idPrefix: 'cmp_ftr' });
+        const wiz = generateHero(m102Rng, { level: 4, classId: 'wizard', idPrefix: 'cmp_wiz' });
+        const clr = generateHero(m102Rng, { level: 4, classId: 'cleric', idPrefix: 'cmp_clr' });
+        const rog = generateHero(m102Rng, { level: 4, classId: 'rogue', idPrefix: 'cmp_rog' });
+        const cmpRun = createRunFromDraft(10202, [ftr, wiz, clr, rog], m102Rng, 'run', 'normal');
+
+        const heavyItem = ITEMS.find((it) => it.proficiencyReq === 'heavy_armor' && !it.universalMastery);
+        const attuneItem = ITEMS_BY_ID.stormcaller_tuning_fork;
+        const strongSword = ITEMS_BY_ID.sunblade_dawn ?? ITEMS.find((it) => it.slot === 'weapon' && (it.bonuses.attackBonus ?? 0) >= 2)!;
+        if (!heavyItem || !attuneItem || !strongSword) {
+          throw new Error('Missing expected test items for Milestone 10.2 comparison suite');
+        }
+
+        if (!isHeroProficientWithItem(ftr, heavyItem, cmpRun.blessings)) {
+          throw new Error(`Fighter should be proficient with ${heavyItem.name}`);
+        }
+        if (isHeroProficientWithItem(wiz, heavyItem, cmpRun.blessings)) {
+          throw new Error(`Wizard should NOT be proficient with ${heavyItem.name}`);
+        }
+        if (!isHeroProficientWithItem(wiz, heavyItem, ['moradin_anvil_heart'])) {
+          throw new Error('Moradin should grant proficiency to Wizard');
+        }
+        if (!isHeroProficientWithItem(wiz, attuneItem, cmpRun.blessings)) {
+          throw new Error('All heroes should be eligible for attunements with no proficiencyReq');
+        }
+
+        // Upgrade vs basic starter sword -> candidate wins (green + on candidate)
+        ftr.equipment.weapon = BASIC_STARTER_ITEMS.basic_longsword;
+        const upComp = evaluateGearSwapForBuild(cmpRun, ftr, strongSword);
+        if (upComp.winner !== 'candidate' || upComp.delta <= 0) {
+          throw new Error(`Expected ${strongSword.name} to beat Iron Longsword on Fighter: ${JSON.stringify(upComp)}`);
+        }
+
+        // Downgrade vs strong sword -> current wins (green + on current, red - on candidate)
+        ftr.equipment.weapon = strongSword;
+        const downComp = evaluateGearSwapForBuild(cmpRun, ftr, BASIC_STARTER_ITEMS.basic_longsword);
+        if (downComp.winner !== 'current' || downComp.delta >= 0) {
+          throw new Error(`Expected Iron Longsword to lose to ${strongSword.name} on Fighter: ${JSON.stringify(downComp)}`);
+        }
+
+        // Party build boon synergy bonus (Akadi Thunder boon boosts Stormcaller's Tuning Fork significantly)
+        const noBoonEval = evaluateGearSwapForBuild(cmpRun, wiz, attuneItem);
+        cmpRun.blessings.push('akadi_first_thunder');
+        const thunderBoonEval = evaluateGearSwapForBuild(cmpRun, wiz, attuneItem);
+        if (thunderBoonEval.candidateScore <= noBoonEval.candidateScore + 10) {
+          throw new Error(
+            `Expected Akadi Thunder boon to boost Stormcaller's Tuning Fork score (${noBoonEval.candidateScore} -> ${thunderBoonEval.candidateScore})`,
+          );
+        }
+
+        // 3. Direct equip from Post-Combat spoils & clean re-assignment to another hero
+        cmpRun.partyPack.push(attuneItem);
+        const eq1 = equipSpoilItemToHero(cmpRun, attuneItem.id, wiz.id);
+        if (!eq1.ok || !wiz.equipment.attunement.some((a) => a?.id === attuneItem.id)) {
+          throw new Error(`equipSpoilItemToHero failed initial equip on Wizard: ${JSON.stringify(eq1)}`);
+        }
+        if (cmpRun.partyPack.some((p) => p.id === attuneItem.id)) {
+          throw new Error('Item should be removed from partyPack after equipping from spoils');
+        }
+        const eq2 = equipSpoilItemToHero(cmpRun, attuneItem.id, clr.id, wiz.id);
+        if (
+          !eq2.ok ||
+          !clr.equipment.attunement.some((a) => a?.id === attuneItem.id) ||
+          wiz.equipment.attunement.some((a) => a?.id === attuneItem.id)
+        ) {
+          throw new Error(`equipSpoilItemToHero failed clean re-assign Wizard -> Cleric: ${JSON.stringify(eq2)}`);
+        }
+      }
+
+      console.log(
+        'Milestone 10.2 Full Suite PASSED! (100% Shared Party EXP to Bench, Proficiency Filtering, Side-by-Side Build Gear Evaluator w/ Party Boon Synergy, Direct Spoils Equip & Re-assign)',
       );
     }
   }

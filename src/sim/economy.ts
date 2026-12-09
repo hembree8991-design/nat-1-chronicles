@@ -1494,6 +1494,23 @@ export function buyGuildService(
   return { ok: false, msg: 'Unsupported service.' };
 }
 
+export interface PostCombatSyncSummary {
+  goldEarned: number;
+  combatBonusGold?: number;
+  xpEarned: number;
+  benchXpSharedCount?: number;
+  strippedFallenCount: number;
+  droppedItemName?: string;
+  droppedItem?: GearItemDef;
+  droppedItems?: GearItemDef[];
+  droppedConsumable?: { item: ConsumableDef; destination: string };
+  silvanusForaged?: { itemName: string; item?: ConsumableDef; destination: string };
+  autoEquippedPotions?: string[];
+  bossFullHealed?: boolean;
+  goldForfeitedByAvatar?: boolean;
+  goldForfeitRemaining?: number;
+}
+
 export function applyPostCombatSync(
   run: RunState,
   combatUnits: Unit[],
@@ -1501,19 +1518,7 @@ export function applyPostCombatSync(
   rng: SeededRng,
   encounterId: EncounterId = 'wave1',
   combatBonusGold = 0,
-): {
-  goldEarned: number;
-  combatBonusGold?: number;
-  xpEarned: number;
-  strippedFallenCount: number;
-  droppedItemName?: string;
-  droppedItem?: GearItemDef;
-  silvanusForaged?: { itemName: string; destination: string };
-  autoEquippedPotions?: string[];
-  bossFullHealed?: boolean;
-  goldForfeitedByAvatar?: boolean;
-  goldForfeitRemaining?: number;
-} {
+): PostCombatSyncSummary {
   run.firstCombatStarted = true;
   let strippedFallenCount = 0;
 
@@ -1566,9 +1571,12 @@ export function applyPostCombatSync(
 
   let goldEarned = 0;
   let xpEarned = 0;
+  let benchXpSharedCount = 0;
   let droppedItemName: string | undefined;
   let droppedItem: GearItemDef | undefined;
-  let silvanusForaged: { itemName: string; destination: string } | undefined;
+  const droppedItems: GearItemDef[] = [];
+  let droppedConsumable: { item: ConsumableDef; destination: string } | undefined;
+  let silvanusForaged: { itemName: string; item?: ConsumableDef; destination: string } | undefined;
   const autoEquippedPotions: string[] = [];
   let bossFullHealed = false;
   let goldForfeitedByAvatar = false;
@@ -1636,13 +1644,15 @@ export function applyPostCombatSync(
     const baseXp = isBoss ? 240 : isElite ? 170 : 120;
     const sharXpMult = hasSharVow ? 1.4 : 1;
     xpEarned = Math.round(baseXp * actXpMult * diff.xpMult * sharXpMult);
+    // Share 100% of party EXP across ALL living roster members (active party + reserve bench / non-participants)
     for (const h of run.activeParty) {
       if (h.alive) h.xp += xpEarned;
     }
-    // Bench heroes receive 80% passive XP catch-up
-    const benchXp = Math.round(xpEarned * 0.8);
     for (const h of run.bench) {
-      if (h.alive) h.xp += benchXp;
+      if (h.alive) {
+        h.xp += xpEarned;
+        benchXpSharedCount += 1;
+      }
     }
 
     // Boss Fight Victory Full Heal: restore 100% Max HP to all living party & bench heroes!
@@ -1731,7 +1741,7 @@ export function applyPostCombatSync(
             goldEarned += 8;
             destination = 'Belts full (+8G forage value)';
           }
-          silvanusForaged = { itemName: picked.name, destination };
+          silvanusForaged = { itemName: picked.name, item: { ...picked }, destination };
         }
       }
     }
@@ -1748,6 +1758,7 @@ export function applyPostCombatSync(
         )[0];
         if (leg) {
           run.partyPack.push(leg);
+          droppedItems.push(leg);
           droppedItem = leg;
           droppedItemName = `${run.mutatingRelic.name} hatched → ${leg.name}!`;
         }
@@ -1769,6 +1780,7 @@ export function applyPostCombatSync(
       run.rarePityOffset = roll.nextOffset;
       if (roll.item) {
         run.partyPack.push(roll.item);
+        droppedItems.push(roll.item);
         droppedItem = roll.item;
         droppedItemName = roll.item.name;
       }
@@ -1779,6 +1791,7 @@ export function applyPostCombatSync(
       run.rarePityOffset = roll.nextOffset;
       if (roll.item) {
         run.partyPack.push(roll.item);
+        droppedItems.push(roll.item);
         droppedItem = roll.item;
         droppedItemName = roll.item.name;
       }
@@ -1790,6 +1803,7 @@ export function applyPostCombatSync(
         const pot = { ...CONSUMABLES_BY_ID.potion_healing };
         const placed = autoEquipHealingPotion(run, pot);
         if (placed.ok) {
+          droppedConsumable = { item: pot, destination: placed.destination };
           droppedItemName = placed.equippedToHero
             ? `${pot.name} (auto-equipped → ${placed.heroName})`
             : pot.name;
@@ -1802,6 +1816,7 @@ export function applyPostCombatSync(
         run.rarePityOffset = roll.nextOffset;
         if (roll.item) {
           run.partyPack.push(roll.item);
+          droppedItems.push(roll.item);
           droppedItem = roll.item;
           droppedItemName = roll.item.name;
         }
@@ -1847,9 +1862,12 @@ export function applyPostCombatSync(
     goldEarned,
     combatBonusGold: reportedBounty,
     xpEarned,
+    benchXpSharedCount: benchXpSharedCount > 0 ? benchXpSharedCount : undefined,
     strippedFallenCount,
     droppedItemName,
     droppedItem,
+    droppedItems: droppedItems.length > 0 ? droppedItems : undefined,
+    droppedConsumable,
     silvanusForaged,
     autoEquippedPotions: autoEquippedPotions.length > 0 ? autoEquippedPotions : undefined,
     bossFullHealed: bossFullHealed || undefined,
@@ -2161,6 +2179,521 @@ export function optimizePartyForEncounter(
   }
 
   return { swapped: swaps.length > 0, swaps };
+}
+
+function estimateDiceAvg(expr?: string): number {
+  if (!expr) return 0;
+  const cleaned = expr.trim().toLowerCase();
+  const m = cleaned.match(/^(\d+)d(\d+)([+-]\d+)?$/);
+  if (!m) return 0;
+  const count = Number(m[1]);
+  const sides = Number(m[2]);
+  const flat = m[3] ? Number(m[3]) : 0;
+  return count * ((sides + 1) / 2) + flat;
+}
+
+/** True if the hero satisfies the item's proficiency requirement (or none applies / Moradin removes restrictions). */
+export function isHeroProficientWithItem(
+  hero: HeroCharacter,
+  item: GearItemDef,
+  blessings: BlessingId[] = [],
+): boolean {
+  if (!item.proficiencyReq || item.universalMastery) return true;
+  if (blessings.includes('moradin_anvil_heart')) return true;
+  return hero.proficiencies.includes(item.proficiencyReq);
+}
+
+/** Returns a blocking patron pact reason if the hero cannot effectively equip the item, else undefined. */
+export function getItemEquipBlockReason(
+  hero: HeroCharacter,
+  item: GearItemDef,
+  blessings: BlessingId[] = [],
+): string | undefined {
+  if (blessings.includes('ilmater_martyrdom') && item.isMagicWeapon) {
+    return "Ilmater's Martyrdom forbids Magic Weapons";
+  }
+  if (
+    blessings.includes('loviatar_agony_pact') &&
+    !item.universalMastery &&
+    (item.proficiencyReq === 'medium_armor' || item.proficiencyReq === 'heavy_armor')
+  ) {
+    return "Loviatar's Agony Pact negates Medium/Heavy Armor";
+  }
+  if (!hero.alive) return 'Hero is fallen';
+  return undefined;
+}
+
+function collectPartyBuildDamageTypes(run: RunState): {
+  boonTypes: Set<DamageType>;
+  partyTypeCounts: Partial<Record<DamageType, number>>;
+} {
+  const boonTypes = new Set<DamageType>();
+  for (const bid of run.blessings) {
+    const def = BLESSINGS[bid];
+    if (def?.damageType) boonTypes.add(def.damageType);
+  }
+  const partyTypeCounts: Partial<Record<DamageType, number>> = {};
+  const addType = (dt: DamageType | undefined) => {
+    if (!dt) return;
+    partyTypeCounts[dt] = (partyTypeCounts[dt] ?? 0) + 1;
+  };
+  for (const member of run.activeParty) {
+    if (!member.alive) continue;
+    for (const spId of member.preparedSpellIds) {
+      const sp = SPELLS[spId];
+      if (sp?.damageType) addType(sp.damageType);
+    }
+    const eqItems = [
+      member.equipment.weapon,
+      member.equipment.offhand,
+      member.equipment.armor,
+      ...member.equipment.attunement,
+    ];
+    for (const it of eqItems) {
+      if (!it) continue;
+      addType(it.bonuses.extraDamageType);
+      addType(it.bonuses.convertWeaponDamageType);
+      addType(it.bonuses.damageTypeOnHitEcho?.bonusType);
+      addType(it.offhandDamageType);
+    }
+    if (member.classId === 'paladin') addType('radiant');
+    if (member.classId === 'barbarian' || member.classId === 'fighter') addType('slashing');
+    if (member.classId === 'rogue' || member.classId === 'ranger') addType('piercing');
+    if (member.classId === 'monk') addType('bludgeoning');
+    if (member.classId === 'warlock') addType('force');
+  }
+  return { boonTypes, partyTypeCounts };
+}
+
+function cloneHeroWithSlotItem(
+  hero: HeroCharacter,
+  slot: GearSlot,
+  item: GearItemDef | null,
+  attuneIdx?: number,
+): HeroCharacter {
+  const att = [...hero.equipment.attunement];
+  const eq = {
+    weapon: hero.equipment.weapon,
+    offhand: hero.equipment.offhand,
+    armor: hero.equipment.armor,
+    attunement: att,
+  };
+  if (slot === 'weapon') eq.weapon = item;
+  else if (slot === 'offhand') eq.offhand = item;
+  else if (slot === 'armor') eq.armor = item;
+  else {
+    const idx = attuneIdx ?? 0;
+    while (eq.attunement.length <= idx) eq.attunement.push(null);
+    eq.attunement[idx] = item;
+  }
+  return { ...hero, equipment: eq };
+}
+
+function scoreSingleSlotItem(
+  run: RunState,
+  hero: HeroCharacter,
+  item: GearItemDef | null,
+  slot: GearSlot,
+  attuneIdx: number | undefined,
+  partyTypes: { boonTypes: Set<DamageType>; partyTypeCounts: Partial<Record<DamageType, number>> },
+): { score: number; reasons: string[] } {
+  if (!item) return { score: 0, reasons: [] };
+
+  const reasons: string[] = [];
+  const blockReason = getItemEquipBlockReason(hero, item, run.blessings);
+  if (blockReason) {
+    return { score: -120, reasons: [blockReason] };
+  }
+
+  const baseHero = cloneHeroWithSlotItem(hero, slot, null, attuneIdx);
+  const equippedHero = cloneHeroWithSlotItem(hero, slot, item, attuneIdx);
+  const baseSheet = computeEffectiveSheet(baseHero, run.blessings);
+  const eqSheet = computeEffectiveSheet(equippedHero, run.blessings);
+
+  const isFrontliner =
+    hero.archetype === 'frontliner' ||
+    hero.classId === 'fighter' ||
+    hero.classId === 'paladin' ||
+    hero.classId === 'barbarian' ||
+    hero.classId === 'monk';
+  const isFullCaster = ['wizard', 'sorcerer', 'warlock', 'cleric', 'druid', 'bard'].includes(
+    hero.classId,
+  );
+  const isHalfCaster = hero.classId === 'paladin' || hero.classId === 'ranger';
+  const isHealer = ['cleric', 'druid', 'bard', 'paladin'].includes(hero.classId);
+  const isMartial = ['fighter', 'barbarian', 'paladin', 'rogue', 'ranger', 'monk'].includes(
+    hero.classId,
+  );
+
+  let score = 0;
+
+  // Proficiency gate
+  const profOk = isHeroProficientWithItem(hero, item, run.blessings);
+  if (!profOk) {
+    score -= item.slot === 'armor' || item.proficiencyReq === 'shields' ? 48 : 28;
+    reasons.push('Not proficient');
+  }
+
+  const b = item.bonuses;
+
+  // Real 5e effective sheet deltas (AC, HP, Saves, Init, Spell DC, Spell Attack)
+  const dAc = eqSheet.ac - baseSheet.ac;
+  const dHp = eqSheet.maxHp - baseSheet.maxHp;
+  const dSave = eqSheet.saveBonus - baseSheet.saveBonus;
+  const dInit = eqSheet.initBonus - baseSheet.initBonus;
+  const dDc = eqSheet.spellSaveDc - baseSheet.spellSaveDc;
+  const dSpellAtk = eqSheet.spellAttackBonus - baseSheet.spellAttackBonus;
+
+  score += dAc * (isFrontliner ? 4.8 : 3.2);
+  score += dHp * (isFrontliner ? 0.65 : 0.45);
+  score += dSave * 4.2;
+  score += dInit * 1.8;
+  score += dDc * (isFullCaster ? 6.5 : isHalfCaster ? 2.5 : 0.4);
+  score += dSpellAtk * (isFullCaster ? 3.8 : isHalfCaster ? 1.5 : 0.2);
+
+  // Weapon / attack / damage bonuses
+  const atkWeight = isMartial ? 5.2 : isFullCaster ? 1.0 : 3.2;
+  const dmgWeight = isMartial ? 4.4 : isFullCaster ? 1.0 : 2.8;
+  score += (b.attackBonus ?? 0) * atkWeight;
+  score += (b.damageBonus ?? 0) * dmgWeight;
+  score += estimateDiceAvg(b.extraDamageDice) * (isMartial ? 3.0 : 1.5);
+
+  // Off-hand specific bonuses
+  if (item.isOffhandWeapon || item.offhandDamageDice) {
+    const ohAvg = estimateDiceAvg(item.offhandDamageDice);
+    score += ohAvg * (isMartial ? 2.4 : 0.6);
+  }
+  score += (b.offhandAttackBonus ?? 0) * (isMartial ? 3.2 : 0.7);
+  score += (b.offhandDamageBonus ?? 0) * (isMartial ? 2.8 : 0.6);
+  if (b.offhandCritMin && b.offhandCritMin < 20) {
+    score += (20 - b.offhandCritMin) * (isMartial ? 3.0 : 0.8);
+  }
+
+  // Spell & healing power
+  score += (b.spellDamageBonus ?? 0) * (isFullCaster ? 4.5 : isHalfCaster ? 1.6 : 0.2);
+  score += (b.healingBonus ?? 0) * (isHealer ? 4.6 : 0.5);
+  if (b.healWeightMult && b.healWeightMult > 1 && isHealer) score += 3;
+  if (b.spellSlotRefundChance) {
+    score += b.spellSlotRefundChance * (isFullCaster ? 48 : isHalfCaster ? 22 : 2);
+  }
+  if (b.concAdvantage) {
+    score += isFullCaster || isHalfCaster ? 8.5 : 1.5;
+  }
+
+  // Defense, sustain, utility & crit mechanics
+  if (b.speedBonusFt) score += b.speedBonusFt * 0.25;
+  if (b.physicalDmgReduction) score += b.physicalDmgReduction * (isFrontliner ? 4.8 : 2.8);
+  if (b.attackersDisadvantage) score += isFrontliner ? 14 : 9;
+  if (b.critImmune) score += isFrontliner ? 9 : 5;
+  if (b.critMin && b.critMin < 20) score += (20 - b.critMin) * (isMartial ? 4.8 : 1.4);
+  if (b.critExtraDice) score += estimateDiceAvg(b.critExtraDice) * (isMartial ? 2.0 : 0.7);
+  if (b.lifestealPct) score += b.lifestealPct * (isMartial ? 38 : 24);
+  if (b.startTempHp) score += b.startTempHp * 0.65;
+  if (b.regenPerCycle) score += b.regenPerCycle * (isFrontliner ? 3.4 : 2.2);
+  if (b.thornsDamage) score += b.thornsDamage * (isFrontliner ? 2.4 : 0.9);
+  if (b.actionSpeedMult && b.actionSpeedMult < 1) {
+    score += (1 - b.actionSpeedMult) * 58;
+  }
+  if (b.killActionSurge) score += b.killActionSurge * 16;
+  if (b.killHeal) score += b.killHeal * 1.1;
+  if (b.immuneProneRestrained) score += 5;
+  if (b.ignoreRangedMeleeDisadv) {
+    score += hero.classId === 'ranger' || hero.classId === 'rogue' || isFullCaster ? 6 : 1;
+  }
+  if (b.resistances?.length) score += b.resistances.length * 4.5;
+  if (b.onHitStatus) score += 6.5 * Math.min(1, b.onHitStatus.chance + 0.35);
+  if (b.bonusDamageVsStatus) score += estimateDiceAvg(b.bonusDamageVsStatus.dice) * 1.8;
+
+  // Party-wide auras (always huge for party build!)
+  if (b.auraAllyAc) {
+    score += b.auraAllyAc * 15;
+    reasons.push(`Party +${b.auraAllyAc} AC aura`);
+  }
+  if (b.auraAllyDamage) {
+    score += b.auraAllyDamage * 10;
+    reasons.push(`Party +${b.auraAllyDamage} Dmg aura`);
+  }
+
+  // Legendary signature effect power
+  if (b.specialEffect) {
+    score += 22;
+    if (item.legendaryEffectName) reasons.push(`Legendary: ${item.legendaryEffectName}`);
+  }
+
+  // Curse / anti-role penalties
+  if (b.cursedLockMelee && (isFullCaster || hero.classId === 'ranger')) {
+    score -= 28;
+    reasons.push('Cursed melee lock hurts ranged/caster');
+  }
+  if (b.suppressMelee && isFrontliner && !isFullCaster) {
+    score -= 22;
+    reasons.push('Suppresses melee attacks');
+  }
+
+  // Damage-Type Synergy Engine & Party Build Matching!
+  const itemSynergyTypes = new Set<DamageType>();
+  if (b.damageTypeHitScaleBonus) itemSynergyTypes.add(b.damageTypeHitScaleBonus.damageType);
+  if (b.damageTypeKillGold) itemSynergyTypes.add(b.damageTypeKillGold.damageType);
+  if (b.damageTypeOnHitEcho) {
+    itemSynergyTypes.add(b.damageTypeOnHitEcho.triggerType);
+    itemSynergyTypes.add(b.damageTypeOnHitEcho.bonusType);
+  }
+  if (b.damageTypeHealOnHit) itemSynergyTypes.add(b.damageTypeHealOnHit.damageType);
+  if (b.damageTypeTimerSurge) itemSynergyTypes.add(b.damageTypeTimerSurge.damageType);
+  if (b.convertWeaponDamageType) itemSynergyTypes.add(b.convertWeaponDamageType);
+  if (b.extraDamageType) itemSynergyTypes.add(b.extraDamageType);
+
+  let matchedBoonType: DamageType | null = null;
+  let matchedPartyType: DamageType | null = null;
+  for (const dt of itemSynergyTypes) {
+    if (partyTypes.boonTypes.has(dt)) {
+      matchedBoonType = dt;
+      break;
+    }
+    if ((partyTypes.partyTypeCounts[dt] ?? 0) >= 2) {
+      matchedPartyType = dt;
+    }
+  }
+
+  const hasDedicatedComboHook = Boolean(
+    b.damageTypeHitScaleBonus ||
+      b.damageTypeKillGold ||
+      b.damageTypeOnHitEcho ||
+      b.damageTypeHealOnHit ||
+      b.damageTypeTimerSurge ||
+      b.convertWeaponDamageType,
+  );
+
+  if (matchedBoonType) {
+    score += hasDedicatedComboHook ? 26 : 12;
+    reasons.push(`Matches party ${matchedBoonType.toUpperCase()} boon synergy`);
+  } else if (matchedPartyType) {
+    score += hasDedicatedComboHook ? 13 : 6;
+    reasons.push(`Synergizes with party ${matchedPartyType} damage`);
+  } else if (hasDedicatedComboHook) {
+    // Still gives baseline value for its raw combo hook, though lower without party support
+    score += b.convertWeaponDamageType ? 5 : 4;
+  }
+
+  // Slight tiebreaker by rarity so strictly better-tier gear wins close calls cleanly
+  const rarityTie: Record<ItemRarity, number> = {
+    common: 0.5,
+    uncommon: 2.0,
+    rare: 4.0,
+    'very-rare': 6.0,
+    legendary: 9.0,
+    cursed: -1.0,
+  };
+  score += rarityTie[item.rarity] ?? 0;
+
+  return { score: Math.round(score * 10) / 10, reasons };
+}
+
+export interface GearComparisonResult {
+  slot: GearSlot;
+  attuneIdx?: number;
+  currentItem: GearItemDef | null;
+  candidateItem: GearItemDef;
+  currentScore: number;
+  candidateScore: number;
+  delta: number;
+  winner: 'candidate' | 'current' | 'tie';
+  proficient: boolean;
+  blockedReason?: string;
+  summaryLines: string[];
+}
+
+/**
+ * Evaluates equipping `candidate` onto `hero` in the context of the full party's active blessings & build,
+ * comparing it side-by-side against whatever item currently occupies the target slot (or empty slot).
+ */
+export function evaluateGearSwapForBuild(
+  run: RunState,
+  hero: HeroCharacter,
+  candidate: GearItemDef,
+  targetSlotOverride?: GearSlot,
+  attuneIdxOverride?: number,
+): GearComparisonResult {
+  const effectiveSlot: GearSlot =
+    candidate.slot === 'offhand' || (targetSlotOverride === 'offhand' && Boolean(candidate.offhandCapable))
+      ? 'offhand'
+      : candidate.slot === 'weapon'
+        ? 'weapon'
+        : candidate.slot === 'armor'
+          ? 'armor'
+          : 'attunement';
+
+  const maxAttune =
+    run.blessings.includes('asmodeus_infernal_ledger') || run.blessings.includes('asc_pact_treasury')
+      ? 4
+      : 3;
+
+  const partyTypes = collectPartyBuildDamageTypes(run);
+  let attuneIdx: number | undefined;
+  let currentItem: GearItemDef | null = null;
+
+  if (effectiveSlot === 'weapon') {
+    currentItem = hero.equipment.weapon;
+  } else if (effectiveSlot === 'offhand') {
+    currentItem = hero.equipment.offhand;
+  } else if (effectiveSlot === 'armor') {
+    currentItem = hero.equipment.armor;
+  } else {
+    if (attuneIdxOverride !== undefined && attuneIdxOverride < maxAttune) {
+      attuneIdx = attuneIdxOverride;
+      currentItem = hero.equipment.attunement[attuneIdx] ?? null;
+    } else {
+      let emptyIdx = -1;
+      for (let i = 0; i < maxAttune; i++) {
+        if (!hero.equipment.attunement[i]) {
+          emptyIdx = i;
+          break;
+        }
+      }
+      if (emptyIdx >= 0) {
+        attuneIdx = emptyIdx;
+        currentItem = null;
+      } else {
+        // Pick the lowest-scoring attuned item to compare/replace so we don't blindly overwrite slot 0
+        let worstIdx = 0;
+        let worstScore = Infinity;
+        for (let i = 0; i < maxAttune; i++) {
+          const it = hero.equipment.attunement[i] ?? null;
+          const sc = scoreSingleSlotItem(run, hero, it, 'attunement', i, partyTypes).score;
+          if (sc < worstScore) {
+            worstScore = sc;
+            worstIdx = i;
+          }
+        }
+        attuneIdx = worstIdx;
+        currentItem = hero.equipment.attunement[worstIdx] ?? null;
+      }
+    }
+  }
+
+  const profOk = isHeroProficientWithItem(hero, candidate, run.blessings);
+  const blockedReason = getItemEquipBlockReason(hero, candidate, run.blessings);
+
+  const curEval = scoreSingleSlotItem(run, hero, currentItem, effectiveSlot, attuneIdx, partyTypes);
+  const candEval = scoreSingleSlotItem(run, hero, candidate, effectiveSlot, attuneIdx, partyTypes);
+  const delta = Math.round((candEval.score - curEval.score) * 10) / 10;
+
+  let winner: 'candidate' | 'current' | 'tie' = 'tie';
+  if (blockedReason) {
+    winner = 'current';
+  } else if (delta >= 1.5) {
+    winner = 'candidate';
+  } else if (delta <= -1.5) {
+    winner = 'current';
+  }
+
+  // Compute concrete effective sheet stat deltas for display
+  const curHeroClone = cloneHeroWithSlotItem(hero, effectiveSlot, currentItem, attuneIdx);
+  const candHeroClone = cloneHeroWithSlotItem(hero, effectiveSlot, candidate, attuneIdx);
+  const curSheet = computeEffectiveSheet(curHeroClone, run.blessings);
+  const candSheet = computeEffectiveSheet(candHeroClone, run.blessings);
+
+  const summaryLines: string[] = [];
+  if (blockedReason) {
+    summaryLines.push(blockedReason);
+  } else {
+    const pushDelta = (label: string, d: number) => {
+      if (d !== 0) summaryLines.push(`${d > 0 ? '+' : ''}${d} ${label}`);
+    };
+    pushDelta('AC', candSheet.ac - curSheet.ac);
+    pushDelta('Max HP', candSheet.maxHp - curSheet.maxHp);
+    if (isHeroCaster(hero)) {
+      pushDelta('Spell DC', candSheet.spellSaveDc - curSheet.spellSaveDc);
+    }
+    pushDelta('Saves', candSheet.saveBonus - curSheet.saveBonus);
+    pushDelta('Init', candSheet.initBonus - curSheet.initBonus);
+    const atkDiff = (candidate.bonuses.attackBonus ?? 0) - (currentItem?.bonuses.attackBonus ?? 0);
+    const dmgDiff = (candidate.bonuses.damageBonus ?? 0) - (currentItem?.bonuses.damageBonus ?? 0);
+    pushDelta('Atk', atkDiff);
+    pushDelta('Dmg', dmgDiff);
+    for (const r of candEval.reasons) {
+      if (!summaryLines.includes(r) && summaryLines.length < 5) {
+        summaryLines.push(r);
+      }
+    }
+    if (summaryLines.length === 0) {
+      summaryLines.push(
+        winner === 'candidate'
+          ? 'Stronger overall bonuses for this party build'
+          : winner === 'current'
+            ? 'Current item fits this hero & party build better'
+            : 'Roughly even value for this build',
+      );
+    }
+  }
+
+  return {
+    slot: effectiveSlot,
+    attuneIdx,
+    currentItem,
+    candidateItem: candidate,
+    currentScore: curEval.score,
+    candidateScore: candEval.score,
+    delta,
+    winner,
+    proficient: profOk,
+    blockedReason,
+    summaryLines,
+  };
+}
+
+/**
+ * Equips a dropped spoil item directly from the Post-Combat screen onto `heroId`.
+ * Supports moving an item already equipped from the same Post-Combat screen (`prevEquippedHeroId`)
+ * cleanly to another hero without losing items.
+ */
+export function equipSpoilItemToHero(
+  run: RunState,
+  itemId: string,
+  heroId: string,
+  prevEquippedHeroId?: string,
+  preferredAttuneIdx?: number,
+  targetSlot?: GearSlot,
+): { ok: boolean; heroName?: string; replacedItemName?: string; warning?: string } {
+  const dest = findHeroInRun(run, heroId);
+  if (!dest) return { ok: false, warning: 'Hero not found.' };
+
+  // If the player already equipped this spoil to another hero on the spoils screen, unequip it back to pack first
+  if (prevEquippedHeroId && prevEquippedHeroId !== heroId) {
+    const prev = findHeroInRun(run, prevEquippedHeroId);
+    if (prev) {
+      const ph = prev.hero;
+      if (ph.equipment.weapon?.id === itemId) unequipToPack(run, ph.id, 'weapon');
+      else if (ph.equipment.offhand?.id === itemId) unequipToPack(run, ph.id, 'offhand');
+      else if (ph.equipment.armor?.id === itemId) unequipToPack(run, ph.id, 'armor');
+      else {
+        const aIdx = ph.equipment.attunement.findIndex((a) => a?.id === itemId);
+        if (aIdx >= 0) unequipToPack(run, ph.id, 'attunement', aIdx);
+      }
+    }
+  } else if (prevEquippedHeroId === heroId) {
+    return { ok: true, heroName: dest.hero.name };
+  }
+
+  const packIdx = run.partyPack.findIndex((it) => it.id === itemId);
+  if (packIdx < 0) {
+    return { ok: false, warning: 'Item is no longer in Party Pack.' };
+  }
+
+  const item = run.partyPack[packIdx];
+  const comp = evaluateGearSwapForBuild(run, dest.hero, item, targetSlot, preferredAttuneIdx);
+  const replacedItemName = comp.currentItem?.name;
+  const attIdx = comp.slot === 'attunement' ? (preferredAttuneIdx ?? comp.attuneIdx) : undefined;
+  const res = equipFromPack(run, heroId, packIdx, attIdx, comp.slot);
+  if (!res.ok) {
+    return { ok: false, warning: res.warning ?? 'Could not equip item.' };
+  }
+  return {
+    ok: true,
+    heroName: dest.hero.name,
+    replacedItemName,
+    warning: res.warning,
+  };
 }
 
 export { pickRandomGear };

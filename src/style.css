@@ -4988,3 +4988,309 @@ body {
   outline: 2px solid #000000 !important;
   background: #ffffff !important;
 }
+
+/* 11. POST-COMBAT SPOILS TRAY, EQUIP DROPDOWN & SIDE-BY-SIDE COMPARISON POPOVER */
+#ui .spoils-loot-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed #000000 !important;
+}
+
+#ui .spoil-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#ui .spoil-item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: rgba(255, 252, 245, 0.92) !important;
+  border: 1.5px solid #000000 !important;
+  cursor: help;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+#ui .spoil-item-chip:hover {
+  background: #fff8e6 !important;
+}
+
+#ui .spoil-item-name {
+  font-weight: 700;
+}
+
+#ui .spoil-item-tag {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+#ui .spoil-equip-btn {
+  padding: 3px 10px !important;
+  font-size: 12.5px !important;
+  min-height: 26px;
+  white-space: nowrap;
+}
+
+#ui .spoil-equip-menu {
+  position: fixed;
+  z-index: 510;
+  min-width: 245px;
+  max-width: 310px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 2px solid #000000 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+}
+
+#ui .spoil-equip-menu-hdr {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px 5px;
+  border-bottom: 1px solid #000000 !important;
+  margin-bottom: 2px;
+}
+
+#ui .spoil-equip-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: rgba(255, 252, 245, 0.92) !important;
+  border: 1.5px solid #000000 !important;
+  cursor: pointer;
+}
+
+#ui .spoil-equip-option:hover,
+#ui .spoil-equip-option:focus-visible {
+  background: #fff3d6 !important;
+  outline: none;
+}
+
+#ui .spoil-equip-option.is-selected {
+  background: #e9f6ec !important;
+}
+
+#ui .spoil-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+#ui .spoil-opt-hero {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+#ui .spoil-opt-hero small {
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+#ui .spoil-opt-sub {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ui .spoil-opt-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  flex-shrink: 0;
+  border: 1.5px solid #000000 !important;
+  background: #fffdf7 !important;
+}
+
+#ui .spoil-opt-plus {
+  color: #116e2c !important;
+  background: #e3f7e8 !important;
+  border-color: #116e2c !important;
+}
+
+#ui .spoil-opt-minus {
+  color: #b41e1e !important;
+  background: #fde8e8 !important;
+  border-color: #b41e1e !important;
+}
+
+#ui .spoil-opt-tie {
+  color: #000000 !important;
+  background: #f3efe4 !important;
+}
+
+/* Side-by-side Equipment Comparison Popover */
+#ui .gear-compare-popover {
+  position: fixed;
+  z-index: 540;
+  width: min(490px, 92vw);
+  padding: 10px 12px;
+  pointer-events: none;
+  border: 2px solid #000000 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+#ui .gear-cmp-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  margin-bottom: 8px;
+  border-bottom: 1.5px solid #000000 !important;
+  font-size: 14px;
+}
+
+#ui .gear-cmp-header span {
+  font-size: 12px;
+}
+
+#ui .gear-cmp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+#ui .gear-cmp-card {
+  padding: 8px 9px;
+  border-radius: 5px;
+  background: rgba(255, 252, 246, 0.95) !important;
+  border: 1.5px solid #000000 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+#ui .gear-cmp-card.is-better {
+  border: 2px solid #116e2c !important;
+  background: rgba(235, 250, 239, 0.96) !important;
+}
+
+#ui .gear-cmp-card.is-worse {
+  border: 2px solid #b41e1e !important;
+  background: rgba(254, 240, 240, 0.96) !important;
+}
+
+#ui .gear-cmp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#ui .gear-cmp-card-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+#ui .gear-cmp-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+#ui .gear-cmp-badge-better {
+  color: #ffffff !important;
+  background: #168034 !important;
+  border: 1.5px solid #0c4d1f !important;
+}
+
+#ui .gear-cmp-badge-worse {
+  color: #ffffff !important;
+  background: #c62222 !important;
+  border: 1.5px solid #7a1212 !important;
+}
+
+#ui .gear-cmp-badge-tie {
+  color: #000000 !important;
+  background: #ece5d5 !important;
+  border: 1.5px solid #000000 !important;
+}
+
+#ui .gear-cmp-item-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+#ui .gear-cmp-item-meta {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+#ui .gear-cmp-stat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+#ui .gear-cmp-stat-pill {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid #000000 !important;
+  line-height: 1.25;
+}
+
+#ui .gear-cmp-item-summary {
+  font-size: 11.5px;
+  line-height: 1.28;
+  margin-top: 2px;
+}
+
+#ui .gear-cmp-footer {
+  margin-top: 8px;
+  padding-top: 5px;
+  border-top: 1px solid #000000 !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#ui .gear-cmp-delta-pos {
+  color: #116e2c !important;
+}
+
+#ui .gear-cmp-delta-neg {
+  color: #b41e1e !important;
+}
+
