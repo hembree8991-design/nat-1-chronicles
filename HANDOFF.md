@@ -14,10 +14,10 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 10.4 — Replaced *The Lantern of the Lost Scout* & All Cross-Lane Map Pathing Event Options + Health-First Auto-Swap Reserve Bench** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 10.4 suite verifying zero cross-lane event options, *The Dwarven Tinkering Wagon* replacement, and Health-First Auto-Swap Bench); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports) |
+| **Current Milestone** | **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness AI, Save/Load Run, Drag Roster & Rename Pencil, Portraits & Classes Everywhere, 1–10 Resource Scale & Custom AI Weights, 8 New Blessings (63 Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Full Sheets, Patch Notes, Credits, Pulsating Next Map Nodes, Shields-as-Offhands & Upgraded Act 1–3 Bosses** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 11 suite verifying `63` deities, Perception weakness spam, `[G]` Divine Intervention, `1–10` Resource Scale & custom weights, Arcane Archer Longbow range/standoff, Shields-as-offhands + 2H exclusivity, Act-Broken payoffs, Roster insert-reorder, and Act 1–3 bosses); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
-| **Last Updated** | 2026-12-09 |
+| **Last Updated** | 2026-12-10 |
 
 ---
 
@@ -39,7 +39,7 @@ Full design and UI specifications live in the repository:
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–7 progress checklist and future polish backlog.
 
 ### Core Technical & Workflow Invariants (Do Not Regress)
-1. **100% Client-Side, 100% Hands-Off Active Combat & Zero Generative AI:** Once combat starts (`Roll Initiative`), the player has **zero mid-fight clicking** on sprites, overhead bubbles, or action buttons (DM Inspiration operates exclusively as an automatic safety net inside `CombatEngine` vetoing catastrophic blunders). All AI decisions run client-side via weighted probability tables (`src/sim/ai.ts`) and seeded 5e math (`src/sim/dice.ts`, `src/sim/rules5e.ts`).
+1. **100% Client-Side Auto-Combat + Player-as-Patron-God Divine Intervention `[G]`:** Individual party members act autonomously via seeded 5e AI probability tables (`src/sim/ai.ts`) with DM Inspiration operating automatically as a blunder safety net, while the player — thematically the party's **Patron God** — wields a single free-action **`[G]` Divine Intervention** button (`1/Act` default, `2/Act` with *Labelas Enoreth*) to shatter enemy windups and turn the tide in combat.
 2. **Headless Simulation Isolation:** `src/sim/` and `src/data/` must contain **zero** `three`, `document`, or `window` imports (enforced via `tsconfig.sim.json` and `rg`/`grep` checks).
 3. **Unified Town Waystation & Path Equity:** Duplicate-class Guild Promotions are permanently removed. All leveling, Ability Score Increases, Feats, Spell Drafts, AI Bias, and Long Rests occur at unified Camp/Town Waystations, and every branch of every Act is guaranteed to visit **exact 3 lockstep Camp/Town stops** (Ranks 4, 8 & 12 across 13 Ranks, enforced by `verifyAct1CampfireInvariant`).
 4. **Pointer-Events Layering Law:** `#ui`, `#ui-world`, `.callout-bubble.hero-windup`, `.tavern-screen`, `.recruitment-screen`, and full-screen wrappers enforce `pointer-events: none;`. All interactive controls (`.retro-panel`, `.parchment`, `.retro-btn`, modals, drawers, expanded logs) keep `pointer-events: auto;` so both Three.js arena raycasting (`src/ui/stagingControls.ts`) and DOM buttons work cleanly.
@@ -51,6 +51,28 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-10 — Milestone 11: Patron Divine Intervention `[G]`, Perception Weakness AI, Save/Load Run, Drag Roster & Rename Pencil, Portraits/Classes Everywhere, `1–10` Resource Scale & Custom Weights, 8 New Blessings (`63` Total), Weapon-Switch Visuals/Range, Conditional Payoffs, Shop Hover Full Sheets, Patch Notes, Credits, Pulsating Next Map Nodes, Shields-as-Offhands & Upgraded Bosses (`main`)
+- **Draggable Character Sheets, Inline `✎` Rename Pencil & Portraits/Classes Everywhere (`src/ui/heroIdentity.ts`, `src/screens/rosterDrawerOverlay.ts`, `campfireScreen.ts`, `postCombatModal.ts`, `recruitmentScreen.ts`, `tavernDraftScreen.ts`, `blessingScreen.ts`, `eventScreen.ts`, `overheadBars.ts`, `gearComparePopover.ts`, `combatScreen.ts`):**
+  - Added drag-and-drop roster reordering (`reorderRosterHeroes`) on `[I]` Binder Tabs and Long Rest character cards.
+  - Added inline `✎` rename pencil right beside hero names on character sheets & Camp Rest cards, plus pixel portraits & full class labels next to hero names across combat HUD, item/spoils/outfitter/event pickers, overhead bars, and battle logs.
+- **Persistent Mid-Run Save & Load (`src/app/saveManager.ts`, `topBar.ts`, `pauseModal.ts`, `mainMenuScreen.ts`, `combatScreen.ts`, `main.ts`):**
+  - Implemented `nat1.run.v2` run serialization (`SaveManager.saveRun` / `loadRun` / `hasRunSave` / `getRunSaveSummary`), `Save` button in `TopBarUI`, `Save Run` & `Save & Return to Title` in `PauseModalOverlay`, automatic strategic/victory checkpoints, and conditional **`Load Game`** button on `MainMenuScreen`.
+- **Perception Weakness Recognition & AI Exploitation (`src/sim/combatEngine.ts`, `src/sim/ai.ts`, `src/ui/dossier.ts`, `combatLog.ts`):**
+  - Party members roll Perception vs `DC 11` (`14` Boss; Passive `10 + mod` auto-pass) at combat start & on reinforcements. Recognizing a foe's `vulnerabilities`, `brandedWeakness`, `regenerator`, or `undead_fortitude` logs `WEAKNESS_SPOTTED`, updates the right-click Enemy Dossier (`Weaknesses & Tactics` + per-hero check status), and boosts matching AI attacks/spells (`7.5×`) to spam vulnerabilities.
+- **Player = Patron God & Free Action `[G]` Divine Intervention (`src/data/blessings.ts`, `src/sim/combatEngine.ts`, `src/ui/combatControls.ts`, `combatScreen.ts`, `vfxManager.ts`, `blessingScreen.ts`):**
+  - Framed `BlessingScreen` with Patron God identity and Divine Intervention miracle previews (`getPatronDivineMiracle`). Added `[G]` Divine Intervention HUD button (`1/Act` default, `2/Act` with *Labelas Enoreth*), unleashing deity-themed damage/status/Temp HP/heal, shattering active enemy windups (`ACT_BROKEN`), and firing golden sky-beam & shockwave VFX.
+- **`1–10` Long Rest Resource Behavior Scale, Separated AI Bias + `✎` Action Weights & Off-Hand Bubble Removal (`src/sim/characterGen.ts`, `src/sim/ai.ts`, `src/screens/campfireScreen.ts`, `rosterDrawerOverlay.ts`):**
+  - Added `resourceScale` (`1 = Cantrips & Steel ↔ 10 = Burn Slots & Skills`) buttons on Camp Rest cards, separated `AI Bias` quick-picks from an inline `✎` custom `1–10` weights editor (`CustomActionWeights`), completely removed manual `Off-Hand` % bubbles, and gated off-hand strikes through `canHeroUseOffhandAttack` (feats, fighting style, Fighter bonus action, double hand-crossbows, or Shield Master bash).
+- **8 More Starting God Blessings (`63` Total Deities, `src/data/blessings.ts`):**
+  - Added *Torm* (`+1` Max HP per hero on every combat victory), *Labelas Enoreth* (`2` Divine Intervention uses/Act + slot/charge refunds), *Finder Wyvernspur*, *Shaundakul*, *Vergadain*, *Solonor Thelandira*, *Berronar Truesilver*, and *Dugmaren Brightmantle*.
+- **Main-Hand Weapon Visuals, Range & Standoff + Shields-as-Offhands + Conditional Payoffs (`src/render/spriteFactory.ts`, `src/render/unitView.ts`, `src/data/items.ts`, `itemsCatalog.ts`, `src/sim/economy.ts`, `combatEngine.ts`):**
+  - Fixed main-hand weapon switching (e.g., Arcane Archer equipping a Hunting Longbow swaps sprite/bow overlay, shoots arrows at true longbow range, and uses ranged AI standoff instead of melee rush).
+  - Made all Shields use `slot: 'offhand'` (`OFF-HAND (SHIELD)`) with automatic mutual exclusivity against Two-Handed main-hand weapons.
+  - Added `301` total items including conditional payoffs (`ACT_BROKEN` windup break triggers, `bonusVsActBroken`, `doubleHitOnDamageTypeKill`, `onWeaknessHitPayoff`), displayed cleanly in `GearComparePopoverUI`.
+- **UI Polish, Boss Upgrades & Community Credits (`src/ui/shopHeroSheetPopover.ts`, `src/screens/mainMenuScreen.ts`, `actMapScreen.ts`, `src/data/enemies.ts`, `src/style.css`):**
+  - Added hover-expanded full Character Sheet popovers (`ShopHeroSheetPopoverUI`) showing learned spells & stats in Outfitter, Tavern, Recruitment & Tavern Draft; added Title Screen **Patch Notes** button/modal; added **`Consulting — Blake Hembree`** to Credits; added pulsating `NEXT` rings & animated SVG trails on reachable map nodes; upgraded Act 1–3 Boss HP, damage, and Phase 2 mechanics.
+- **Verification:** `npm run typecheck`, `npm test` (all passed including Milestone 11 & updated Milestones 7/9), `npm run build`, and headless isolation check (`0` DOM/Three.js imports) all exited `0`.
 
 ### 2026-12-09 — Milestone 10.4: Replaced *The Lantern of the Lost Scout* & All Cross-Lane Map Pathing Options + Health-First Auto-Swap Bench (`main`)
 - **Removed *The Lantern of the Lost Scout* & All Cross-Lane Map Pathing Event Options (`src/data/events.ts`, `src/sim/eventResolver.ts`):**
@@ -491,9 +513,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 10.2 — Post-Combat Spoils Hover Tooltips, Proficiency-Filtered Direct Equip Dropdown (`Equip to Party ▾`), Side-by-Side Build Comparison Popover (Green `+` / Red `−`) & 100% Shared Party EXP for Non-Participating Bench Members**
 - [x] **Milestone 10.3 — Subclass-Perfect Legendary Stat Arrays (`[20, 18, 16, 14, 12, 10]` + Lv.4+ ASIs across all 12 classes / 104 subclasses) With Randomized Cantrips, Spells & Traits**
 - [x] **Milestone 10.4 — Replaced *The Lantern of the Lost Scout* (`act1_dwarven_tinker_wagon`) & All Cross-Lane Map Pathing Event Options Across Acts 1–3 + Health-First Auto-Swap Reserve Bench**
+- [x] **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness Recognition & AI Exploitation, Save/Load Run (`nat1.run.v2`), Drag Roster Reordering & Inline `✎` Rename Pencil, Portraits/Classes Everywhere, `1–10` Long Rest Resource Scale + Separated AI Bias & Custom Weights Editor (Off-Hand Bubbles Removed), 8 New Starting Blessings (`63` Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Character Sheets w/ Learned Spells, Patch Notes & Credits (`Consulting — Blake Hembree`), Pulsating Next Map Nodes, Shields-as-Offhands + 2H Exclusivity & Upgraded Act 1–3 Bosses**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestones 10–10.4 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 11 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -501,15 +524,15 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - **Milestone 10:** Test the **13 Damage-Type Synergy Engine Starting Boons** (e.g., *Azuth's Force Bounty* +5G Force kills & Gold-scaled Force damage, *Akadi's First Thunder* battle-start AoE Thunder Strike + *Stormcaller's Tuning Fork* Thunder hit counter scaling) and the **27 new Combo Payoff/Enabler items**.
-   - **Milestone 10.1:** Verify units stay strictly inside the visible arena during combat (including kiting, knockbacks, leaps, and boss fights), confirm full HP heal across party + bench after Boss fights, try the **`⚡ Auto-Matchup`** button & **`Auto-Swap: ON/OFF`** bench toggle before fights, confirm zero Wounded UI/stacks remain, and test the **Town Outfitter** guaranteed slots (1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements + static Act healing potion) and **Reroll Outfitter** button.
-   - **Milestone 10.2:** After a battle victory, hover item spoils to inspect full item info, open **`Equip to Party ▾`** to see proficient party members, hover any hero in the dropdown to view the side-by-side comparison card with **green `+` / red `−`** party-build indicators, equip directly from the spoils screen, and confirm bench heroes receive 100% shared party EXP.
-   - **Milestone 10.3:** Inspect Legendary recruits in the Tavern / Recruitment Office (and any natural-20 Legendaries) to verify they spawn with the exact `[20, 18, 16, 14, 12, 10]` stat array tailored to their subclass while still rolling random cantrips, spells, traits, and races.
-   - **Milestone 10.4:** Confirm *The Lantern of the Lost Scout* is replaced by *The Dwarven Tinkering Wagon*, zero `?` events offer cross-lane map pathing, and **Auto-Swap / Auto-Matchup** swaps injured heroes out for healthy bench teammates before weighing enemy matchups.
+   - **Title Screen & Persistence:** Verify **Load Game** appears when a run is saved (`TopBar Save` / `Pause Modal Save & Return to Title` / automatic checkpoints), test **Patch Notes**, and confirm **`Consulting — Blake Hembree`** under Credits.
+   - **Map & Patron God Flow:** Verify reachable next nodes on the parchment Act Map pulse clearly with golden `NEXT` rings & animated dashed trails; verify starting God selection (`63` deities incl. 8 new blessings) frames you as Patron God and previews your **`[G]` Divine Intervention** miracle.
+   - **Combat Features:** Trigger **`[G]` Divine Intervention** in battle (`1/Act` or `2/Act` w/ *Labelas Enoreth*) and watch enemy windups shatter (`ACT_BROKEN`); right-click foes to inspect Perception-recognized weaknesses & AI exploitation; equip an Arcane Archer Fighter with a Hunting Longbow to confirm bow visuals, arrow projectiles, and ranged AI standoff.
+   - **Camp / Roster / Shop UI:** Drag hero tabs (`[I]` Drawer) and Rest cards (Campfire) to reorder; test the inline `✎` rename pencil; adjust the `1–10` Resource Spend bar and `✎` custom AI Action Weights editor (with `Off-Hand %` bubbles removed); hover hero cards in Tavern/Outfitter/Recruitment to expand full sheets with learned spells; verify class labels in item/spoils/event dropdowns and `OFF-HAND (SHIELD)` exclusivity against 2H weapons.
+   - **Act Boss Checks:** Reach Act 1–3 Bosses (post full-heal) and test Phase 2 boss mechanics & payoffs.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
-   - Persistent mid-run `Continue Run` serialization in `SaveManager` and weapon-strike frame-synced combat SFX.
+   - Weapon-strike frame-synced combat SFX.
 
 
 ---

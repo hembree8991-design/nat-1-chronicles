@@ -23,6 +23,7 @@ import {
   type EventResolutionResult,
 } from '../sim/eventResolver.ts';
 import type { AbilityScore } from '../sim/types.ts';
+import { formatHeroClassLabel } from '../ui/heroIdentity.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
@@ -125,7 +126,7 @@ export class EventScreen implements Screen {
             ${living
               .map(
                 (h) =>
-                  `<option value="${h.id}" ${h.id === this.selectedHeroId ? 'selected' : ''}>${h.name} (${h.classId.toUpperCase()})${this.mirrorSwappedHeroIds.has(h.id) ? ' ✓' : ''}</option>`,
+                  `<option value="${h.id}" ${h.id === this.selectedHeroId ? 'selected' : ''}>${h.name} — ${formatHeroClassLabel(h, true)}${this.mirrorSwappedHeroIds.has(h.id) ? ' ✓' : ''}</option>`,
               )
               .join('')}
           </select>
@@ -241,7 +242,7 @@ export class EventScreen implements Screen {
             ${living
               .map(
                 (h) =>
-                  `<option value="${h.id}" ${h.id === this.selectedHeroId ? 'selected' : ''}>${h.name} (${h.currentHp}/${h.maxHp} HP)</option>`,
+                  `<option value="${h.id}" ${h.id === this.selectedHeroId ? 'selected' : ''}>${h.name} — ${formatHeroClassLabel(h, true)} (${h.currentHp}/${h.maxHp} HP)</option>`,
               )
               .join('')}
           </select>

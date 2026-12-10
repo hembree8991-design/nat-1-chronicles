@@ -17,6 +17,7 @@ import {
   formatSlotLabel,
   GearComparePopoverUI,
 } from './gearComparePopover.ts';
+import { formatHeroClassLabel, renderHeroBadgeHtml } from './heroIdentity.ts';
 import { applyPaperSurface } from './paperTheme.ts';
 
 function escHtml(s: string): string {
@@ -86,7 +87,7 @@ export class PostCombatModalUI {
   private openMenuEl: HTMLElement | null = null;
   private openMenuKey: string | null = null;
   private statsOpen = true;
-  private equippedMap = new Map<string, { heroId: string; heroName: string }>();
+  private equippedMap = new Map<string, { heroId: string; heroName: string; heroClass?: string }>();
 
   private readonly onDocClick = (e: MouseEvent): void => {
     if (!this.openMenuEl) return;
@@ -247,7 +248,19 @@ export class PostCombatModalUI {
              <button type="button" id="pc-main" class="retro-btn parchment-btn">Main Menu</button>
              <button type="button" id="pc-again" class="retro-btn primary">Fight Again</button>`;
 
-    this.card.innerHTML = `
+      const mvpHero =
+        mvp && run
+          ? [...run.activeParty, ...run.bench].find(
+              (h) => h.id === mvp.unitId || h.name === mvp.name,
+            )
+          : undefined;
+      const mvpBadgeHtml = mvpHero
+        ? renderHeroBadgeHtml({ hero: mvpHero, sizePx: 18, showLevel: true, compact: true })
+        : mvp
+          ? escHtml(mvp.name)
+          : '—';
+
+      this.card.innerHTML = `
       ${bossBannerHtml}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-bottom:8px; margin-bottom:8px;">
         <div>
@@ -259,8 +272,8 @@ export class PostCombatModalUI {
           <span class="wax-seal gold">${duration.toFixed(1)}s</span>
         </div>
       </div>
-      <div style="font-size:12px; margin:4px 0 8px;">
-        <strong>Run MVP:</strong> ${mvp ? `${escHtml(mvp.name)} (${mvp.damageDealt} Dmg · ${mvp.healingDone} Heal · ${mvp.mitigated} Mit)` : '—'}
+      <div style="font-size:12px; margin:4px 0 8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <strong>Run MVP:</strong> ${mvpBadgeHtml}${mvp ? ` <span>(${mvp.damageDealt} Dmg · ${mvp.healingDone} Heal · ${mvp.mitigated} Mit)</span>` : ''}
       </div>
       <div class="ledger-tally-box">
         <div>${lootLine}</div>
@@ -340,7 +353,7 @@ export class PostCombatModalUI {
       chip.className = `spoil-item-chip has-tip ${item.rarity === 'legendary' ? 'legendary-loot-pill' : ''}`;
       chip.dataset.tipTitle = tip.title;
       chip.dataset.tip = tip.body;
-      const slotLbl = formatSlotLabel(item.slot);
+      const slotLbl = formatSlotLabel(item.slot, undefined, item);
       chip.innerHTML = `
         <span class="spoil-item-name">${item.rarity === 'legendary' ? '✦ ' : '⚔ '}${escHtml(item.name)}</span>
         <span class="spoil-item-tag">${escHtml(item.rarity.toUpperCase())} · ${escHtml(slotLbl)}</span>
@@ -361,7 +374,7 @@ export class PostCombatModalUI {
           btn.dataset.tip = `Requires ${formatProficiencyLabel(item.proficiencyReq)} proficiency (or blocked by active patron pact). Stored safely in Party Pack.`;
         } else {
           btn.textContent = curEquipped
-            ? `✓ ${curEquipped.heroName} ▾`
+            ? `✓ ${curEquipped.heroName}${curEquipped.heroClass ? ` (${curEquipped.heroClass})` : ''} ▾`
             : 'Equip to Party ▾';
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -474,7 +487,6 @@ export class PostCombatModalUI {
       opt.type = 'button';
       opt.className = `spoil-equip-option ${isCurrentlyHolding ? 'is-selected' : ''}`;
 
-      const clsLabel = hero.classId.charAt(0).toUpperCase() + hero.classId.slice(1);
       const badgeHtml = isCurrentlyHolding
         ? `<span class="spoil-opt-badge">✓</span>`
         : comp.winner === 'candidate'
@@ -487,11 +499,11 @@ export class PostCombatModalUI {
         ? 'Currently equipped from spoils'
         : comp.currentItem
           ? `vs ${comp.currentItem.name}`
-          : `Fills empty ${formatSlotLabel(comp.slot, comp.attuneIdx)}`;
+          : `Fills empty ${formatSlotLabel(comp.slot, comp.attuneIdx, item)}`;
 
       opt.innerHTML = `
         <div class="spoil-opt-main">
-          <span class="spoil-opt-hero">${escHtml(hero.name)} <small>Lv.${hero.level} ${escHtml(clsLabel)}${isBench ? ' [Bench]' : ''}</small></span>
+          <span class="spoil-opt-hero">${renderHeroBadgeHtml({ hero, sizePx: 20, showLevel: true, compact: true })}${isBench ? ' <small>[Bench]</small>' : ''}</span>
           <span class="spoil-opt-sub">${escHtml(swapSub)}</span>
         </div>
         ${badgeHtml}
@@ -515,7 +527,11 @@ export class PostCombatModalUI {
           comp.slot,
         );
         if (res?.ok) {
-          this.equippedMap.set(spoilKey, { heroId: hero.id, heroName: hero.name });
+          this.equippedMap.set(spoilKey, {
+            heroId: hero.id,
+            heroName: hero.name,
+            heroClass: formatHeroClassLabel(hero, false),
+          });
           this.closeEquipMenu();
           onEquipped();
         }

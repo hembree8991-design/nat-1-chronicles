@@ -85,6 +85,8 @@ export class CalloutsUI {
       this.spawnFloater(ev.targetId, label, color);
     } else if (ev.type === 'HEALED' && this.showFloatingNumbers) {
       this.spawnFloater(ev.targetId, `+${ev.amount}`, '#4cd97b');
+    } else if (ev.type === 'DIVINE_INTERVENTION') {
+      this.triggerGoldFlash(true);
     }
   }
 

@@ -34,6 +34,9 @@ export class RunSummaryScreen implements Screen {
         meta.highestEndlessWave = Math.max(meta.highestEndlessWave ?? 0, run.endless.wave);
       }
       this.saveManager.saveMeta(meta);
+      if (run.mode !== 'sandbox') {
+        this.saveManager.clearRunSave();
+      }
     }
 
     this.sceneManager.setDiorama('courtyard');

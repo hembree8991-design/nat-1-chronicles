@@ -3,6 +3,9 @@ import type { Overlay, Router } from '../app/router.ts';
 export interface PauseModalCallbacks {
   onRetryBattle: () => void;
   onReturnTitle: () => void;
+  onSaveRun?: () => boolean;
+  onSaveAndTitle?: () => void;
+  isSandbox?: () => boolean;
 }
 
 export class PauseModalOverlay implements Overlay {
@@ -50,6 +53,20 @@ export class PauseModalOverlay implements Overlay {
 
     const resumeBtn = mkBtn('Resume Adventure', () => this.router.closeOverlay(), { primary: true });
 
+    const sandboxMode = Boolean(this.cb.isSandbox?.());
+    const extraSaveBtns: HTMLElement[] = [];
+    if (!sandboxMode && this.cb.onSaveRun) {
+      const saveBtn = mkBtn(
+        'Save Run',
+        () => {
+          const ok = this.cb.onSaveRun?.();
+          saveBtn.textContent = ok ? 'Run Saved ✓' : 'Save Failed';
+        },
+        { tip: 'Save your party, gear, map position, and blessings to resume later from the Title Screen.' },
+      );
+      extraSaveBtns.push(saveBtn);
+    }
+
     const retryBtn = mkBtn('Retry Battle', () => {
       this.router.closeOverlay();
       this.cb.onRetryBattle();
@@ -59,12 +76,25 @@ export class PauseModalOverlay implements Overlay {
       this.router.openOverlay('SETTINGS_MODAL');
     });
 
+    if (!sandboxMode && this.cb.onSaveAndTitle) {
+      extraSaveBtns.push(
+        mkBtn(
+          'Save & Return to Title',
+          () => {
+            this.router.closeOverlay();
+            this.cb.onSaveAndTitle?.();
+          },
+          { tip: 'Save current expedition progress and return to the Title Screen.' },
+        ),
+      );
+    }
+
     const titleBtn = mkBtn('Return to Title Screen', () => {
       this.router.closeOverlay();
       this.cb.onReturnTitle();
     });
 
-    panel.append(ribbon, title, resumeBtn, retryBtn, settingsBtn, titleBtn);
+    panel.append(ribbon, title, resumeBtn, ...extraSaveBtns, retryBtn, settingsBtn, titleBtn);
     backdrop.appendChild(panel);
     this.uiRoot.appendChild(backdrop);
     this.el = backdrop;

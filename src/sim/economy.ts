@@ -9,6 +9,8 @@ import { ENEMY_TEMPLATES } from '../data/enemies.ts';
 import {
   CONSUMABLES,
   CONSUMABLES_BY_ID,
+  isShieldItem,
+  isTwoHandedWeapon,
   ITEMS_BY_ID,
   pickRandomGear,
   pickUnweightedRandomGear,
@@ -95,6 +97,9 @@ export interface RunState {
   gold: number;
   guildTier: 1 | 2 | 3 | 4 | 5;
   inspiration: { cur: number; max: number };
+  /** Patron God Divine Intervention free action charges remaining this Act */
+  divineCharges?: number;
+  divineMaxChargesPerAct?: number;
   selectedPatronId: PatronId | null;
   blessings: BlessingId[];
   seenEventIds: string[];
@@ -218,6 +223,8 @@ export function createRunFromDraft(
     gold: 15,
     guildTier: 1,
     inspiration: { cur: 2, max: 2 },
+    divineCharges: 1,
+    divineMaxChargesPerAct: 1,
     selectedPatronId: null,
     blessings: [],
     seenEventIds: [],
@@ -460,6 +467,20 @@ export function grantBlessing(
       }
     }
   }
+  if (blessingId === 'torm_victors_vitality') {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (!h.alive) continue;
+      h.baseMaxHp += 3;
+      h.currentHp += 3;
+    }
+  }
+  if (blessingId === 'labelas_eternal_intercession') {
+    run.divineMaxChargesPerAct = (run.divineMaxChargesPerAct ?? 1) + 1;
+    run.divineCharges = (run.divineCharges ?? 1) + 1;
+  }
+  if (blessingId === 'vergadain_compound_coffer') {
+    run.gold += 20;
+  }
 
   for (const h of [...run.activeParty, ...run.bench]) {
     const sheet = computeEffectiveSheet(h, run.blessings);
@@ -483,6 +504,10 @@ export function swapStartingBoon(
     const oldId = run.blessings[startIdx];
     removedName = BLESSINGS[oldId]?.name ?? oldId;
     run.blessings.splice(startIdx, 1);
+    if (oldId === 'labelas_eternal_intercession') {
+      run.divineMaxChargesPerAct = Math.max(1, (run.divineMaxChargesPerAct ?? 1) - 1);
+      run.divineCharges = Math.min(run.divineCharges ?? 1, run.divineMaxChargesPerAct);
+    }
   }
   const nextDef = BLESSINGS[newBlessingId];
   if (nextDef && !nextDef.isAscension) {
@@ -593,6 +618,7 @@ export function advanceToNextAct(run: RunState): boolean {
   run.actMap = generateActMap(run.act, run.seed + run.act * 991);
   run.activeNodeId = null;
   run.waystation = null;
+  run.divineCharges = run.divineMaxChargesPerAct ?? 1;
   return true;
 }
 
@@ -791,12 +817,21 @@ export function equipFromPack(
 
   if (
     item.slot === 'offhand' ||
+    isShieldItem(item) ||
     (targetSlot === 'offhand' && Boolean(item.offhandCapable))
   ) {
+    if (isTwoHandedWeapon(hero.equipment.weapon)) {
+      run.partyPack.push(hero.equipment.weapon!);
+      hero.equipment.weapon = null;
+    }
     if (hero.equipment.offhand) run.partyPack.push(hero.equipment.offhand);
     hero.equipment.offhand = item;
   } else if (item.slot === 'weapon') {
     if (hero.equipment.weapon) run.partyPack.push(hero.equipment.weapon);
+    if (isTwoHandedWeapon(item) && hero.equipment.offhand) {
+      run.partyPack.push(hero.equipment.offhand);
+      hero.equipment.offhand = null;
+    }
     hero.equipment.weapon = item;
   } else if (item.slot === 'armor') {
     if (hero.equipment.armor) run.partyPack.push(hero.equipment.armor);
@@ -939,6 +974,33 @@ export function deployFromBench(run: RunState, benchIdx: number): HeroCharacter 
   return hero;
 }
 
+/**
+ * Reorders character sheets across the combined Active Party + Bench roster
+ * (used when dragging character sheets/tabs in the Party Binder or Camp Desk).
+ */
+export function reorderRosterHeroes(
+  run: RunState,
+  fromFlatIdx: number,
+  toFlatIdx: number,
+): boolean {
+  const flat = [...run.activeParty, ...run.bench];
+  if (
+    fromFlatIdx < 0 ||
+    toFlatIdx < 0 ||
+    fromFlatIdx >= flat.length ||
+    toFlatIdx >= flat.length ||
+    fromFlatIdx === toFlatIdx
+  ) {
+    return false;
+  }
+  const activeCap = Math.min(4, Math.max(1, run.activeParty.length));
+  const [moved] = flat.splice(fromFlatIdx, 1);
+  flat.splice(toFlatIdx, 0, moved);
+  run.activeParty = flat.slice(0, activeCap);
+  run.bench = flat.slice(activeCap);
+  return true;
+}
+
 export function useConsumable(
   run: RunState,
   beltIdx: number,
@@ -1008,7 +1070,9 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     .map((h) => h.legendaryTemplateId)
     .filter((id): id is string => Boolean(id));
 
-  const tiamatPriceMult = run.blessings.includes('tiamat_five_heads') ? 1.5 : 1;
+  const blessingPriceMult =
+    (run.blessings.includes('tiamat_five_heads') ? 1.5 : 1) *
+    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1);
   const alreadyHasLegend = contracts.some((c) => c.hero.isLegendary);
   const openSlots = Math.max(0, targetCount - contracts.length);
   const willSpawnLegend =
@@ -1020,7 +1084,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     const rollLegend = slotOffset === legendSlotOffset;
     const costGold = hasBane
       ? 0
-      : calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
+      : calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, blessingPriceMult);
     const hero = rollLegend
       ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, costGold)
       : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: costGold });
@@ -1082,7 +1146,9 @@ export function buildOutfitterServices(
     : run.activeParty;
   const flags = getPartyBackgroundFlags(bgPool);
   const hasWaukeen = run.blessings.includes('waukeen_gilded_tide');
-  const tiamatPriceMult = run.blessings.includes('tiamat_five_heads') ? 1.5 : 1;
+  const blessingPriceMult =
+    (run.blessings.includes('tiamat_five_heads') ? 1.5 : 1) *
+    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1);
 
   const excluded = [...run.partyPack.map((i) => i.id)];
   let offset = run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET;
@@ -1123,7 +1189,7 @@ export function buildOutfitterServices(
       kind: 'gear_crate',
       name: gear.name,
       description: `${gear.rarity.toUpperCase()} ${gear.slot.toUpperCase()}: ${gear.summary}`,
-      costGold: Math.max(1, Math.round(gear.costGold * tiamatPriceMult)),
+      costGold: Math.max(1, Math.round(gear.costGold * blessingPriceMult)),
       purchased: false,
       itemId: gear.id,
       gearSlot: gear.slot,
@@ -1141,7 +1207,7 @@ export function buildOutfitterServices(
       kind: 'consumable',
       name: staticPotDef.name,
       description: `[Act ${run.mode === 'endless' ? 'III+' : run.act} Static Stock] ${staticPotDef.summary}`,
-      costGold: Math.max(1, Math.round(staticPotDef.costGold * tiamatPriceMult)),
+      costGold: Math.max(1, Math.round(staticPotDef.costGold * blessingPriceMult)),
       purchased: false,
       consumableId: staticPotDef.id,
       isStaticActPotion: true,
@@ -1163,7 +1229,7 @@ export function buildOutfitterServices(
       kind: 'consumable',
       name: potOffer.name,
       description: potOffer.summary,
-      costGold: Math.max(1, Math.round(potOffer.costGold * tiamatPriceMult)),
+      costGold: Math.max(1, Math.round(potOffer.costGold * blessingPriceMult)),
       purchased: false,
       consumableId: potOffer.id,
     });
@@ -1171,7 +1237,7 @@ export function buildOutfitterServices(
 
   const hasDead = [...run.activeParty, ...run.bench].some((h) => !h.alive);
   if (hasDead) {
-    const reviveCost = Math.round((flags.hasAcolyte ? 15 : 20) * tiamatPriceMult);
+    const reviveCost = Math.round((flags.hasAcolyte ? 15 : 20) * blessingPriceMult);
     services.push({
       id: `srv_revive_${nextEconId++}`,
       kind: 'temple_revive',
@@ -1272,7 +1338,9 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
   const ownedLegendIds = [...run.activeParty, ...run.bench, ...pinned.map((c) => c.hero)]
     .map((h) => h.legendaryTemplateId)
     .filter((id): id is string => Boolean(id));
-  const tiamatPriceMult = run.blessings.includes('tiamat_five_heads') ? 1.5 : 1;
+  const blessingPriceMult =
+    (run.blessings.includes('tiamat_five_heads') ? 1.5 : 1) *
+    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1);
   const alreadyHasLegend = pinned.some((c) => c.hero.isLegendary);
   const openSlots = Math.max(0, targetCount - next.length);
   const willSpawnLegend =
@@ -1284,7 +1352,7 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
     const rollLegend = slotOffset === legendSlotOffset;
     const hireCost = hasBane
       ? 0
-      : calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, tiamatPriceMult);
+      : calculateHireCost(partyLvl, run.guildTier, flags.hasNoble, rollLegend, blessingPriceMult);
     const hero = rollLegend
       ? generateLegendaryHero(rng, partyLvl, ownedLegendIds, hireCost)
       : generateHero(rng, { level: partyLvl, idPrefix: 'merc', hireCostBasis: hireCost });
@@ -1507,6 +1575,7 @@ export interface PostCombatSyncSummary {
   silvanusForaged?: { itemName: string; item?: ConsumableDef; destination: string };
   autoEquippedPotions?: string[];
   bossFullHealed?: boolean;
+  tormHpGain?: number;
   goldForfeitedByAvatar?: boolean;
   goldForfeitRemaining?: number;
 }
@@ -1579,6 +1648,7 @@ export function applyPostCombatSync(
   let silvanusForaged: { itemName: string; item?: ConsumableDef; destination: string } | undefined;
   const autoEquippedPotions: string[] = [];
   let bossFullHealed = false;
+  let tormHpGain: number | undefined;
   let goldForfeitedByAvatar = false;
 
   if (victory) {
@@ -1639,11 +1709,19 @@ export function applyPostCombatSync(
       goldEarned += appliedCombatBounty;
       run.gold += appliedCombatBounty;
     }
+    if (!hasSharVow && run.blessings.includes('vergadain_compound_coffer')) {
+      const interest = Math.min(18, Math.floor(run.gold * 0.2));
+      if (interest > 0) {
+        run.gold += interest;
+        goldEarned += interest;
+      }
+    }
 
     const actXpMult = 1 + (run.act - 1) * 0.45;
     const baseXp = isBoss ? 240 : isElite ? 170 : 120;
     const sharXpMult = hasSharVow ? 1.4 : 1;
-    xpEarned = Math.round(baseXp * actXpMult * diff.xpMult * sharXpMult);
+    const dugmarenXpMult = run.blessings.includes('dugmaren_eureka_codex') ? 1.25 : 1;
+    xpEarned = Math.round(baseXp * actXpMult * diff.xpMult * sharXpMult * dugmarenXpMult);
     // Share 100% of party EXP across ALL living roster members (active party + reserve bench / non-participants)
     for (const h of run.activeParty) {
       if (h.alive) h.xp += xpEarned;
@@ -1662,6 +1740,33 @@ export function applyPostCombatSync(
         if (h.alive) {
           h.currentHp = h.maxHp;
         }
+      }
+      if (run.mode === 'endless') {
+        run.divineCharges = run.divineMaxChargesPerAct ?? 1;
+      }
+    }
+
+    // Torm's Victorious Vitality: +1 permanent Max HP (+2 on Elites/Bosses) & heal per victory
+    if (run.blessings.includes('torm_victors_vitality')) {
+      const hpGain = isBoss || isElite ? 2 : 1;
+      tormHpGain = hpGain;
+      for (const h of [...run.activeParty, ...run.bench]) {
+        if (!h.alive) continue;
+        h.baseMaxHp += hpGain;
+        const sh = computeEffectiveSheet(h, run.blessings);
+        h.maxHp = sh.maxHp;
+        h.currentHp = Math.min(h.maxHp, h.currentHp + hpGain);
+      }
+    }
+
+    // Berronar's Hearthstone Ward (Elite victory): +1 permanent Max HP & heal 15% Max HP
+    if (isElite && run.blessings.includes('berronar_hearthstone_ward')) {
+      for (const h of [...run.activeParty, ...run.bench]) {
+        if (!h.alive) continue;
+        h.baseMaxHp += 1;
+        const sh = computeEffectiveSheet(h, run.blessings);
+        h.maxHp = sh.maxHp;
+        h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.15));
       }
     }
 
@@ -1871,6 +1976,7 @@ export function applyPostCombatSync(
     silvanusForaged,
     autoEquippedPotions: autoEquippedPotions.length > 0 ? autoEquippedPotions : undefined,
     bossFullHealed: bossFullHealed || undefined,
+    tormHpGain,
     goldForfeitedByAvatar,
     goldForfeitRemaining: run.goldForfeitFightsRemaining ?? 0,
   };
@@ -2385,9 +2491,13 @@ function cloneHeroWithSlotItem(
     armor: hero.equipment.armor,
     attunement: att,
   };
-  if (slot === 'weapon') eq.weapon = item;
-  else if (slot === 'offhand') eq.offhand = item;
-  else if (slot === 'armor') eq.armor = item;
+  if (slot === 'weapon') {
+    eq.weapon = item;
+    if (item && isTwoHandedWeapon(item)) eq.offhand = null;
+  } else if (slot === 'offhand') {
+    eq.offhand = item;
+    if (item && isTwoHandedWeapon(eq.weapon)) eq.weapon = null;
+  } else if (slot === 'armor') eq.armor = item;
   else {
     const idx = attuneIdx ?? 0;
     while (eq.attunement.length <= idx) eq.attunement.push(null);
@@ -2511,6 +2621,23 @@ function scoreSingleSlotItem(
   if (b.onHitStatus) score += 6.5 * Math.min(1, b.onHitStatus.chance + 0.35);
   if (b.bonusDamageVsStatus) score += estimateDiceAvg(b.bonusDamageVsStatus.dice) * 1.8;
 
+  // Conditional payoffs (Act-Broken, Weakness exploits, Elemental Kill double hits)
+  if (b.doubleHitOnDamageTypeKill) {
+    score += 18;
+    reasons.push(`Hits twice after ${b.doubleHitOnDamageTypeKill} kill`);
+  }
+  if (b.onEnemyActBroken) {
+    score += 9 + estimateDiceAvg(b.onEnemyActBroken.bonusDice) * 1.4;
+    reasons.push('Act-Break payoff');
+  }
+  if (b.bonusVsActBroken) {
+    score += estimateDiceAvg(b.bonusVsActBroken.extraDice) * 1.6 + (b.bonusVsActBroken.autoCrit ? 7 : 0);
+  }
+  if (b.onWeaknessHitPayoff) {
+    score += 8 + estimateDiceAvg(b.onWeaknessHitPayoff.extraDice) * 1.5;
+    reasons.push('Weakness exploit payoff');
+  }
+
   // Party-wide auras (always huge for party build!)
   if (b.auraAllyAc) {
     score += b.auraAllyAc * 15;
@@ -2547,6 +2674,7 @@ function scoreSingleSlotItem(
   }
   if (b.damageTypeHealOnHit) itemSynergyTypes.add(b.damageTypeHealOnHit.damageType);
   if (b.damageTypeTimerSurge) itemSynergyTypes.add(b.damageTypeTimerSurge.damageType);
+  if (b.doubleHitOnDamageTypeKill) itemSynergyTypes.add(b.doubleHitOnDamageTypeKill);
   if (b.convertWeaponDamageType) itemSynergyTypes.add(b.convertWeaponDamageType);
   if (b.extraDamageType) itemSynergyTypes.add(b.extraDamageType);
 
@@ -2568,6 +2696,7 @@ function scoreSingleSlotItem(
       b.damageTypeOnHitEcho ||
       b.damageTypeHealOnHit ||
       b.damageTypeTimerSurge ||
+      b.doubleHitOnDamageTypeKill ||
       b.convertWeaponDamageType,
   );
 

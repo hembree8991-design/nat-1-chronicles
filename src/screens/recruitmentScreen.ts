@@ -22,6 +22,8 @@ import {
   upgradeGuildTier,
   type RunState,
 } from '../sim/economy.ts';
+import { formatHeroClassLabel, renderHeroBadgeHtml } from '../ui/heroIdentity.ts';
+import { bindHeroCardHoverSheet, hideShopHeroSheetPopover } from '../ui/shopHeroSheetPopover.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
@@ -103,6 +105,7 @@ export class RecruitmentScreen implements Screen {
   }
 
   public render(): void {
+    hideShopHeroSheetPopover();
     if (!this.root) return;
     const run = this.getRunState();
     this.topBar?.syncRun(run, false, true, `Guild Outpost · Act ${run.act}`);
@@ -189,7 +192,7 @@ export class RecruitmentScreen implements Screen {
           <div class="cand-portrait"></div>
           <div style="flex:1; min-width:0;">
             <div class="title-font" style="font-size:12.5px; color:#3a1f0d;">
-              ${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}
+              ${h.name} · ${formatHeroClassLabel(h, true)}
             </div>
             <div style="font-size:9.5px; color:var(--ink-muted);">${h.raceName} · ${alignmentLabel(h.alignment)}</div>
           </div>
@@ -198,7 +201,7 @@ export class RecruitmentScreen implements Screen {
         <div style="font-size:10px;">
           <strong>HP:</strong> ${h.maxHp} · <strong>AC:</strong> ${h.baseAc} · <strong>Trait:</strong> <span data-kw="${h.trait}">${trait.name}</span>
         </div>
-        <div style="font-size:9.5px;"><strong>Bg:</strong> ${bg.name} (${bg.perkLabel})</div>
+        <div style="font-size:9.5px;"><strong>Bg:</strong> ${bg.name} (${bg.perkLabel}) · <em>Hover for full sheet</em></div>
         <div class="stat-grid-6">
           ${this.statBadge('STR', h.stats.str)}
           ${this.statBadge('DEX', h.stats.dex)}
@@ -233,6 +236,8 @@ export class RecruitmentScreen implements Screen {
       pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
       pHost.appendChild(pc);
 
+      bindHeroCardHoverSheet(card, h, run.blessings);
+
       card.querySelector('[data-pin]')?.addEventListener('click', () => {
         togglePinContract(run, c.id);
         this.audio.play('blip');
@@ -251,9 +256,9 @@ export class RecruitmentScreen implements Screen {
     for (const srv of ws.services) {
       const equipDropdownHtml =
         srv.kind === 'gear_crate' && !srv.purchased
-          ? `<select class="retro-select rec-equip-select" style="font-size:10px; max-width:165px;">
+          ? `<select class="retro-select rec-equip-select" style="font-size:10px; max-width:205px;">
                <option value="">Send to Party Pack</option>
-               ${allHeroes.map((hero) => `<option value="${hero.id}">Equip → ${hero.name}</option>`).join('')}
+               ${allHeroes.map((hero) => `<option value="${hero.id}">Equip → ${hero.name} — ${formatHeroClassLabel(hero, true)}</option>`).join('')}
              </select>`
           : '';
       const box = document.createElement('div');
@@ -299,16 +304,18 @@ export class RecruitmentScreen implements Screen {
       const refund = calculateSeveranceRefund(hero);
       const card = document.createElement('div');
       card.className = 'roster-mini-card';
+      card.title = `Hover to view ${hero.name}'s full sheet & learned spells`;
       card.innerHTML = `
-        <div style="display:flex; justify-content:space-between;">
-          <strong>${hero.name}</strong>
-          <span style="color:var(--gold-bright);">${zone}</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          ${renderHeroBadgeHtml({ hero, sizePx: 20, showLevel: true, compact: true })}
+          <span style="color:var(--gold-bright); font-weight:700; font-size:9.5px;">${zone}</span>
         </div>
-        <div style="color:var(--ink-muted);">L${hero.level} ${hero.classId.toUpperCase()} · ${hero.alive ? `${hero.currentHp}/${hero.maxHp}` : 'FALLEN'}</div>
+        <div style="color:var(--ink-muted); font-size:10px;">HP: ${hero.alive ? `${hero.currentHp}/${hero.maxHp}` : 'FALLEN'}</div>
         <button type="button" class="retro-btn" style="padding:2px 5px; font-size:9px;" ${allRoster.length <= 1 ? 'disabled' : ''}>
           Dismiss (+${refund}G)
         </button>
       `;
+      bindHeroCardHoverSheet(card, hero, run.blessings);
       card.querySelector('button')?.addEventListener('click', () => {
         const res = dismissHero(run, hero.id);
         if (res.ok) {
@@ -349,7 +356,7 @@ export class RecruitmentScreen implements Screen {
         const refund = calculateSeveranceRefund(hero);
         const b = document.createElement('button');
         b.className = 'retro-btn parchment-btn';
-        b.textContent = `[${zone}] ${hero.name} Lvl ${hero.level} ${hero.classId.toUpperCase()} (+${refund}G)`;
+        b.textContent = `[${zone}] ${hero.name} — ${formatHeroClassLabel(hero, true)} (+${refund}G)`;
         b.addEventListener('click', () => {
           this.attemptHire(this.pendingContractIdForDismiss!, hero.id);
         });
@@ -380,6 +387,7 @@ export class RecruitmentScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
+    hideShopHeroSheetPopover();
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

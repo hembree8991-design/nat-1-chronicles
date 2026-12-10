@@ -3,6 +3,7 @@ import {
   BLESSING_LIST,
   BLESSINGS,
   PATRON_PROFILES,
+  getPatronDivineMiracle,
   getStaticActBoons,
   pickBlessingChoices,
   type BlessingDef,
@@ -42,6 +43,7 @@ import {
 } from '../sim/economy.ts';
 import { mod } from '../sim/rules5e.ts';
 import type { AbilityScore, AiBias, LawAxis, MoralAxis, TraitId } from '../sim/types.ts';
+import { formatHeroClassLabel, renderHeroBadgeHtml } from '../ui/heroIdentity.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
@@ -186,19 +188,19 @@ export class BlessingScreen implements Screen {
     const heading = isEndless
       ? `Endless Pit Stop — Claim an Astral Boon`
       : isPost && this.rerollMode
-        ? `Pivot Starting Boon — Choose 1 of 3 New Build-Defining Blessings`
+        ? `Pivot Starting Boon — Reclaim Your Divine Mantle (1 of 3)`
         : isPost
-          ? `Act ${run.act} Conquered — Choose a Static ${targetActLabel} Boon or Pivot Patron`
-          : 'God & Dark-God Visitation — Swear Your Starting Boon';
+          ? `Act ${run.act} Conquered — Bestow a Static ${targetActLabel} Boon or Pivot`
+          : 'You Are Their Patron God — Choose Your Divine Mantle';
     const subtext = isEndless
-      ? 'Choose one rule-bending Godly Boon or Sacrificial Dark-God Pact to fuel your escalating Endless run.'
+      ? 'You oversee this warband from beyond the astral veil. Bestow one rule-bending Godly Boon or Sacrificial Pact.'
       : isPost && this.rerollMode
-        ? `Select a replacement build-defining blessing to replace <strong>${currentStarter?.name ?? 'your starting boon'}</strong> before advancing into ${targetActLabel}.`
+        ? `Reforge your Patron identity by replacing <strong>${currentStarter?.name ?? 'your starting boon'}</strong> before your party marches into ${targetActLabel}.`
         : isPost
           ? run.act < 3
-            ? `Choose one of the <strong>3 static ${targetActLabel} Boons</strong> (always available regardless of your starting God), or choose the <strong>4th option</strong> to pivot off <strong>${currentStarter?.name ?? patronProfile?.name ?? 'your starting boon'}</strong> into a fresh choice of 3 starting blessings.`
-            : `The Obsidian Arch-Warlord has fallen! Claim one of the <strong>3 static Act III Boons</strong> or pivot your starting boon before sealing your Level 12 Chronicle.`
-          : `Your Level 3 Starter Party stands before the shrine of ${BLESSING_LIST.length} deities (including 13 Damage-Type Synergy Engines). Choose 1 of 3 unique build-defining blessings to anchor your Act I run (you can pivot later at Act II or Act III).`;
+            ? `Choose one of the <strong>3 static ${targetActLabel} Boons</strong> (always available regardless of your Patron), or choose the <strong>4th option</strong> to pivot off <strong>${currentStarter?.name ?? patronProfile?.name ?? 'your starting boon'}</strong> into a fresh divine mantle.`
+            : `The Obsidian Arch-Warlord has fallen! Bestow one of the <strong>3 static Act III Boons</strong> or pivot your starting mantle before sealing your Level 12 Chronicle.`
+          : `You are the <strong>Patron God</strong> guiding this warband across ${BLESSING_LIST.length} divine mantles. Your chosen boon anchors the run AND grants your <strong>[G] Divine Intervention</strong> active Miracle (1/Act default — or 2/Act with Labelas Enoreth) to surge into battle!`;
 
     this.root.innerHTML = '';
 
@@ -207,7 +209,7 @@ export class BlessingScreen implements Screen {
     shell.innerHTML = `
       <div class="altar-banner parchment">
         <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px;">
-          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && this.rerollMode ? `STARTING BOON PIVOT · CHOOSE 1 OF 3` : isPost ? `${targetActLabel.toUpperCase()} SANCTUM · 3 STATIC BOONS + PIVOT` : `GOD / PATRON VISITATION · ${BLESSING_LIST.length} DEITIES`}</div>
+          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && this.rerollMode ? `DIVINE MANTLE PIVOT · CHOOSE 1 OF 3` : isPost ? `${targetActLabel.toUpperCase()} SANCTUM · 3 STATIC BOONS + PIVOT` : `YOU ARE THE PATRON GOD · ${BLESSING_LIST.length} DEITIES`}</div>
           <h1 class="title-font" style="margin:2px 0; font-size:22px;">${heading}</h1>
           <p style="margin:0; font-size:12px; max-width:820px;">${subtext}</p>
           ${isPost && this.rerollMode ? `<button type="button" id="btn-back-act-boons" class="retro-btn parchment-btn" style="margin-top:4px; font-size:11px;">← Back to ${targetActLabel} Static Boons</button>` : ''}
@@ -254,6 +256,17 @@ export class BlessingScreen implements Screen {
           </div>
         `;
 
+      const showMiraclePreview = !isPost || this.rerollMode;
+      const miracle = showMiraclePreview
+        ? getPatronDivineMiracle(b.patronId, [b.id])
+        : null;
+      const miracleHtml = miracle
+        ? `<div class="tarot-miracle-preview">
+             <div style="font-weight:800; font-size:10.5px;">${miracle.sigil} [G] Divine Intervention · ${miracle.miracleName}</div>
+             <div style="font-size:10px; line-height:1.25;">${miracle.summary}</div>
+           </div>`
+        : '';
+
       const btnLabel =
         b.id === 'ao_mortal_avatar'
           ? '✦ Forge Mortal Avatar Sheet'
@@ -275,6 +288,7 @@ export class BlessingScreen implements Screen {
         <div class="tarot-patron-label">${b.patron}</div>
         <h3 class="title-font tarot-boon-name">${b.name}</h3>
         ${bodyHtml}
+        ${miracleHtml}
         <div class="blessing-lore">“${b.lore}”</div>
         <button type="button" class="plaque-btn ${b.sacrificial ? 'plaque-crimson' : 'plaque-primary'}" style="width:100%; margin-top:auto; justify-content:center;">
           ${btnLabel}
@@ -389,7 +403,10 @@ export class BlessingScreen implements Screen {
         'padding:8px 10px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,252,246,0.82); display:flex; flex-direction:column; gap:5px;';
       row.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <strong style="font-size:15px;">${h.name} · ${h.raceName} ${h.classId.toUpperCase()}</strong>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            ${renderHeroBadgeHtml({ hero: h, sizePx: 22, showLevel: true, compact: true })}
+            <span style="font-size:12px; opacity:0.8;">(${h.raceName})</span>
+          </div>
           <select class="retro-select" data-hero="${h.id}" style="min-width:220px; padding:4px 8px; border:1.5px solid #000000; background:#fffdf8; color:#000000;">
             ${subs.map((s) => `<option value="${s}" ${s === curSub ? 'selected' : ''}>${s}</option>`).join('')}
           </select>
@@ -564,7 +581,7 @@ export class BlessingScreen implements Screen {
       const dismissOptions = run.activeParty
         .map(
           (h) =>
-            `<option value="${h.id}" ${h.id === dismissHeroId ? 'selected' : ''}>${h.name} — Lv.${h.level} ${h.raceName} ${titleCase(h.classId)}${h.subclassName ? ` (${h.subclassName})` : ''}</option>`,
+            `<option value="${h.id}" ${h.id === dismissHeroId ? 'selected' : ''}>${h.name} — ${formatHeroClassLabel(h, true)} (${h.raceName})</option>`,
         )
         .join('');
 

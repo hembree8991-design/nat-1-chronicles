@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hasStatus } from '../sim/rules5e.ts';
-import type { Unit, VisualKind } from '../sim/types.ts';
+import type { Unit, VisualKind, WeaponVisualKind } from '../sim/types.ts';
 import { getSpriteSet, type Pose, type SpriteSet } from './spriteFactory.ts';
 
 interface ShardQuad {
@@ -37,7 +37,9 @@ export class UnitView {
   public readonly spriteMesh: THREE.Mesh;
   public readonly height: number;
 
-  private readonly sprites: SpriteSet;
+  private sprites: SpriteSet;
+  private currentWeaponVisual: WeaponVisualKind;
+  private currentShieldEquipped: boolean | undefined;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly depthMaterial: THREE.MeshDepthMaterial;
   private readonly teamRing: THREE.Mesh;
@@ -60,7 +62,9 @@ export class UnitView {
   private currentTex: THREE.CanvasTexture | null = null;
 
   constructor(private readonly scene: THREE.Scene, unit: Unit) {
-    this.sprites = getSpriteSet(unit.visualKind);
+    this.currentWeaponVisual = unit.weaponVisual ?? 'default';
+    this.currentShieldEquipped = unit.shieldEquipped;
+    this.sprites = getSpriteSet(unit.visualKind, this.currentWeaponVisual, this.currentShieldEquipped);
     this.facingDir = unit.team === 'hero' ? 'left' : 'right';
 
     const bossScale = unit.isBoss ? 1.15 : 1.0;
@@ -279,6 +283,17 @@ export class UnitView {
       pose = Math.floor((this.elapsed + this.phase) / 0.18) % 2 === 0 ? 'idle0' : 'idle1';
     } else {
       pose = Math.floor((this.elapsed + this.phase) / 0.5) % 2 === 0 ? 'idle0' : 'idle1';
+    }
+
+    const nextWeaponVisual = unit.weaponVisual ?? 'default';
+    const nextShieldEquipped = unit.shieldEquipped;
+    if (
+      nextWeaponVisual !== this.currentWeaponVisual ||
+      nextShieldEquipped !== this.currentShieldEquipped
+    ) {
+      this.currentWeaponVisual = nextWeaponVisual;
+      this.currentShieldEquipped = nextShieldEquipped;
+      this.sprites = getSpriteSet(unit.visualKind, nextWeaponVisual, nextShieldEquipped);
     }
 
     const nextTex = this.sprites.frames[this.facingDir][pose];

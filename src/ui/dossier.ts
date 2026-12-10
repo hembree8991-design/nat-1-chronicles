@@ -3,8 +3,9 @@ import { ENEMY_TRAIT_META } from '../data/enemies.ts';
 import { TRAITS } from '../data/traits.ts';
 import { predictInitialTarget, previewActionOdds } from '../sim/ai.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
-import { effectiveAc } from '../sim/rules5e.ts';
+import { effectiveAc, mod } from '../sim/rules5e.ts';
 import type { Unit } from '../sim/types.ts';
+import { escapeHtml, getHeroPortraitUrl } from './heroIdentity.ts';
 
 function statHtml(label: string, val: number): string {
   const cls = val >= 16 ? 'stat-high' : val <= 8 ? 'stat-low' : '';
@@ -42,9 +43,26 @@ export class DossierUI {
       statHtml('CHA', s.cha),
     ].join(' ');
 
+    const portraitUrl = getHeroPortraitUrl(unit.visualKind);
     let extraHtml = '';
     if (unit.team === 'hero') {
       const odds = previewActionOdds(unit, engine.units, engine.summons);
+      const percBonus =
+        mod(unit.stats.wis) +
+        (unit.skills?.includes('perception') ? unit.prof : 0) +
+        (unit.expertise?.includes('perception') ? unit.prof : 0);
+      const passivePerc = 10 + percBonus;
+      const spottedNames = (unit.recognizedEnemyIds ?? [])
+        .map((id) => engine.units.find((u) => u.id === id))
+        .filter((e): e is Unit => Boolean(e))
+        .map((e) => {
+          const w = [
+            ...(e.vulnerabilities ?? []),
+            ...(e.brandedWeakness ? [e.brandedWeakness] : []),
+          ];
+          return w.length > 0 ? `${e.name} (${w.map((x) => x.toUpperCase()).join('/')})` : e.name;
+        });
+
       const actionRows = odds.action
         .slice(0, 4)
         .map(
@@ -60,7 +78,9 @@ export class DossierUI {
         ? odds.bonus.slice(0, 3).map((b) => `${b.abilityName} ${b.pct}%`).join(' | ')
         : 'None';
       extraHtml = `
-        <div style="margin-top:8px; padding-top:2px;">
+        <div style="font-size:10px; margin-top:2px;">Passive Perc: <strong>${passivePerc}</strong> · Resource Scale: <strong>${unit.resourceScale ?? 5}/10</strong></div>
+        ${spottedNames.length > 0 ? `<div style="font-size:9.5px; margin-top:2px;"><strong>Spotted Weaknesses:</strong> ${escapeHtml(spottedNames.join(', '))}</div>` : ''}
+        <div style="margin-top:6px; padding-top:2px;">
           <div style="font-size:13px; font-weight:700;">AI Action Probability</div>
           ${actionRows || '<div style="font-size:10px;">No valid actions</div>'}
           <div style="font-size:9.5px; color:var(--ink-muted); margin-top:3px;">Bonus: ${bonusStr}</div>
@@ -72,9 +92,19 @@ export class DossierUI {
       const absHtml = unit.abilities
         .map((a) => `<li><strong>${a.name}</strong>: ${a.description}</li>`)
         .join('');
-      const vulnHtml = unit.vulnerabilities?.length
-        ? `<div style="font-size:10px; margin-top:3px;"><strong>Weak (2×):</strong> ${unit.vulnerabilities.map((v) => v.toUpperCase()).join(', ')}</div>`
+      const allWeak = Array.from(
+        new Set([
+          ...(unit.vulnerabilities ?? []),
+          ...(unit.brandedWeakness ? [unit.brandedWeakness] : []),
+        ]),
+      );
+      const vulnHtml = allWeak.length
+        ? `<div style="font-size:10px; margin-top:3px;"><strong>Weak (2×):</strong> ${allWeak.map((v) => v.toUpperCase()).join(', ')}</div>`
         : '';
+      const actBrokenHtml =
+        (unit.actBrokenUntil ?? 0) > engine.time
+          ? `<div style="font-size:10px; margin-top:2px; font-weight:700;">⚡ ACT BROKEN (${(unit.actBrokenUntil! - engine.time).toFixed(1)}s — Advantage Exposed)</div>`
+          : '';
       const resParts = [
         ...(unit.immunities ?? []).map((x) => `${x.toUpperCase()} (IMM)`),
         ...(unit.resistances ?? []).map((x) => `${x.toUpperCase()} (½×)`),
@@ -92,14 +122,19 @@ export class DossierUI {
         <div style="margin-top:4px; font-size:10px; color:var(--crimson); font-weight:700;">
           Initial Target Intent: ${tgt ? tgt.name : 'Nearest Hero'}
         </div>
-        ${vulnHtml}${resHtml}${traitsHtml}${noteHtml}
+        ${actBrokenHtml}${vulnHtml}${resHtml}${traitsHtml}${noteHtml}
         <ul class="dossier-abilities">${absHtml}</ul>
       `;
     }
 
     this.el.innerHTML = `
-      <div class="dossier-title title-font">${unit.name} (${unit.displayTitle})</div>
-      <div class="dossier-sub">${unit.classOrKind} · ${unit.archetype.toUpperCase()}</div>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px;">
+        <img src="${portraitUrl}" width="28" height="28" style="width:28px;height:28px;image-rendering:pixelated;border:1.5px solid #000;border-radius:3px;flex-shrink:0;" alt="" />
+        <div style="min-width:0;">
+          <div class="dossier-title title-font">${escapeHtml(unit.name)} (${escapeHtml(unit.displayTitle)})</div>
+          <div class="dossier-sub">${escapeHtml(unit.classOrKind)} · ${unit.archetype.toUpperCase()}</div>
+        </div>
+      </div>
       <div>HP: <strong>${unit.hp}/${unit.maxHp}</strong> · AC: <strong>${effectiveAc(unit)}</strong> · SPD: ${unit.speedFt} ft</div>
       <div style="font-size:10px; margin:2px 0;">${statsLine}</div>
       ${

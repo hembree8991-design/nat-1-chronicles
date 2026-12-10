@@ -14,6 +14,7 @@ import {
 import type {
   AbilityDef,
   AIOptionScore,
+  DamageType,
   ResourceStance,
   RngLike,
   Summon,
@@ -144,12 +145,86 @@ function findThreatToAlly(ally: Unit, enemies: Unit[]): Unit | null {
   return bestD <= 12 ? closest : null;
 }
 
+function doesUnitRecognizeWeaknesses(unit: Unit, target: Unit): boolean {
+  if (unit.team !== 'hero') return true;
+  return Boolean(unit.recognizedEnemyIds?.includes(target.id));
+}
+
+function isRecognizedWeaknessDamage(
+  unit: Unit,
+  target: Unit,
+  damageType: DamageType | undefined,
+): boolean {
+  if (!damageType) return false;
+  if (!doesUnitRecognizeWeaknesses(unit, target)) return false;
+  if (target.vulnerabilities?.includes(damageType)) return true;
+  if (target.brandedWeakness === damageType) return true;
+  if (
+    unit.team === 'hero' &&
+    target.enemyTraits?.includes('regenerator') &&
+    (damageType === 'fire' || damageType === 'acid' || damageType === 'radiant')
+  ) {
+    return true;
+  }
+  if (
+    unit.team === 'hero' &&
+    target.enemyTraits?.includes('undead_fortitude') &&
+    damageType === 'radiant'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isResourcedAbility(ab: AbilityDef): boolean {
+  return ab.slotLevel >= 1 || Boolean(ab.chargeKey) || ab.perFightLimit !== undefined;
+}
+
+function getResourceScaleMultiplier(
+  unit: Unit,
+  ab: AbilityDef,
+  isEmergencyHeal = false,
+): number {
+  if (unit.team !== 'hero') return 1;
+  const scale = clamp(Math.round(unit.resourceScale ?? 5), 1, 10);
+  if (scale === 5) return 1;
+  const resourced = isResourcedAbility(ab);
+  const isFreeBasic = !resourced && (ab.kind === 'weapon' || (ab.kind === 'spell' && ab.slotLevel === 0));
+
+  if (scale < 5) {
+    const t = (5 - scale) / 4; // 0 -> 1 as scale goes 5 -> 1
+    if (resourced) {
+      if (isEmergencyHeal) return 1;
+      return 1 - 0.86 * t; // down to 0.14x at scale 1
+    }
+    if (isFreeBasic) {
+      return 1 + 1.8 * t; // up to 2.8x cantrips / basic weapon attacks at scale 1
+    }
+    return 1;
+  }
+
+  const t = (scale - 5) / 5; // 0 -> 1 as scale goes 5 -> 10
+  if (resourced) {
+    return 1 + 2.6 * t; // up to 3.6x spell slots / resourced skills at scale 10
+  }
+  if (isFreeBasic) {
+    return 1 - 0.58 * t; // down to 0.42x basic attacks/cantrips at scale 10
+  }
+  return 1;
+}
+
+function shouldIgnoreSlotConservation(unit: Unit): boolean {
+  if (TRAITS[unit.trait].ignoreSlotConservation) return true;
+  if (unit.team === 'hero' && (unit.resourceScale ?? 5) >= 7) return true;
+  return false;
+}
+
 function computeBestCircleAoE(
   caster: Unit,
   ab: AbilityDef,
   enemies: Unit[],
   allies: Unit[],
-): { point: Vec2; enemiesHit: number; alliesHit: number } | null {
+): { point: Vec2; enemiesHit: number; alliesHit: number; weakEnemiesHit: number } | null {
   if (enemies.length === 0 || !ab.aoe) return null;
   const radius = ab.aoe.radius;
   const trait = TRAITS[caster.trait];
@@ -170,25 +245,31 @@ function computeBestCircleAoE(
   }
 
   let bestScore = -1;
-  let best: { point: Vec2; enemiesHit: number; alliesHit: number } | null = null;
+  let best: { point: Vec2; enemiesHit: number; alliesHit: number; weakEnemiesHit: number } | null = null;
 
   for (const pt of candidates) {
     let eHit = 0;
     let aHit = 0;
+    let weakHit = 0;
     for (const e of enemies) {
-      if (dist(pt, e.pos) <= radius + e.radius * 0.5) eHit++;
+      if (dist(pt, e.pos) <= radius + e.radius * 0.5) {
+        eHit++;
+        if (isRecognizedWeaknessDamage(caster, e, ab.damageType)) {
+          weakHit++;
+        }
+      }
     }
     if (eHit === 0) continue;
     for (const a of allies) {
       if (dist(pt, a.pos) <= radius + a.radius * 0.5) aHit++;
     }
-    const eMult = 1 + 0.6 * (eHit - 1);
+    const eMult = (1 + 0.6 * (eHit - 1)) * (1 + 2.5 * weakHit);
     const aMult = Math.max(ffFloor, 1 - ffSlope * aHit);
     const rangePenalty = edgeDistanceToPoint(caster, pt) <= ab.rangeFt ? 1 : 0.6;
     const score = eMult * aMult * rangePenalty;
     if (score > bestScore) {
       bestScore = score;
-      best = { point: pt, enemiesHit: eHit, alliesHit: aHit };
+      best = { point: pt, enemiesHit: eHit, alliesHit: aHit, weakEnemiesHit: weakHit };
     }
   }
   return best;
@@ -254,7 +335,25 @@ function getTraitTagMultiplier(unit: Unit, ab: AbilityDef): number {
       mult *= tagMult;
     }
   }
-  if (unit.aiBias === 'aggressive') {
+
+  // Custom Action Weights (via Long Rest pencil editor) override quick-pick AI Bias bubbles when set
+  if (unit.team === 'hero' && unit.customActionWeights) {
+    const cw = unit.customActionWeights;
+    let rawWeight = cw.attack;
+    if (ab.tags.includes('heal') || ab.tags.includes('buff')) {
+      rawWeight = cw.supportHeal;
+    } else if (
+      ab.tags.includes('control') ||
+      ab.tags.includes('defensive') ||
+      ab.tags.includes('peel')
+    ) {
+      rawWeight = cw.controlDefense;
+    } else if (isResourcedAbility(ab) || ab.kind === 'feature' || (ab.kind === 'spell' && ab.slotLevel >= 1)) {
+      rawWeight = cw.skillSpell;
+    }
+    const clampedW = clamp(rawWeight, 0, 10);
+    mult *= clampedW <= 0 ? 0.05 : Math.pow(Math.max(0.35, clampedW) / 5, 1.35);
+  } else if (unit.aiBias === 'aggressive') {
     if (ab.tags.includes('damage') || ab.tags.includes('aoe') || ab.tags.includes('finisher')) {
       mult *= 1.35;
     } else if (ab.tags.includes('defensive')) {
@@ -265,6 +364,7 @@ function getTraitTagMultiplier(unit: Unit, ab: AbilityDef): number {
       mult *= 1.4;
     }
   }
+
   // Keep Glory Hound's combined damage+summon from stacking too wildly on Spiritual Weapon
   if (unit.trait === 'glory_hound' && ab.tags.includes('summon') && ab.tags.includes('damage')) {
     mult = 1.45;
@@ -309,19 +409,31 @@ function scoreAbilityCandidate(
         w *= 1.5;
       }
 
-      // Tactical damage-type awareness (exploit weaknesses, avoid immunities)
+      // Perception-gated weakness recognition: if the character recognizes an enemy's weakness, spam matching attacks/spells!
+      const knowsTarget = doesUnitRecognizeWeaknesses(unit, target);
+      const hitsWeakness = isRecognizedWeaknessDamage(unit, target, ab.damageType);
       if (ab.damageType) {
-        if (target.immunities?.includes(ab.damageType)) {
-          w *= 0.12;
-        } else if (target.resistances?.includes(ab.damageType)) {
-          w *= 0.65;
-        } else if (target.vulnerabilities?.includes(ab.damageType)) {
-          w *= 1.65;
+        if (knowsTarget && target.immunities?.includes(ab.damageType)) {
+          w *= 0.06;
+        } else if (knowsTarget && target.resistances?.includes(ab.damageType)) {
+          w *= 0.5;
+        } else if (hitsWeakness) {
+          w *= unit.team === 'hero' ? 7.5 : 1.65;
         }
       }
 
-      // Trait multipliers
+      // Conditional payoff awareness: exploit Act-Broken foes when equipped for it
+      if ((target.actBrokenUntil ?? 0) > 0 && unit.bonusVsActBroken) {
+        w *= 1.85;
+      }
+
+      // Trait + AI Bias / Custom Action Weights + 1-10 Resource Behavior Scale
       w *= getTraitTagMultiplier(unit, ab);
+      if (!hitsWeakness) {
+        w *= getResourceScaleMultiplier(unit, ab, false);
+      } else if (unit.team === 'hero' && (unit.resourceScale ?? 5) >= 5) {
+        w *= getResourceScaleMultiplier(unit, ab, false);
+      }
 
       // Opportunist bonus
       const engagedByAlly = countAlliesEngaging(unit, target, units) > 0;
@@ -364,8 +476,8 @@ function scoreAbilityCandidate(
         w *= 0.05;
       }
 
-      // Slot conservation
-      if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+      // Slot conservation (bypassed when exploiting a recognized weakness or high resourceScale)
+      if (ab.slotLevel > 0 && !hitsWeakness && !shouldIgnoreSlotConservation(unit)) {
         w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
       }
 
@@ -403,10 +515,12 @@ function scoreAbilityCandidate(
 
       for (const ally of injured) {
         const hpFrac = clamp(ally.hp / Math.max(1, ally.maxHp), 0, 1);
+        const isEmergency = ally.state === 'downed' || hpFrac < 0.25;
         let w = ab.baseWeight;
         w *= 1 + 4 * (1 - hpFrac);
         if (ally.state === 'downed') w *= 3.0;
         w *= getTraitTagMultiplier(unit, ab);
+        w *= getResourceScaleMultiplier(unit, ab, isEmergency);
 
         if (trait.lowAllyHealBoost && hpFrac < 0.4) {
           w *= trait.lowAllyHealBoost;
@@ -420,7 +534,7 @@ function scoreAbilityCandidate(
 
         const d = edgeDistance(unit, ally);
         w *= d <= ab.rangeFt ? 1.0 : 0.6;
-        if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+        if (ab.slotLevel > 0 && !isEmergency && !shouldIgnoreSlotConservation(unit)) {
           w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
         }
         if (w > bestWeight) {
@@ -449,6 +563,7 @@ function scoreAbilityCandidate(
       for (const ally of candidates) {
         let w = ab.baseWeight;
         w *= getTraitTagMultiplier(unit, ab);
+        w *= getResourceScaleMultiplier(unit, ab, false);
         if (
           ally.visualKind === 'fighter' ||
           ally.visualKind === 'barbarian' ||
@@ -469,7 +584,7 @@ function scoreAbilityCandidate(
         }
         const d = edgeDistance(unit, ally);
         w *= d <= ab.rangeFt ? 1.0 : 0.6;
-        if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+        if (ab.slotLevel > 0 && !shouldIgnoreSlotConservation(unit)) {
           w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
         }
         if (ab.concentration && unit.concentration) {
@@ -499,9 +614,9 @@ function scoreAbilityCandidate(
       (a) => !hasStatus(a, statusKind) && edgeDistance(unit, a) <= ab.rangeFt + 15,
     );
     if (unbuffed.length === 0) return null;
-    let w = ab.baseWeight * getTraitTagMultiplier(unit, ab);
+    let w = ab.baseWeight * getTraitTagMultiplier(unit, ab) * getResourceScaleMultiplier(unit, ab, false);
     w *= Math.min(1.5, 0.7 + 0.3 * unbuffed.length);
-    if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+    if (ab.slotLevel > 0 && !shouldIgnoreSlotConservation(unit)) {
       w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
     }
     if (ab.concentration && unit.concentration) {
@@ -523,7 +638,11 @@ function scoreAbilityCandidate(
     if (ab.id === 'second_wind') {
       const missingFrac = 1 - unit.hp / Math.max(1, unit.maxHp);
       if (missingFrac < 0.25) return null;
-      const w = ab.baseWeight * (0.5 + 3.5 * missingFrac) * getTraitTagMultiplier(unit, ab);
+      const w =
+        ab.baseWeight *
+        (0.5 + 3.5 * missingFrac) *
+        getTraitTagMultiplier(unit, ab) *
+        getResourceScaleMultiplier(unit, ab, missingFrac > 0.7);
       const noise = noiseFor(unit, rng);
       return {
         abilityId: ab.id,
@@ -561,6 +680,20 @@ function scoreAbilityCandidate(
         weight: w * noise,
       };
     }
+    // Generic resourced self actions (Rage, Wild Shape, Shield, etc.)
+    const w =
+      ab.baseWeight *
+      getTraitTagMultiplier(unit, ab) *
+      getResourceScaleMultiplier(unit, ab, false);
+    if (w <= 0) return null;
+    return {
+      abilityId: ab.id,
+      abilityName: ab.name,
+      economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+      targetId: unit.id,
+      targetName: unit.name,
+      weight: w * noiseFor(unit, rng),
+    };
   }
 
   if (ab.targeting === 'point-aoe') {
@@ -571,14 +704,20 @@ function scoreAbilityCandidate(
       w *= ab.avgDmg / 8;
     }
     w *= 1 + 0.6 * (best.enemiesHit - 1);
+    if (best.weakEnemiesHit > 0) {
+      w *= 1 + 4.5 * best.weakEnemiesHit;
+    }
     const ffSlope = trait.friendlyFireSlope ?? 0.6;
     const ffFloor = trait.friendlyFireFloor ?? 0.05;
     w *= Math.max(ffFloor, 1 - ffSlope * best.alliesHit);
     w *= getTraitTagMultiplier(unit, ab);
+    if (best.weakEnemiesHit === 0 || (unit.resourceScale ?? 5) >= 5) {
+      w *= getResourceScaleMultiplier(unit, ab, false);
+    }
 
     const d = edgeDistanceToPoint(unit, best.point);
     w *= d <= ab.rangeFt ? 1.0 : 0.6;
-    if (ab.slotLevel > 0 && !trait.ignoreSlotConservation) {
+    if (ab.slotLevel > 0 && best.weakEnemiesHit === 0 && !shouldIgnoreSlotConservation(unit)) {
       w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
     }
     if (ab.concentration && unit.concentration) {
@@ -601,6 +740,7 @@ function scoreAbilityCandidate(
     if (!best) return null;
     let w = ab.baseWeight * (ab.avgDmg / 8);
     w *= 1 + 0.55 * (best.enemiesHit - 1);
+    w *= getTraitTagMultiplier(unit, ab) * getResourceScaleMultiplier(unit, ab, false);
     const target = enemies.find((e) => e.id === best.targetId);
     const d = target ? edgeDistance(unit, target) : 0;
     w *= d <= (ab.aoe?.radius ?? 18) ? 1.2 : 0.6;
@@ -641,19 +781,8 @@ function scoreCandidates(
       continue;
     }
 
-    // Off-Hand weapon usage frequency (configured at Camp Sites)
-    if (ab.id === 'offhand_strike' && unit.offhandFreq === 'never') {
-      continue;
-    }
-
     const cand = scoreAbilityCandidate(unit, ab, units, rng);
     if (cand && cand.weight > 0) {
-      if (ab.id === 'offhand_strike') {
-        const freq = unit.offhandFreq ?? 'balanced';
-        const freqMult =
-          freq === 'rare' ? 0.35 : freq === 'often' ? 2.4 : freq === 'always' ? 6.0 : 1.0;
-        cand.weight *= freqMult;
-      }
       if (unit.team === 'hero' && resourceStance === 'unleash' && (ab.slotLevel >= 2 || ab.chargeKey)) {
         cand.weight *= 1.45;
       }
@@ -865,11 +994,16 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
   const enemies = getAllEnemies(unit, units);
   if (enemies.length === 0) return { ...unit.pos };
 
-  // If unit has a pending action that is out of range, move directly toward its target/point
+  // If unit has a pending action that is out of range, move directly toward its target/point;
+  // if a ranged pending action is already in range, hold position instead of running into melee.
   if (unit.pendingAction) {
+    const pendingAb = unit.abilities.find((a) => a.id === unit.pendingAction?.abilityId);
     if (unit.pendingAction.targetId) {
       const tgt = units.find((u) => u.id === unit.pendingAction?.targetId);
       if (tgt && isConscious(tgt)) {
+        if (pendingAb?.isRanged && edgeDistance(unit, tgt) <= pendingAb.rangeFt) {
+          return { ...unit.pos };
+        }
         // Opportunist flank offset when closing into melee
         if (unit.trait === 'opportunist') {
           const engager = units.find(
@@ -893,6 +1027,9 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       }
     }
     if (unit.pendingAction.point) {
+      if (pendingAb && edgeDistanceToPoint(unit, unit.pendingAction.point) <= pendingAb.rangeFt) {
+        return { ...unit.pos };
+      }
       return clampToArena(unit.pendingAction.point, 1);
     }
   }
@@ -906,6 +1043,38 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       nearestD = d;
       nearest = e;
     }
+  }
+
+  // Respect dynamic main-hand weapon range switches (e.g. Arcane Archer Fighter with Hunting Longbow)
+  const weaponActions = unit.abilities.filter((a) => a.kind === 'weapon' && a.economy === 'action');
+  const isRangedMartial =
+    unit.team === 'hero' &&
+    weaponActions.length > 0 &&
+    weaponActions.every((a) => a.isRanged);
+  const isMeleeSwappedCasterOrRanger =
+    unit.team === 'hero' &&
+    unit.visualKind === 'ranger' &&
+    weaponActions.length > 0 &&
+    weaponActions.every((a) => !a.isRanged);
+
+  if (isRangedMartial) {
+    if (nearestD < 18 && !unit.ignoreRangedMeleeDisadv) {
+      return {
+        x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
+        y: clamp(
+          unit.pos.y + (unit.pos.y >= nearest.pos.y ? 7 : -7),
+          ARENA_BOUNDS.minY + 2,
+          ARENA_BOUNDS.maxY - 2,
+        ),
+      };
+    }
+    return {
+      x: clamp(Math.max(unit.pos.x, nearest.pos.x + 26), 10, ARENA_BOUNDS.maxX - 3),
+      y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+    };
+  }
+  if (isMeleeSwappedCasterOrRanger) {
+    return clampToArena(nearest.pos, 1);
   }
 
   switch (unit.archetype) {

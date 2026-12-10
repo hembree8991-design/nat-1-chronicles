@@ -1,8 +1,10 @@
+import { PATRON_PROFILES } from '../data/blessings.ts';
 import {
   DEFAULT_DIFFICULTY,
   isDifficultyId,
   type DifficultyId,
 } from '../sim/difficulty.ts';
+import type { RunState } from '../sim/economy.ts';
 
 export interface Settings {
   audio: {
@@ -33,11 +35,30 @@ export interface Settings {
   };
 }
 
-export interface RunSave {
-  version: 1;
+export type SavedRunScreen =
+  | 'ACT_MAP'
+  | 'CAMPFIRE'
+  | 'EVENT'
+  | 'BLESSING_SELECT'
+  | 'TAVERN_DRAFT'
+  | 'RECRUITMENT'
+  | 'STAGING';
+
+export interface SavedRunPayload {
+  version: 2;
+  savedAt: number;
+  screen: SavedRunScreen;
+  params?: Record<string, unknown>;
+  run: RunState;
+}
+
+export interface RunSaveSummary {
+  savedAt: number;
   act: 1 | 2 | 3;
-  nodeIndex: number;
   gold: number;
+  partyCount: number;
+  patronName: string;
+  mode: string;
 }
 
 export interface BestiaryEntry {
@@ -58,7 +79,7 @@ export interface MetaProfile {
 
 const KEYS = {
   settings: 'nat1.settings.v1',
-  run: 'nat1.run.v1',
+  run: 'nat1.run.v2',
   meta: 'nat1.meta.v1',
 };
 
@@ -148,9 +169,76 @@ export class SaveManager {
     }
   }
 
+  public saveRun(payload: SavedRunPayload): boolean {
+    try {
+      localStorage.setItem(KEYS.run, JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public loadRun(): SavedRunPayload | null {
+    try {
+      const raw = localStorage.getItem(KEYS.run);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<SavedRunPayload>;
+      if (
+        !parsed ||
+        parsed.version !== 2 ||
+        !parsed.run ||
+        !Array.isArray(parsed.run.activeParty) ||
+        parsed.run.activeParty.length === 0
+      ) {
+        return null;
+      }
+      if (!Array.isArray(parsed.run.bench)) parsed.run.bench = [];
+      if (!Array.isArray(parsed.run.partyPack)) parsed.run.partyPack = [];
+      if (!Array.isArray(parsed.run.consumableBelt)) parsed.run.consumableBelt = [null, null, null, null];
+      if (!Array.isArray(parsed.run.blessings)) parsed.run.blessings = [];
+      if (!Array.isArray(parsed.run.seenEventIds)) parsed.run.seenEventIds = [];
+      if (!Array.isArray(parsed.run.pinnedContracts)) parsed.run.pinnedContracts = [];
+      if (typeof parsed.run.divineCharges !== 'number') {
+        parsed.run.divineCharges = 1;
+      }
+      if (typeof parsed.run.divineMaxChargesPerAct !== 'number') {
+        parsed.run.divineMaxChargesPerAct = 1;
+      }
+      return parsed as SavedRunPayload;
+    } catch {
+      return null;
+    }
+  }
+
   public hasRunSave(): boolean {
-    // Milestone 1.5: Campaign run saves arrive in Milestone 4
-    return false;
+    return this.loadRun() !== null;
+  }
+
+  public getRunSaveSummary(): RunSaveSummary | null {
+    const saved = this.loadRun();
+    if (!saved) return null;
+    const patronName =
+      (saved.run.selectedPatronId ? PATRON_PROFILES[saved.run.selectedPatronId]?.name : undefined) ??
+      'Divinely Blessed';
+    return {
+      savedAt: saved.savedAt,
+      act: saved.run.act,
+      gold: saved.run.gold,
+      partyCount: saved.run.activeParty.length + saved.run.bench.length,
+      patronName,
+      mode:
+        saved.run.mode === 'endless'
+          ? `Endless Wave ${saved.run.endless?.wave ?? 1}`
+          : `Act ${saved.run.act}`,
+    };
+  }
+
+  public clearRunSave(): void {
+    try {
+      localStorage.removeItem(KEYS.run);
+    } catch {
+      // ignore
+    }
   }
 
   public loadMeta(): MetaProfile {

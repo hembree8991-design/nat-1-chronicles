@@ -1,6 +1,7 @@
-import type { ConsumableDef, GearItemDef, ProficiencyId } from '../data/items.ts';
+import { isShieldItem, type ConsumableDef, type GearItemDef, type ProficiencyId } from '../data/items.ts';
 import type { HeroCharacter } from '../sim/characterGen.ts';
 import type { GearComparisonResult } from '../sim/economy.ts';
+import { renderHeroBadgeHtml } from './heroIdentity.ts';
 import { applyPaperSurface } from './paperTheme.ts';
 
 function escHtml(s: string): string {
@@ -31,9 +32,9 @@ export function formatProficiencyLabel(prof?: ProficiencyId): string {
   }
 }
 
-export function formatSlotLabel(slot: GearItemDef['slot'], attuneIdx?: number): string {
+export function formatSlotLabel(slot: GearItemDef['slot'], attuneIdx?: number, item?: GearItemDef | null): string {
   if (slot === 'weapon') return 'Weapon';
-  if (slot === 'offhand') return 'Off-Hand';
+  if (slot === 'offhand') return isShieldItem(item) ? 'Off-Hand (Shield)' : 'Off-Hand';
   if (slot === 'armor') return 'Armor';
   return attuneIdx !== undefined ? `Attunement ${attuneIdx + 1}` : 'Attunement';
 }
@@ -96,6 +97,31 @@ export function formatGearStatLines(item: GearItemDef): string[] {
   if (b.damageTypeTimerSurge) {
     out.push(`+${Math.round(b.damageTypeTimerSurge.surgePct * 100)}% Timer on ${b.damageTypeTimerSurge.damageType}`);
   }
+  if (b.doubleHitOnDamageTypeKill) {
+    out.push(`2× Hits after ${b.doubleHitOnDamageTypeKill} kill`);
+  }
+  if (b.onEnemyActBroken) {
+    const p = b.onEnemyActBroken;
+    const parts: string[] = [];
+    if (p.bonusDice) parts.push(`+${p.bonusDice} ${p.damageType ?? 'radiant'}`);
+    if (p.timerSurgePct) parts.push(`+${Math.round(p.timerSurgePct * 100)}% Timer`);
+    if (p.tempHpAllies) parts.push(`+${p.tempHpAllies} Ally Temp HP`);
+    if (p.healSelf) parts.push(`+${p.healSelf} Heal`);
+    if (p.goldBounty) parts.push(`+${p.goldBounty}G`);
+    out.push(`Act Broken: ${parts.join(', ') || 'Surge'}`);
+  }
+  if (b.bonusVsActBroken) {
+    const v = b.bonusVsActBroken;
+    out.push(`vs Broken Act: +${v.extraDice} ${v.damageType}${v.autoCrit ? ' (Auto-Crit)' : ''}`);
+  }
+  if (b.onWeaknessHitPayoff) {
+    const w = b.onWeaknessHitPayoff;
+    const parts: string[] = [];
+    if (w.extraDice) parts.push(`+${w.extraDice} ${w.damageType ?? 'radiant'}`);
+    if (w.timerSurgePct) parts.push(`+${Math.round(w.timerSurgePct * 100)}% Timer`);
+    if (w.applyStatus) parts.push(w.applyStatus);
+    out.push(`Weakness Hit: ${parts.join(', ') || 'Payoff'}`);
+  }
   if (b.specialEffect && item.legendaryEffectName) {
     out.push(`✦ ${item.legendaryEffectName}`);
   }
@@ -103,7 +129,7 @@ export function formatGearStatLines(item: GearItemDef): string[] {
 }
 
 export function formatGearTooltipData(item: GearItemDef): { title: string; body: string } {
-  const slotLbl = formatSlotLabel(item.slot);
+  const slotLbl = formatSlotLabel(item.slot, undefined, item);
   const profLbl = item.proficiencyReq
     ? item.universalMastery
       ? 'Universal Mastery'
@@ -196,7 +222,7 @@ export class GearComparePopoverUI {
             ${renderBadge(state)}
           </div>
           <div class="gear-cmp-item-name">${item.rarity === 'legendary' ? '✦ ' : ''}${escHtml(item.name)}</div>
-          <div class="gear-cmp-item-meta">${escHtml(item.rarity.toUpperCase())} · ${escHtml(formatSlotLabel(item.slot))} · ${escHtml(profStr)}</div>
+          <div class="gear-cmp-item-meta">${escHtml(item.rarity.toUpperCase())} · ${escHtml(formatSlotLabel(item.slot, undefined, item))} · ${escHtml(profStr)}</div>
           ${statHtml}
           <div class="gear-cmp-item-summary">${escHtml(item.summary)}</div>
         </div>
@@ -216,11 +242,13 @@ export class GearComparePopoverUI {
           ? '− Downgrade for party build: '
           : '= Sidegrade: ';
 
-    const classLabel = hero.classId.charAt(0).toUpperCase() + hero.classId.slice(1);
     this.el.innerHTML = `
       <div class="gear-cmp-header">
-        <strong>Swap Preview · ${escHtml(hero.name)}</strong>
-        <span>Lv.${hero.level} ${escHtml(classLabel)} · ${escHtml(slotLbl)}</span>
+        <strong>Swap Preview</strong>
+        <span style="display:flex; align-items:center; gap:6px;">
+          ${renderHeroBadgeHtml({ hero, sizePx: 20, showLevel: true, compact: true })}
+          <span>· ${escHtml(slotLbl)}</span>
+        </span>
       </div>
       <div class="gear-cmp-grid">
         ${renderItemCard('Currently Equipped', comp.currentItem, curState)}

@@ -29,6 +29,7 @@ interface MenuItemDef {
 export class MainMenuScreen implements Screen {
   private root: HTMLElement | null = null;
   private creditsModal: HTMLElement | null = null;
+  private patchNotesModal: HTMLElement | null = null;
   private nameModal: HTMLElement | null = null;
   private itemBtns: HTMLButtonElement[] = [];
   private items: MenuItemDef[] = [];
@@ -48,6 +49,7 @@ export class MainMenuScreen implements Screen {
     private readonly onStartAdventure?: () => void,
     private readonly onStartEndless?: () => void,
     private readonly onStartTutorial?: () => void,
+    private readonly onLoadGame?: () => void,
   ) {}
 
   public enter(_id: ScreenId): void {
@@ -61,6 +63,7 @@ export class MainMenuScreen implements Screen {
 
     const meta = this.saveManager.loadMeta();
     const bestWave = meta.highestEndlessWave ?? 0;
+    const saveSummary = this.saveManager.getRunSaveSummary();
 
     const sheetCol = document.createElement('div');
     sheetCol.className = 'title-paper-column';
@@ -98,6 +101,7 @@ export class MainMenuScreen implements Screen {
       });
       this.diffWrap.appendChild(wb);
     }
+
     diffSection.append(this.diffWrap);
     sheetCol.appendChild(diffSection);
 
@@ -105,6 +109,16 @@ export class MainMenuScreen implements Screen {
     menuBox.className = 'menu-plaques-col';
 
     this.items = [
+      ...(saveSummary
+        ? [
+            {
+              id: 'load_run',
+              label: `Load Game (${saveSummary.mode} · ${saveSummary.gold}G · ${saveSummary.partyCount} Heroes)`,
+              tooltip: `Resume your saved expedition under ${saveSummary.patronName}.`,
+              onSelect: () => this.onLoadGame?.(),
+            } satisfies MenuItemDef,
+          ]
+        : []),
       {
         id: 'new_run',
         label: 'Start Adventure (Lvl 3 → 12)',
@@ -158,6 +172,12 @@ export class MainMenuScreen implements Screen {
         onSelect: () => this.showClassNamesModal(),
       },
       {
+        id: 'patch_notes',
+        label: 'Patch Notes',
+        tooltip: 'Review recent gameplay updates, Patron Divine Intervention details, and balance changes.',
+        onSelect: () => this.showPatchNotes(),
+      },
+      {
         id: 'settings',
         label: 'Settings',
         onSelect: () => this.router.openOverlay('SETTINGS_MODAL'),
@@ -174,7 +194,8 @@ export class MainMenuScreen implements Screen {
     this.items.forEach((item, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `title-pencil-item ${item.id === 'new_run' ? 'is-primary' : ''}`;
+      const isPrimary = item.id === 'load_run' || (!saveSummary && item.id === 'new_run');
+      btn.className = `title-pencil-item ${isPrimary ? 'is-primary' : ''}`;
       btn.disabled = Boolean(item.disabled);
       if (item.tooltip) btn.dataset.tip = item.tooltip;
 
@@ -270,6 +291,7 @@ export class MainMenuScreen implements Screen {
         <span class="pencil-meta-note">v${GAME_VERSION}</span>
       </div>
       <p style="line-height:1.65; margin:0 0 12px;">
+        <strong>Consulting</strong> — Blake Hembree<br/>
         Built with <strong>TypeScript, Vite &amp; Three.js</strong>.<br/>
         Tabletop presentation with local deterministic 5e combat AI — zero generative AI.<br/>
         Rules adapted from the <strong>D&amp;D 5e SRD (CC-BY-4.0)</strong>.
@@ -290,6 +312,51 @@ export class MainMenuScreen implements Screen {
   private hideCredits(): void {
     this.creditsModal?.remove();
     this.creditsModal = null;
+  }
+
+  private showPatchNotes(): void {
+    if (this.patchNotesModal || !this.root) return;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'center-modal-backdrop';
+    const card = document.createElement('div');
+    card.className = 'parchment-card parchment patch-notes-card';
+    applyPaperSurface(card);
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
+        <h2 class="title-font" style="margin:0;">Chronicle Patch Notes</h2>
+        <span class="pencil-meta-note">v${GAME_VERSION} — Patron Miracles &amp; Tactics Update</span>
+      </div>
+      <div class="patch-notes-scroll">
+        <div class="pn-entry">
+          <h3 class="title-font pn-ver">Latest Chronicle Update</h3>
+          <ul class="pn-list">
+            <li><strong>Patron God Divine Intervention ([G]):</strong> You are the Patron God guiding the party! Trigger a free-action Miracle once per Act in auto-combat to shatter enemy windups, unleash patron-themed devastation, and heal/surge your heroes.</li>
+            <li><strong>8 New Starting God Blessings (63 Total):</strong> Added <em>Torm</em> (+1 Max HP per victory), <em>Labelas Enoreth</em> (2 Divine Miracles/Act + slot refund), <em>Finder Wyvernspur</em> (weakness branding &amp; timer surge), <em>Shaundakul</em> (flanking/solo Advantage +5 ft speed), <em>Vergadain</em> (+20G, 20% Bank Interest &amp; 15% shop discount), <em>Solonor</em> (Perception &amp; Quarry Advantage), <em>Berronar</em> (adaptive resistance &amp; Elite HP), and <em>Dugmaren</em> (+25% XP &amp; Stun/Break bonus damage).</li>
+            <li><strong>Perception Weakness Recognition &amp; Spam:</strong> Characters check Perception vs enemy DCs at combat start to spot vulnerabilities and elemental traits, automatically spamming matching damage attacks and spells.</li>
+            <li><strong>1–10 Long Rest Resource Behavior &amp; Pencil Action Weights:</strong> Tune each hero from 1 (cantrips &amp; steel) to 10 (burn slots &amp; skills), keep Aggressive/Balanced/Protective quick-picks separate, or click the <code>✎</code> pencil to customize exact action weights. Removed redundant off-hand frequency bubbles.</li>
+            <li><strong>Live Main-Hand Weapon Switching &amp; Shield Off-Hands:</strong> Equipping a bow, crossbow, polearm, or heavy weapon now updates your sprite art, attack range, and AI standoff positioning (fixed Arcane Archer melee-charging with Longbows!). Shields now equip in the Off-Hand slot cleanly alongside 1H weapons.</li>
+            <li><strong>Conditional Act-Break &amp; Kill-Trigger Payoffs:</strong> Added 18 conditional-payoff weapons, shields &amp; relics triggered by interrupting enemy windups (<code>ACT BROKEN</code>), hitting weaknesses, or scoring elemental kills (such as double-hitting after a Lightning kill).</li>
+            <li><strong>Save Run &amp; Load Game:</strong> Automatic checkpoints plus manual Save buttons in the Top Bar and Pause Menu let you resume expeditions directly from the Title Screen.</li>
+            <li><strong>Shop Hover Full Character Sheets &amp; Identity Polish:</strong> Hover hero cards in Tavern, Outfitter, Draft &amp; Recruitment to inspect full stats and learned spells; drag character tabs/cards to reorder; rename anytime via the <code>✎</code> pencil; pixel portraits and classes now appear everywhere; reachable map nodes pulse visually; Act 1–3 Bosses reinforced for Phase 2!</li>
+          </ul>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+        <button type="button" id="pn-close" class="retro-btn parchment-btn">Close</button>
+      </div>
+    `;
+    card.querySelector('#pn-close')?.addEventListener('click', () => this.hidePatchNotes());
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) this.hidePatchNotes();
+    });
+    backdrop.appendChild(card);
+    this.root.appendChild(backdrop);
+    this.patchNotesModal = backdrop;
+  }
+
+  private hidePatchNotes(): void {
+    this.patchNotesModal?.remove();
+    this.patchNotesModal = null;
   }
 
   private showClassNamesModal(): void {
@@ -401,6 +468,14 @@ export class MainMenuScreen implements Screen {
       }
       return false;
     }
+    if (this.patchNotesModal) {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        this.hidePatchNotes();
+        return true;
+      }
+      return false;
+    }
     if (this.creditsModal) {
       if (e.key === 'Escape' || e.key === 'Enter') {
         e.preventDefault();
@@ -447,6 +522,7 @@ export class MainMenuScreen implements Screen {
 
   public exit(): void {
     this.hideCredits();
+    this.hidePatchNotes();
     this.hideClassNamesModal();
     this.root?.remove();
     this.root = null;

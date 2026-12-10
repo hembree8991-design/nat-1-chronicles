@@ -265,6 +265,25 @@ export class CombatLogUI {
       case 'UNIT_DIED':
         this.addEntry(`${ts}${ev.unitName} has been slain!`, 'danger');
         break;
+      case 'DIVINE_INTERVENTION':
+        this.addEntry(
+          `${ts}DIVINE INTERVENTION (${ev.patronName}): ${ev.miracleName} struck ${ev.enemiesHit} foes for ${ev.totalDamage} ${ev.damageType.toUpperCase()} & blessed ${ev.alliesBlessed} allies!`,
+          'inspire',
+        );
+        break;
+      case 'ACT_BROKEN':
+        this.addEntry(
+          `${ts}ACT BROKEN! ${ev.breakerName} shattered ${ev.targetName}'s ${ev.brokenAbilityName}!`,
+          'inspire',
+        );
+        break;
+      case 'WEAKNESS_SPOTTED':
+        this.addEntry(
+          `${ts}PERCEPTION (${ev.perceptionTotal} vs DC ${ev.dc}): ${ev.observerName} spotted ${ev.targetName}'s weakness (${ev.weaknesses.map((w) => w.toUpperCase()).join(', ')})!`,
+          'ai',
+          ['ai', 'rolls'],
+        );
+        break;
       case 'COMBAT_END':
         this.addEntry(
           `${ts}=== COMBAT ENDED: ${ev.result.toUpperCase()} in ${ev.duration.toFixed(1)}s ===`,

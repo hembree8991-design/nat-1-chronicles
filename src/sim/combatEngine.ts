@@ -1,4 +1,4 @@
-import type { BlessingId } from '../data/blessings.ts';
+import { getPatronDivineMiracle, type BlessingId, type PatronId } from '../data/blessings.ts';
 import { HERO_TEMPLATES } from '../data/classes.ts';
 import { ENCOUNTERS } from '../data/encounters.ts';
 import { ENEMY_TEMPLATES } from '../data/enemies.ts';
@@ -126,6 +126,7 @@ export class CombatEngine {
   private coldChilledUnits = new Set<string>();
   private valkurConduitUsed = new Set<string>();
   private timerSurgeLastTime = new Map<string, number>();
+  private dugmarenProcsThisFight = 0;
 
   constructor(
     encounterId: EncounterId,
@@ -256,6 +257,22 @@ export class CombatEngine {
           timeSlipUsed: false,
           firstStrikeSurgeUsed: false,
           bastionReflectUsedThisCycle: false,
+          customActionWeights: hu.customActionWeights ? { ...hu.customActionWeights } : null,
+          doubleHitOnKillTypes: hu.doubleHitOnKillTypes ? [...hu.doubleHitOnKillTypes] : undefined,
+          onEnemyActBrokenPayoffs: hu.onEnemyActBrokenPayoffs
+            ? hu.onEnemyActBrokenPayoffs.map((x) => ({ ...x }))
+            : undefined,
+          bonusVsActBroken: hu.bonusVsActBroken
+            ? hu.bonusVsActBroken.map((x) => ({ ...x }))
+            : undefined,
+          onWeaknessHitPayoffs: hu.onWeaknessHitPayoffs
+            ? hu.onWeaknessHitPayoffs.map((x) => ({ ...x }))
+            : undefined,
+          recognizedEnemyIds: [],
+          actBrokenUntil: 0,
+          actBrokenCount: 0,
+          advantageExposedUntil: 0,
+          berronarAdaptiveResistUsed: false,
         });
       }
     } else {
@@ -1229,6 +1246,325 @@ export class CombatEngine {
         }
       }
     }
+
+    // Perception Weakness Recognition & Finder's Branding at combat start
+    this.rollPerceptionWeaknessChecks();
+  }
+
+  private rollPerceptionWeaknessChecks(targetEnemies?: Unit[]): void {
+    const heroes = this.units.filter(
+      (u) => u.team === 'hero' && !u.isShadowDecoy && isConscious(u),
+    );
+    const enemies = (
+      targetEnemies ?? this.units.filter((u) => u.team === 'enemy' && isConscious(u))
+    ).filter((e) => e.team === 'enemy' && isConscious(e));
+    if (heroes.length === 0 || enemies.length === 0) return;
+
+    // Gather party damage types for Finder's Weakness Anthem branding
+    const partyDamageTypes: DamageType[] = [];
+    for (const h of heroes) {
+      for (const ab of h.abilities) {
+        if (ab.damageType && !partyDamageTypes.includes(ab.damageType)) {
+          partyDamageTypes.push(ab.damageType);
+        }
+      }
+      if (h.extraWeaponDmgType && !partyDamageTypes.includes(h.extraWeaponDmgType)) {
+        partyDamageTypes.push(h.extraWeaponDmgType);
+      }
+    }
+
+    if (this.hasBlessing('finder_weakness_anthem')) {
+      for (const enemy of enemies) {
+        const hasNatural = Boolean(enemy.vulnerabilities && enemy.vulnerabilities.length > 0);
+        if (!hasNatural && !enemy.brandedWeakness) {
+          const fallbackOrder: DamageType[] = [
+            ...partyDamageTypes,
+            'radiant',
+            'fire',
+            'lightning',
+            'cold',
+            'slashing',
+            'piercing',
+          ];
+          const chosen =
+            fallbackOrder.find(
+              (dt) => !enemy.immunities?.includes(dt) && !enemy.resistances?.includes(dt),
+            ) ?? 'radiant';
+          enemy.brandedWeakness = chosen;
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: enemy.id,
+            team: enemy.team,
+            text: `WEAKNESS BRANDED: ${chosen.toUpperCase()}!`,
+            style: 'gold',
+          });
+        }
+      }
+    }
+
+    const announcedEnemies = new Set<string>();
+    for (const enemy of enemies) {
+      const weakSet = new Set<DamageType>();
+      for (const v of enemy.vulnerabilities ?? []) weakSet.add(v);
+      if (enemy.brandedWeakness) weakSet.add(enemy.brandedWeakness);
+      if (enemy.enemyTraits?.includes('regenerator')) {
+        weakSet.add('fire');
+        weakSet.add('acid');
+        weakSet.add('radiant');
+      }
+      if (enemy.enemyTraits?.includes('undead_fortitude')) {
+        weakSet.add('radiant');
+      }
+      const weaknesses = Array.from(weakSet);
+      const dc = enemy.isBoss ? 14 : 11;
+
+      for (const hero of heroes) {
+        if (hero.recognizedEnemyIds?.includes(enemy.id)) continue;
+        const percBonus =
+          mod(hero.stats.wis) +
+          (hero.skills?.includes('perception') ? hero.prof : 0) +
+          (hero.expertise?.includes('perception') ? hero.prof : 0) +
+          (this.hasBlessing('solonor_hunters_quarry') ? 3 : 0) +
+          (this.hasBlessing('finder_weakness_anthem') ? 2 : 0);
+        const passiveTotal = 10 + percBonus;
+        const activeTotal = this.rng.d(20) + percBonus;
+        const perceptionTotal = passiveTotal >= dc ? passiveTotal : activeTotal;
+        if (perceptionTotal >= dc) {
+          if (!hero.recognizedEnemyIds) hero.recognizedEnemyIds = [];
+          hero.recognizedEnemyIds.push(enemy.id);
+          if (weaknesses.length > 0) {
+            this.events.push({
+              t: this.time,
+              type: 'WEAKNESS_SPOTTED',
+              observerId: hero.id,
+              observerName: hero.name,
+              targetId: enemy.id,
+              targetName: enemy.name,
+              weaknesses,
+              perceptionTotal,
+              dc,
+            });
+            if (!announcedEnemies.has(enemy.id)) {
+              announcedEnemies.add(enemy.id);
+              this.events.push({
+                t: this.time,
+                type: 'CALLOUT',
+                unitId: enemy.id,
+                team: enemy.team,
+                text: `WEAKNESS SPOTTED (${weaknesses[0].toUpperCase()})!`,
+                style: 'gold',
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private hasHeroBlessingAdvantage(attacker: Unit, target: Unit, isRanged = false): boolean {
+    if (attacker.team !== 'hero' || target.team !== 'enemy') return false;
+    if ((target.advantageExposedUntil ?? 0) > this.time) return true;
+    if ((target.actBrokenUntil ?? 0) > this.time) return true;
+    if (this.hasBlessing('shaundakul_flanking_gale')) {
+      if (!isRanged && hasAllyWithinEdgeOf(attacker, target, this.units, 10)) return true;
+      if (
+        isRanged &&
+        !this.units.some(
+          (e) => e.team === 'enemy' && isConscious(e) && edgeDistance(attacker, e) <= 10,
+        )
+      ) {
+        return true;
+      }
+    }
+    if (
+      this.hasBlessing('solonor_hunters_quarry') &&
+      attacker.recognizedEnemyIds?.includes(target.id) &&
+      (target.hp < target.maxHp || hasStatus(target, 'marked'))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private tryBreakEnemyAction(breaker: Unit, target: Unit, forceBreak = false): boolean {
+    if (breaker.team !== 'hero' || target.team !== 'enemy' || !isConscious(target)) return false;
+    const canBreak =
+      forceBreak ||
+      target.state === 'casting' ||
+      target.pendingAction !== null ||
+      target.timer >= 0.65;
+    if (!canBreak) return false;
+
+    const pendingAb = target.pendingAction
+      ? target.abilities.find((a) => a.id === target.pendingAction!.abilityId)
+      : undefined;
+    const brokenAbilityName = pendingAb?.name ?? 'Action Windup';
+
+    target.pendingAction = null;
+    target.windupRemaining = 0;
+    target.windupDuration = 0;
+    if (target.state === 'casting') target.state = 'idle';
+    target.timer = Math.max(0, target.timer - 0.45);
+    target.actBrokenUntil = this.time + 6;
+    target.actBrokenCount = (target.actBrokenCount ?? 0) + 1;
+    target.advantageExposedUntil = Math.max(target.advantageExposedUntil ?? 0, this.time + 4);
+    this.telegraphs = this.telegraphs.filter((tg) => tg.ownerId !== target.id);
+
+    this.events.push({
+      t: this.time,
+      type: 'ACT_BROKEN',
+      breakerId: breaker.id,
+      breakerName: breaker.name,
+      targetId: target.id,
+      targetName: target.name,
+      brokenAbilityName,
+    });
+    this.events.push({
+      t: this.time,
+      type: 'CALLOUT',
+      unitId: target.id,
+      team: target.team,
+      text: 'ACT BROKEN!',
+      style: 'gold',
+    });
+
+    for (const h of this.units) {
+      if (h.team !== 'hero' || h.isShadowDecoy || !isConscious(h) || !h.onEnemyActBrokenPayoffs?.length) {
+        continue;
+      }
+      for (const payoff of h.onEnemyActBrokenPayoffs) {
+        if (payoff.bonusDice && isConscious(target)) {
+          const dmg = this.rng.roll(payoff.bonusDice).total;
+          this.applyDamage(
+            h,
+            target,
+            dmg,
+            payoff.damageType ?? 'thunder',
+            false,
+            'Act-Break Payoff',
+            true,
+          );
+        }
+        if (payoff.timerSurgePct && payoff.timerSurgePct > 0) {
+          h.timer = Math.min(0.98, h.timer + payoff.timerSurgePct);
+        }
+        if (payoff.healSelf && payoff.healSelf > 0) {
+          this.applyHealing(h, h, payoff.healSelf, 'Act-Break Payoff');
+        }
+        if (payoff.tempHpAllies && payoff.tempHpAllies > 0) {
+          for (const ally of this.units) {
+            if (ally.team === 'hero' && !ally.isShadowDecoy && isConscious(ally)) {
+              this.grantTempHp(ally, payoff.tempHpAllies, true);
+            }
+          }
+        }
+        if (payoff.goldBounty && payoff.goldBounty > 0) {
+          this.combatBonusGold += payoff.goldBounty;
+        }
+      }
+    }
+    return true;
+  }
+
+  public triggerDivineIntervention(patronId?: PatronId | null): boolean {
+    if (this.phase !== 'combat') return false;
+    const heroes = this.units.filter((u) => u.team === 'hero' && !u.isShadowDecoy);
+    const leadHero = heroes.find((u) => isConscious(u)) ?? heroes[0];
+    if (!leadHero) return false;
+
+    const miracle = getPatronDivineMiracle(patronId, this.blessings);
+    const baseDmg =
+      this.endlessWave > 0
+        ? 105 + this.endlessWave * 12
+        : this.actNumber === 3
+          ? 105
+          : this.actNumber === 2
+            ? 64
+            : 36;
+
+    const enemies = this.units.filter((u) => u.team === 'enemy' && u.state !== 'dead');
+    let totalDamage = 0;
+    let enemiesHit = 0;
+
+    for (const enemy of enemies) {
+      this.tryBreakEnemyAction(leadHero, enemy, true);
+      let dmg: number;
+      if (enemy.isBoss) {
+        dmg = Math.max(12, Math.min(Math.round(enemy.maxHp * 0.32), Math.round(baseDmg * 1.35)));
+      } else if (enemy.maxHp > baseDmg * 1.45) {
+        dmg = Math.max(14, Math.min(Math.round(enemy.maxHp * 0.45), Math.round(baseDmg * 1.25)));
+      } else {
+        dmg = Math.max(baseDmg, Math.ceil(enemy.maxHp * 0.95));
+      }
+      const hpBefore = enemy.hp;
+      this.applyDamage(
+        leadHero,
+        enemy,
+        dmg,
+        miracle.damageType,
+        true,
+        miracle.miracleName,
+        true,
+      );
+      totalDamage += Math.max(0, hpBefore - enemy.hp);
+      enemiesHit++;
+      if (isConscious(enemy)) {
+        this.addStatus(enemy, miracle.enemyStatus, leadHero.id, miracle.enemyStatusSec);
+      }
+    }
+
+    let alliesBlessed = 0;
+    for (const hero of heroes) {
+      if (hero.state === 'dead') continue;
+      const healAmt = Math.max(8, Math.ceil(hero.maxHp * 0.3));
+      this.applyHealing(leadHero, hero, healAmt, miracle.miracleName);
+      this.grantTempHp(hero, 12, true);
+      hero.timer = Math.min(0.98, hero.timer + 0.65);
+      if (miracle.refundsSlotAndCharge) {
+        for (const lvl of [1, 2, 3, 4, 5, 6] as const) {
+          const pool = hero.slots[lvl];
+          if (pool && pool.cur < pool.max) {
+            pool.cur += 1;
+            break;
+          }
+        }
+        if (hero.classCharges) {
+          const pools = Object.values(hero.classCharges);
+          const shortPool = pools.find((p) => p.restType === 'short' && p.cur < p.max);
+          const anyPool = shortPool ?? pools.find((p) => p.cur < p.max);
+          if (anyPool) anyPool.cur += 1;
+        }
+      }
+      alliesBlessed++;
+    }
+
+    if (miracle.bonusGold > 0) {
+      this.combatBonusGold += miracle.bonusGold;
+    }
+
+    this.events.push({
+      t: this.time,
+      type: 'DIVINE_INTERVENTION',
+      patronName: miracle.patronName,
+      miracleName: miracle.miracleName,
+      damageType: miracle.damageType,
+      totalDamage,
+      enemiesHit,
+      alliesBlessed,
+    });
+    this.events.push({
+      t: this.time,
+      type: 'CALLOUT',
+      unitId: leadHero.id,
+      team: 'hero',
+      text: `${miracle.miracleName.toUpperCase()}!`,
+      style: 'gold',
+      isBanner: true,
+    });
+
+    this.checkCombatEnd();
+    return true;
   }
 
   public drainEvents(): SimEvent[] {
@@ -1712,6 +2048,15 @@ export class CombatEngine {
       kind,
       sourceId,
     });
+    if (
+      unit.team === 'enemy' &&
+      (kind === 'stunned' || kind === 'prone' || kind === 'banished')
+    ) {
+      const src = this.units.find((u) => u.id === sourceId && u.team === 'hero');
+      if (src) {
+        this.tryBreakEnemyAction(src, unit, false);
+      }
+    }
     return id;
   }
 
@@ -2070,6 +2415,7 @@ export class CombatEngine {
       if (counterer) {
         counterer.reactionAvailable = false;
         counterer.slots[3].cur -= 1;
+        this.tryBreakEnemyAction(counterer, unit, true);
         unit.pendingAction = null;
         unit.state = 'idle';
         unit.timer = 0;
@@ -2666,6 +3012,7 @@ export class CombatEngine {
     targetId?: string,
     point?: Vec2,
     powerMult = 1.0,
+    isEchoHit = false,
   ): void {
     const agonyBonus =
       (unit.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (unit.agonyStacks ?? 0) : 0) +
@@ -2759,6 +3106,7 @@ export class CombatEngine {
       case 'counterspell': {
         const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
         if (!tgt) return;
+        this.tryBreakEnemyAction(unit, tgt, true);
         if (tgt.state === 'casting') {
           tgt.pendingAction = null;
           tgt.windupRemaining = 0;
@@ -2794,6 +3142,7 @@ export class CombatEngine {
           ab.isRanged,
           spellCritMin,
           this.units,
+          this.hasHeroBlessingAdvantage(unit, tgt, ab.isRanged),
         );
         if (sharAmbush) {
           unit.statuses = unit.statuses.filter((s) => s.kind !== 'invisible');
@@ -2804,12 +3153,28 @@ export class CombatEngine {
         }
         this.emitAttackEvent(unit, tgt, ab.name, atk);
         if (atk.result === 'hit' || atk.result === 'crit') {
+          const isActBrokenTarget = (tgt.actBrokenUntil ?? 0) > this.time;
+          const actBrokenAutoCrit =
+            isActBrokenTarget && Boolean(unit.bonusVsActBroken?.some((b) => b.autoCrit));
+          const isSpellCrit =
+            (atk.result === 'crit' || actBrokenAutoCrit) && !tgt.critImmune;
           const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
-          const raw = this.rng.roll(ab.damageDice ?? '1d10', atk.result === 'crit').total + arcaneBonus;
+          const raw = this.rng.roll(ab.damageDice ?? '1d10', isSpellCrit).total + arcaneBonus;
           const dmg = Math.max(1, Math.round(raw * totalMult));
-          this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'force', atk.result === 'crit', ab.name);
+          this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'force', isSpellCrit, ab.name);
+          if (isActBrokenTarget && unit.bonusVsActBroken?.length && isConscious(tgt)) {
+            for (const b of unit.bonusVsActBroken) {
+              const bDmg = this.rng.roll(b.extraDice, isSpellCrit).total;
+              if (bDmg > 0 && isConscious(tgt)) {
+                this.applyDamage(unit, tgt, bDmg, b.damageType, isSpellCrit, 'Act-Break Punish', true);
+              }
+            }
+          }
           if (unit.team === 'hero') {
-            this.applyHeroOnHitPatronProcs(unit, tgt, atk.result === 'crit', true);
+            this.applyHeroOnHitPatronProcs(unit, tgt, isSpellCrit, true);
+            if (isConscious(tgt) && (ab.id === 'shocking_grasp' || (ab.knockbackFt && ab.knockbackFt > 0))) {
+              this.tryBreakEnemyAction(unit, tgt, ab.id === 'shocking_grasp');
+            }
           }
           if (ab.statusEffect && isConscious(tgt)) {
             this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
@@ -2841,6 +3206,14 @@ export class CombatEngine {
             const dmg = Math.max(1, Math.round(this.rng.roll(ab.damageDice).total * totalMult));
             this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'psychic', false, ab.name);
           }
+          if (ab.knockbackFt && ab.knockbackFt > 0 && isConscious(tgt)) {
+            const dx = tgt.pos.x - unit.pos.x;
+            const dy = tgt.pos.y - unit.pos.y;
+            const len = Math.hypot(dx, dy) || 1;
+            tgt.pos.x = clamp(tgt.pos.x + (dx / len) * ab.knockbackFt, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            tgt.pos.y = clamp(tgt.pos.y + (dy / len) * ab.knockbackFt, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+            this.tryBreakEnemyAction(unit, tgt, false);
+          }
           if (ab.statusEffect && isConscious(tgt)) {
             const eid = this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 8, ab.concentration ? ab.id : undefined);
             if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
@@ -2870,8 +3243,18 @@ export class CombatEngine {
               const dmg = evaded ? 0 : save.success ? Math.floor(baseDmg / 2) : baseDmg;
               if (dmg > 0) this.applyDamage(unit, u, dmg, ab.damageType ?? 'force', false, ab.name);
             }
-            if (!save.success && ab.statusEffect && isConscious(u)) {
-              this.addStatus(u, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
+            if (!save.success && isConscious(u)) {
+              if (ab.knockbackFt && ab.knockbackFt > 0) {
+                const dx = u.pos.x - unit.pos.x;
+                const dy = u.pos.y - unit.pos.y;
+                const len = Math.hypot(dx, dy) || 1;
+                u.pos.x = clamp(u.pos.x + (dx / len) * ab.knockbackFt, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+                u.pos.y = clamp(u.pos.y + (dy / len) * ab.knockbackFt, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+                this.tryBreakEnemyAction(unit, u, false);
+              }
+              if (ab.statusEffect && isConscious(u)) {
+                this.addStatus(u, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
+              }
             }
           }
         }
@@ -3059,13 +3442,26 @@ export class CombatEngine {
           true,
           20,
           this.units,
+          this.hasHeroBlessingAdvantage(unit, tgt, true),
         );
         this.emitAttackEvent(unit, tgt, ab.name, atk);
         if (atk.result === 'hit' || atk.result === 'crit') {
+          const isActBrokenTarget = (tgt.actBrokenUntil ?? 0) > this.time;
+          const actBrokenAutoCrit =
+            isActBrokenTarget && Boolean(unit.bonusVsActBroken?.some((b) => b.autoCrit));
+          const isCrit = (atk.result === 'crit' || actBrokenAutoCrit) && !tgt.critImmune;
           const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
           const dmg =
-            this.rng.roll(ab.damageDice ?? '1d10', atk.result === 'crit').total + arcaneBonus;
-          this.applyDamage(unit, tgt, dmg, 'fire', atk.result === 'crit', ab.name);
+            this.rng.roll(ab.damageDice ?? '1d10', isCrit).total + arcaneBonus;
+          this.applyDamage(unit, tgt, dmg, 'fire', isCrit, ab.name);
+          if (isActBrokenTarget && unit.bonusVsActBroken?.length && isConscious(tgt)) {
+            for (const b of unit.bonusVsActBroken) {
+              const bDmg = this.rng.roll(b.extraDice, isCrit).total;
+              if (bDmg > 0 && isConscious(tgt)) {
+                this.applyDamage(unit, tgt, bDmg, b.damageType, isCrit, 'Act-Break Punish', true);
+              }
+            }
+          }
         }
         break;
       }
@@ -3351,6 +3747,48 @@ export class CombatEngine {
         break;
       }
     }
+
+    // Double-Hit / Double-Cast Payoff on offensive spells (e.g., Stormwake Conduit Signet / Ledger of Twice-Reaped)
+    if (
+      !isEchoHit &&
+      unit.team === 'hero' &&
+      isConscious(unit) &&
+      unit.doubleHitOnKillTypes?.length &&
+      (ab.effect === 'spell_attack' ||
+        ab.effect === 'fire_bolt' ||
+        ab.effect === 'magic_missile' ||
+        ab.effect === 'spell_save' ||
+        ab.effect === 'aoe_save' ||
+        ab.effect === 'aoe_save_enemies_only' ||
+        ab.effect === 'fireball')
+    ) {
+      const triggeredDt = unit.doubleHitOnKillTypes.find(
+        (dt) => (this.partyDamageTypeKills[dt] ?? 0) > 0,
+      );
+      if (triggeredDt) {
+        let nextTargetId = targetId;
+        if (targetId && !point) {
+          const orig = this.units.find((u) => u.id === targetId && isConscious(u));
+          if (!orig) {
+            const fallback = this.units
+              .filter((u) => u.team === 'enemy' && isConscious(u) && edgeDistance(unit, u) <= ab.rangeFt)
+              .sort((a, b) => edgeDistance(unit, a) - edgeDistance(unit, b))[0];
+            nextTargetId = fallback?.id;
+          }
+        }
+        if (nextTargetId || point) {
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: unit.id,
+            team: unit.team,
+            text: `${triggeredDt.toUpperCase()} DOUBLE CAST!`,
+            style: 'gold',
+          });
+          this.resolveAbilityEffect(unit, ab, nextTargetId, point, powerMult, true);
+        }
+      }
+    }
   }
 
   private resolveSpiritualWeaponAttack(caster: Unit, cand: CandidateAction): void {
@@ -3375,6 +3813,7 @@ export class CombatEngine {
     ab: AbilityDef,
     target: Unit,
     isHasteExtra: boolean,
+    isEchoHit = false,
   ): void {
     if (!isConscious(target)) return;
     attacker.facing = Math.atan2(target.pos.y - attacker.pos.y, target.pos.x - attacker.pos.x);
@@ -3385,7 +3824,12 @@ export class CombatEngine {
         type: 'PROJECTILE',
         from: { ...attacker.pos },
         to: { ...target.pos },
-        kind: attacker.visualKind === 'rogue' ? 'dagger' : 'arrow',
+        kind:
+          attacker.weaponVisual === 'bow' || attacker.weaponVisual === 'crossbow'
+            ? 'arrow'
+            : attacker.visualKind === 'rogue'
+              ? 'dagger'
+              : 'arrow',
         targetId: target.id,
       });
     }
@@ -3478,6 +3922,7 @@ export class CombatEngine {
       ab.isRanged,
       effCritMin,
       this.units,
+      this.hasHeroBlessingAdvantage(attacker, target, ab.isRanged),
     );
 
     // Tharizdun's Inverted d20: BOTH sides Crit on 1-2 and Auto-Miss on 19-20!
@@ -3533,6 +3978,7 @@ export class CombatEngine {
         ab.isRanged,
         effCritMin,
         this.units,
+        this.hasHeroBlessingAdvantage(attacker, target, ab.isRanged),
       );
     }
 
@@ -3640,7 +4086,10 @@ export class CombatEngine {
     }
 
     if (atk.result === 'hit' || atk.result === 'crit') {
-      const isCrit = atk.result === 'crit' && !target.critImmune;
+      const isActBrokenTarget = (target.actBrokenUntil ?? 0) > this.time;
+      const actBrokenAutoCrit =
+        isActBrokenTarget && Boolean(attacker.bonusVsActBroken?.some((b) => b.autoCrit));
+      const isCrit = (atk.result === 'crit' || actBrokenAutoCrit) && !target.critImmune;
       let dmg = this.rng.roll(ab.damageDice ?? '1d6', isCrit).total + oilBonus;
       if (isCrit && attacker.critExtraDice) {
         dmg += this.rng.roll(attacker.critExtraDice).total;
@@ -3815,6 +4264,23 @@ export class CombatEngine {
         isCrit,
         extraNote || ab.name,
       );
+
+      if (isActBrokenTarget && attacker.bonusVsActBroken?.length && isConscious(target)) {
+        for (const b of attacker.bonusVsActBroken) {
+          const bDmg = this.rng.roll(b.extraDice, isCrit).total;
+          if (bDmg > 0 && isConscious(target)) {
+            this.applyDamage(
+              attacker,
+              target,
+              bDmg,
+              b.damageType,
+              isCrit,
+              'Act-Break Punish',
+              true,
+            );
+          }
+        }
+      }
 
       // Act 2 Boss (Ossuary Dread-Lord): Soulreaver drains 30% life into Boss!
       if (attacker.bossKind === 'dreadlord' && isConscious(attacker) && dmg > 0) {
@@ -4024,6 +4490,42 @@ export class CombatEngine {
             text: 'PRONE!',
             style: 'danger',
           });
+        }
+      }
+    }
+
+    // Conditional Double-Hit Payoff (e.g. Stormsurge Longbow / Tempest-Echo Longsword: hits twice after matching kill)
+    if (
+      !isEchoHit &&
+      !isHasteExtra &&
+      attacker.team === 'hero' &&
+      isConscious(attacker) &&
+      attacker.doubleHitOnKillTypes?.length
+    ) {
+      const triggeredDt = attacker.doubleHitOnKillTypes.find(
+        (dt) => (this.partyDamageTypeKills[dt] ?? 0) > 0,
+      );
+      if (triggeredDt) {
+        const echoTarget = isConscious(target)
+          ? target
+          : this.units
+              .filter(
+                (u) =>
+                  u.team === 'enemy' &&
+                  isConscious(u) &&
+                  edgeDistance(attacker, u) <= Math.max(ab.rangeFt, ab.reachFt),
+              )
+              .sort((a, b) => edgeDistance(attacker, a) - edgeDistance(attacker, b))[0];
+        if (echoTarget) {
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: attacker.id,
+            team: attacker.team,
+            text: `${triggeredDt.toUpperCase()} DOUBLE HIT!`,
+            style: 'gold',
+          });
+          this.resolveWeaponAttack(attacker, ab, echoTarget, true, true);
         }
       }
     }
@@ -4329,6 +4831,28 @@ export class CombatEngine {
       target.regenSuppressedUntil = this.time + 7;
     }
 
+    // Berronar's Hearthstone Ward: 1st hit each hero suffers permanently grants Resistance to that damage type for the battle!
+    if (
+      target.team === 'hero' &&
+      !target.isShadowDecoy &&
+      amount > 0 &&
+      !target.immunities?.includes(damageType) &&
+      !target.resistances?.includes(damageType) &&
+      !target.berronarAdaptiveResistUsed &&
+      this.hasBlessing('berronar_hearthstone_ward')
+    ) {
+      target.berronarAdaptiveResistUsed = true;
+      target.resistances = [...(target.resistances ?? []), damageType];
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: target.id,
+        team: target.team,
+        text: `BERRONAR WARD: ${damageType.toUpperCase()}!`,
+        style: 'gold',
+      });
+    }
+
     // 12-Damage-Type Immunity / Resistance / Vulnerability Matrix
     const ignoresRes = false;
     if (target.immunities?.includes(damageType)) {
@@ -4341,7 +4865,10 @@ export class CombatEngine {
       ) {
         amount = Math.floor(amount / 2);
       }
-      if (amount > 0 && target.vulnerabilities?.includes(damageType)) {
+      if (
+        amount > 0 &&
+        (target.vulnerabilities?.includes(damageType) || target.brandedWeakness === damageType)
+      ) {
         amount = amount * 2;
       }
       if (amount > 0 && isPhysical && target.feats?.includes('Heavy Armor Master')) {
@@ -4778,6 +5305,109 @@ export class CombatEngine {
             }
           }
         }
+
+        // E. Heavy Hit Interrupt (Act Break)
+        if (
+          target.hp > 0 &&
+          amount >= Math.max(10, Math.round(target.maxHp * 0.22)) &&
+          (target.state === 'casting' || target.timer >= 0.65)
+        ) {
+          this.tryBreakEnemyAction(source, target, false);
+        }
+
+        // F. Dugmaren's Eureka Codex: vs Stunned, Prone, or Act-Broken foes (up to 5x/fight)
+        if (
+          this.hasBlessing('dugmaren_eureka_codex') &&
+          this.dugmarenProcsThisFight < 5 &&
+          isConscious(source) &&
+          (hasStatus(target, 'stunned') ||
+            hasStatus(target, 'prone') ||
+            (target.actBrokenUntil ?? 0) > this.time)
+        ) {
+          this.dugmarenProcsThisFight += 1;
+          source.timer = Math.min(0.98, source.timer + 0.2);
+          if (target.hp > 0) {
+            this.applyDamage(
+              source,
+              target,
+              this.rng.roll('2d6').total,
+              'psychic',
+              false,
+              "Dugmaren's Eureka",
+              true,
+            );
+          }
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: source.id,
+            team: 'hero',
+            text: 'EUREKA!',
+            style: 'gold',
+          });
+        }
+
+        // G. Solonor's Hunter's Quarry: Crits expose Advantage on target for 6s
+        if (isCrit && target.hp > 0 && this.hasBlessing('solonor_hunters_quarry')) {
+          target.advantageExposedUntil = Math.max(target.advantageExposedUntil ?? 0, this.time + 6);
+        }
+
+        // H. Exploited Weakness Payoffs (Vulnerabilities, Finder's Brand, Regenerator, Undead Fortitude)
+        const isWeaknessHit = Boolean(
+          target.vulnerabilities?.includes(damageType) ||
+            target.brandedWeakness === damageType ||
+            (target.enemyTraits?.includes('regenerator') &&
+              (damageType === 'fire' || damageType === 'acid' || damageType === 'radiant')) ||
+            (target.enemyTraits?.includes('undead_fortitude') && damageType === 'radiant'),
+        );
+        if (isWeaknessHit) {
+          if (this.hasBlessing('finder_weakness_anthem') && isConscious(source)) {
+            const fKey = `finder_surge_${source.id}`;
+            if (this.timerSurgeLastTime.get(fKey) !== this.time) {
+              this.timerSurgeLastTime.set(fKey, this.time);
+              source.timer = Math.min(0.98, source.timer + 0.2);
+            }
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: target.id,
+              team: target.team,
+              text: 'WEAKNESS EXPLOITED!',
+              style: 'gold',
+            });
+          }
+          if (this.hasBlessing('solonor_hunters_quarry')) {
+            target.advantageExposedUntil = Math.max(target.advantageExposedUntil ?? 0, this.time + 6);
+          }
+          if (source.onWeaknessHitPayoffs?.length) {
+            for (const payoff of source.onWeaknessHitPayoffs) {
+              if (payoff.extraDice && isConscious(target)) {
+                const wDmg = this.rng.roll(payoff.extraDice).total;
+                if (wDmg > 0) {
+                  this.applyDamage(
+                    source,
+                    target,
+                    wDmg,
+                    payoff.damageType ?? damageType,
+                    false,
+                    'Weakness Payoff',
+                    true,
+                  );
+                }
+              }
+              if (payoff.timerSurgePct && payoff.timerSurgePct > 0 && isConscious(source)) {
+                const wKey = `weak_surge_${source.id}`;
+                if (this.timerSurgeLastTime.get(wKey) !== this.time) {
+                  this.timerSurgeLastTime.set(wKey, this.time);
+                  source.timer = Math.min(0.98, source.timer + payoff.timerSurgePct);
+                }
+              }
+              if (payoff.applyStatus && isConscious(target)) {
+                this.addStatus(target, payoff.applyStatus, source.id, 6);
+              }
+            }
+          }
+        }
       }
     }
 
@@ -4991,32 +5621,73 @@ export class CombatEngine {
       let bannerText = 'WAR-CHIEF ENTERS BLOOD-FRENZY!';
       if (target.bossKind === 'dreadlord') {
         bannerText = 'PHYLACTERY UNBOUND!';
-        this.grantTempHp(target, 25, true);
+        this.grantTempHp(target, 45, true);
         // Dread wave across heroes
         for (const h of this.units) {
           if (h.team === 'hero' && isConscious(h)) {
-            const save = rollSave(this.rng, h, 'wis', 14);
+            const save = rollSave(this.rng, h, 'wis', 15);
             if (!save.success) this.addStatus(h, 'frightened', target.id, 4);
           }
+        }
+        const minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        if (minionsAlive < 3) {
+          this.spawnBossMinion(
+            'skeleton_guard',
+            {
+              x: clamp(target.pos.x + 6, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Phylactery Guard',
+          );
         }
       } else if (target.bossKind === 'archwarlord') {
         bannerText = 'CATACLYSM ASCENDANT!';
         target.statuses = target.statuses.filter(
           (s) => s.kind !== 'poisoned' && s.kind !== 'restrained' && s.kind !== 'prone' && s.kind !== 'frightened',
         );
-        this.grantTempHp(target, 35, true);
+        this.grantTempHp(target, 70, true);
         target.legendary.actionPeriod = Math.max(6, target.legendary.actionPeriod * 0.8);
         for (const h of this.units) {
-          if (h.team === 'hero' && isConscious(h) && dist(target.pos, h.pos) <= 16) {
-            this.applyDamage(target, h, this.rng.d(8) + 2, 'fire', false, 'Cataclysm Ignition');
+          if (h.team === 'hero' && isConscious(h) && dist(target.pos, h.pos) <= 18) {
+            this.applyDamage(target, h, this.rng.roll('2d8+4').total, 'fire', false, 'Cataclysm Ignition');
             if (isConscious(h)) this.addStatus(h, 'burning', target.id, 6);
           }
         }
+        const minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        if (minionsAlive < 3) {
+          this.spawnBossMinion(
+            'hellhound_alpha',
+            {
+              x: clamp(target.pos.x - 6, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y - 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Cataclysm Hound',
+          );
+        }
       } else {
-        // Act 1 Bugbear War-Chief: summons a flanking wolf if fewer than 2 wolves alive!
-        const wolvesAlive = this.units.filter((u) => u.team === 'enemy' && u.visualKind === 'dire_wolf' && isConscious(u)).length;
-        if (wolvesAlive < 2) {
-          this.spawnBossMinion('dire_wolf', { x: clamp(target.pos.x - 4, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX), y: clamp(target.pos.y + 10, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) }, 'Blood-Frenzy Wolf');
+        // Act 1 Bugbear War-Chief: +30 Temp HP, surges all alive enemies (+25%), & summons flanking wolves up to 2!
+        this.grantTempHp(target, 30, true);
+        for (const e of this.units) {
+          if (e.team === 'enemy' && e.id !== target.id && isConscious(e)) {
+            e.timer = Math.min(0.98, e.timer + 0.25);
+          }
+        }
+        const wolvesAlive = this.units.filter(
+          (u) => u.team === 'enemy' && u.visualKind === 'dire_wolf' && isConscious(u),
+        ).length;
+        for (let w = wolvesAlive; w < 2; w++) {
+          this.spawnBossMinion(
+            'dire_wolf',
+            {
+              x: clamp(target.pos.x - 4, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + (w === 0 ? 10 : -10), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Blood-Frenzy Wolf',
+          );
         }
       }
 
@@ -5366,6 +6037,7 @@ export class CombatEngine {
                 { tplId: 'kobold_skirmisher', y: 14 },
               ];
 
+    const spawned: Unit[] = [];
     for (const sp of pool) {
       const tpl = ENEMY_TEMPLATES[sp.tplId];
       const dexMod = mod(tpl.stats.dex);
@@ -5378,7 +6050,7 @@ export class CombatEngine {
         saveDc:
           a.saveDc !== undefined ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod) : undefined,
       }));
-      this.units.push({
+      const reinfUnit: Unit = {
         id: uid(`reinf_${tpl.templateId}`),
         name: `${tpl.name} (Reinforcement)`,
         displayTitle: tpl.displayTitle,
@@ -5432,7 +6104,14 @@ export class CombatEngine {
         spellSaveDc:
           tpl.spellSaveDc !== undefined ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod) : undefined,
         arcaneBacklashAura: tpl.arcaneBacklashAura,
-      });
+        resistances: tpl.resistances ? [...tpl.resistances] : undefined,
+        immunities: tpl.immunities ? [...tpl.immunities] : undefined,
+        vulnerabilities: tpl.vulnerabilities ? [...tpl.vulnerabilities] : undefined,
+        enemyTraits: tpl.enemyTraits ? [...tpl.enemyTraits] : undefined,
+        tacticalNote: tpl.tacticalNote,
+      };
+      this.units.push(reinfUnit);
+      spawned.push(reinfUnit);
     }
 
     this.events.push({
@@ -5442,6 +6121,7 @@ export class CombatEngine {
       style: 'danger',
       isBanner: true,
     });
+    this.rollPerceptionWeaknessChecks(spawned);
   }
 
   private applyHealing(source: Unit, target: Unit, amount: number, spellName: string): void {
@@ -5675,7 +6355,7 @@ export class CombatEngine {
     const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6) * dc.enemyTimerPeriodMult;
     const scaledMaxHp = Math.max(8, Math.round(tpl.maxHp * dc.enemyHpMult * 0.7));
     const idx = this.units.length;
-    this.units.push({
+    const minion: Unit = {
       id: `enemy_${idx}_${tpl.templateId}_summon`,
       name: label,
       displayTitle: tpl.displayTitle,
@@ -5725,7 +6405,9 @@ export class CombatEngine {
       vulnerabilities: tpl.vulnerabilities ? [...tpl.vulnerabilities] : undefined,
       enemyTraits: tpl.enemyTraits ? [...tpl.enemyTraits] : undefined,
       tacticalNote: tpl.tacticalNote,
-    });
+    };
+    this.units.push(minion);
+    this.rollPerceptionWeaknessChecks([minion]);
   }
 
   private triggerBossLegendaryAction(boss: Unit): void {

@@ -728,6 +728,15 @@ export function resolveDungeonEventChoice(
       nodeId: run.activeNodeId,
     };
     effects.push(`Ambush Battle: ${spec.triggerEncounterId.replace(/_/g, ' ')}`);
+  } else if (run.blessings.includes('berronar_hearthstone_ward')) {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (!h.alive) continue;
+      h.baseMaxHp += 1;
+      const sh = computeEffectiveSheet(h, run.blessings);
+      h.maxHp = sh.maxHp;
+      h.currentHp = Math.min(h.maxHp, h.currentHp + Math.ceil(h.maxHp * 0.15));
+    }
+    effects.push("Berronar's Hearthstone Ward: Party healed +15% HP & +1 Max HP!");
   }
 
   return {

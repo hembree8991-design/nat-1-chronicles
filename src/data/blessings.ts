@@ -1,4 +1,4 @@
-import type { DamageType, RngLike } from '../sim/types.ts';
+import type { DamageType, RngLike, StatusKind } from '../sim/types.ts';
 
 export type PatronId =
   | 'tymora'
@@ -61,10 +61,19 @@ export type PatronId =
   // 3 New Sacrificial Dark-God Patrons (Milestone 8.4)
   | 'lolth'
   | 'gruumsh'
-  | 'auril';
+  | 'auril'
+  // 8 Good-Value Pantheon Patrons (Weaknesses, Advantage, Overworld Value & Divine Intercession)
+  | 'torm'
+  | 'labelas'
+  | 'finder'
+  | 'shaundakul'
+  | 'vergadain'
+  | 'solonor'
+  | 'berronar'
+  | 'dugmaren';
 
 export type BlessingId =
-  // Standard Rule-Bending Godly Boons (27)
+  // Standard Rule-Bending Godly Boons (35)
   | 'tymora_wild_reroll'
   | 'beshaba_loaded_dice'
   | 'oghma_forbidden_grimoire'
@@ -92,6 +101,14 @@ export type BlessingId =
   | 'chauntea_golden_harvest'
   | 'amaunator_solar_noon'
   | 'mielikki_forest_pack'
+  | 'torm_victors_vitality'
+  | 'labelas_eternal_intercession'
+  | 'finder_weakness_anthem'
+  | 'shaundakul_flanking_gale'
+  | 'vergadain_compound_coffer'
+  | 'solonor_hunters_quarry'
+  | 'berronar_hearthstone_ward'
+  | 'dugmaren_eureka_codex'
   // 13 Damage-Type Synergy Engine Starting Boons (1 per 5e Damage Type)
   | 'azuth_arcane_bounty'
   | 'akadi_first_thunder'
@@ -1057,6 +1074,134 @@ export const PATRON_PROFILES: Record<PatronId, PatronProfile> = {
       relicName: "Savras's Scepter of Sight",
       championName: "Savras's Mind-Seer",
       lore: 'Break their concentration, steal their tempo, foresee their ruin.',
+    },
+  },
+  torm: {
+    id: 'torm',
+    name: 'Torm, The True',
+    domain: 'VALOR & VITALITY',
+    sigil: '🛡',
+    accent: '#eab308',
+    sacrificial: false,
+    startingBoonId: 'torm_victors_vitality',
+    ascensionFlavor: {
+      wrathName: "Torm's Gauntlet of Conviction",
+      aegisName: "Torm's Unyielding Oathwall",
+      relicName: "Torm's Reliquary of Duty",
+      championName: "Torm's Truehearted Paragon",
+      lore: 'Every hard-fought victory tempers mortal flesh into living steel.',
+    },
+  },
+  labelas: {
+    id: 'labelas',
+    name: 'Labelas Enoreth, Lord of the Continuum',
+    domain: 'TIMELESS GRACE',
+    sigil: '⏳',
+    accent: '#38bdf8',
+    sacrificial: false,
+    startingBoonId: 'labelas_eternal_intercession',
+    ascensionFlavor: {
+      wrathName: "Labelas's Severed Hourglass",
+      aegisName: "Labelas's Eternal Aegis",
+      relicName: "Labelas's Chronos Reliquary",
+      championName: "Labelas's Timeless Warden",
+      lore: 'Time bends twice per Act when the Continuum’s eye favors your party.',
+    },
+  },
+  finder: {
+    id: 'finder',
+    name: 'Finder Wyvernspur, Nameless Bard',
+    domain: 'WEAKNESS LORE',
+    sigil: '👁',
+    accent: '#a855f7',
+    sacrificial: false,
+    startingBoonId: 'finder_weakness_anthem',
+    ascensionFlavor: {
+      wrathName: "Finder's Resonant Weakpoint",
+      aegisName: "Finder's Counter-Verse",
+      relicName: "Finder's Songbook Vault",
+      championName: "Finder's Keen-Eared Virtuoso",
+      lore: 'Every monster has a cracked scale if you know which note shatters it.',
+    },
+  },
+  shaundakul: {
+    id: 'shaundakul',
+    name: 'Shaundakul, Rider of the Winds',
+    domain: 'TAILWIND ADVANTAGE',
+    sigil: '༄',
+    accent: '#2dd4bf',
+    sacrificial: false,
+    startingBoonId: 'shaundakul_flanking_gale',
+    ascensionFlavor: {
+      wrathName: "Shaundakul's Hurricane Flank",
+      aegisName: "Shaundakul's Windcloak",
+      relicName: "Shaundakul's Wayfarer Cache",
+      championName: "Shaundakul's Horizon Strider",
+      lore: 'Strike with the wind at your back and two dice in your palm.',
+    },
+  },
+  vergadain: {
+    id: 'vergadain',
+    name: 'Vergadain, The Laughing Dwarf',
+    domain: 'COMPOUND FORTUNE',
+    sigil: '⚜',
+    accent: '#f59e0b',
+    sacrificial: false,
+    startingBoonId: 'vergadain_compound_coffer',
+    ascensionFlavor: {
+      wrathName: "Vergadain's Gilded Hammer",
+      aegisName: "Vergadain's Vaulted Plate",
+      relicName: "Vergadain's Compounding Ledger",
+      championName: "Vergadain's Merchant-Thane",
+      lore: 'Gold makes gold, and a full coffer buys victory before steel is drawn.',
+    },
+  },
+  solonor: {
+    id: 'solonor',
+    name: 'Solonor Thelandira, Keen-Eye',
+    domain: 'QUARRY ADVANTAGE',
+    sigil: '🏹',
+    accent: '#22c55e',
+    sacrificial: false,
+    startingBoonId: 'solonor_hunters_quarry',
+    ascensionFlavor: {
+      wrathName: "Solonor's Heartseeker Volley",
+      aegisName: "Solonor's Canopy Camouflage",
+      relicName: "Solonor's Fletcher Hoard",
+      championName: "Solonor's Eagle-Eyed Stalker",
+      lore: 'Once the arrow finds a flaw, the whole warband strikes true.',
+    },
+  },
+  berronar: {
+    id: 'berronar',
+    name: 'Berronar Truesilver, Revered Mother',
+    domain: 'HEARTH & RESISTANCE',
+    sigil: '⛨',
+    accent: '#facc15',
+    sacrificial: false,
+    startingBoonId: 'berronar_hearthstone_ward',
+    ascensionFlavor: {
+      wrathName: "Berronar's Silver Rebuke",
+      aegisName: "Berronar's Unbroken Hearth",
+      relicName: "Berronar's Truesilver Dowry",
+      championName: "Berronar's Shield-Matron",
+      lore: 'Adaptive warding in battle; warm restoration along the road.',
+    },
+  },
+  dugmaren: {
+    id: 'dugmaren',
+    name: 'Dugmaren Brightmantle, Wandering Scholar',
+    domain: 'EUREKA & INTERRUPT',
+    sigil: '⚙',
+    accent: '#60a5fa',
+    sacrificial: false,
+    startingBoonId: 'dugmaren_eureka_codex',
+    ascensionFlavor: {
+      wrathName: "Dugmaren's Fulcrum Disruption",
+      aegisName: "Dugmaren's Theorem Ward",
+      relicName: "Dugmaren's Tinker Prototype",
+      championName: "Dugmaren's Master Savant",
+      lore: 'Interrupt their design, harvest the lesson, outgrow every foe.',
     },
   },
 };
@@ -2145,6 +2290,120 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     summary: '+1 Max DM Inspiration, +25% Gold, and first Nat 1 reroll.',
     lore: 'Even a natural one can bounce onto the golden edge.',
   },
+
+  // === 8 GOOD-VALUE PANTHEON STARTING BOONS (Overworld Value, Weaknesses, Advantage & Divine Charges) ===
+  torm_victors_vitality: {
+    id: 'torm_victors_vitality',
+    patronId: 'torm',
+    name: "Torm's Victorious Vitality",
+    patron: 'Torm, The True',
+    domain: 'VALOR & VITALITY',
+    sigil: '🛡',
+    accent: '#eab308',
+    sacrificial: false,
+    boonText:
+      'All party members immediately gain +3 Max HP. Each time you are victorious in a fight, every living party & bench member permanently gains +1 Max HP (+2 Max HP on Elite & Boss victories) and heals for the same amount!',
+    summary: '+3 Max HP now; +1 permanent Max HP (+2 on Elites/Bosses) to every party member per combat victory.',
+    lore: 'Survive one trial of duty and your shield-arm grows stronger for the next.',
+  },
+  labelas_eternal_intercession: {
+    id: 'labelas_eternal_intercession',
+    patronId: 'labelas',
+    name: "Labelas's Eternal Intercession",
+    patron: 'Labelas Enoreth, Lord of the Continuum',
+    domain: 'TIMELESS GRACE',
+    sigil: '⏳',
+    accent: '#38bdf8',
+    sacrificial: false,
+    boonText:
+      'You gain +1 extra Divine Intervention use per Act (2 Divine Interventions per Act instead of 1!). In addition, pressing your Divine Intervention button also refunds 1 expended Spell Slot and 1 Short-Rest Class Charge to every hero.',
+    summary: '+1 extra Divine Intervention per Act (2/Act) & Divine Intervention refunds 1 Spell Slot + 1 Class Charge.',
+    lore: 'When mortals falter, the Lord of the Continuum rewinds the sand and strikes twice.',
+  },
+  finder_weakness_anthem: {
+    id: 'finder_weakness_anthem',
+    patronId: 'finder',
+    name: "Finder's Weakness Anthem",
+    patron: 'Finder Wyvernspur, Nameless Bard',
+    domain: 'WEAKNESS LORE',
+    sigil: '👁',
+    accent: '#a855f7',
+    sacrificial: false,
+    boonText:
+      'All heroes automatically recognize every enemy’s Weaknesses at battle start (100% Perception mastery). Enemies with no natural Weakness are Branded with a Weakness (2× dmg) to the first damage type that hits them, and Weakness hits surge Action Timer +20%!',
+    summary: 'Auto-spot all Weaknesses, Brand new Weaknesses onto neutral foes, & +20% Timer surge on Weakness hits.',
+    lore: 'Every creature has a fatal note; play it loud and play it often.',
+  },
+  shaundakul_flanking_gale: {
+    id: 'shaundakul_flanking_gale',
+    patronId: 'shaundakul',
+    name: "Shaundakul's Tailwind Advantage",
+    patron: 'Shaundakul, Rider of the Winds',
+    domain: 'TAILWIND ADVANTAGE',
+    sigil: '༄',
+    accent: '#2dd4bf',
+    sacrificial: false,
+    boonText:
+      '+5 ft party movement speed. All heroes roll with Advantage on attack rolls during the first 8s of every battle and whenever attacking an enemy already engaged by an ally or whose Action was Broken!',
+    summary: '+5 ft Speed & Advantage on attacks for first 8s, when flanking with an ally, or vs Act-Broken foes.',
+    lore: 'Ride the gale into their flank before their shields ever rise.',
+  },
+  vergadain_compound_coffer: {
+    id: 'vergadain_compound_coffer',
+    patronId: 'vergadain',
+    name: "Vergadain's Compound Coffer",
+    patron: 'Vergadain, The Laughing Dwarf',
+    domain: 'COMPOUND FORTUNE',
+    sigil: '⚜',
+    accent: '#f59e0b',
+    sacrificial: false,
+    boonText:
+      'Immediately gain +20 Gold. After every combat victory, earn +20% compound interest on carried Gold (up to +18G per victory), and enjoy a permanent 15% discount at all Town Outfitters & Taverns!',
+    summary: '+20G now, +20% Gold interest after every victory (cap +18G), & 15% Town shop discount.',
+    lore: 'A wise dwarf never spends the principal when interest pays for the plate armor.',
+  },
+  solonor_hunters_quarry: {
+    id: 'solonor_hunters_quarry',
+    patronId: 'solonor',
+    name: "Solonor's Quarry Advantage",
+    patron: 'Solonor Thelandira, Keen-Eye',
+    domain: 'QUARRY ADVANTAGE',
+    sigil: '🏹',
+    accent: '#22c55e',
+    sacrificial: false,
+    boonText:
+      'All heroes gain Proficiency in Perception. Attacks gain Advantage against enemies below 65% HP or afflicted by any condition, and hitting an enemy’s Weakness or scoring a Crit grants all allies Advantage against that foe for 6s!',
+    summary: 'Party Perception prof + Advantage vs foes <65% HP/afflicted & teamwide Advantage on Weakness/Crit hits.',
+    lore: 'One arrow marks the quarry; four blades finish the hunt.',
+  },
+  berronar_hearthstone_ward: {
+    id: 'berronar_hearthstone_ward',
+    patronId: 'berronar',
+    name: "Berronar's Hearthstone Ward",
+    patron: 'Berronar Truesilver, Revered Mother',
+    domain: 'HEARTH & RESISTANCE',
+    sigil: '⛨',
+    accent: '#facc15',
+    sacrificial: false,
+    boonText:
+      'Each battle, the first damage type that strikes each hero grants that hero Resistance (50% reduced dmg) to that damage type for the rest of the fight! Also, resolving any ? Event or winning an Elite fight heals the party 15% Max HP and grants +1 permanent Max HP.',
+    summary: 'Adaptive Resistance to first damage type taken each fight + 15% Heal & +1 Max HP on Events/Elites.',
+    lore: 'Truesilver remembers the blow that struck it and refuses to yield twice.',
+  },
+  dugmaren_eureka_codex: {
+    id: 'dugmaren_eureka_codex',
+    patronId: 'dugmaren',
+    name: "Dugmaren's Eureka Codex",
+    patron: 'Dugmaren Brightmantle, Wandering Scholar',
+    domain: 'EUREKA & INTERRUPT',
+    sigil: '⚙',
+    accent: '#60a5fa',
+    sacrificial: false,
+    boonText:
+      'Party earns +25% bonus XP from all battles. Whenever a hero breaks an enemy’s Action windup or hits a Stunned/Prone/Act-Broken foe, they deal +1d8 bonus Force damage and mint +2 Bounty Gold (up to +10G/fight)!',
+    summary: '+25% combat XP & +1d8 Force + 2G whenever breaking enemy Actions or hitting Stunned/Prone foes.',
+    lore: 'Disrupt their hypothesis mid-swing and pocket the empirical dividend.',
+  },
 };
 
 const ACTIVE_STANDARD_IDS: BlessingId[] = [
@@ -2175,6 +2434,14 @@ const ACTIVE_STANDARD_IDS: BlessingId[] = [
   'chauntea_golden_harvest',
   'amaunator_solar_noon',
   'mielikki_forest_pack',
+  'torm_victors_vitality',
+  'labelas_eternal_intercession',
+  'finder_weakness_anthem',
+  'shaundakul_flanking_gale',
+  'vergadain_compound_coffer',
+  'solonor_hunters_quarry',
+  'berronar_hearthstone_ward',
+  'dugmaren_eureka_codex',
 ];
 
 const DAMAGE_SYNERGY_IDS: BlessingId[] = [
@@ -2407,4 +2674,169 @@ export function getStaticActBoons(act: 1 | 2 | 3): BlessingDef[] {
     },
   ];
 }
+
+export interface DivineMiracleSpec {
+  patronId: PatronId;
+  patronName: string;
+  sigil: string;
+  miracleName: string;
+  damageType: DamageType;
+  enemyStatus: StatusKind;
+  enemyStatusSec: number;
+  refundsSlotAndCharge: boolean;
+  bonusGold: number;
+  summary: string;
+}
+
+export function getPatronDivineMiracle(
+  patronId: PatronId | null | undefined,
+  blessings: BlessingId[] = [],
+): DivineMiracleSpec {
+  const starterId = blessings.find((id) => BLESSINGS[id] && !BLESSINGS[id].isAscension);
+  const resolvedPatronId: PatronId =
+    patronId ?? (starterId ? BLESSINGS[starterId].patronId : 'tymora');
+  const profile = PATRON_PROFILES[resolvedPatronId] ?? PATRON_PROFILES.tymora;
+  const starterDef = BLESSINGS[profile.startingBoonId];
+
+  // Determine thematic damage type & rider from deity domain / synergy engine
+  let damageType: DamageType = starterDef?.damageType ?? 'radiant';
+  let enemyStatus: StatusKind = 'stunned';
+  let enemyStatusSec = 3.5;
+  let bonusGold = 0;
+
+  if (!starterDef?.damageType) {
+    switch (resolvedPatronId) {
+      case 'kossuth':
+      case 'asmodeus':
+      case 'tiamat':
+        damageType = 'fire';
+        enemyStatus = 'burning';
+        enemyStatusSec = 8;
+        break;
+      case 'talos':
+      case 'umberlee':
+      case 'shaundakul':
+        damageType = 'lightning';
+        enemyStatus = 'stunned';
+        enemyStatusSec = 3.5;
+        break;
+      case 'auril':
+      case 'selune':
+        damageType = 'cold';
+        enemyStatus = 'restrained';
+        enemyStatusSec = 5;
+        break;
+      case 'talona':
+      case 'lolth':
+        damageType = 'poison';
+        enemyStatus = 'poisoned';
+        enemyStatusSec = 8;
+        break;
+      case 'myrkul':
+      case 'vecna':
+      case 'bhaal':
+      case 'shar':
+      case 'kelemvor':
+      case 'loviatar':
+        damageType = 'necrotic';
+        enemyStatus = 'frightened';
+        enemyStatusSec = 5;
+        break;
+      case 'mystra':
+      case 'oghma':
+      case 'deneir':
+      case 'ao':
+      case 'labelas':
+      case 'dugmaren':
+      case 'tharizdun':
+        damageType = 'force';
+        enemyStatus = 'stunned';
+        enemyStatusSec = 3.5;
+        break;
+      case 'cyric':
+      case 'mask':
+      case 'beshaba':
+      case 'finder':
+        damageType = 'psychic';
+        enemyStatus = 'stunned';
+        enemyStatusSec = 3.5;
+        break;
+      case 'tempus':
+      case 'gruumsh':
+      case 'bane':
+      case 'moradin':
+      case 'gond':
+        damageType = 'thunder';
+        enemyStatus = 'prone';
+        enemyStatusSec = 5;
+        break;
+      case 'solonor':
+      case 'mielikki':
+      case 'silvanus':
+        damageType = 'piercing';
+        enemyStatus = 'marked';
+        enemyStatusSec = 10;
+        break;
+      case 'waukeen':
+      case 'vergadain':
+        damageType = 'radiant';
+        enemyStatus = 'stunned';
+        enemyStatusSec = 3;
+        bonusGold = 15;
+        break;
+      default:
+        damageType = 'radiant';
+        enemyStatus = 'stunned';
+        enemyStatusSec = 3.5;
+        break;
+    }
+  } else {
+    if (damageType === 'fire') {
+      enemyStatus = 'burning';
+      enemyStatusSec = 8;
+    } else if (damageType === 'cold') {
+      enemyStatus = 'restrained';
+      enemyStatusSec = 5;
+    } else if (damageType === 'poison') {
+      enemyStatus = 'poisoned';
+      enemyStatusSec = 8;
+    } else if (damageType === 'bludgeoning' || damageType === 'thunder') {
+      enemyStatus = 'prone';
+      enemyStatusSec = 5;
+    } else if (damageType === 'piercing' || damageType === 'slashing') {
+      enemyStatus = 'marked';
+      enemyStatusSec = 10;
+    }
+  }
+
+  const refundsSlotAndCharge =
+    resolvedPatronId === 'labelas' ||
+    resolvedPatronId === 'mystra' ||
+    resolvedPatronId === 'oghma' ||
+    blessings.includes('labelas_eternal_intercession');
+
+  const miracleName = profile.ascensionFlavor.wrathName || `${profile.name.split(',')[0]}'s Divine Wrath`;
+  const extraParts: string[] = [
+    `Shatters all enemy Action windups`,
+    `inflicts ${enemyStatus.toUpperCase()} (${enemyStatusSec}s)`,
+    `revives/heals all heroes 30% Max HP + 12 Temp HP`,
+    `surges party Action Timers +65%`,
+  ];
+  if (refundsSlotAndCharge) extraParts.push('refunds +1 Spell Slot & +1 Short-Rest Charge');
+  if (bonusGold > 0) extraParts.push(`mints +${bonusGold}G Divine Bounty`);
+
+  return {
+    patronId: resolvedPatronId,
+    patronName: profile.name,
+    sigil: profile.sigil,
+    miracleName,
+    damageType,
+    enemyStatus,
+    enemyStatusSec,
+    refundsSlotAndCharge,
+    bonusGold,
+    summary: `Unleashes ${miracleName}: massive Act-scaled ${damageType.toUpperCase()} devastation across all foes (${extraParts.join(', ')}).`,
+  };
+}
+
 

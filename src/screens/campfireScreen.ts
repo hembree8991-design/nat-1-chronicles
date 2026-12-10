@@ -1,6 +1,6 @@
 import { alignmentLabel } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
-import { ITEMS_BY_ID } from '../data/items.ts';
+import { isShieldItem, ITEMS_BY_ID } from '../data/items.ts';
 import { SPELLS } from '../data/spells.ts';
 import { TRAITS } from '../data/traits.ts';
 import type { Router, Screen } from '../app/router.ts';
@@ -19,6 +19,7 @@ import {
   computeEffectiveSheet,
   draftFeatOptionsForHero,
   draftSpellOptionsForHero,
+  getDefaultActionWeightsForBias,
   getHeroClassSummary,
   getHeroSubclassLabel,
   getNextLevelXp,
@@ -28,7 +29,8 @@ import {
   learnDraftedSpell,
   previewNextLevelUnlocks,
   setHeroAiBias,
-  setHeroOffhandFreq,
+  setHeroCustomActionWeights,
+  setHeroResourceScale,
   spendAsiSplit,
   spendLevelUpFeat,
   spendLevelUpStat,
@@ -51,6 +53,7 @@ import {
   hireContract,
   performCampAction,
   performCampfireLongRest,
+  reorderRosterHeroes,
   rerollOutfitter,
   rerollWaystation,
   sellPackItem,
@@ -60,7 +63,16 @@ import {
   type RunState,
 } from '../sim/economy.ts';
 import { ACT_BACKDROPS } from '../sim/mapGen.ts';
-import type { AbilityScore, AiBias, OffhandFreq } from '../sim/types.ts';
+import type { AbilityScore, AiBias, CustomActionWeights } from '../sim/types.ts';
+import {
+  formatHeroClassLabel,
+  renderHeroBadgeHtml,
+  wireInlineRenamePencils,
+} from '../ui/heroIdentity.ts';
+import {
+  bindHeroCardHoverSheet,
+  hideShopHeroSheetPopover,
+} from '../ui/shopHeroSheetPopover.ts';
 import type { ToastUI } from '../ui/toast.ts';
 import { TopBarUI } from '../ui/topBar.ts';
 
@@ -82,6 +94,8 @@ export class CampfireScreen implements Screen {
   private lastLevelSummary: { hpGained: number; newLevel: number; autoUnlocks: string[] } | null = null;
   private splitStatA: AbilityScore | null = null;
   private pendingContractIdForDismiss: string | null = null;
+  private editingWeightsHeroId: string | null = null;
+  private draggedHeroFlatIdx: number | null = null;
   private rng = new SeededRng(Date.now());
 
   constructor(
@@ -170,6 +184,7 @@ export class CampfireScreen implements Screen {
   }
 
   private render(): void {
+    hideShopHeroSheetPopover();
     if (!this.root) return;
     const run = this.getRunState();
     this.topBar?.syncRun(
@@ -399,20 +414,32 @@ export class CampfireScreen implements Screen {
     });
 
     const grid = desk.querySelector('#cf-hero-cards')!;
+    const fullRosterFlat = [...run.activeParty, ...run.bench];
     for (const h of livingRoster) {
+      const flatIdx = fullRosterFlat.findIndex((x) => x.id === h.id);
       const sheet = computeEffectiveSheet(h, run.blessings);
       const beh = computeBehaviorBar(h);
       const pendLvls = getPendingLevelUps(h);
       const nextXp = getNextLevelXp(h.level);
       const xpLabel = h.level >= 12 ? 'MAX LVL' : `${h.xp}/${nextXp} XP`;
       const hasDrafts = h.levelUpPoints > 0 || h.pendingSpellDrafts > 0;
+      const curScale = h.resourceScale ?? 5;
+      const effWeights = h.customActionWeights ?? getDefaultActionWeightsForBias(h.aiBias);
+      const isEditingWeights = this.editingWeightsHeroId === h.id;
+
       const card = document.createElement('div');
       card.className = `candidate-card parchment ${h.isLegendary ? 'legendary-hero-card' : ''}`;
+      card.draggable = flatIdx >= 0;
       card.innerHTML = `
         <div class="cand-head">
+          <span class="drag-reorder-handle" title="Drag card to reorder roster" style="cursor:grab; font-weight:800; opacity:0.65; margin-right:2px; user-select:none;">⋮⋮</span>
           <div class="cand-portrait" data-p></div>
           <div style="flex:1; min-width:0;">
-            <div class="title-font" style="font-size:13.5px; word-break:break-word;">${h.isLegendary ? '👑 ' : ''}${h.name} · ${getHeroClassSummary(h)}</div>
+            <div class="title-font" style="font-size:13.5px; word-break:break-word; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+              ${h.isLegendary ? '<span>👑</span>' : ''}<span data-hero-name="${h.id}">${h.name}</span>
+              <button type="button" class="rename-pencil-btn" data-rename-hero="${h.id}" title="Rename Character">✎</button>
+              <span style="font-size:12px;">· ${formatHeroClassLabel(h, true)}</span>
+            </div>
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">
               <span style="font-size:10.5px;">${h.raceName}</span>
               ${this.renderSubclassPill(h)}
@@ -440,30 +467,51 @@ export class CampfireScreen implements Screen {
         </div>
         <div class="ai-bias-row">
           <span class="ai-bias-lbl">AI Bias:</span>
-          <div class="ai-bias-group">
+          <div class="ai-bias-group" style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
             ${(['aggressive', 'balanced', 'protective'] as AiBias[])
               .map(
                 (b) =>
-                  `<button type="button" data-bias="${b}" class="bias-pill ${h.aiBias === b ? 'active' : ''}">${b.charAt(0).toUpperCase() + b.slice(1)}</button>`,
+                  `<button type="button" data-bias="${b}" class="bias-pill ${!h.customActionWeights && h.aiBias === b ? 'active' : ''}">${b.charAt(0).toUpperCase() + b.slice(1)}</button>`,
               )
               .join('')}
+            <button type="button" class="rename-pencil-btn ${h.customActionWeights ? 'active' : ''}" data-edit-weights="${h.id}" title="Customize AI Action Weights (1–10)">✎</button>
           </div>
         </div>
-        <div class="ai-bias-row" style="margin-top:3px; flex-wrap:wrap;" title="Control how frequently this hero uses their Off-Hand weapon in combat">
-          <span class="ai-bias-lbl" style="white-space:nowrap;">🗡 Off-Hand${h.equipment.offhand ? ` (${h.equipment.offhand.name.slice(0, 14)})` : ''}:</span>
-          <div class="ai-bias-group">
-            ${(
-              [
-                ['never', 'Off'],
-                ['rare', 'Rare'],
-                ['balanced', '50%'],
-                ['often', 'Often'],
-                ['always', 'Always'],
-              ] as Array<[OffhandFreq, string]>
-            )
+        ${
+          isEditingWeights
+            ? `<div class="custom-weights-editor" data-cw-box="${h.id}">
+                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                   <strong style="font-size:10.5px;">Custom AI Action Weights (1–10)</strong>
+                   <button type="button" class="retro-btn parchment-btn" data-cw-reset style="padding:1px 6px; font-size:9.5px;">Reset to Preset</button>
+                 </div>
+                 <div class="cw-grid">
+                   ${(
+                     [
+                       ['attack', 'Attack'],
+                       ['skillSpell', 'Skills/Spells'],
+                       ['supportHeal', 'Support/Heal'],
+                       ['controlDefense', 'Control/Def'],
+                     ] as Array<[keyof CustomActionWeights, string]>
+                   )
+                     .map(
+                       ([k, lbl]) => `
+                       <label class="cw-row">
+                         <span>${lbl}</span>
+                         <input type="number" min="1" max="10" value="${effWeights[k]}" data-cw-field="${k}" style="width:44px; padding:1px 4px; border:1.5px solid #000000; background:#fffdf8; color:#000000; font-weight:700;" />
+                       </label>`,
+                     )
+                     .join('')}
+                 </div>
+               </div>`
+            : ''
+        }
+        <div class="resource-scale-row" title="1 = Conserve slots/charges (cantrips &amp; weapon attacks) · 10 = Burn slots &amp; resourced skills early">
+          <span class="ai-bias-lbl" style="white-space:nowrap;">Resource Spend (1–10):</span>
+          <div class="resource-scale-pills">
+            ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
               .map(
-                ([freq, lbl]) =>
-                  `<button type="button" data-offhand="${freq}" class="bias-pill ${(h.offhandFreq ?? 'balanced') === freq ? 'active' : ''}">${lbl}</button>`,
+                (n) =>
+                  `<button type="button" data-res-scale="${n}" class="res-scale-btn ${curScale === n ? 'active' : ''}">${n}</button>`,
               )
               .join('')}
           </div>
@@ -474,6 +522,45 @@ export class CampfireScreen implements Screen {
           <div class="seg-defense" style="width:${beh.defensePct}%"></div>
         </div>
       `;
+
+      if (flatIdx >= 0) {
+        card.addEventListener('dragstart', (e) => {
+          if ((e.target as HTMLElement)?.tagName === 'INPUT') {
+            e.preventDefault();
+            return;
+          }
+          this.draggedHeroFlatIdx = flatIdx;
+          card.classList.add('is-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(flatIdx));
+          }
+        });
+        card.addEventListener('dragover', (e) => {
+          if (this.draggedHeroFlatIdx === null || this.draggedHeroFlatIdx === flatIdx) return;
+          e.preventDefault();
+          card.classList.add('drag-reorder-over');
+        });
+        card.addEventListener('dragleave', () => {
+          card.classList.remove('drag-reorder-over');
+        });
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          card.classList.remove('drag-reorder-over');
+          if (this.draggedHeroFlatIdx !== null && this.draggedHeroFlatIdx !== flatIdx) {
+            reorderRosterHeroes(run, this.draggedHeroFlatIdx, flatIdx);
+            this.draggedHeroFlatIdx = null;
+            this.audio.play('equip');
+            this.toast.show(`Reordered ${h.name} in party roster.`);
+            this.render();
+          }
+        });
+        card.addEventListener('dragend', () => {
+          this.draggedHeroFlatIdx = null;
+          card.classList.remove('is-dragging');
+          card.classList.remove('drag-reorder-over');
+        });
+      }
 
       const set = getSpriteSet(h.visualKind);
       const pc = document.createElement('canvas');
@@ -508,22 +595,51 @@ export class CampfireScreen implements Screen {
       card.querySelectorAll<HTMLButtonElement>('[data-bias]').forEach((bb) => {
         bb.addEventListener('click', () => {
           setHeroAiBias(h, bb.dataset.bias as AiBias);
+          setHeroCustomActionWeights(h, null);
           this.audio.play('blip');
           this.render();
         });
       });
-      card.querySelectorAll<HTMLButtonElement>('[data-offhand]').forEach((ob) => {
-        ob.addEventListener('click', () => {
-          const freq = ob.dataset.offhand as OffhandFreq;
-          setHeroOffhandFreq(h, freq);
+      card.querySelector('[data-edit-weights]')?.addEventListener('click', () => {
+        this.editingWeightsHeroId = this.editingWeightsHeroId === h.id ? null : h.id;
+        this.audio.play('blip');
+        this.render();
+      });
+      card.querySelectorAll<HTMLInputElement>('[data-cw-field]').forEach((inp) => {
+        inp.addEventListener('change', () => {
+          const field = inp.dataset.cwField as keyof CustomActionWeights;
+          const val = Math.max(1, Math.min(10, Math.round(Number(inp.value) || 5)));
+          const next: CustomActionWeights = {
+            ...(h.customActionWeights ?? getDefaultActionWeightsForBias(h.aiBias)),
+            [field]: val,
+          };
+          setHeroCustomActionWeights(h, next);
           this.audio.play('blip');
-          this.toast.show(`${h.name} off-hand usage set to ${ob.textContent}.`);
+          this.render();
+        });
+      });
+      card.querySelector('[data-cw-reset]')?.addEventListener('click', () => {
+        setHeroCustomActionWeights(h, null);
+        this.audio.play('blip');
+        this.render();
+      });
+      card.querySelectorAll<HTMLButtonElement>('[data-res-scale]').forEach((rb) => {
+        rb.addEventListener('click', () => {
+          const scale = Number(rb.dataset.resScale) || 5;
+          setHeroResourceScale(h, scale);
+          this.audio.play('blip');
           this.render();
         });
       });
 
       grid.appendChild(card);
     }
+
+    wireInlineRenamePencils(
+      grid as HTMLElement,
+      (hid) => [...run.activeParty, ...run.bench].find((x) => x.id === hid),
+      () => this.render(),
+    );
 
     const rightCol = document.createElement('div');
     rightCol.className = 'campfire-side parchment';
@@ -966,7 +1082,7 @@ export class CampfireScreen implements Screen {
         <div class="cand-head">
           <div class="cand-portrait"></div>
           <div style="flex:1; min-width:0;">
-            <div class="title-font" style="font-size:12.5px;">${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
+            <div class="title-font" style="font-size:12.5px;">${h.name} · ${formatHeroClassLabel(h, true)}</div>
             ${h.isLegendary && h.epithet ? `<div style="font-size:9.5px; font-style:italic; color:#6d4400; font-weight:700;">${h.epithet}</div>` : ''}
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">
               <span style="font-size:9.5px; color:var(--ink-muted);">${h.raceName}</span>
@@ -977,7 +1093,7 @@ export class CampfireScreen implements Screen {
         </div>
         ${h.isLegendary && h.signatureQuirk ? `<div style="font-size:9.5px; color:#5a3300; background:rgba(245,196,67,0.16); padding:3px 6px; border-radius:4px;"><em>Quirk:</em> ${h.signatureQuirk}</div>` : ''}
         <div style="font-size:10px;"><strong>HP:</strong> ${h.maxHp} · <strong>AC:</strong> ${h.baseAc} · <strong>Trait:</strong> <span data-kw="${h.trait}">${trait.name}</span> · ${alignmentLabel(h.alignment)}</div>
-        <div style="font-size:9.5px;"><strong>Bg:</strong> ${bg.name} (${bg.perkLabel})</div>
+        <div style="font-size:9.5px;"><strong>Bg:</strong> ${bg.name} (${bg.perkLabel}) · <em>Hover for full sheet &amp; spells</em></div>
         <div class="stat-grid-6">
           ${this.statBadge('STR', h.stats.str)}
           ${this.statBadge('DEX', h.stats.dex)}
@@ -1006,6 +1122,8 @@ export class CampfireScreen implements Screen {
       pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
       card.querySelector('.cand-portrait')?.appendChild(pCanvas);
 
+      bindHeroCardHoverSheet(card, h, run.blessings);
+
       card.querySelector('[data-pin]')?.addEventListener('click', () => {
         togglePinContract(run, c.id);
         this.audio.play('blip');
@@ -1025,13 +1143,19 @@ export class CampfireScreen implements Screen {
       const refund = calculateSeveranceRefund(rh);
       const chip = document.createElement('div');
       chip.className = 'camp-roster-chip';
+      chip.title = `Hover to view ${rh.name}'s full sheet & learned spells`;
       chip.innerHTML = `
-        <div><strong>[${item.zone === 'ACTIVE' ? `A${item.idx + 1}` : `B${item.idx + 1}`}] ${rh.isLegendary ? '👑 ' : ''}${rh.name}</strong> · L${rh.level} ${rh.classId.toUpperCase()} (${rh.currentHp}/${rh.maxHp})</div>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <span class="badge-pill" style="font-size:9px; padding:1px 4px;">${item.zone === 'ACTIVE' ? `A${item.idx + 1}` : `B${item.idx + 1}`}</span>
+          ${renderHeroBadgeHtml({ hero: rh, sizePx: 20, showLevel: true, compact: true })}
+          <span style="font-size:10.5px;">(${rh.currentHp}/${rh.maxHp})</span>
+        </div>
         <div style="display:flex; gap:4px;">
           ${item.zone === 'BENCH' && run.activeParty.length > 0 ? `<button type="button" class="retro-btn parchment-btn" data-swap style="font-size:9px; padding:2px 6px;">Swap Active</button>` : ''}
           ${allRoster.length > 1 ? `<button type="button" class="retro-btn parchment-btn" data-dis style="font-size:9px; padding:2px 6px;">Dismiss (+${refund}G)</button>` : ''}
         </div>
       `;
+      bindHeroCardHoverSheet(chip, rh, run.blessings);
       chip.querySelector('[data-swap]')?.addEventListener('click', () => {
         swapActiveBench(run, run.activeParty.length - 1, item.idx);
         this.audio.play('equip');
@@ -1074,12 +1198,28 @@ export class CampfireScreen implements Screen {
           <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Quick-Belts [I]</button>
         </div>
       </div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:11.5px; font-weight:700; margin-bottom:4px;">Party Roster (Hover any hero card to view full Character Sheet &amp; Learned Spells)</div>
+        <div class="shop-party-strip" id="ct-outfitter-roster"></div>
+      </div>
       <div class="camp-outfitter-grid" id="ct-services"></div>
       <div style="margin-top:14px; padding-top:6px;">
         <div style="font-size:15px; font-weight:700; margin-bottom:5px;">Sell Spare Gear from Party Pack (${run.blessings.includes('waukeen_gilded_tide') ? '100% Waukeen Value' : '+50% Gold'})</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;" id="ct-sell-row"></div>
       </div>
     `;
+    const stripHost = wrap.querySelector('#ct-outfitter-roster');
+    if (stripHost) {
+      const stripRoster: HeroCharacter[] = [...run.activeParty, ...run.bench];
+      for (const rh of stripRoster) {
+        const chip = document.createElement('div');
+        chip.className = 'shop-party-chip';
+        chip.title = `Hover to inspect ${rh.name}'s full sheet & learned spells`;
+        chip.innerHTML = `${renderHeroBadgeHtml({ hero: rh, sizePx: 20, showLevel: true, compact: true })} <span style="font-size:10.5px; opacity:0.85;">(${rh.currentHp}/${rh.maxHp})</span>`;
+        bindHeroCardHoverSheet(chip, rh, run.blessings);
+        stripHost.appendChild(chip);
+      }
+    }
     wrap.querySelector('#ct-outfitter-reroll')?.addEventListener('click', () => {
       if (rerollOutfitter(run, this.rng)) {
         this.audio.play('dice');
@@ -1101,16 +1241,18 @@ export class CampfireScreen implements Screen {
         const profHeroes = run.activeParty.filter((h) => h.proficiencies.includes(itemDef.proficiencyReq!));
         profTagHtml =
           profHeroes.length > 0
-            ? `<span class="prof-badge-ok">✓ Proficient: ${profHeroes.map((h) => h.name).join(', ')}</span>`
+            ? `<span class="prof-badge-ok">✓ Proficient: ${profHeroes.map((h) => `${h.name} (${formatHeroClassLabel(h, false)})`).join(', ')}</span>`
             : `<span class="prof-badge-warn">⚠ Non-Proficient for Current Party (${itemDef.proficiencyReq.replace('_', ' ')})</span>`;
       }
 
       const slotLabel = svc.isStaticActPotion
         ? `ACT ${run.mode === 'endless' ? 'III+' : run.act} STATIC POTION`
         : itemDef
-          ? itemDef.slot === 'offhand'
-            ? 'OFF-HAND'
-            : itemDef.slot.toUpperCase()
+          ? isShieldItem(itemDef)
+            ? 'OFF-HAND (SHIELD)'
+            : itemDef.slot === 'offhand'
+              ? 'OFF-HAND'
+              : itemDef.slot.toUpperCase()
           : svc.kind === 'consumable'
             ? 'CONSUMABLE'
             : 'TEMPLE';
@@ -1118,7 +1260,7 @@ export class CampfireScreen implements Screen {
       const allHeroes = [...run.activeParty, ...run.bench];
       const equipDropdownHtml =
         svc.kind === 'gear_crate' && itemDef && !svc.purchased
-          ? `<select class="retro-select outfitter-equip-select" style="font-size:10px; max-width:175px;">
+          ? `<select class="retro-select outfitter-equip-select" style="font-size:10px; max-width:210px;">
                <option value="">Send to Party Pack</option>
                ${allHeroes
                  .map((hero) => {
@@ -1126,7 +1268,7 @@ export class CampfireScreen implements Screen {
                      !itemDef.proficiencyReq ||
                      itemDef.universalMastery ||
                      hero.proficiencies.includes(itemDef.proficiencyReq);
-                   return `<option value="${hero.id}">Equip → ${hero.name} (${isProf ? '✓' : '⚠'})</option>`;
+                   return `<option value="${hero.id}">Equip → ${hero.name} — ${formatHeroClassLabel(hero, true)} (${isProf ? '✓' : '⚠'})</option>`;
                  })
                  .join('')}
              </select>`
@@ -1199,6 +1341,7 @@ export class CampfireScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
+    hideShopHeroSheetPopover();
     this.topBar?.dispose();
     this.topBar = null;
     this.root?.remove();

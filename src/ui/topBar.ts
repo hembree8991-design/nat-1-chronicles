@@ -10,6 +10,7 @@ export interface TopBarCallbacks {
   onOpenRoster?: () => void;
   onOpenMap?: () => void;
   onUseConsumable?: (beltIdx: number) => void;
+  onSaveRun?: () => boolean;
 }
 
 const CONSUMABLE_BADGE: Record<string, string> = {
@@ -30,6 +31,7 @@ export class TopBarUI {
   private readonly pipsEl: HTMLElement;
   private readonly blessingRow: HTMLElement;
   private readonly beltSlots: HTMLButtonElement[] = [];
+  private readonly saveBtn: HTMLButtonElement;
   private allowConsumables = false;
 
   constructor(
@@ -98,7 +100,7 @@ export class TopBarUI {
     }
     centerR.append(this.blessingRow, beltRow);
 
-    // Right: Quick Buttons [I] Party, [M] Map, [Esc] Menu
+    // Right: Quick Buttons [I] Party, [M] Map, Save, [Esc] Menu
     const right = document.createElement('div');
     right.className = 'top-bar-sec';
 
@@ -112,6 +114,16 @@ export class TopBarUI {
       });
       return b;
     };
+
+    this.saveBtn = mkBtn('Save', () => {
+      if (this.cb.onSaveRun) {
+        const ok = this.cb.onSaveRun();
+        this.toast.show(ok ? 'Run saved!' : 'Could not save run.');
+      } else {
+        window.dispatchEvent(new CustomEvent('nat1:save-run'));
+      }
+    });
+    this.saveBtn.dataset.tip = 'Save your current expedition run.';
 
     right.append(
       mkBtn('[I] Party', () => {
@@ -128,6 +140,7 @@ export class TopBarUI {
           this.toast.show('Viewing Act Map.');
         }
       }),
+      this.saveBtn,
       mkBtn('[Esc] Menu', () => this.cb.onMenu()),
     );
 
@@ -142,6 +155,8 @@ export class TopBarUI {
 
     if (run) {
       this.syncRun(run, engine.phase === 'staging', false);
+    } else {
+      this.saveBtn.style.display = 'none';
     }
 
     this.renderPips(engine.inspiration.cur, engine.inspiration.max);
@@ -154,6 +169,7 @@ export class TopBarUI {
     customLocText?: string,
   ): void {
     this.allowConsumables = allowConsumables;
+    this.saveBtn.style.display = run.mode === 'sandbox' ? 'none' : '';
     if (updateLoc) {
       this.locEl.textContent = customLocText ?? `Act ${run.act} · Shattered Borderlands`;
     }

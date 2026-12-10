@@ -1,6 +1,7 @@
 import { alignmentLabel, alignmentSummary } from '../data/alignments.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
 import { BLESSINGS } from '../data/blessings.ts';
+import { isShieldItem } from '../data/items.ts';
 import { RACES } from '../data/races.ts';
 import { SKILLS } from '../data/skills.ts';
 import { SPELLS } from '../data/spells.ts';
@@ -30,6 +31,7 @@ import { SeededRng } from '../sim/dice.ts';
 import {
   assignConsumableToHeroBelt,
   equipFromPack,
+  reorderRosterHeroes,
   stripAllGear,
   swapActiveBench,
   unequipHeroBeltConsumable,
@@ -39,6 +41,13 @@ import {
 } from '../sim/economy.ts';
 import { mod } from '../sim/rules5e.ts';
 import type { AbilityDef } from '../sim/types.ts';
+import {
+  escapeHtml,
+  formatHeroClassLabel,
+  getHeroPortraitUrl,
+  renderHeroBadgeHtml,
+  wireInlineRenamePencils,
+} from '../ui/heroIdentity.ts';
 import { PAPER_SHEET_BG } from '../ui/paperTheme.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
@@ -115,6 +124,7 @@ export class RosterDrawerOverlay implements Overlay {
   /** Selected recipient hero when interacting on the Items page */
   private itemsTargetHeroId: string | null = null;
   private draggedPackIdx: number | null = null;
+  private draggedHeroFlatIdx: number | null = null;
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -144,7 +154,7 @@ export class RosterDrawerOverlay implements Overlay {
         return {
           id: entry.hero.id,
           tabLabel: entry.hero.name,
-          subLabel: `${entry.zone === 'ACTIVE' ? `P${entry.index + 1}` : `B${entry.index + 1}`} · L${entry.hero.level}${pend > 0 ? ' ★' : ''}`,
+          subLabel: `${entry.zone === 'ACTIVE' ? `P${entry.index + 1}` : `B${entry.index + 1}`} · ${formatHeroClassLabel(entry.hero, true)}${pend > 0 ? ' ★' : ''}`,
           kind: 'hero' as const,
           entry,
         };
@@ -236,13 +246,57 @@ export class RosterDrawerOverlay implements Overlay {
       const depth = isActive ? 0 : idx > this.activePageIdx ? idx - this.activePageIdx : pages.length - this.activePageIdx + idx;
       const tab = document.createElement('button');
       tab.type = 'button';
-      tab.className = `paper-sheet-tab ${isActive ? 'is-front' : 'is-behind'}`;
+      tab.className = `paper-sheet-tab ${isActive ? 'is-front' : 'is-behind'} ${p.kind === 'hero' && !inCombat ? 'is-draggable' : ''}`;
       tab.style.backgroundImage = PAPER_SHEET_BG;
       tab.style.zIndex = String(isActive ? 40 : Math.max(1, 30 - depth));
+      const portraitHtml =
+        p.kind === 'hero' && p.entry
+          ? `<img class="tab-hero-portrait" src="${getHeroPortraitUrl(p.entry.hero.visualKind)}" width="20" height="20" alt="" />`
+          : '';
       tab.innerHTML = `
-        <span class="pencil-text paper-tab-title">${p.tabLabel}</span>
-        <span class="paper-field-lbl paper-tab-sub">${p.subLabel}</span>
+        <span class="paper-tab-top">${portraitHtml}<span class="pencil-text paper-tab-title">${escapeHtml(p.tabLabel)}</span></span>
+        <span class="paper-field-lbl paper-tab-sub">${escapeHtml(p.subLabel)}</span>
       `;
+      if (p.kind === 'hero' && p.entry && !inCombat) {
+        const flatIdx = idx - 1;
+        tab.draggable = true;
+        tab.title = `Drag tab to reorder character sheets (Slot ${flatIdx + 1})`;
+        tab.addEventListener('dragstart', (e) => {
+          this.draggedHeroFlatIdx = flatIdx;
+          tab.classList.add('is-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.setData('text/hero-reorder', String(flatIdx));
+            e.dataTransfer.effectAllowed = 'move';
+          }
+        });
+        tab.addEventListener('dragend', () => {
+          this.draggedHeroFlatIdx = null;
+          tabBar.querySelectorAll('.paper-sheet-tab').forEach((el) => {
+            el.classList.remove('is-dragging', 'drag-reorder-over');
+          });
+        });
+        tab.addEventListener('dragover', (e) => {
+          if (this.draggedHeroFlatIdx === null || this.draggedHeroFlatIdx === flatIdx) return;
+          e.preventDefault();
+          tab.classList.add('drag-reorder-over');
+        });
+        tab.addEventListener('dragleave', () => {
+          tab.classList.remove('drag-reorder-over');
+        });
+        tab.addEventListener('drop', (e) => {
+          if (this.draggedHeroFlatIdx === null || this.draggedHeroFlatIdx === flatIdx) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const fromFlat = this.draggedHeroFlatIdx;
+          this.draggedHeroFlatIdx = null;
+          if (reorderRosterHeroes(run, fromFlat, flatIdx)) {
+            this.activePageIdx = flatIdx + 1;
+            this.audio.play('equip');
+            this.onRosterChanged();
+            this.render();
+          }
+        });
+      }
       tab.addEventListener('click', () => {
         if (this.activePageIdx === idx) return;
         this.activePageIdx = idx;
@@ -447,14 +501,29 @@ export class RosterDrawerOverlay implements Overlay {
     const subLabel = getHeroSubclassLabel(h);
     const subTip = escAttr(getSubclassTooltip(h));
 
+    const percBonus =
+      mod(sheet.stats.wis) +
+      (unitPreview.skills?.includes('perception') ? sheet.profBonus : 0) +
+      (unitPreview.expertise?.includes('perception') ? sheet.profBonus : 0) +
+      (run.blessings.includes('solonor_hunters_quarry') ? 3 : 0) +
+      (run.blessings.includes('finder_weakness_anthem') ? 2 : 0);
+    const passivePerc = 10 + percBonus;
+    const heroPortraitUrl = getHeroPortraitUrl(h.visualKind);
+
     const sheetEl = document.createElement('div');
     sheetEl.className = 'paper-sheet-layout';
     sheetEl.innerHTML = `
       <div class="paper-header-grid">
-        <div class="paper-name-block">
-          <div class="pencil-text paper-hero-name">${h.name}</div>
-          ${h.isLegendary && h.epithet ? `<div class="pencil-text paper-hero-epithet">${h.epithet}${h.signatureQuirk ? ` — ${h.signatureQuirk}` : ''}</div>` : ''}
-          <div class="paper-field-lbl">CHARACTER NAME (${selected.zone === 'ACTIVE' ? `PARTY SLOT ${selected.index + 1}` : `BENCH ${selected.index + 1}`})</div>
+        <div class="paper-name-block paper-name-with-portrait">
+          <img class="paper-sheet-portrait" src="${heroPortraitUrl}" width="44" height="44" alt="" />
+          <div style="min-width:0; flex:1;">
+            <div class="hero-id-name-row">
+              <div class="pencil-text paper-hero-name" data-hero-name="${escapeHtml(h.id)}">${escapeHtml(h.name)}</div>
+              <button type="button" class="rename-pencil-btn" data-rename-hero="${escapeHtml(h.id)}" title="Rename Character" aria-label="Rename Character">✎</button>
+            </div>
+            ${h.isLegendary && h.epithet ? `<div class="pencil-text paper-hero-epithet">${escapeHtml(h.epithet)}${h.signatureQuirk ? ` — ${escapeHtml(h.signatureQuirk)}` : ''}</div>` : ''}
+            <div class="paper-field-lbl">${escapeHtml(formatHeroClassLabel(h, true))} · ${selected.zone === 'ACTIVE' ? `PARTY SLOT ${selected.index + 1}` : `BENCH ${selected.index + 1}`}</div>
+          </div>
         </div>
         <div class="paper-meta-grid">
           <div class="paper-meta-cell">
@@ -530,13 +599,17 @@ export class RosterDrawerOverlay implements Overlay {
             <span class="paper-field-lbl">SPELL SAVE DC</span>
             <span class="pencil-text">${sheet.spellSaveDc}</span>
           </div>
+          <div class="paper-vital-line has-tip" data-tip-title="Passive Perception (${passivePerc})" data-tip="Checked automatically at combat start to spot enemy elemental weaknesses &amp; traits so AI spams optimal damage types (+${percBonus}).">
+            <span class="paper-field-lbl">PASSIVE PERC</span>
+            <span class="pencil-text">${passivePerc} (+${percBonus})</span>
+          </div>
           <div class="paper-vital-line has-tip" data-tip-title="Trait: ${escAttr(trait.name)}" data-tip="${escAttr(trait.summary)}">
             <span class="paper-field-lbl">TRAIT</span>
             <span class="pencil-text">${trait.name}</span>
           </div>
           <div class="paper-vital-line has-tip" data-tip-title="AI Bias: ${h.aiBias.toUpperCase()}" data-tip="${escAttr(AI_BIAS_HELP[h.aiBias] ?? '')}">
             <span class="paper-field-lbl">AI BIAS</span>
-            <span class="pencil-text">${h.aiBias}</span>
+            <span class="pencil-text">${h.aiBias} (${h.resourceScale ?? 5}/10)</span>
           </div>
           <div id="rd-bench-swap-host" style="margin-top:10px;"></div>
         </div>
@@ -735,6 +808,15 @@ export class RosterDrawerOverlay implements Overlay {
 
     gearCol.appendChild(this.buildPaperPackList(run, h, inCombat));
 
+    wireInlineRenamePencils(
+      sheetEl,
+      (hid) => [...run.activeParty, ...run.bench].find((x) => x.id === hid),
+      () => {
+        this.onRosterChanged();
+        this.render();
+      },
+    );
+
     host.appendChild(sheetEl);
   }
 
@@ -769,7 +851,7 @@ export class RosterDrawerOverlay implements Overlay {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `paper-hero-tab ${entry.hero.id === hero.id ? 'active' : ''}`;
-      btn.textContent = `${entry.hero.name} (${entry.hero.currentHp}/${entry.hero.maxHp})`;
+      btn.innerHTML = `${renderHeroBadgeHtml({ hero: entry.hero, sizePx: 18, showLevel: true, compact: true })} <span style="opacity:0.75;">(${entry.hero.currentHp}/${entry.hero.maxHp})</span>`;
       btn.addEventListener('click', () => {
         this.itemsTargetHeroId = entry.hero.id;
         this.audio.play('blip');
@@ -875,9 +957,10 @@ export class RosterDrawerOverlay implements Overlay {
     });
 
     // Right: Selected Hero's Equipped Gear + Shared Party Pack
+    const heroClassLbl = formatHeroClassLabel(hero, true).toUpperCase();
     const eqHdr = document.createElement('div');
     eqHdr.className = 'paper-section-hdr paper-hdr-row';
-    eqHdr.innerHTML = `<span>${hero.name.toUpperCase()}'S EQUIPPED GEAR (CLICK TO UNEQUIP)</span>`;
+    eqHdr.innerHTML = `<span>${hero.name.toUpperCase()} (${heroClassLbl}) — EQUIPPED GEAR (CLICK TO UNEQUIP)</span>`;
     const stripBtn = document.createElement('button');
     stripBtn.type = 'button';
     stripBtn.className = 'paper-action-link';
@@ -898,7 +981,7 @@ export class RosterDrawerOverlay implements Overlay {
     const pkTitle = document.createElement('div');
     pkTitle.className = 'paper-section-hdr';
     pkTitle.style.marginTop = '16px';
-    pkTitle.textContent = `SHARED PARTY PACK (${run.partyPack.length}) — CLICK OR DRAG TO EQUIP ON ${hero.name.toUpperCase()}`;
+    pkTitle.textContent = `SHARED PARTY PACK (${run.partyPack.length}) — CLICK OR DRAG TO EQUIP ON ${hero.name.toUpperCase()} (${heroClassLbl})`;
     right.appendChild(pkTitle);
     right.appendChild(this.buildPaperPackList(run, hero, inCombat));
 
@@ -958,36 +1041,25 @@ export class RosterDrawerOverlay implements Overlay {
     const list = document.createElement('div');
     list.className = 'paper-equip-list';
 
-    const offhandFreqLabel: Record<string, string> = {
-      never: 'Off',
-      rare: 'Rare',
-      balanced: '50%',
-      often: 'Often',
-      always: 'Always',
-    };
-
     const makeEquipLine = (
       label: string,
       slotType: 'weapon' | 'offhand' | 'armor' | 'attunement',
       item: HeroCharacter['equipment']['weapon'],
       attuneIdx?: number,
     ) => {
+      const displayLabel = slotType === 'offhand' && isShieldItem(item) ? 'OFF-HAND (SHIELD)' : label;
       const row = document.createElement('div');
       row.className = `paper-equip-line equip-slot ${item && !inCombat ? 'clickable' : ''} ${item?.rarity === 'legendary' ? 'pencil-legendary' : ''}`;
       row.dataset.slotType = slotType;
-      const freqTag =
-        slotType === 'offhand'
-          ? ` · Use: ${offhandFreqLabel[h.offhandFreq ?? 'balanced'] ?? '50%'} (set at Camp)`
-          : '';
-      row.dataset.tipTitle = item ? `${item.name} (${label})` : `${label} (Empty)`;
+      row.dataset.tipTitle = item ? `${item.name} (${displayLabel})` : `${displayLabel} (Empty)`;
       row.dataset.tip = item
-        ? `${item.rarity.toUpperCase()} ${slotType.toUpperCase()}: ${item.summary}${freqTag} — Click to unequip.`
+        ? `${item.rarity.toUpperCase()} ${isShieldItem(item) ? 'SHIELD' : slotType.toUpperCase()}: ${item.summary} — Click to unequip.`
         : slotType === 'offhand'
-          ? `Drag an Off-Hand blade, buckler, focus, or Light weapon from Party Pack to equip.${freqTag}`
+          ? `Drag a Shield, Off-Hand blade, focus, or Light weapon from Party Pack to equip.`
           : `Click or drag any ${slotType === 'attunement' ? 'ring, amulet, gem, cloak, wand, or relic' : slotType} from Party Pack to equip.`;
       row.innerHTML = `
-        <span class="paper-field-lbl">${label}</span>
-        <span class="pencil-text ${item ? '' : 'paper-empty-note'}">${item ? item.name : '—'}${slotType === 'offhand' && item ? ` <small style="opacity:0.75;">(${offhandFreqLabel[h.offhandFreq ?? 'balanced'] ?? '50%'})</small>` : ''}</span>
+        <span class="paper-field-lbl">${displayLabel}</span>
+        <span class="pencil-text ${item ? '' : 'paper-empty-note'}">${item ? item.name : '—'}</span>
       `;
       row.addEventListener('click', () => {
         if (inCombat || !item) return;

@@ -180,11 +180,12 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   miniboss: {
     id: 'miniboss',
     name: 'Act 1 Boss: Bugbear War-Chief',
-    subtitle: 'Act 1 Finale — Telegraphed Cone Cleave, Legendary War Howl & Flankers',
+    subtitle: 'Act 1 Finale — Telegraphed Cone Cleave, War-Chief Bodyguard, Legendary War Howl & Flankers',
     enemies: [
-      { templateId: 'bugbear_warchief', pos: { x: -25, y: 0 }, label: 'Bugbear War-Chief' },
-      { templateId: 'dire_wolf', pos: { x: -20, y: 18 }, label: 'Dire Wolf North' },
-      { templateId: 'dire_wolf', pos: { x: -20, y: -18 }, label: 'Dire Wolf South' },
+      { templateId: 'bugbear_warchief', pos: { x: -24, y: 0 }, label: 'Bugbear War-Chief' },
+      { templateId: 'hobgoblin_captain', pos: { x: -16, y: 0 }, label: 'War-Chief Bodyguard' },
+      { templateId: 'dire_wolf', pos: { x: -20, y: 15 }, label: 'Dire Wolf North' },
+      { templateId: 'dire_wolf', pos: { x: -20, y: -15 }, label: 'Dire Wolf South' },
     ],
   },
 
@@ -258,11 +259,12 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act2_boss: {
     id: 'act2_boss',
     name: 'Act 2 Boss: Ossuary Dread-Lord',
-    subtitle: 'Act 2 Finale — Undead Sovereign, Wight Honor Guard & Catacomb Necromancer',
+    subtitle: 'Act 2 Finale — Undead Sovereign, Wight Honor Guard, Ossuary Gargoyle & Catacomb Necromancer',
     enemies: [
       { templateId: 'ossuary_dreadlord', pos: { x: -25, y: 0 }, label: 'Ossuary Dread-Lord' },
-      { templateId: 'wight_captain', pos: { x: -18, y: 16 }, label: 'Sepulcher Honor Guard' },
-      { templateId: 'necromancer_acolyte', pos: { x: -42, y: -14 }, label: 'Soulbinder Necromancer' },
+      { templateId: 'wight_captain', pos: { x: -17, y: 13 }, label: 'Sepulcher Honor Guard' },
+      { templateId: 'gargoyle_sentinel', pos: { x: -17, y: -13 }, label: 'Ossuary Gargoyle' },
+      { templateId: 'necromancer_acolyte', pos: { x: -35, y: -12 }, label: 'Soulbinder Necromancer' },
     ],
   },
 
@@ -326,12 +328,13 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act3_boss: {
     id: 'act3_boss',
     name: 'Act 3 Boss: Obsidian Arch-Warlord',
-    subtitle: 'Final Act 3 Boss — Fiend Sovereign, Death Knight, Hellhound & Abyssal Warlock',
+    subtitle: 'Final Act 3 Boss — Fiend Sovereign, Death Knight, Cambion Herald, Hellhound & Abyssal Warlock',
     enemies: [
       { templateId: 'obsidian_archwarlord', pos: { x: -26, y: 0 }, label: 'Obsidian Arch-Warlord' },
-      { templateId: 'death_knight_vanguard', pos: { x: -18, y: 16 }, label: 'Spire Champion' },
-      { templateId: 'hellhound_alpha', pos: { x: -20, y: -16 }, label: 'Obsidian Hellhound' },
-      { templateId: 'abyssal_warlock', pos: { x: -44, y: 0 }, label: 'High Spire Warlock' },
+      { templateId: 'death_knight_vanguard', pos: { x: -17, y: 13 }, label: 'Spire Champion' },
+      { templateId: 'cambion_lancer', pos: { x: -17, y: -5 }, label: 'Arch-Warlord Herald' },
+      { templateId: 'hellhound_alpha', pos: { x: -21, y: -14 }, label: 'Obsidian Hellhound' },
+      { templateId: 'abyssal_warlock', pos: { x: -35, y: 8 }, label: 'High Spire Warlock' },
     ],
   },
 

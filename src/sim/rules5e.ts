@@ -109,8 +109,9 @@ export function computeAttackAdvantage(
   target: Unit,
   isRanged: boolean,
   units: Unit[],
+  extraAdvantage = false,
 ): 'adv' | 'dis' | 'normal' {
-  let adv = false;
+  let adv = extraAdvantage;
   let dis = false;
 
   if (hasStatus(target, 'restrained')) adv = true;
@@ -169,8 +170,9 @@ export function rollAttack(
   isRanged: boolean,
   critMin: number,
   units: Unit[],
+  extraAdvantage = false,
 ): AttackRollResult {
-  const advState = computeAttackAdvantage(attacker, target, isRanged, units);
+  const advState = computeAttackAdvantage(attacker, target, isRanged, units, extraAdvantage);
   const { rolls, kept } = rng.d20(advState);
   let blessBonus = 0;
   if (hasStatus(attacker, 'blessed')) blessBonus += rng.d(4);

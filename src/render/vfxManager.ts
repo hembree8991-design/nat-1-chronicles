@@ -360,6 +360,33 @@ export class VfxManager {
         }
         break;
       }
+      case 'DIVINE_INTERVENTION': {
+        const center = new THREE.Vector3(0, 0.25, 0);
+        this.spawnSkyPillar(center, 0xfde047, 3.6, 0.85);
+        this.spawnRingBurst(center, 34, 0xfbbf24, 0.9, 0, 0.15, 1.3);
+        this.spawnSphereBurst(center, 0xfef08a, 1.2, 9.5, 0.7);
+        for (const [, view] of this.unitViews) {
+          this.spawnRingBurst(
+            new THREE.Vector3(view.group.position.x, 0.22, view.group.position.z),
+            3.2,
+            0xfef08a,
+            0.55,
+            0.35,
+            0.4,
+            1.15,
+          );
+        }
+        break;
+      }
+      case 'ACT_BROKEN': {
+        const view = this.unitViews.get(ev.targetId);
+        if (view) {
+          const p = view.group.position;
+          this.spawnRingBurst(new THREE.Vector3(p.x, 0.25, p.z), 4.8, 0xf59e0b, 0.55, 0.2, 0.35, 1.25);
+          this.spawnSphereBurst(new THREE.Vector3(p.x, 2.2, p.z), 0xfef08a, 0.5, 2.8, 0.38, 1.5);
+        }
+        break;
+      }
     }
   }
 

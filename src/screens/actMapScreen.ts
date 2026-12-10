@@ -173,11 +173,14 @@ export class ActMapScreen implements Screen {
         const isVisitedEdge = visited.has(node.id) && visited.has(tgt.id);
         const isNextEdge = node.id === map.currentNodeId && reachable.has(tgt.id);
 
-        path.setAttribute('stroke', '#1c1713');
-        path.setAttribute('stroke-width', isNextEdge ? '3.8' : isVisitedEdge ? '3.2' : '2.2');
-        path.setAttribute('stroke-opacity', isNextEdge || isVisitedEdge ? '0.92' : '0.62');
+        path.setAttribute('stroke', isNextEdge ? '#b45309' : '#1c1713');
+        path.setAttribute('stroke-width', isNextEdge ? '4.4' : isVisitedEdge ? '3.2' : '2.2');
+        path.setAttribute('stroke-opacity', isNextEdge || isVisitedEdge ? '0.96' : '0.62');
         path.setAttribute('stroke-linecap', 'round');
-        if (!isNextEdge && !isVisitedEdge) {
+        if (isNextEdge) {
+          path.classList.add('map-trail-next');
+          path.setAttribute('stroke-dasharray', '10 6');
+        } else if (!isVisitedEdge) {
           path.setAttribute('stroke-dasharray', '7 6');
         }
         svg.appendChild(path);
@@ -190,15 +193,17 @@ export class ActMapScreen implements Screen {
       const isReach = reachable.has(node.id);
       const isVis = visited.has(node.id);
       const isCur = map.currentNodeId === node.id;
+      const isReachNext = isReach && !isVis;
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `map-node node-${node.type} ${isReach ? 'reachable' : ''} ${isVis ? 'visited' : ''} ${isCur ? 'current' : ''}`;
+      btn.className = `map-node node-${node.type} ${isReach ? 'reachable' : ''} ${isReachNext ? 'reachable-next' : ''} ${isVis ? 'visited' : ''} ${isCur ? 'current' : ''}`;
       btn.style.left = `${xPct}%`;
       btn.style.top = `${yPct}%`;
       btn.dataset.nodeId = node.id;
       btn.innerHTML = `
         ${isCur ? '<span class="current-wax-ring" aria-hidden="true"></span>' : ''}
+        ${isReachNext ? '<span class="reachable-pulse-ring" aria-hidden="true"></span><span class="reachable-next-pill">NEXT</span>' : ''}
         <span class="map-node-icon">${isVis ? '✓' : NODE_SVG[node.type]}</span>
         <span class="map-node-caption">${NODE_TAG[node.type]}</span>
       `;

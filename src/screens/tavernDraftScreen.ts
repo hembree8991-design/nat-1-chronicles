@@ -24,6 +24,8 @@ import {
   type DifficultyId,
 } from '../sim/difficulty.ts';
 import { createRunFromDraft, getPartyBackgroundFlags, type RunState } from '../sim/economy.ts';
+import { formatHeroClassLabel, renderHeroBadgeHtml } from '../ui/heroIdentity.ts';
+import { bindHeroCardHoverSheet, hideShopHeroSheetPopover } from '../ui/shopHeroSheetPopover.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
 interface CandidateEntry {
@@ -138,6 +140,7 @@ export class TavernDraftScreen implements Screen {
   }
 
   private render(): void {
+    hideShopHeroSheetPopover();
     if (!this.root) return;
     const draftedHeroes = this.draftedIds
       .map((id) => this.candidates.find((c) => c.hero.id === id)?.hero)
@@ -220,7 +223,7 @@ export class TavernDraftScreen implements Screen {
         <div class="cand-head">
           <div class="cand-portrait"></div>
           <div style="flex:1; min-width:0;">
-            <div class="title-font" style="font-size:13px; color:#3a1f0d;">${h.name} · Lvl ${h.level} ${h.classId.toUpperCase()}</div>
+            <div class="title-font" style="font-size:13px; color:#3a1f0d;">${h.name} · ${formatHeroClassLabel(h, true)}</div>
             <div style="font-size:10px; color:var(--ink-muted);">${h.raceName} · ${alignmentLabel(h.alignment)}</div>
           </div>
           <button type="button" class="retro-btn parchment-btn" data-inspect style="padding:2px 6px;" title="Inspect AI Odds">?</button>
@@ -229,7 +232,7 @@ export class TavernDraftScreen implements Screen {
           <strong>HP:</strong> ${h.maxHp} · <strong>AC:</strong> ${h.baseAc} · <strong>Trait:</strong> <span data-kw="${h.trait}" style="text-decoration:underline dotted;cursor:help;">${trait.name}</span>
         </div>
         <div style="font-size:10px;">
-          <strong>Bg:</strong> ${bg.name} <span style="color:var(--ink-muted);">(${bg.perkLabel})</span>
+          <strong>Bg:</strong> ${bg.name} <span style="color:var(--ink-muted);">(${bg.perkLabel})</span> · <em>Hover card for full sheet</em>
         </div>
         <div class="stat-grid-6">
           ${this.statBadge('STR', h.stats.str)}
@@ -275,6 +278,8 @@ export class TavernDraftScreen implements Screen {
       pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
       pHost.appendChild(pc);
 
+      bindHeroCardHoverSheet(card, h, []);
+
       card.querySelector('[data-lock]')?.addEventListener('click', () => {
         entry.locked = !entry.locked;
         this.audio.play('blip');
@@ -301,7 +306,7 @@ export class TavernDraftScreen implements Screen {
       const slot = document.createElement('div');
       slot.className = `draft-slot-pill ${h ? 'filled' : ''}`;
       if (h) {
-        slot.innerHTML = `<span><strong>${h.name}</strong> (${h.classId.toUpperCase()})</span><button type="button" class="retro-btn" style="padding:1px 5px;font-size:9px;">✕</button>`;
+        slot.innerHTML = `${renderHeroBadgeHtml({ hero: h, sizePx: 18, showLevel: false, compact: true })}<button type="button" class="retro-btn" style="padding:1px 5px;font-size:9px;">✕</button>`;
         slot.querySelector('button')?.addEventListener('click', () => this.toggleDraft(h.id));
       } else {
         slot.textContent = `Party Slot ${i + 1}`;
@@ -391,6 +396,7 @@ export class TavernDraftScreen implements Screen {
   public update(): void {}
 
   public exit(): void {
+    hideShopHeroSheetPopover();
     this.root?.remove();
     this.root = null;
   }

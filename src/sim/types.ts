@@ -111,6 +111,27 @@ export type AiBias = 'aggressive' | 'balanced' | 'protective';
 export type ResourceStance = 'unleash' | 'balanced' | 'conserve';
 export type SubclassOrigin = 'unbound' | 'matching' | 'cross_class';
 
+export type WeaponVisualKind =
+  | 'default'
+  | 'bow'
+  | 'crossbow'
+  | 'staff'
+  | 'polearm'
+  | 'heavy'
+  | 'sword'
+  | 'dual';
+
+export interface CustomActionWeights {
+  /** 1..10 weight for basic weapon strikes & free cantrips */
+  attack: number;
+  /** 1..10 weight for offensive spells, AoEs & resourced strikes */
+  skillSpell: number;
+  /** 1..10 weight for healing & ally buffs */
+  supportHeal: number;
+  /** 1..10 weight for crowd control, peel, defensive & disengage */
+  controlDefense: number;
+}
+
 export type AbilityTag =
   | 'damage'
   | 'heal'
@@ -394,6 +415,45 @@ export interface Unit {
   acidAcShred?: number;
   bludgeoningAcShred?: number;
   psychicFractureStacks?: number;
+  /** 1..10 resource expenditure scale (1 = conserve/cantrips & steel, 10 = burn slots & resourced skills) */
+  resourceScale?: number;
+  /** Optional player-edited custom AI action category weights */
+  customActionWeights?: CustomActionWeights | null;
+  /** Dynamic equipped main-hand weapon visual override for sprite rendering */
+  weaponVisual?: WeaponVisualKind;
+  /** True when unit has a shield equipped in Off-Hand */
+  shieldEquipped?: boolean;
+  /** Enemy IDs whose weaknesses this unit recognized via Perception */
+  recognizedEnemyIds?: string[];
+  /** Timestamp until which this unit's broken action leaves them staggered/exposed */
+  actBrokenUntil?: number;
+  actBrokenCount?: number;
+  /** Timestamp until which allies have Advantage against this foe (Solonor / Interruptor payoffs) */
+  advantageExposedUntil?: number;
+  /** Dynamic Weakness branded onto enemies with no natural weakness (Finder Wyvernspur) */
+  brandedWeakness?: DamageType;
+  berronarAdaptiveResistUsed?: boolean;
+  /** Conditional payoff hooks from equipped items */
+  doubleHitOnKillTypes?: DamageType[];
+  onEnemyActBrokenPayoffs?: Array<{
+    bonusDice?: string;
+    damageType?: DamageType;
+    timerSurgePct?: number;
+    healSelf?: number;
+    tempHpAllies?: number;
+    goldBounty?: number;
+  }>;
+  bonusVsActBroken?: Array<{
+    extraDice: string;
+    damageType: DamageType;
+    autoCrit?: boolean;
+  }>;
+  onWeaknessHitPayoffs?: Array<{
+    extraDice?: string;
+    damageType?: DamageType;
+    timerSurgePct?: number;
+    applyStatus?: StatusKind;
+  }>;
 }
 
 export interface Summon {
@@ -723,6 +783,36 @@ export type SimEvent =
       stacks: number;
       damageMult: number;
       healMult: number;
+    }
+  | {
+      t: number;
+      type: 'DIVINE_INTERVENTION';
+      patronName: string;
+      miracleName: string;
+      damageType: DamageType;
+      totalDamage: number;
+      enemiesHit: number;
+      alliesBlessed: number;
+    }
+  | {
+      t: number;
+      type: 'ACT_BROKEN';
+      breakerId: string;
+      breakerName: string;
+      targetId: string;
+      targetName: string;
+      brokenAbilityName: string;
+    }
+  | {
+      t: number;
+      type: 'WEAKNESS_SPOTTED';
+      observerId: string;
+      observerName: string;
+      targetId: string;
+      targetName: string;
+      weaknesses: DamageType[];
+      perceptionTotal: number;
+      dc: number;
     }
   | {
       t: number;

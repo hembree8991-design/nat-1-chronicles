@@ -4,6 +4,8 @@ import { HERO_TEMPLATES } from '../data/classes.ts';
 import {
   CONSUMABLES_BY_ID,
   getBasicStarterEquipment,
+  isShieldItem,
+  resolveWeaponProfile,
   type ConsumableDef,
   type GearItemDef,
   type ProficiencyId,
@@ -36,6 +38,7 @@ import type {
   Alignment,
   Archetype,
   ClassChargePool,
+  CustomActionWeights,
   DamageType,
   LawAxis,
   MoralAxis,
@@ -47,6 +50,7 @@ import type {
   UnitSlots,
   Vec2,
   VisualKind,
+  WeaponVisualKind,
 } from './types.ts';
 
 export type CoreClassId = 'fighter' | 'cleric' | 'rogue' | 'wizard';
@@ -516,6 +520,10 @@ export interface HeroCharacter {
   trait: TraitId;
   alignment: Alignment;
   aiBias: AiBias;
+  /** 1..10 resource expenditure scale (1 = Cantrips/Basic Steel, 10 = Burn Slots/Resourced Skills) */
+  resourceScale?: number;
+  /** Optional player-edited custom action weights overriding default bias multipliers */
+  customActionWeights?: CustomActionWeights | null;
   offhandFreq?: OffhandFreq;
   subclassSwapUsed: boolean;
   baseMaxHp: number;
@@ -1922,8 +1930,135 @@ export function swapStarterSubclass(
   return swapStarterClassAndSubclass(hero, hero.classId, newSubclass, blessings);
 }
 
+export function getDefaultActionWeightsForBias(bias: AiBias): CustomActionWeights {
+  if (bias === 'aggressive') {
+    return { attack: 7, skillSpell: 9, supportHeal: 3, controlDefense: 3 };
+  }
+  if (bias === 'protective') {
+    return { attack: 4, skillSpell: 4, supportHeal: 9, controlDefense: 8 };
+  }
+  return { attack: 5, skillSpell: 5, supportHeal: 5, controlDefense: 5 };
+}
+
 export function setHeroAiBias(hero: HeroCharacter, bias: AiBias): void {
   hero.aiBias = bias;
+  // Picking a quick-pick preset bubble resets custom weights to that preset cleanly
+  hero.customActionWeights = null;
+}
+
+export function setHeroResourceScale(hero: HeroCharacter, scale: number): void {
+  hero.resourceScale = clamp(Math.round(scale), 1, 10);
+}
+
+export function setHeroCustomActionWeights(
+  hero: HeroCharacter,
+  weights: CustomActionWeights | null,
+): void {
+  if (!weights) {
+    hero.customActionWeights = null;
+    return;
+  }
+  hero.customActionWeights = {
+    attack: clamp(Math.round(weights.attack), 1, 10),
+    skillSpell: clamp(Math.round(weights.skillSpell), 1, 10),
+    supportHeal: clamp(Math.round(weights.supportHeal), 1, 10),
+    controlDefense: clamp(Math.round(weights.controlDefense), 1, 10),
+  };
+}
+
+/**
+ * Off-hand Bonus Action weapon strikes are only used when the character has a feat,
+ * fighting style, Fighter bonus-action training, or dual-crossbow proficiency to take advantage of it.
+ * Passive off-hand shields, arcane orbs, tomes, and foci grant their stats without swinging!
+ */
+export function canHeroUseOffhandAttack(hero: HeroCharacter): boolean {
+  const offhand = hero.equipment.offhand;
+  if (!offhand) return false;
+
+  // Shields count as Off-Hands for AC & passive wards; only Shield Master bash shields strike
+  if (isShieldItem(offhand)) {
+    return Boolean(offhand.isOffhandWeapon) && hero.campFeats.includes('Shield Master');
+  }
+
+  const isOffWeapon = Boolean(
+    offhand.isOffhandWeapon || offhand.offhandCapable || offhand.slot === 'weapon',
+  );
+  if (!isOffWeapon) return false;
+
+  const isOffRanged = Boolean(offhand.offhandRangeFt && offhand.offhandRangeFt > 10);
+  if (hero.campFeats.includes('Dual Wielder') && !isOffRanged) return true;
+  if (hero.campFeats.includes('Crossbow Expert')) return true;
+  if (hero.fightingStyle === 'Two-Weapon Fighting') return true;
+
+  // Fighter bonus-action off-hand training (proficient off-hand weapon)
+  const isProficient =
+    Boolean(offhand.universalMastery) ||
+    !offhand.proficiencyReq ||
+    hero.proficiencies.includes(offhand.proficiencyReq);
+  if ((hero.classId === 'fighter' || hero.secondaryClassId === 'fighter') && isProficient) {
+    return true;
+  }
+
+  // Double hand-crossbow dual-wielding proficient character
+  if (
+    isOffRanged &&
+    isProficient &&
+    hero.equipment.weapon &&
+    resolveWeaponProfile(hero.equipment.weapon).isHandCrossbow
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function getHeroVisualEquipState(hero: HeroCharacter): {
+  weaponVisual: WeaponVisualKind;
+  shieldEquipped: boolean;
+} {
+  const shieldEquipped = isShieldItem(hero.equipment.offhand);
+  const main = hero.equipment.weapon;
+  if (!main) {
+    if (hero.classId === 'fighter' && hero.subclassName === 'Arcane Archer') {
+      return { weaponVisual: 'bow', shieldEquipped: false };
+    }
+    return { weaponVisual: 'default', shieldEquipped };
+  }
+  const wp = resolveWeaponProfile(main);
+  if (wp.isBow) {
+    return { weaponVisual: 'bow', shieldEquipped: false };
+  }
+  if (wp.isCrossbow) {
+    return { weaponVisual: 'crossbow', shieldEquipped: !wp.twoHanded && shieldEquipped };
+  }
+  const hasDualWeapon =
+    !shieldEquipped &&
+    !wp.twoHanded &&
+    Boolean(
+      hero.equipment.offhand &&
+        (hero.equipment.offhand.isOffhandWeapon ||
+          hero.equipment.offhand.offhandCapable ||
+          hero.equipment.offhand.slot === 'weapon'),
+    );
+  if (hasDualWeapon) {
+    return { weaponVisual: 'dual', shieldEquipped: false };
+  }
+  // If hero still holds their class's default starter weapon type, keep default iconic art unless shield state changed
+  const isStarter = main.id.startsWith('basic_');
+  if (isStarter) {
+    // Special case: Arcane Archer Fighter starts with basic_longsword unless given a bow, or if they equip basic_longbow!
+    if (main.id === 'basic_longbow') {
+      return { weaponVisual: 'bow', shieldEquipped: false };
+    }
+    if (hero.classId === 'fighter' && hero.subclassName === 'Arcane Archer' && main.id === 'basic_longsword') {
+      return { weaponVisual: 'bow', shieldEquipped: false };
+    }
+    return { weaponVisual: 'default', shieldEquipped };
+  }
+  return {
+    weaponVisual: wp.visual,
+    shieldEquipped: !wp.twoHanded && shieldEquipped,
+  };
 }
 
 export function getNextLevelXp(level: number): number {
@@ -2772,6 +2907,38 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     (it) => it.slot !== 'offhand' && it.bonuses.convertWeaponDamageType,
   )?.bonuses.convertWeaponDamageType;
 
+  const mainWep = hero.equipment.weapon;
+  const wp = mainWep ? resolveWeaponProfile(mainWep) : null;
+  const hasOffhandWep = Boolean(
+    hero.equipment.offhand &&
+      !isShieldItem(hero.equipment.offhand) &&
+      (hero.equipment.offhand.isOffhandWeapon ||
+        hero.equipment.offhand.offhandCapable ||
+        hero.equipment.offhand.slot === 'weapon'),
+  );
+
+  const resolveWeaponStatMod = (fallbackMod: number): number => {
+    if (!wp) return fallbackMod;
+    if (wp.isRanged) {
+      return hero.subclassName === 'Arcane Archer' ? Math.max(strMod, dexMod) : dexMod;
+    }
+    if (hero.subclassName === 'The Hexblade') {
+      return Math.max(chaMod, strMod, wp.abilityRule === 'finesse' ? dexMod : -99);
+    }
+    if (hero.classId === 'druid' && wp.visual === 'staff') {
+      return Math.max(wisMod, strMod);
+    }
+    if (hero.classId === 'monk' && !wp.twoHanded) {
+      return hero.subclassName === 'Way of the Astral Self'
+        ? Math.max(dexMod, wisMod, strMod)
+        : Math.max(dexMod, strMod);
+    }
+    if (wp.abilityRule === 'finesse') {
+      return Math.max(strMod, dexMod);
+    }
+    return strMod;
+  };
+
   const pushMelee = (
     id: string,
     defaultName: string,
@@ -2779,14 +2946,24 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     dmgType: DamageType,
     statMod: number,
     baseWeight = 10,
+    avgDie = 4.5,
+    baseReachFt = 5,
+    isTwoHanded = false,
+    sneakDiceCount = 0,
+    keepExactName = false,
   ) => {
+    const duelingDmg =
+      hero.fightingStyle === 'Dueling' && !isTwoHanded && !hasOffhandWep ? 2 : 0;
+    const gwfDmg = hero.fightingStyle === 'Great Weapon Fighting' && (isTwoHanded || styleMeleeDmg > 0) ? 2 : 0;
+    const appliedStyleDmg = Math.max(duelingDmg, gwfDmg, !wp ? styleMeleeDmg : 0);
     const atk = sheet.profBonus + statMod + wepAtkBonus + styleMeleeAtk + (hasGwm ? -1 : 0);
-    const dmg = statMod + wepDmgBonus + styleMeleeDmg + featMeleeDmg + (hasGwm ? 5 : 0);
-    const reach = hasPam ? 10 : 5;
+    const dmg = statMod + wepDmgBonus + appliedStyleDmg + featMeleeDmg + (hasGwm ? 5 : 0);
+    const reach = Math.max(baseReachFt, hasPam ? 10 : 5);
     const effectiveDmgType = convertedWeaponDmgType ?? dmgType;
+    const sneakNote = sneakDiceCount > 0 ? ` (+${sneakDiceCount}d6 Sneak Attack)` : '';
     list.push({
       id,
-      name: hero.equipment.weapon ? hero.equipment.weapon.name : defaultName,
+      name: !keepExactName && hero.equipment.weapon ? hero.equipment.weapon.name : defaultName,
       kind: 'weapon',
       economy: 'action',
       slotLevel: 0,
@@ -2798,14 +2975,14 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       targeting: 'enemy',
       tags: ['damage', 'peel', 'finisher'],
       baseWeight,
-      avgDmg: (4.5 + dmg) * extraAttacks,
+      avgDmg: (avgDie + dmg) * extraAttacks + sneakDiceCount * 3.5,
       effect: 'melee_attack',
       attackBonus: atk,
       damageDice: `${die}${fmtMod(dmg)}`,
       damageType: effectiveDmgType,
       multiattack: extraAttacks,
       critMin,
-      description: `Melee ${reach} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${effectiveDmgType}.`,
+      description: `Melee ${reach} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${effectiveDmgType}${sneakNote}.`,
     });
   };
 
@@ -2816,10 +2993,14 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     rangeFt: number,
     statMod: number,
     baseWeight = 9,
+    avgDie = 4.5,
+    dmgType: DamageType = 'piercing',
+    sneakDiceCount = 0,
   ) => {
     const atk = sheet.profBonus + statMod + wepAtkBonus + styleRangedAtk;
     const dmg = statMod + wepDmgBonus + styleRangedDmg + featRangedDmg + (hasSharp ? 5 : 0);
-    const effectiveDmgType: DamageType = convertedWeaponDmgType ?? 'piercing';
+    const effectiveDmgType: DamageType = convertedWeaponDmgType ?? dmgType;
+    const sneakNote = sneakDiceCount > 0 ? ` (+${sneakDiceCount}d6 Sneak Attack)` : '';
     list.push({
       id,
       name,
@@ -2834,15 +3015,69 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       targeting: 'enemy',
       tags: ['damage', 'finisher'],
       baseWeight,
-      avgDmg: (4.5 + dmg) * extraAttacks,
+      avgDmg: (avgDie + dmg) * extraAttacks + sneakDiceCount * 3.5,
       effect: 'ranged_attack',
       attackBonus: atk,
       damageDice: `${die}${fmtMod(dmg)}`,
       damageType: effectiveDmgType,
       multiattack: extraAttacks,
       critMin,
-      description: `Ranged ${rangeFt} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${effectiveDmgType}.`,
+      description: `Ranged ${rangeFt} ft (${extraAttacks}x), +${atk} to hit, ${die}${fmtMod(dmg)} ${effectiveDmgType}${sneakNote}.`,
     });
+  };
+
+  const pushEquippedOrDefaultWeapon = (
+    fallbackId: string,
+    fallbackName: string,
+    fallbackDie: string,
+    fallbackType: DamageType,
+    fallbackMod: number,
+    baseWeight = 10,
+    fallbackAvgDie = 4.5,
+    sneakDiceCount = 0,
+  ) => {
+    if (wp && mainWep) {
+      const statMod = resolveWeaponStatMod(fallbackMod);
+      if (wp.isRanged) {
+        pushRanged(
+          fallbackId,
+          mainWep.name,
+          wp.dice,
+          wp.rangeFt,
+          statMod,
+          baseWeight,
+          wp.avgDie,
+          wp.damageType,
+          sneakDiceCount,
+        );
+      } else {
+        pushMelee(
+          fallbackId,
+          mainWep.name,
+          wp.dice,
+          wp.damageType,
+          statMod,
+          baseWeight,
+          wp.avgDie,
+          wp.rangeFt,
+          wp.twoHanded,
+          sneakDiceCount,
+        );
+      }
+      return;
+    }
+    pushMelee(
+      fallbackId,
+      fallbackName,
+      fallbackDie,
+      fallbackType,
+      fallbackMod,
+      baseWeight,
+      fallbackAvgDie,
+      5,
+      false,
+      sneakDiceCount,
+    );
   };
 
   // === ALL 12 CLASSES: WEAPONS & SIGNATURE FIGHTING SKILLS (Persistent Class Charges) ===
@@ -2852,11 +3087,14 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         hero.subclassName === 'Arcane Archer' || hero.fightingStyle === 'Archery'
           ? Math.max(strMod, dexMod)
           : strMod;
-      if (hero.subclassName === 'Arcane Archer') {
+      if (wp?.isRanged && mainWep) {
+        // Equipped a Bow or Crossbow in main hand: fight strictly at that weapon's range & stats!
+        pushEquippedOrDefaultWeapon('ranged_weapon', mainWep.name, wp.dice, wp.damageType, ftrMod, 10.8, wp.avgDie);
+      } else if (hero.subclassName === 'Arcane Archer') {
         pushRanged('arcane_longbow', 'Arcane Longbow', '1d8', 80, ftrMod, 10.5);
-        pushMelee('longsword', 'Longsword', '1d8', 'slashing', ftrMod, 7.5);
+        pushEquippedOrDefaultWeapon('longsword', 'Longsword', '1d8', 'slashing', ftrMod, 7.5);
       } else {
-        pushMelee('longsword', 'Longsword', '1d8', 'slashing', ftrMod);
+        pushEquippedOrDefaultWeapon('longsword', 'Longsword', '1d8', 'slashing', ftrMod, 10);
       }
       list.push({
         id: 'second_wind',
@@ -2880,34 +3118,47 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         restType: 'short',
         description: `Bonus Action (Short Rest). Regain 1d10+${hero.level} HP.`,
       });
+      const surgeRanged = Boolean(wp?.isRanged) || (hero.subclassName === 'Arcane Archer' && !wp);
+      const surgeRange = wp?.isRanged ? wp.rangeFt : surgeRanged ? 80 : Math.max(wp?.rangeFt ?? 5, hasPam ? 10 : 5);
+      const surgeMod = resolveWeaponStatMod(ftrMod);
+      const surgeDie = wp?.dice ?? '1d8';
+      const surgeType: DamageType = convertedWeaponDmgType ?? (wp?.damageType ?? (surgeRanged ? 'piercing' : 'slashing'));
+      const surgeAtk =
+        sheet.profBonus + surgeMod + wepAtkBonus + (surgeRanged ? styleRangedAtk : styleMeleeAtk);
+      const surgeDmg =
+        surgeMod +
+        wepDmgBonus +
+        (surgeRanged ? styleRangedDmg + featRangedDmg + (hasSharp ? 5 : 0) : styleMeleeDmg + featMeleeDmg);
       list.push({
         id: 'action_surge',
         name: 'Action Surge',
         kind: 'feature',
         economy: 'bonus',
         slotLevel: 0,
-        rangeFt: 5,
-        reachFt: 5,
-        isRanged: false,
+        rangeFt: surgeRange,
+        reachFt: surgeRanged ? 0 : surgeRange,
+        isRanged: surgeRanged,
         concentration: false,
         windup: 0.4,
         targeting: 'enemy',
-        tags: ['damage', 'finisher', 'peel'],
+        tags: surgeRanged ? ['damage', 'finisher'] : ['damage', 'finisher', 'peel'],
         baseWeight: 8.2,
-        avgDmg: 9 + ftrMod,
+        avgDmg: (wp?.avgDie ?? 4.5) * 2 + surgeDmg,
         effect: 'action_surge',
         chargeKey: 'action_surge',
         restType: 'short',
-        attackBonus: sheet.profBonus + ftrMod + wepAtkBonus,
-        damageDice: `1d8${fmtMod(ftrMod + wepDmgBonus + styleMeleeDmg)}`,
-        damageType: 'slashing',
+        attackBonus: surgeAtk,
+        damageDice: `${surgeDie}${fmtMod(surgeDmg)}`,
+        damageType: surgeType,
         critMin,
-        description: 'Short Rest. Surge into an immediate extra melee strike!',
+        description: surgeRanged
+          ? `Short Rest. Surge into an immediate extra ranged shot (${surgeRange} ft)!`
+          : 'Short Rest. Surge into an immediate extra weapon strike!',
       });
       break;
     }
     case 'barbarian': {
-      pushMelee('greataxe', 'Greataxe', '1d12', 'slashing', strMod, 10.5);
+      pushEquippedOrDefaultWeapon('greataxe', 'Greataxe', '1d12', 'slashing', strMod, 10.5, 6.5);
       list.push({
         id: 'barbarian_rage',
         name: 'Rage',
@@ -2928,55 +3179,67 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         restType: 'long',
         description: 'Bonus Action (Long Rest charges): Enter Rage (+2 melee dmg & physical resistance).',
       });
-      list.push({
-        id: 'reckless_attack',
-        name: 'Reckless Attack',
-        kind: 'feature',
-        economy: 'action',
-        slotLevel: 0,
-        rangeFt: 5,
-        reachFt: 5,
-        isRanged: false,
-        concentration: false,
-        windup: 0.25,
-        targeting: 'enemy',
-        tags: ['damage', 'finisher'],
-        baseWeight: 11.2,
-        avgDmg: (6.5 + strMod + 3) * extraAttacks,
-        effect: 'reckless_attack',
-        attackBonus: sheet.profBonus + strMod + wepAtkBonus + 3,
-        damageDice: `1d12${fmtMod(strMod + wepDmgBonus + 2)}`,
-        damageType: 'slashing',
-        multiattack: extraAttacks,
-        critMin,
-        description: 'Fierce reckless strike with Advantage & +2 Rage damage.',
-      });
+      if (!wp?.isRanged) {
+        const reckReach = Math.max(wp?.rangeFt ?? 5, hasPam ? 10 : 5);
+        const reckDie = wp?.dice ?? '1d12';
+        const reckAvg = wp?.avgDie ?? 6.5;
+        const reckType: DamageType = convertedWeaponDmgType ?? (wp?.damageType ?? 'slashing');
+        const reckMod = resolveWeaponStatMod(strMod);
+        list.push({
+          id: 'reckless_attack',
+          name: 'Reckless Attack',
+          kind: 'feature',
+          economy: 'action',
+          slotLevel: 0,
+          rangeFt: reckReach,
+          reachFt: reckReach,
+          isRanged: false,
+          concentration: false,
+          windup: 0.25,
+          targeting: 'enemy',
+          tags: ['damage', 'finisher'],
+          baseWeight: 11.2,
+          avgDmg: (reckAvg + reckMod + 3) * extraAttacks,
+          effect: 'reckless_attack',
+          attackBonus: sheet.profBonus + reckMod + wepAtkBonus + 3,
+          damageDice: `${reckDie}${fmtMod(reckMod + wepDmgBonus + 2)}`,
+          damageType: reckType,
+          multiattack: extraAttacks,
+          critMin,
+          description: 'Fierce reckless strike with Advantage & +2 Rage damage.',
+        });
+      }
       break;
     }
     case 'paladin': {
-      pushMelee('warhammer', 'Longsword', '1d8', 'slashing', strMod, 10);
-      list.push({
-        id: 'divine_smite',
-        name: 'Divine Smite',
-        kind: 'feature',
-        economy: 'action',
-        slotLevel: 1,
-        rangeFt: 5,
-        reachFt: 5,
-        isRanged: false,
-        concentration: false,
-        windup: 0.35,
-        targeting: 'enemy',
-        tags: ['damage', 'finisher', 'highSlot'],
-        baseWeight: 11.8,
-        avgDmg: 16 + strMod,
-        effect: 'divine_smite',
-        attackBonus: sheet.profBonus + strMod + wepAtkBonus + 1,
-        damageDice: `1d8${fmtMod(strMod + wepDmgBonus + styleMeleeDmg)}`,
-        damageType: 'radiant',
-        critMin,
-        description: 'L1 Slot: Channels +2d8 Radiant Smite into a melee weapon strike!',
-      });
+      pushEquippedOrDefaultWeapon('warhammer', 'Longsword', '1d8', 'slashing', strMod, 10, 4.5);
+      if (!wp?.isRanged) {
+        const smiteReach = Math.max(wp?.rangeFt ?? 5, hasPam ? 10 : 5);
+        const smiteMod = resolveWeaponStatMod(strMod);
+        const smiteDie = wp?.dice ?? '1d8';
+        list.push({
+          id: 'divine_smite',
+          name: 'Divine Smite',
+          kind: 'feature',
+          economy: 'action',
+          slotLevel: 1,
+          rangeFt: smiteReach,
+          reachFt: smiteReach,
+          isRanged: false,
+          concentration: false,
+          windup: 0.35,
+          targeting: 'enemy',
+          tags: ['damage', 'finisher', 'highSlot'],
+          baseWeight: 11.8,
+          avgDmg: 16 + smiteMod,
+          effect: 'divine_smite',
+          attackBonus: sheet.profBonus + smiteMod + wepAtkBonus + 1,
+          damageDice: `${smiteDie}${fmtMod(smiteMod + wepDmgBonus + styleMeleeDmg)}`,
+          damageType: 'radiant',
+          critMin,
+          description: 'L1 Slot: Channels +2d8 Radiant Smite into a melee weapon strike!',
+        });
+      }
       list.push({
         id: 'lay_on_hands',
         name: 'Lay on Hands',
@@ -3005,7 +3268,11 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       const martialDie = hero.level >= 11 ? '1d8' : hero.level >= 5 ? '1d6' : '1d4';
       const monkMod =
         hero.subclassName === 'Way of the Astral Self' ? Math.max(dexMod, wisMod) : dexMod;
-      pushMelee('unarmed_strike', 'Martial Arts Strike', martialDie, 'bludgeoning', monkMod, 10);
+      if (mainWep && !mainWep.id.startsWith('basic_')) {
+        pushEquippedOrDefaultWeapon('unarmed_strike', mainWep.name, martialDie, 'bludgeoning', monkMod, 10.2);
+      } else {
+        pushMelee('unarmed_strike', 'Martial Arts Strike', martialDie, 'bludgeoning', monkMod, 10, 4.0, 5, false, 0, true);
+      }
       list.push({
         id: 'flurry_of_blows',
         name: 'Ki: Flurry of Blows',
@@ -3054,58 +3321,44 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       break;
     }
     case 'ranger': {
-      pushRanged('longbow', hero.equipment.weapon?.name ?? 'Longbow', '1d8', 110, dexMod, 10.5);
-      pushMelee('ranger_blade', 'Scimitar', '1d6', 'slashing', dexMod, 6.5);
+      if (wp && !wp.isRanged) {
+        // Ranger switched main-hand to a melee weapon!
+        pushEquippedOrDefaultWeapon('ranger_blade', 'Scimitar', '1d6', 'slashing', dexMod, 10.5, 3.5);
+      } else {
+        pushEquippedOrDefaultWeapon('longbow', 'Longbow', '1d8', 'piercing', dexMod, 10.5, 4.5);
+        pushMelee('ranger_blade', 'Scimitar', '1d6', 'slashing', dexMod, 5.5, 3.5, 5, false, 0, true);
+      }
       break;
     }
     case 'rogue': {
       const sneakD = Math.min(6, Math.ceil(hero.level / 2));
-      const atk = sheet.profBonus + dexMod + wepAtkBonus;
-      const dmg = dexMod + wepDmgBonus;
-      list.push({
-        id: 'shortsword',
-        name: hero.equipment.weapon ? hero.equipment.weapon.name : 'Shortsword',
-        kind: 'weapon',
-        economy: 'action',
-        slotLevel: 0,
-        rangeFt: 5,
-        reachFt: 5,
-        isRanged: false,
-        concentration: false,
-        windup: 0,
-        targeting: 'enemy',
-        tags: ['damage', 'finisher'],
-        baseWeight: 10,
-        avgDmg: 3.5 + dmg + sneakD * 3.5,
-        effect: 'melee_attack',
-        attackBonus: atk,
-        damageDice: `1d6${fmtMod(dmg)}`,
-        damageType: 'piercing',
-        critMin,
-        description: `Melee 5 ft, +${atk} to hit, 1d6${fmtMod(dmg)} (+${sneakD}d6 Sneak Attack).`,
-      });
-      list.push({
-        id: 'thrown_dagger',
-        name: 'Thrown Dagger',
-        kind: 'weapon',
-        economy: 'action',
-        slotLevel: 0,
-        rangeFt: 60,
-        reachFt: 0,
-        isRanged: true,
-        concentration: false,
-        windup: 0,
-        targeting: 'enemy',
-        tags: ['damage', 'finisher'],
-        baseWeight: 6.5,
-        avgDmg: 2.5 + dmg + sneakD * 3.5,
-        effect: 'ranged_attack',
-        attackBonus: atk + styleRangedAtk,
-        damageDice: `1d4${fmtMod(dmg + (hasSharp ? 5 : 0))}`,
-        damageType: 'piercing',
-        critMin,
-        description: `Ranged 60 ft, +${atk} to hit, 1d4${fmtMod(dmg)} (+${sneakD}d6 Sneak Attack).`,
-      });
+      pushEquippedOrDefaultWeapon('shortsword', 'Shortsword', '1d6', 'piercing', dexMod, 10, 3.5, sneakD);
+      if (!wp?.isRanged) {
+        const atk = sheet.profBonus + dexMod + wepAtkBonus;
+        const dmg = dexMod + wepDmgBonus;
+        list.push({
+          id: 'thrown_dagger',
+          name: 'Thrown Dagger',
+          kind: 'weapon',
+          economy: 'action',
+          slotLevel: 0,
+          rangeFt: 60,
+          reachFt: 0,
+          isRanged: true,
+          concentration: false,
+          windup: 0,
+          targeting: 'enemy',
+          tags: ['damage', 'finisher'],
+          baseWeight: 6.5,
+          avgDmg: 2.5 + dmg + sneakD * 3.5,
+          effect: 'ranged_attack',
+          attackBonus: atk + styleRangedAtk,
+          damageDice: `1d4${fmtMod(dmg + (hasSharp ? 5 : 0))}`,
+          damageType: 'piercing',
+          critMin,
+          description: `Ranged 60 ft, +${atk} to hit, 1d4${fmtMod(dmg)} (+${sneakD}d6 Sneak Attack).`,
+        });
+      }
       list.push({
         id: 'cunning_action',
         name: 'Cunning Action',
@@ -3127,7 +3380,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       break;
     }
     case 'bard': {
-      pushMelee('rapier', 'Rapier', '1d8', 'piercing', dexMod, 5.5);
+      pushEquippedOrDefaultWeapon('rapier', 'Rapier', '1d8', 'piercing', dexMod, wp?.isRanged ? 8.5 : 5.5, 4.5);
       list.push({
         id: 'bardic_inspiration',
         name: 'Bardic Inspiration',
@@ -3151,7 +3404,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       break;
     }
     case 'cleric': {
-      pushMelee('mace', 'Mace', '1d6', 'bludgeoning', strMod, 4.0);
+      pushEquippedOrDefaultWeapon('mace', 'Mace', '1d6', 'bludgeoning', strMod, wp?.isRanged ? 7.5 : 4.0, 3.5);
       list.push({
         id: 'channel_divinity',
         name: 'Channel Divinity',
@@ -3182,7 +3435,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       break;
     }
     case 'druid': {
-      pushMelee('quarterstaff', 'Shillelagh Staff', '1d8', 'bludgeoning', wisMod, 5.2);
+      pushEquippedOrDefaultWeapon('quarterstaff', 'Shillelagh Staff', '1d8', 'bludgeoning', wisMod, wp?.isRanged ? 7.5 : 5.2, 4.5);
       list.push({
         id: 'wild_shape',
         name: 'Wild Shape: Dire Bear',
@@ -3208,17 +3461,19 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       break;
     }
     case 'warlock': {
-      if (hero.subclassName !== 'The Hexblade') {
-        pushMelee('warlock_dagger', 'Pact Dagger', '1d4', 'piercing', dexMod, 2.5);
+      if (hero.subclassName === 'The Hexblade') {
+        pushEquippedOrDefaultWeapon('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', Math.max(chaMod, strMod), 9.4, 5.5);
+      } else {
+        pushEquippedOrDefaultWeapon('warlock_dagger', 'Pact Dagger', '1d4', 'piercing', dexMod, wp?.isRanged ? 7.0 : 2.5, 2.5);
       }
       break;
     }
     case 'sorcerer':
     case 'wizard': {
       if (items.some((i) => i.bonuses.cursedLockMelee)) {
-        pushMelee('cursed_axe', hero.equipment.weapon?.name ?? 'Axe', '1d8', 'slashing', strMod, 10);
+        pushEquippedOrDefaultWeapon('cursed_axe', hero.equipment.weapon?.name ?? 'Axe', '1d8', 'slashing', strMod, 10, 4.5);
       } else {
-        pushMelee('arcane_staff_bonk', hero.equipment.weapon?.name ?? 'Quarterstaff', '1d6', 'bludgeoning', strMod, 2.2);
+        pushEquippedOrDefaultWeapon('arcane_staff_bonk', hero.equipment.weapon?.name ?? 'Quarterstaff', '1d6', 'bludgeoning', strMod, wp?.isRanged ? 7.0 : 2.2, 3.5);
       }
       break;
     }
@@ -3442,38 +3697,49 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   }
 
   // === OPEN WILDCARD SUBCLASS FEATURES (Safe Cross-Class Resolution!) ===
-  if (hero.subclassName === 'The Hexblade') {
-    pushMelee('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', Math.max(chaMod, strMod), 9.4);
+  if (hero.subclassName === 'The Hexblade' && hero.classId !== 'warlock') {
+    pushEquippedOrDefaultWeapon('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', Math.max(chaMod, strMod), 9.4, 5.5);
   }
   if (hero.subclassName === 'Battle Master') {
-    const maneuverStat = Math.max(strMod, dexMod);
+    const maneuverStat = resolveWeaponStatMod(Math.max(strMod, dexMod));
+    const tripRanged = Boolean(wp?.isRanged);
+    const tripRange = tripRanged ? (wp?.rangeFt ?? 80) : Math.max(wp?.rangeFt ?? 5, hasPam ? 10 : 5);
+    const tripDie = wp?.dice ?? '1d8';
+    const tripType: DamageType = convertedWeaponDmgType ?? (wp?.damageType ?? 'slashing');
     list.push({
       id: 'trip_attack',
       name: 'Trip Attack Maneuver',
       kind: 'feature',
       economy: 'action',
       slotLevel: 0,
-      rangeFt: 5,
-      reachFt: 5,
-      isRanged: false,
+      rangeFt: tripRange,
+      reachFt: tripRanged ? 0 : tripRange,
+      isRanged: tripRanged,
       concentration: false,
       windup: 0.3,
       targeting: 'enemy',
-      tags: ['damage', 'control', 'peel'],
+      tags: tripRanged ? ['damage', 'control'] : ['damage', 'control', 'peel'],
       baseWeight: 11,
       avgDmg: 12 + maneuverStat,
       effect: 'maneuver_trip',
       chargeKey: 'superiority',
       restType: 'short',
-      attackBonus: sheet.profBonus + maneuverStat + wepAtkBonus + 2,
-      damageDice: `1d8${fmtMod(maneuverStat + wepDmgBonus + 4)}`,
-      damageType: 'slashing',
+      attackBonus:
+        sheet.profBonus +
+        maneuverStat +
+        wepAtkBonus +
+        2 +
+        (tripRanged ? styleRangedAtk : styleMeleeAtk),
+      damageDice: `${tripDie}${fmtMod(maneuverStat + wepDmgBonus + 4)}`,
+      damageType: tripType,
       saveAbility: 'str',
       saveDc: 8 + sheet.profBonus + maneuverStat,
       statusEffect: 'prone',
       statusDuration: 6,
       critMin,
-      description: 'Battle Master Maneuver (Short Rest): Precision +1d8 strike that knocks target Prone.',
+      description: tripRanged
+        ? `Battle Master Maneuver (Short Rest, Ranged ${tripRange} ft): Precision +1d8 shot that knocks target Prone.`
+        : 'Battle Master Maneuver (Short Rest): Precision +1d8 strike that knocks target Prone.',
     });
   }
   if (hero.subclassName === 'Way of Shadow') {
@@ -3538,18 +3804,24 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
     });
   }
 
-  // Off-Hand Weapon Bonus Action Strike (frequency governed by Camp Site offhandFreq setting)
+  // Off-Hand Weapon Bonus Action Strike — only generated when hero has a dual-wielding feat,
+  // Two-Weapon Fighting, Crossbow Expert, Shield Master (for bash shields), Fighter bonus-action training,
+  // or double hand-crossbow proficiency (and main hand is not a two-handed weapon!).
   const offhand = hero.equipment.offhand;
-  if (offhand && (offhand.isOffhandWeapon || offhand.offhandCapable || offhand.slot === 'weapon')) {
-    const isOffRanged = Boolean(offhand.offhandRangeFt && offhand.offhandRangeFt > 10);
-    const offRange = offhand.offhandRangeFt ?? 5;
-    const offDie = offhand.offhandDamageDice ?? '1d6';
-    const offDmgType: DamageType = offhand.offhandDamageType ?? 'slashing';
-    const offStatMod = isOffRanged
-      ? Math.max(dexMod, castMod)
-      : Math.max(strMod, dexMod);
+  if (offhand && !wp?.twoHanded && canHeroUseOffhandAttack(hero)) {
+    const offProf =
+      offhand.slot === 'weapon' && !offhand.offhandDamageDice ? resolveWeaponProfile(offhand) : null;
+    const isOffRanged = Boolean(
+      (offhand.offhandRangeFt && offhand.offhandRangeFt > 10) || offProf?.isRanged,
+    );
+    const offRange = offhand.offhandRangeFt ?? offProf?.rangeFt ?? 5;
+    const offDie = offhand.offhandDamageDice ?? offProf?.dice ?? '1d6';
+    const offDmgType: DamageType = offhand.offhandDamageType ?? offProf?.damageType ?? 'slashing';
+    const offStatMod = isOffRanged ? dexMod : Math.max(strMod, dexMod);
     const hasTwf =
-      hero.fightingStyle === 'Two-Weapon Fighting' || hero.campFeats.includes('Dual Wielder');
+      hero.fightingStyle === 'Two-Weapon Fighting' ||
+      hero.campFeats.includes('Dual Wielder') ||
+      hero.campFeats.includes('Crossbow Expert');
     const offBonusAtk =
       items.reduce((s, it) => s + (it.bonuses.offhandAttackBonus ?? 0), 0) +
       (offhand.slot === 'weapon' ? (offhand.bonuses.attackBonus ?? 0) : 0);
@@ -3589,7 +3861,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       damageDice: dmgExpr,
       damageType: offDmgType,
       critMin: offCritMin,
-      description: `Off-Hand Bonus Action (${isOffRanged ? `Ranged ${offRange} ft` : `Melee ${offRange} ft`}), +${offAtk} to hit, ${dmgExpr} ${offDmgType}.${hasTwf ? ' (Two-Weapon Fighting mod applied)' : ''}`,
+      description: `Off-Hand Bonus Action (${isOffRanged ? `Ranged ${offRange} ft` : `Melee ${offRange} ft`}), +${offAtk} to hit, ${dmgExpr} ${offDmgType}.${hasTwf ? ' (Dual-Wielding modifier applied)' : ''}`,
     });
   }
 
@@ -3605,6 +3877,8 @@ export function computeBehaviorBar(hero: HeroCharacter): BehaviorBreakdown {
   const healMult = items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1);
   const suppressMelee = items.some((it) => it.bonuses.suppressMelee);
   const cursedMelee = items.some((it) => it.bonuses.cursedLockMelee);
+  const scale = clamp(hero.resourceScale ?? 5, 1, 10);
+  const custom = hero.customActionWeights;
 
   let off = 0;
   let sup = 0;
@@ -3618,8 +3892,30 @@ export function computeBehaviorBar(hero: HeroCharacter): BehaviorBreakdown {
     for (const tag of ab.tags) {
       w *= traitDef.tagMultipliers[tag] ?? 1;
     }
-    if (hero.aiBias === 'aggressive' && (ab.tags.includes('damage') || ab.tags.includes('aoe'))) w *= 1.35;
-    if (hero.aiBias === 'protective' && (ab.tags.includes('heal') || ab.tags.includes('defensive') || ab.tags.includes('buff'))) w *= 1.4;
+
+    const isResourced = ab.slotLevel >= 1 || Boolean(ab.chargeKey) || Boolean(ab.perFightLimit);
+    if (isResourced) {
+      const resMult = scale <= 5 ? 0.25 + ((scale - 1) / 4) * 0.75 : 1 + ((scale - 5) / 5) * 2.2;
+      w *= resMult;
+    } else {
+      const freeMult = scale <= 5 ? 2.4 - ((scale - 1) / 4) * 1.4 : Math.max(0.45, 1 - ((scale - 5) / 5) * 0.55);
+      w *= freeMult;
+    }
+
+    if (custom) {
+      if (ab.tags.includes('heal') || (ab.tags.includes('buff') && ab.targeting !== 'self')) {
+        w *= custom.supportHeal / 5;
+      } else if (ab.tags.includes('defensive') || ab.tags.includes('disengage') || ab.tags.includes('control') || ab.tags.includes('peel') && !ab.tags.includes('damage')) {
+        w *= custom.controlDefense / 5;
+      } else if (isResourced || ab.tags.includes('aoe')) {
+        w *= custom.skillSpell / 5;
+      } else {
+        w *= custom.attack / 5;
+      }
+    } else {
+      if (hero.aiBias === 'aggressive' && (ab.tags.includes('damage') || ab.tags.includes('aoe'))) w *= 1.35;
+      if (hero.aiBias === 'protective' && (ab.tags.includes('heal') || ab.tags.includes('defensive') || ab.tags.includes('buff'))) w *= 1.4;
+    }
 
     if (ab.tags.includes('heal') || ab.tags.includes('buff')) {
       if (ab.tags.includes('heal')) w *= healMult;
@@ -3713,7 +4009,8 @@ export function heroToCombatUnit(
     items.reduce((s, it) => s + (it.bonuses.speedBonusFt ?? 0), 0) +
     (subDef?.speedBonusFt ?? 0) +
     (hero.campFeats.includes('Mobile') ? 10 : 0) +
-    (quirks.includes('iron_lunged') ? 10 : 0);
+    (quirks.includes('iron_lunged') ? 10 : 0) +
+    (blessings.includes('shaundakul_flanking_gale') ? 5 : 0);
   const bg = BACKGROUNDS[hero.background];
   const healMult =
     items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1) *
@@ -3800,7 +4097,32 @@ export function heroToCombatUnit(
   const damageTypeTimerSurges = items
     .map((it) => it.bonuses.damageTypeTimerSurge)
     .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const doubleHitOnKillTypes = Array.from(
+    new Set(
+      items
+        .map((it) => it.bonuses.doubleHitOnDamageTypeKill)
+        .filter((b): b is NonNullable<typeof b> => Boolean(b)),
+    ),
+  );
+  const onEnemyActBrokenPayoffs = items
+    .map((it) => it.bonuses.onEnemyActBroken)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const bonusVsActBroken = items
+    .map((it) => it.bonuses.bonusVsActBroken)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+  const onWeaknessHitPayoffs = items
+    .map((it) => it.bonuses.onWeaknessHitPayoff)
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
   const offhand = hero.equipment.offhand;
+  const visualState = getHeroVisualEquipState(hero);
+  const effectiveSkills = new Set<string>(hero.skills ?? []);
+  const effectiveExpertise = new Set<string>(hero.expertise ?? []);
+  if (blessings.includes('solonor_hunters_quarry') || blessings.includes('finder_weakness_anthem')) {
+    effectiveSkills.add('perception');
+  }
+  if (blessings.includes('finder_weakness_anthem')) {
+    effectiveExpertise.add('perception');
+  }
 
   return {
     id: hero.id,
@@ -3844,6 +4166,10 @@ export function heroToCombatUnit(
     trait: hero.trait,
     alignment: { ...hero.alignment },
     aiBias: hero.aiBias,
+    resourceScale: clamp(hero.resourceScale ?? 5, 1, 10),
+    customActionWeights: hero.customActionWeights ? { ...hero.customActionWeights } : null,
+    weaponVisual: visualState.weaponVisual,
+    shieldEquipped: visualState.shieldEquipped,
     abilities,
     perFightUses: {},
     abilityLastTurn: {},
@@ -3921,8 +4247,9 @@ export function heroToCombatUnit(
     quirks: quirks.length > 0 ? [...quirks] : undefined,
     subclassFirstHitUsed: false,
     raceId: hero.raceId,
-    skills: hero.skills ? [...hero.skills] : undefined,
-    expertise: hero.expertise ? [...hero.expertise] : undefined,
+    skills: effectiveSkills.size > 0 ? Array.from(effectiveSkills) : undefined,
+    expertise: effectiveExpertise.size > 0 ? Array.from(effectiveExpertise) : undefined,
+    recognizedEnemyIds: [],
     offhandFreq: hero.offhandFreq ?? 'balanced',
     offhandExtraDmgDice: offhand?.bonuses.extraDamageDice,
     offhandExtraDmgType: offhand?.bonuses.extraDamageType,
@@ -3948,6 +4275,10 @@ export function heroToCombatUnit(
     damageTypeOnHitEchoes: damageTypeOnHitEchoes.length > 0 ? damageTypeOnHitEchoes : undefined,
     damageTypeHealOnHits: damageTypeHealOnHits.length > 0 ? damageTypeHealOnHits : undefined,
     damageTypeTimerSurges: damageTypeTimerSurges.length > 0 ? damageTypeTimerSurges : undefined,
+    doubleHitOnKillTypes: doubleHitOnKillTypes.length > 0 ? doubleHitOnKillTypes : undefined,
+    onEnemyActBrokenPayoffs: onEnemyActBrokenPayoffs.length > 0 ? onEnemyActBrokenPayoffs : undefined,
+    bonusVsActBroken: bonusVsActBroken.length > 0 ? bonusVsActBroken : undefined,
+    onWeaknessHitPayoffs: onWeaknessHitPayoffs.length > 0 ? onWeaknessHitPayoffs : undefined,
     relentlessEnduranceUsed: false,
     bahamutSwapUsed: false,
   };

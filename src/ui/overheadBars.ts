@@ -2,6 +2,7 @@ import type { SceneManager } from '../render/sceneManager.ts';
 import type { VfxManager } from '../render/vfxManager.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
 import type { SpellSlotLevel, Unit } from '../sim/types.ts';
+import { escapeHtml, getHeroPortraitUrl } from './heroIdentity.ts';
 
 interface OverheadRefs {
   root: HTMLElement;
@@ -119,11 +120,20 @@ export class OverheadBarsUI {
       const concMark = u.concentration ? ' ✦' : '';
       const bossCrown = u.isBoss ? '👑 ' : '';
       const phaseTag = u.legendary?.phase2Triggered ? ' · ENRAGED' : '';
-      const shortName = u.name.length > 16 ? `${u.name.slice(0, 15)}…` : u.name;
-      const nameSig = `${bossCrown}${shortName}${phaseTag}${concMark}`;
+      const clsTag =
+        u.team === 'hero' && u.classId
+          ? `${u.classId.charAt(0).toUpperCase()}${u.classId.slice(1, 4)}`
+          : '';
+      const shortName = u.name.length > 14 ? `${u.name.slice(0, 13)}…` : u.name;
+      const nameSig = `${u.team}|${u.visualKind}|${bossCrown}${shortName}|${clsTag}${phaseTag}${concMark}`;
       if (nameSig !== refs.lastNameSig) {
         refs.lastNameSig = nameSig;
-        refs.nameEl.textContent = nameSig;
+        if (u.team === 'hero') {
+          const portraitUrl = getHeroPortraitUrl(u.visualKind);
+          refs.nameEl.innerHTML = `<img class="oh-portrait" src="${portraitUrl}" width="14" height="14" alt="" /><span>${escapeHtml(shortName)}${clsTag ? ` <small class="oh-cls">(${escapeHtml(clsTag)})</small>` : ''}${concMark}</span>`;
+        } else {
+          refs.nameEl.textContent = `${bossCrown}${shortName}${phaseTag}${concMark}`;
+        }
       }
 
       const maxHp = Math.max(1, u.maxHp);

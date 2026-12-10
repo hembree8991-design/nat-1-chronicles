@@ -3,6 +3,7 @@ import {
   BLESSING_LIST,
   DAMAGE_SYNERGY_BOONS,
   DAMAGE_TYPE_BOON_MAP,
+  getPatronDivineMiracle,
   getStaticActBoons,
   pickBlessingChoices,
   pickPatronAscensionChoices,
@@ -14,9 +15,12 @@ import { FORMATIONS } from '../src/data/formations.ts';
 import {
   BASIC_STARTER_ITEMS,
   CONSUMABLES_BY_ID,
+  isShieldItem,
+  isTwoHandedWeapon,
   ITEMS,
   ITEMS_BY_ID,
   pickUnweightedRandomGear,
+  resolveWeaponProfile,
   rollStsGearBatch,
   rollStsGearDrop,
   STS_INITIAL_RARE_OFFSET,
@@ -29,6 +33,7 @@ import {
   autoLevelUpHero,
   buildHeroAbilities,
   CAMP_FEAT_POOL,
+  canHeroUseOffhandAttack,
   chooseOptimalAsiOrFeat,
   CLASS_SPECS,
   CLASS_SUBCLASSES,
@@ -41,6 +46,7 @@ import {
   generateLegendaryHero,
   getHeroClassSummary,
   getHeroSpellSource,
+  getHeroVisualEquipState,
   getPendingLevelUps,
   getSubclassStatPriority,
   heroToCombatUnit,
@@ -51,7 +57,8 @@ import {
   previewNextLevelUnlocks,
   pruneHeroAbility,
   roll4d6DropLowest,
-  setHeroOffhandFreq,
+  setHeroCustomActionWeights,
+  setHeroResourceScale,
   spendLevelUpFeat,
   spendLevelUpStat,
   swapStarterClassAndSubclass,
@@ -80,6 +87,7 @@ import {
   optimizePartyForEncounter,
   performCampAction,
   performCampfireLongRest,
+  reorderRosterHeroes,
   rerollOutfitter,
   rerollWaystation,
   scoreHeroForEncounter,
@@ -907,9 +915,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       const startGods = BLESSING_LIST.filter((b) => !b.isAscension && !b.id.startsWith('blessing_'));
       const stdGods = startGods.filter((b) => !b.sacrificial);
       const sacGods = startGods.filter((b) => b.sacrificial);
-      if (startGods.length !== 55 || stdGods.length !== 40 || sacGods.length !== 15) {
+      if (startGods.length !== 63 || stdGods.length !== 48 || sacGods.length !== 15) {
         throw new Error(
-          `Expected 55 starting gods (40 Standard incl. 13 Damage-Type Synergy Engines + 15 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
+          `Expected 63 starting gods (48 Standard incl. 13 Damage-Type Synergy Engines + 15 Sacrificial), found ${startGods.length} (${stdGods.length} std / ${sacGods.length} sac)`,
         );
       }
 
@@ -1262,36 +1270,46 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       if (offhandItems.length < 25) {
         throw new Error(`Expected >=25 dedicated offhand items, got ${offhandItems.length}`);
       }
+      const shieldItems = ITEMS.filter((it) => isShieldItem(it));
+      if (shieldItems.length < 2 || shieldItems.some((sh) => sh.slot !== 'offhand')) {
+        throw new Error('Expected shields in catalog to use slot="offhand"');
+      }
       const dualHero = potRun.activeParty[0];
-      const offhandWeapon = offhandItems.find((it) => Boolean(it.offhandDamageDice)) ?? offhandItems[0];
+      const offhandWeapon = offhandItems.find((it) => Boolean(it.offhandDamageDice) && !isShieldItem(it)) ?? offhandItems[0];
       potRun.partyPack.push(offhandWeapon);
       const eqOff = equipFromPack(potRun, dualHero.id, potRun.partyPack.length - 1, undefined, 'offhand');
       if (!eqOff.ok || dualHero.equipment.offhand?.id !== offhandWeapon.id) {
         throw new Error('Failed to equip offhand weapon from Party Pack');
       }
+      // Verify offhand_strike is gated cleanly by dual-wield feat/style/Fighter bonus action (no manual offhandFreq bubbles)
+      const origClassId = dualHero.classId;
+      const origSecClassId = dualHero.secondaryClassId;
+      const origStyle = dualHero.fightingStyle;
+      const origFeats = [...dualHero.campFeats];
+      dualHero.fightingStyle = undefined;
+      dualHero.campFeats = dualHero.campFeats.filter((f) => f !== 'Dual Wielder' && f !== 'Crossbow Expert');
+      dualHero.classId = 'cleric';
+      dualHero.secondaryClassId = undefined;
+      if (canHeroUseOffhandAttack(dualHero)) {
+        throw new Error('Expected canHeroUseOffhandAttack=false for Cleric without Two-Weapon Fighting / Dual Wielder');
+      }
+      const gatedSheet = computeEffectiveSheet(dualHero, potRun.blessings);
+      if (buildHeroAbilities(dualHero, gatedSheet).some((a) => a.id === 'offhand_strike')) {
+        throw new Error('Non-dual-wielding hero must not generate offhand_strike without dual-wield feat/style');
+      }
+      dualHero.fightingStyle = 'Two-Weapon Fighting';
+      if (!canHeroUseOffhandAttack(dualHero)) {
+        throw new Error('Expected canHeroUseOffhandAttack=true with Two-Weapon Fighting');
+      }
       const dualSheet = computeEffectiveSheet(dualHero, potRun.blessings);
       const dualAbils = buildHeroAbilities(dualHero, dualSheet);
       if (!dualAbils.some((a) => a.id === 'offhand_strike')) {
-        throw new Error('Equipped offhand weapon did not generate offhand_strike ability');
+        throw new Error('Dual-wielding hero did not generate offhand_strike ability');
       }
-      // Verify AI respects offhandFreq ('never' = 0% odds, 'always' >= 'rare')
-      const dummyEnemy = new CombatEngine('wave1', 1111).units.find((u) => u.team === 'enemy')!;
-      dummyEnemy.pos = { x: 24, y: 0 };
-      setHeroOffhandFreq(dualHero, 'never');
-      const uNever = heroToCombatUnit(dualHero, { x: 20, y: 0 }, 0, potRun.blessings);
-      const oddsNever = previewActionOdds(uNever, [uNever, dummyEnemy], []).bonus;
-      if (oddsNever.some((o) => o.abilityId === 'offhand_strike')) {
-        throw new Error("offhandFreq='never' must completely suppress offhand_strike");
-      }
-      setHeroOffhandFreq(dualHero, 'rare');
-      const uRare = heroToCombatUnit(dualHero, { x: 20, y: 0 }, 0, potRun.blessings);
-      const rareEntry = previewActionOdds(uRare, [uRare, dummyEnemy], []).bonus.find((o) => o.abilityId === 'offhand_strike');
-      setHeroOffhandFreq(dualHero, 'always');
-      const uAlways = heroToCombatUnit(dualHero, { x: 20, y: 0 }, 0, potRun.blessings);
-      const alwaysEntry = previewActionOdds(uAlways, [uAlways, dummyEnemy], []).bonus.find((o) => o.abilityId === 'offhand_strike');
-      if (!rareEntry || !alwaysEntry || alwaysEntry.pct < rareEntry.pct) {
-        throw new Error(`Expected offhandFreq='always' (${alwaysEntry?.pct}%) >= 'rare' (${rareEntry?.pct}%)`);
-      }
+      dualHero.classId = origClassId;
+      dualHero.secondaryClassId = origSecClassId;
+      dualHero.fightingStyle = origStyle;
+      dualHero.campFeats = origFeats;
       if (!unequipToPack(potRun, dualHero.id, 'offhand') || dualHero.equipment.offhand !== null) {
         throw new Error('Failed to unequip offhand weapon back to Party Pack');
       }
@@ -1909,6 +1927,242 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
         console.log(
           'Milestone 10.4 PASSED! (Lantern of the Lost Scout Replaced, Zero Cross-Lane Event Options, Health-First Auto-Swap Bench Verified)',
+        );
+      }
+
+      // === MILESTONE 11 VERIFICATION SUITE ===
+      // (8 New Blessings, Perception Weakness Spam, Patron Divine Intervention [G], 1-10 Resource Scale & Custom AI Weights,
+      //  Arcane Archer Longbow Sprite/Range/Standoff, Shields-as-Offhands + 2H Exclusivity, Act-Broken/Elemental Payoffs,
+      //  Roster Drag Reorder, and Upgraded Act 1-3 Bosses)
+      {
+        const m11Rng = new SeededRng(110011);
+
+        // 1. 63 Total Blessings + 8 New Good-Value Blessings (Torm +1 Max HP / victory, Labelas 2 Divine Miracles/Act)
+        if (BLESSING_LIST.length < 63) {
+          throw new Error(`Expected >= 63 total blessings, got ${BLESSING_LIST.length}`);
+        }
+        const expectedNewBlessings = [
+          'torm_victors_vitality',
+          'labelas_eternal_intercession',
+          'finder_weakness_anthem',
+          'shaundakul_flanking_gale',
+          'vergadain_compound_coffer',
+          'solonor_hunters_quarry',
+          'berronar_hearthstone_ward',
+          'dugmaren_eureka_codex',
+        ] as const;
+        for (const bid of expectedNewBlessings) {
+          if (!BLESSING_LIST.some((b) => b.id === bid)) {
+            throw new Error(`Missing new blessing ${bid} from BLESSING_LIST`);
+          }
+        }
+        const tormRun = createRunFromDraft(11001, createStarterLevel3Party(m11Rng), m11Rng);
+        grantBlessing(tormRun, 'torm_victors_vitality', m11Rng);
+        const beforeMaxHp = tormRun.activeParty.map((h) => h.maxHp);
+        const tormUnits = tormRun.activeParty.map((h, i) =>
+          heroToCombatUnit(h, { x: 10, y: (i - 1.5) * 4 }, i, tormRun.blessings),
+        );
+        applyPostCombatSync(tormRun, tormUnits, true, m11Rng, 'wave1');
+        if (!tormRun.activeParty.every((h, idx) => h.maxHp >= beforeMaxHp[idx] + 1)) {
+          throw new Error("Torm's Victor's Vitality failed to grant +1 Max HP per hero on victory");
+        }
+
+        const labelasRun = createRunFromDraft(11002, createStarterLevel3Party(m11Rng), m11Rng);
+        grantBlessing(labelasRun, 'labelas_eternal_intercession', m11Rng);
+        if ((labelasRun.divineMaxChargesPerAct ?? 1) < 2 || (labelasRun.divineCharges ?? 1) < 2) {
+          throw new Error(
+            `Expected Labelas Enoreth blessing to grant 2 Divine Miracles/Act, got max=${labelasRun.divineMaxChargesPerAct} cur=${labelasRun.divineCharges}`,
+          );
+        }
+        const labelasBlessing = BLESSING_LIST.find((b) => b.id === 'labelas_eternal_intercession')!;
+        if (!getPatronDivineMiracle(labelasBlessing.patronId, ['labelas_eternal_intercession']).refundsSlotAndCharge) {
+          throw new Error('Expected Labelas Enoreth Divine Intervention spec to set refundsSlotAndCharge=true');
+        }
+
+        // 2. Perception Weakness Recognition + AI Vulnerability Spam
+        const percHero = generateHero(m11Rng, { level: 5, classId: 'wizard', idPrefix: 'perc_wiz' });
+        percHero.stats.wis = 20;
+        percHero.skills ??= [];
+        percHero.expertise ??= [];
+        if (!percHero.skills.includes('perception')) percHero.skills.push('perception');
+        if (!percHero.expertise.includes('perception')) percHero.expertise.push('perception');
+        percHero.preparedSpellIds = ['fire_bolt', 'ray_of_frost', 'chill_touch', 'magic_missile'];
+        const percUnit = heroToCombatUnit(percHero, { x: 12, y: 0 }, 0, ['solonor_hunters_quarry']);
+        const percEng = new CombatEngine('wave1', 11003, [percUnit], 'normal', ['solonor_hunters_quarry']);
+        percEng.startCombat();
+        percEng.step(0.05);
+        const fireVulnFoe = percEng.units.find(
+          (u) => u.team === 'enemy' && (u.vulnerabilities ?? []).includes('fire'),
+        );
+        const percInEng = percEng.units.find((u) => u.id === percUnit.id)!;
+        if (!fireVulnFoe || !percInEng.recognizedEnemyIds?.includes(fireVulnFoe.id)) {
+          throw new Error(`High-Perception hero failed to recognize vulnerability of ${fireVulnFoe?.name ?? 'Goblin Scout'}`);
+        }
+        const oddsKnown = previewActionOdds(percInEng, [percInEng, fireVulnFoe], []);
+        const fireKnown = oddsKnown.action.find((o) => o.abilityId === 'fire_bolt');
+        const unrecUnit = { ...percInEng, recognizedEnemyIds: [] };
+        const oddsUnknown = previewActionOdds(unrecUnit, [unrecUnit, fireVulnFoe], []);
+        const fireUnknown = oddsUnknown.action.find((o) => o.abilityId === 'fire_bolt');
+        if (!fireKnown || !fireUnknown || fireKnown.pct <= fireUnknown.pct || fireKnown.weight <= fireUnknown.weight) {
+          throw new Error(
+            `Expected recognized fire vulnerability to boost fire_bolt priority (${fireKnown?.pct}%/${fireKnown?.weight} > ${fireUnknown?.pct}%/${fireUnknown?.weight})`,
+          );
+        }
+
+        // 3. Patron Divine Intervention [G] & Conditional Act-Broken Payoffs
+        const divParty = createStarterLevel3Party(m11Rng);
+        divParty[0].equipment.weapon = ITEMS_BY_ID.executioner_break_pike;
+        divParty[0].equipment.attunement[0] = ITEMS_BY_ID.counter_tempo_gauntlets;
+        const divUnits = divParty.map((h, i) => heroToCombatUnit(h, { x: 12, y: (i - 1.5) * 4 }, i));
+        const divEng = new CombatEngine('wave1', 11004, divUnits, 'normal', ['torm_victors_vitality']);
+        divEng.startCombat();
+        divEng.step(0.05);
+        divEng.drainEvents();
+        const divEnemy = divEng.units.find((u) => u.team === 'enemy')!;
+        divEnemy.state = 'casting';
+        divEnemy.windupRemaining = 0.8;
+        const totalEnemyHpBefore = divEng.units
+          .filter((u) => u.team === 'enemy')
+          .reduce((s, u) => s + u.hp, 0);
+        const miracleFired = divEng.triggerDivineIntervention('torm');
+        const divEvents = divEng.drainEvents();
+        const totalEnemyHpAfter = divEng.units
+          .filter((u) => u.team === 'enemy')
+          .reduce((s, u) => s + u.hp, 0);
+        if (!miracleFired || totalEnemyHpAfter >= totalEnemyHpBefore) {
+          throw new Error(`Divine Intervention failed to damage foes (${totalEnemyHpBefore} -> ${totalEnemyHpAfter})`);
+        }
+        if (!divEvents.some((e) => e.type === 'ACT_BROKEN') || (divEnemy.actBrokenUntil ?? 0) <= divEng.time) {
+          throw new Error('Expected Divine Intervention interrupting a casting enemy to emit ACT_BROKEN and set actBrokenUntil');
+        }
+
+        // 4. 1-10 Resource Scale & Separated Custom AI Action Weights
+        const scaleWiz = generateHero(m11Rng, { level: 5, classId: 'wizard', idPrefix: 'scale_wiz' });
+        if (!scaleWiz.preparedSpellIds.includes('magic_missile')) scaleWiz.preparedSpellIds.push('magic_missile');
+        if (!scaleWiz.preparedSpellIds.includes('fire_bolt')) scaleWiz.preparedSpellIds.unshift('fire_bolt');
+        const dummyFoe = new CombatEngine('wave1', 11005).units.find((u) => u.team === 'enemy')!;
+        dummyFoe.pos = { x: 24, y: 0 };
+
+        setHeroResourceScale(scaleWiz, 1);
+        const uScale1 = heroToCombatUnit(scaleWiz, { x: 12, y: 0 }, 0);
+        const mmPct1 = previewActionOdds(uScale1, [uScale1, dummyFoe], []).action.find((o) => o.abilityId === 'magic_missile')?.pct ?? 0;
+
+        setHeroResourceScale(scaleWiz, 10);
+        const uScale10 = heroToCombatUnit(scaleWiz, { x: 12, y: 0 }, 0);
+        const mmPct10 = previewActionOdds(uScale10, [uScale10, dummyFoe], []).action.find((o) => o.abilityId === 'magic_missile')?.pct ?? 0;
+        if (mmPct10 <= mmPct1) {
+          throw new Error(`Expected resourceScale=10 slot pct (${mmPct10}%) > resourceScale=1 (${mmPct1}%)`);
+        }
+
+        setHeroCustomActionWeights(scaleWiz, { attack: 10, skillSpell: 1, supportHeal: 1, controlDefense: 1 });
+        const uAtkBias = heroToCombatUnit(scaleWiz, { x: 12, y: 0 }, 0);
+        const cantripAtkBias = previewActionOdds(uAtkBias, [uAtkBias, dummyFoe], []).action.find((o) => o.abilityId === 'fire_bolt')?.pct ?? 0;
+        setHeroCustomActionWeights(scaleWiz, { attack: 1, skillSpell: 10, supportHeal: 1, controlDefense: 1 });
+        const uSkillBias = heroToCombatUnit(scaleWiz, { x: 12, y: 0 }, 0);
+        const cantripSkillBias = previewActionOdds(uSkillBias, [uSkillBias, dummyFoe], []).action.find((o) => o.abilityId === 'fire_bolt')?.pct ?? 0;
+        if (cantripAtkBias <= cantripSkillBias) {
+          throw new Error(`Custom action weights did not shift cantrip/spell ratio (${cantripAtkBias}% vs ${cantripSkillBias}%)`);
+        }
+
+        // 5. Arcane Archer Fighter + Longbow Sprite/Range/AI Standoff
+        const aaHero = generateHero(m11Rng, { level: 4, classId: 'fighter', idPrefix: 'aa_ftr' });
+        aaHero.subclassName = 'Arcane Archer';
+        aaHero.equipment.weapon = ITEMS_BY_ID.hunters_longbow_masterwork;
+        aaHero.equipment.offhand = null;
+        if (getHeroVisualEquipState(aaHero).weaponVisual !== 'bow') {
+          throw new Error(`Expected weaponVisual='bow' for Arcane Archer w/ Longbow, got ${getHeroVisualEquipState(aaHero).weaponVisual}`);
+        }
+        const bowProf = resolveWeaponProfile(ITEMS_BY_ID.hunters_longbow_masterwork);
+        if (bowProf.rangeFt <= 12) {
+          throw new Error(`Expected Longbow rangeFt > 12, got ${bowProf.rangeFt}`);
+        }
+        const aaSheet = computeEffectiveSheet(aaHero);
+        const aaAttackAb = buildHeroAbilities(aaHero, aaSheet).find((a) => a.kind === 'weapon');
+        if (!aaAttackAb || aaAttackAb.rangeFt <= 12) {
+          throw new Error(`Expected Arcane Archer weapon attack range > 12ft with Longbow, got ${aaAttackAb?.rangeFt}`);
+        }
+        const aaUnit = heroToCombatUnit(aaHero, { x: 12, y: 0 }, 0);
+        const aaEng = new CombatEngine('wave1', 11006, [aaUnit], 'normal');
+        for (const e of aaEng.units) {
+          if (e.team === 'enemy') e.pos = { x: -24, y: 0 };
+        }
+        aaEng.startCombat();
+        for (let stepIdx = 0; stepIdx < 20; stepIdx++) aaEng.step(0.1);
+        const aaAfter = aaEng.units.find((u) => u.id === aaUnit.id)!;
+        const nearestEnemyAfter = aaEng.units
+          .filter((u) => u.team === 'enemy')
+          .reduce((best, e) => Math.min(best, Math.hypot(aaAfter.pos.x - e.pos.x, aaAfter.pos.y - e.pos.y)), Infinity);
+        if (aaAfter.pos.x < 10 || nearestEnemyAfter <= 8) {
+          throw new Error(
+            `Arcane Archer w/ Longbow closed to melee distance unexpectedly (pos=${JSON.stringify(aaAfter.pos)}, dist=${nearestEnemyAfter.toFixed(1)})`,
+          );
+        }
+
+        // 6. Shields Count as Off-Hands + 2H <-> Shield Mutual Exclusivity
+        const shRun = createRunFromDraft(11007, createStarterLevel3Party(m11Rng), m11Rng);
+        const shHero = shRun.activeParty[0];
+        shHero.classId = 'fighter';
+        if (!shHero.proficiencies.includes('martial_weapons')) shHero.proficiencies.push('martial_weapons');
+        if (!shHero.proficiencies.includes('shields')) shHero.proficiencies.push('shields');
+        shHero.equipment.weapon = ITEMS_BY_ID.basic_longsword;
+        shHero.equipment.offhand = ITEMS_BY_ID.offhand_sentinel_shield;
+        if (!isTwoHandedWeapon(ITEMS_BY_ID.executioner_break_pike)) {
+          throw new Error('Expected executioner_break_pike to register as two-handed weapon');
+        }
+        shRun.partyPack.push(ITEMS_BY_ID.executioner_break_pike);
+        const eq2h = equipFromPack(shRun, shHero.id, shRun.partyPack.length - 1, undefined, 'weapon');
+        const after2hWeapon = shHero.equipment.weapon as { id?: string } | null;
+        if (!eq2h.ok || after2hWeapon?.id !== 'executioner_break_pike' || shHero.equipment.offhand !== null) {
+          throw new Error('Equipping 2H weapon must automatically unequip off-hand Shield into Party Pack');
+        }
+        const shieldIdx = shRun.partyPack.findIndex((it) => it.id === 'offhand_sentinel_shield');
+        if (shieldIdx < 0) {
+          throw new Error('Expected unequipped offhand_sentinel_shield to return to Party Pack');
+        }
+        const eqSh = equipFromPack(shRun, shHero.id, shieldIdx, undefined, 'offhand');
+        const afterShWeapon = shHero.equipment.weapon as { id?: string } | null;
+        const afterShOffhand = shHero.equipment.offhand as { id?: string } | null;
+        if (!eqSh.ok || afterShOffhand?.id !== 'offhand_sentinel_shield' || afterShWeapon !== null) {
+          throw new Error('Equipping Shield while wielding 2H weapon must unequip the 2H weapon');
+        }
+
+        // 7. Reorder Roster Heroes (drag-and-drop simulation)
+        const roParty = createStarterLevel3Party(m11Rng);
+        const b1 = generateHero(m11Rng, { level: 3, classId: 'paladin', idPrefix: 'ro_b1' });
+        const b2 = generateHero(m11Rng, { level: 3, classId: 'ranger', idPrefix: 'ro_b2' });
+        const roRun = createRunFromDraft(11008, roParty, m11Rng);
+        roRun.bench.push(b1, b2);
+        const origFirstId = roRun.activeParty[0].id;
+        if (!reorderRosterHeroes(roRun, 0, 5)) {
+          throw new Error('reorderRosterHeroes(0, 5) returned false');
+        }
+        if (
+          roRun.activeParty.length !== 4 ||
+          roRun.bench.length !== 2 ||
+          roRun.bench[1].id !== origFirstId ||
+          !roRun.activeParty.some((h) => h.id === b1.id)
+        ) {
+          throw new Error('reorderRosterHeroes failed to cleanly insert-reorder across active/bench without loss');
+        }
+        if (!reorderRosterHeroes(roRun, 4, 0) || roRun.activeParty[0].id !== b2.id) {
+          throw new Error('reorderRosterHeroes(4, 0) failed to promote bench hero b2 to lead slot 0');
+        }
+
+        // 8. Upgraded Act 1-3 Boss Checks
+        const act1Boss = new CombatEngine('miniboss', 11009).units.find((u) => u.isBoss);
+        const act2Boss = new CombatEngine('act2_boss', 11010, undefined, 'normal', [], { act: 2 }).units.find((u) => u.isBoss);
+        const act3Boss = new CombatEngine('act3_boss', 11011, undefined, 'normal', [], { act: 3 }).units.find((u) => u.isBoss);
+        if (!act1Boss || !act2Boss || !act3Boss) {
+          throw new Error('Missing Act 1, Act 2, or Act 3 boss units in CombatEngine');
+        }
+        if (act2Boss.maxHp <= act1Boss.maxHp || act3Boss.maxHp <= act2Boss.maxHp) {
+          throw new Error(
+            `Expected escalating boss HP across acts: Act1=${act1Boss.maxHp}, Act2=${act2Boss.maxHp}, Act3=${act3Boss.maxHp}`,
+          );
+        }
+
+        console.log(
+          'Milestone 11 PASSED! (63 Blessings, Perception Weakness Spam, Patron Divine Intervention [G], 1-10 Resource Scale & Custom Weights, Arcane Archer Longbow, Shields-as-Offhands + 2H Exclusivity, Act-Broken Payoffs, Roster Reorder, Act 1-3 Boss Checks)',
         );
       }
     }

@@ -5294,3 +5294,507 @@ body {
   color: #b41e1e !important;
 }
 
+/* ============================================================================
+ * MILESTONE 11 — MAP PULSE, RENAME PENCIL, PORTRAITS, HOVER SHEETS, MIRACLES
+ * ============================================================================ */
+
+@keyframes mapNodePulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow: 0 0 0 3px #f59e0b, 0 0 14px rgba(245, 158, 11, 0.85);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.1);
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.55), 0 0 24px rgba(245, 158, 11, 1);
+  }
+}
+
+@keyframes mapRingRipple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes mapTrailFlow {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+#ui .map-node.reachable-next {
+  animation: mapNodePulse 1.35s ease-in-out infinite !important;
+  border: 2.5px solid #000000 !important;
+  z-index: 6;
+}
+
+#ui .map-node.reachable-next:hover {
+  transform: translate(-50%, -50%) scale(1.15) !important;
+}
+
+#ui .reachable-pulse-ring {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2.5px solid #b45309;
+  pointer-events: none;
+  animation: mapRingRipple 1.6s ease-out infinite;
+}
+
+#ui .reachable-next-pill {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #f59e0b;
+  color: #000000;
+  border: 1.5px solid #000000;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#ui .map-trail-next {
+  animation: mapTrailFlow 1.1s linear infinite;
+}
+
+/* Shared Hero Identity Badge (Portrait + Name + Pencil + Class) */
+#ui .hero-identity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+#ui .hero-identity-chip.is-compact {
+  gap: 5px;
+}
+
+#ui .hero-id-portrait,
+#ui .tab-hero-portrait,
+#ui .paper-sheet-portrait,
+#ui .oh-portrait {
+  image-rendering: pixelated;
+  border: 1.5px solid #000000;
+  border-radius: 3px;
+  background: rgba(255, 250, 238, 0.9);
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+#ui .oh-portrait {
+  width: 14px;
+  height: 14px;
+  border-width: 1px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+#ui .oh-cls {
+  font-weight: 600;
+  opacity: 0.88;
+}
+
+#ui .hero-id-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+#ui .hero-id-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+#ui .hero-id-name {
+  font-weight: 700;
+  color: #000000;
+}
+
+#ui .hero-id-class {
+  font-size: 11px;
+  font-weight: 600;
+  color: #000000;
+  opacity: 0.84;
+}
+
+#ui .rename-pencil-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  min-width: 20px;
+  height: 20px;
+  font-size: 12px;
+  line-height: 1;
+  border: 1.5px solid #000000 !important;
+  border-radius: 3px;
+  background: #f5ebd4 !important;
+  color: #000000 !important;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#ui .rename-pencil-btn:hover,
+#ui .rename-pencil-btn.active {
+  background: #fde68a !important;
+}
+
+#ui .inline-rename-input {
+  width: 138px;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #000000;
+  background: #fffdf7;
+  border: 2px solid #000000;
+  border-radius: 3px;
+  pointer-events: auto;
+}
+
+#ui .paper-name-with-portrait {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+}
+
+#ui .paper-tab-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#ui .paper-sheet-tab.is-draggable {
+  cursor: grab;
+}
+
+#ui .is-dragging {
+  opacity: 0.55;
+  transform: scale(0.98);
+}
+
+#ui .drag-reorder-over {
+  outline: 3px dashed #000000 !important;
+  outline-offset: 2px;
+  background: #fef3c7 !important;
+}
+
+/* Long Rest 1-10 Resource Scale & Custom Action Weights Editor */
+#ui .resource-scale-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+#ui .resource-scale-pills {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+}
+
+#ui .res-scale-btn {
+  padding: 2px 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  border: 1.5px solid #000000 !important;
+  border-radius: 3px;
+  background: #f5ebd4 !important;
+  color: #000000 !important;
+  cursor: pointer;
+}
+
+#ui .res-scale-btn.active {
+  background: #f59e0b !important;
+  box-shadow: inset 0 0 0 1px #000000;
+}
+
+#ui .custom-weights-editor {
+  margin-top: 5px;
+  padding: 6px 8px;
+  border: 1.5px solid #000000;
+  border-radius: 4px;
+  background: rgba(255, 250, 238, 0.9);
+}
+
+#ui .cw-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+}
+
+#ui .cw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #000000;
+}
+
+/* Shop & Tavern Hover Character Sheet Popover */
+#ui .shop-party-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#ui .shop-party-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1.5px solid #000000;
+  border-radius: 4px;
+  background: rgba(255, 250, 238, 0.92);
+  color: #000000;
+  cursor: help;
+  pointer-events: auto;
+}
+
+#ui .shop-party-chip:hover {
+  background: #fef3c7;
+}
+
+.shop-hero-sheet-popover {
+  position: fixed;
+  z-index: 260;
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 2px solid #000000 !important;
+  border-radius: 6px;
+  background: #f9efe7 !important;
+  color: #000000 !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55) !important;
+  pointer-events: none;
+}
+
+.shop-hero-sheet-popover * {
+  color: #000000 !important;
+}
+
+.shs-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid #000000;
+}
+
+.shs-portrait {
+  image-rendering: pixelated;
+  border: 1.5px solid #000000;
+  border-radius: 4px;
+  background: #fffdf7;
+}
+
+.shs-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shs-name {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.shs-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border: 1px solid #000000;
+  border-radius: 3px;
+  background: #fde68a;
+}
+
+.shs-class-line {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shs-meta-line {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.shs-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 7px 0;
+}
+
+.shs-vital {
+  border: 1px solid #000000;
+  border-radius: 3px;
+  padding: 2px 5px;
+  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+}
+
+.shs-stats-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 7px;
+}
+
+.shs-stat-cell {
+  border: 1px solid #000000;
+  border-radius: 3px;
+  padding: 2px 3px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  flex-direction: column;
+  font-size: 10.5px;
+}
+
+.shs-section {
+  border-top: 1px solid #000000;
+  padding-top: 6px;
+  margin-top: 6px;
+}
+
+.shs-section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.shs-spell-stats {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.shs-spell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shs-spell-row {
+  border: 1px solid #000000;
+  border-radius: 3px;
+  padding: 3px 6px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.shs-spell-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+}
+
+.shs-spell-lvl {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0 4px;
+  border: 1px solid #000000;
+  border-radius: 2px;
+  background: #fde68a;
+}
+
+.shs-spell-meta {
+  font-size: 10px;
+  opacity: 0.8;
+  margin-left: auto;
+}
+
+.shs-spell-desc,
+.shs-subline,
+.shs-empty-note {
+  font-size: 10.5px;
+  line-height: 1.28;
+  margin-top: 2px;
+}
+
+/* Divine Intervention [G] Button, Miracle Preview, Picker Hero & Patch Notes */
+#ui .divine-intervention-btn {
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%) !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+  font-weight: 800 !important;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.65);
+}
+
+#ui .divine-intervention-btn:disabled {
+  background: #e5dccb !important;
+  opacity: 0.62;
+  box-shadow: none;
+}
+
+#ui .tarot-miracle-preview {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1.5px solid #000000;
+  border-radius: 4px;
+  background: rgba(254, 243, 199, 0.85);
+  text-align: left;
+  color: #000000;
+}
+
+#ui .picker-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#ui .patch-notes-card {
+  max-width: 640px;
+  width: 92vw;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+#ui .patch-notes-scroll {
+  overflow-y: auto;
+  max-height: 58vh;
+  padding-right: 4px;
+}
+
+#ui .pn-ver {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+#ui .pn-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+

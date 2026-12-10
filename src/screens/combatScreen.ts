@@ -1,3 +1,4 @@
+import { getPatronDivineMiracle } from '../data/blessings.ts';
 import { FORMATIONS, type FormationId } from '../data/formations.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
@@ -35,6 +36,7 @@ import { CombatControlsUI } from '../ui/combatControls.ts';
 import { CombatLogUI } from '../ui/combatLog.ts';
 import { DiceTrayUI } from '../ui/diceTray.ts';
 import { DossierUI } from '../ui/dossier.ts';
+import { renderHeroBadgeHtml } from '../ui/heroIdentity.ts';
 import { OverheadBarsUI } from '../ui/overheadBars.ts';
 import { PostCombatModalUI } from '../ui/postCombatModal.ts';
 import { StagingBarUI } from '../ui/stagingBar.ts';
@@ -63,6 +65,7 @@ export class CombatScreen implements Screen {
 
   private speed = 1;
   private paused = false;
+  private sandboxDivineCharges = 1;
   private armedInspiration = false;
   private inspireHighlightIds = new Set<string>();
   private freezeTimer = 0;
@@ -258,6 +261,7 @@ export class CombatScreen implements Screen {
     this.combatControls = new CombatControlsUI(this.uiRoot, {
       onSpeedChange: (s) => this.setSpeed(s),
       onTogglePause: () => this.togglePause(),
+      onDivineIntervention: () => this.triggerDivineIntervention(),
     });
 
     this.overheadBars = new OverheadBarsUI(this.worldOverlay, this.sceneManager, this.vfx);
@@ -771,11 +775,11 @@ export class CombatScreen implements Screen {
     for (const hero of [...run.activeParty, ...run.bench]) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'retro-btn';
+      btn.className = 'retro-btn picker-hero-btn';
       btn.disabled = !hero.alive;
-      btn.textContent = hero.alive
-        ? `${hero.name} (${hero.currentHp}/${hero.maxHp} HP)`
-        : `${hero.name} (Fallen)`;
+      const badge = renderHeroBadgeHtml({ hero, sizePx: 20, showLevel: true, compact: true });
+      const hpTag = hero.alive ? `${hero.currentHp}/${hero.maxHp} HP` : 'Fallen';
+      btn.innerHTML = `${badge}<span style="margin-left:auto; font-size:12px;">(${hpTag})</span>`;
       btn.addEventListener('click', () => {
         const res = useConsumable(run, beltIdx, hero.id, this.engine.rng);
         this.closeConsumablePicker();
@@ -866,6 +870,7 @@ export class CombatScreen implements Screen {
     this.stats.seedUnits(this.engine.units);
 
     this.paused = false;
+    this.sandboxDivineCharges = 1;
     this.armedInspiration = false;
     this.inspireHighlightIds.clear();
     this.freezeTimer = 0;
@@ -958,6 +963,33 @@ export class CombatScreen implements Screen {
     this.callouts?.setInspireTargets(this.inspireHighlightIds);
     this.callouts?.triggerGoldFlash(true);
     this.callouts?.showBanner('DM INSPIRATION! REROLL');
+    this.audio.play('nat20');
+    this.processSimEvents();
+    this.syncUI(0);
+    return true;
+  }
+
+  public triggerDivineIntervention(): boolean {
+    if (this.engine.phase !== 'combat') return false;
+    const run = this.getRunState();
+    const isSandbox = run.mode === 'sandbox';
+    const curCharges = isSandbox ? this.sandboxDivineCharges : (run.divineCharges ?? 0);
+    if (curCharges <= 0) {
+      this.toast.show('Patron Divine Miracle already spent for this Act!');
+      return false;
+    }
+    const ok = this.engine.triggerDivineIntervention(run.selectedPatronId);
+    if (!ok) return false;
+    if (isSandbox) {
+      this.sandboxDivineCharges = Math.max(0, this.sandboxDivineCharges - 1);
+    } else {
+      run.divineCharges = Math.max(0, (run.divineCharges ?? 1) - 1);
+    }
+    const miracle = getPatronDivineMiracle(run.selectedPatronId, run.blessings);
+    this.freezeTimer = 0.35;
+    this.paused = false;
+    this.callouts?.triggerGoldFlash(true);
+    this.callouts?.showBanner(`${miracle.sigil} ${miracle.miracleName.toUpperCase()}!`);
     this.audio.play('nat20');
     this.processSimEvents();
     this.syncUI(0);
@@ -1121,6 +1153,9 @@ export class CombatScreen implements Screen {
           const sf = this.lastPostCombatSummary.silvanusForaged;
           this.toast.show(`🌿 Silvanus foraged ${sf.itemName} → ${sf.destination}!`);
         }
+        if (this.engine.phase === 'victory' && run.mode !== 'sandbox') {
+          window.dispatchEvent(new CustomEvent('nat1:save-run-silent'));
+        }
         this.postCombatTimer = 1.2;
         break;
       }
@@ -1161,6 +1196,11 @@ export class CombatScreen implements Screen {
     }
 
     if (this.activeSubState === 'COMBAT') {
+      if (k === 'g') {
+        e.preventDefault();
+        this.triggerDivineIntervention();
+        return true;
+      }
       if (k === 'q') {
         const prev = this.speed === 2 ? 1 : 0.5;
         this.setSpeed(prev);
@@ -1248,10 +1288,24 @@ export class CombatScreen implements Screen {
     );
     this.benchDrawer?.setVisible(this.activeSubState === 'STAGING');
     this.benchDrawer?.sync(run);
+    const miracle = getPatronDivineMiracle(run.selectedPatronId, run.blessings);
+    const curDivine =
+      run.mode === 'sandbox' ? this.sandboxDivineCharges : (run.divineCharges ?? 0);
+    const maxDivine =
+      run.mode === 'sandbox' ? 1 : (run.divineMaxChargesPerAct ?? 1);
+
     this.combatControls?.sync(
       this.activeSubState === 'COMBAT',
       this.speed,
       this.paused,
+      {
+        sigil: miracle.sigil,
+        miracleName: miracle.miracleName,
+        summary: `${miracle.summary} [Hotkey: G]`,
+        cur: curDivine,
+        max: maxDivine,
+        canUse: this.engine.phase === 'combat' && curDivine > 0,
+      },
     );
     this.stagingControls?.sync(this.engine);
   }

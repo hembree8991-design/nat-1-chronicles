@@ -1,4 +1,10 @@
-import type { AbilityScore, DamageType, RngLike, StatusKind } from '../sim/types.ts';
+import type {
+  AbilityScore,
+  DamageType,
+  RngLike,
+  StatusKind,
+  WeaponVisualKind,
+} from '../sim/types.ts';
 import { EXPANDED_ITEMS_CATALOG } from './itemsCatalog.ts';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'very-rare' | 'legendary' | 'cursed';
@@ -112,6 +118,30 @@ export interface GearBonuses {
   damageTypeTimerSurge?: { damageType: DamageType; surgePct: number };
   /** Converts the wielder's primary weapon damage type to this DamageType */
   convertWeaponDamageType?: DamageType;
+  /** Conditional Payoff: If an enemy died from this DamageType this battle, attacks/spells hit twice */
+  doubleHitOnDamageTypeKill?: DamageType;
+  /** Conditional Payoff: Triggers whenever an enemy's Action/windup is broken */
+  onEnemyActBroken?: {
+    bonusDice?: string;
+    damageType?: DamageType;
+    timerSurgePct?: number;
+    healSelf?: number;
+    tempHpAllies?: number;
+    goldBounty?: number;
+  };
+  /** Conditional Payoff: Bonus damage or auto-crit against enemies whose Action was recently broken */
+  bonusVsActBroken?: {
+    extraDice: string;
+    damageType: DamageType;
+    autoCrit?: boolean;
+  };
+  /** Conditional Payoff: Bonus effect when hitting an enemy's recognized Weakness */
+  onWeaknessHitPayoff?: {
+    extraDice?: string;
+    damageType?: DamageType;
+    timerSurgePct?: number;
+    applyStatus?: StatusKind;
+  };
 }
 
 export interface GearItemDef {
@@ -131,11 +161,285 @@ export interface GearItemDef {
   offhandDamageDice?: string;
   offhandDamageType?: DamageType;
   offhandRangeFt?: number;
+  /** Optional explicit main-hand weapon profile overrides */
+  weaponRangeFt?: number;
+  weaponDamageDice?: string;
+  weaponDamageType?: DamageType;
+  twoHanded?: boolean;
+  finesse?: boolean;
+  weaponVisual?: WeaponVisualKind;
   universalMastery?: boolean;
   soulbound?: boolean;
   legendaryEffectName?: string;
   summary: string;
   bonuses: GearBonuses;
+}
+
+export interface ResolvedWeaponProfile {
+  isRanged: boolean;
+  rangeFt: number;
+  reachFt: number;
+  dice: string;
+  avgDie: number;
+  damageType: DamageType;
+  abilityRule: 'melee' | 'ranged' | 'finesse';
+  twoHanded: boolean;
+  isCrossbow: boolean;
+  isHandCrossbow: boolean;
+  isBow: boolean;
+  visual: WeaponVisualKind;
+}
+
+export function isShieldItem(item: GearItemDef | null | undefined): boolean {
+  if (!item) return false;
+  if (item.itemCategory === 'shield' || item.proficiencyReq === 'shields') return true;
+  const hay = `${item.id} ${item.name}`.toLowerCase();
+  return (
+    item.slot === 'offhand' &&
+    (hay.includes('shield') || hay.includes('buckler') || hay.includes('aegis'))
+  );
+}
+
+export function resolveWeaponProfile(item: GearItemDef): ResolvedWeaponProfile {
+  const hay = `${item.id} ${item.name} ${item.summary}`.toLowerCase();
+  const idName = `${item.id} ${item.name}`.toLowerCase();
+
+  // Crossbows
+  const isCrossbow =
+    idName.includes('crossbow') || idName.includes('arbalest') || idName.includes('repeater');
+  if (isCrossbow) {
+    const isHand = idName.includes('hand') || idName.includes('repeater') || Boolean(item.offhandCapable);
+    const isHeavy = idName.includes('heavy') || idName.includes('arbalest');
+    const dice = item.weaponDamageDice ?? (isHeavy ? '1d10' : isHand ? '1d6' : '1d8');
+    const avgDie = isHeavy ? 5.5 : isHand ? 3.5 : 4.5;
+    const rangeFt = item.weaponRangeFt ?? (isHeavy ? 100 : isHand ? 45 : 80);
+    return {
+      isRanged: true,
+      rangeFt,
+      reachFt: 0,
+      dice,
+      avgDie,
+      damageType: item.weaponDamageType ?? 'piercing',
+      abilityRule: 'ranged',
+      twoHanded: item.twoHanded ?? !isHand,
+      isCrossbow: true,
+      isHandCrossbow: isHand,
+      isBow: false,
+      visual: item.weaponVisual ?? 'crossbow',
+    };
+  }
+
+  // Bows (Longbow, Shortbow, Oathbow, Hunter's Bow, etc.)
+  const isBow =
+    idName.includes('longbow') ||
+    idName.includes('shortbow') ||
+    idName.includes('oathbow') ||
+    /\bbow\b/.test(idName) ||
+    hay.startsWith('bow:');
+  if (isBow) {
+    const isShort = idName.includes('shortbow');
+    const dice = item.weaponDamageDice ?? (isShort ? '1d6' : '1d8');
+    const avgDie = isShort ? 3.5 : 4.5;
+    const rangeFt = item.weaponRangeFt ?? (isShort ? 80 : 120);
+    return {
+      isRanged: true,
+      rangeFt,
+      reachFt: 0,
+      dice,
+      avgDie,
+      damageType: item.weaponDamageType ?? 'piercing',
+      abilityRule: 'ranged',
+      twoHanded: item.twoHanded ?? true,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: true,
+      visual: item.weaponVisual ?? 'bow',
+    };
+  }
+
+  // Caster Staves, Wands, Rods & Scepters
+  if (
+    item.itemCategory === 'wand' ||
+    idName.includes('quarterstaff') ||
+    /\bstaff\b/.test(idName) ||
+    /\bwand\b/.test(idName) ||
+    /\brod\b/.test(idName) ||
+    idName.includes('scepter')
+  ) {
+    const isStaff = idName.includes('staff');
+    return {
+      isRanged: false,
+      rangeFt: item.weaponRangeFt ?? 5,
+      reachFt: item.weaponRangeFt ?? 5,
+      dice: item.weaponDamageDice ?? (isStaff ? '1d6' : '1d4'),
+      avgDie: isStaff ? 3.5 : 2.5,
+      damageType: item.weaponDamageType ?? 'bludgeoning',
+      abilityRule: item.finesse ? 'finesse' : 'melee',
+      twoHanded: item.twoHanded ?? false,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? 'staff',
+    };
+  }
+
+  // Reach Polearms (Halberd, Glaive, Pike, Lance, Scythe)
+  if (
+    idName.includes('halberd') ||
+    idName.includes('glaive') ||
+    idName.includes('pike') ||
+    idName.includes('lance') ||
+    idName.includes('scythe')
+  ) {
+    const isPierce = idName.includes('pike') || idName.includes('lance');
+    return {
+      isRanged: false,
+      rangeFt: item.weaponRangeFt ?? 10,
+      reachFt: item.weaponRangeFt ?? 10,
+      dice: item.weaponDamageDice ?? '1d10',
+      avgDie: 5.5,
+      damageType: item.weaponDamageType ?? (isPierce ? 'piercing' : 'slashing'),
+      abilityRule: 'melee',
+      twoHanded: item.twoHanded ?? true,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? 'polearm',
+    };
+  }
+
+  // Heavy 2H Weapons (Greatsword, Greataxe, Maul)
+  if (idName.includes('greatsword') || idName.includes('greataxe') || /\bmaul\b/.test(idName)) {
+    const isMaul = /\bmaul\b/.test(idName);
+    const isGreataxe = idName.includes('greataxe');
+    return {
+      isRanged: false,
+      rangeFt: item.weaponRangeFt ?? 5,
+      reachFt: item.weaponRangeFt ?? 5,
+      dice: item.weaponDamageDice ?? (isGreataxe ? '1d12' : '2d6'),
+      avgDie: isGreataxe ? 6.5 : 7.0,
+      damageType: item.weaponDamageType ?? (isMaul ? 'bludgeoning' : 'slashing'),
+      abilityRule: 'melee',
+      twoHanded: item.twoHanded ?? true,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? 'heavy',
+    };
+  }
+
+  // Finesse Weapons (Rapier, Shortsword, Scimitar, Dagger/Dirk/Kris, Whip/Scourge, Sunblade/Moonblade)
+  if (
+    item.finesse ||
+    idName.includes('rapier') ||
+    idName.includes('shortsword') ||
+    idName.includes('scimitar') ||
+    idName.includes('dagger') ||
+    idName.includes('dirk') ||
+    idName.includes('kris') ||
+    idName.includes('kukri') ||
+    idName.includes('stiletto') ||
+    idName.includes('whip') ||
+    idName.includes('scourge') ||
+    idName.includes('sunblade') ||
+    idName.includes('moonblade')
+  ) {
+    const isWhip = idName.includes('whip') || idName.includes('scourge');
+    const isDagger =
+      idName.includes('dagger') ||
+      idName.includes('dirk') ||
+      idName.includes('kris') ||
+      idName.includes('stiletto');
+    const isD8 =
+      idName.includes('rapier') || idName.includes('sunblade') || idName.includes('moonblade');
+    const isSlash =
+      idName.includes('scimitar') ||
+      idName.includes('kukri') ||
+      idName.includes('sunblade') ||
+      idName.includes('moonblade') ||
+      isWhip;
+    const reach = item.weaponRangeFt ?? (isWhip ? 10 : 5);
+    return {
+      isRanged: false,
+      rangeFt: reach,
+      reachFt: reach,
+      dice: item.weaponDamageDice ?? (isD8 ? '1d8' : isDagger ? '1d4' : '1d6'),
+      avgDie: isD8 ? 4.5 : isDagger ? 2.5 : 3.5,
+      damageType: item.weaponDamageType ?? (isSlash ? 'slashing' : 'piercing'),
+      abilityRule: 'finesse',
+      twoHanded: item.twoHanded ?? false,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? (isDagger ? 'dual' : 'sword'),
+    };
+  }
+
+  // Spears / Tridents / Javelins
+  if (idName.includes('spear') || idName.includes('javelin') || idName.includes('trident')) {
+    return {
+      isRanged: false,
+      rangeFt: item.weaponRangeFt ?? 5,
+      reachFt: item.weaponRangeFt ?? 5,
+      dice: item.weaponDamageDice ?? '1d6',
+      avgDie: 3.5,
+      damageType: item.weaponDamageType ?? 'piercing',
+      abilityRule: 'melee',
+      twoHanded: item.twoHanded ?? false,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? 'polearm',
+    };
+  }
+
+  // Hammers, Maces, Flails, Morningstars, Clubs
+  if (
+    idName.includes('warhammer') ||
+    idName.includes('hammer') ||
+    idName.includes('mace') ||
+    idName.includes('flail') ||
+    idName.includes('morningstar') ||
+    idName.includes('club')
+  ) {
+    const isD6 = idName.includes('mace') || idName.includes('club') || idName.includes('light');
+    const isPierce = idName.includes('morningstar');
+    return {
+      isRanged: false,
+      rangeFt: item.weaponRangeFt ?? 5,
+      reachFt: item.weaponRangeFt ?? 5,
+      dice: item.weaponDamageDice ?? (isD6 ? '1d6' : '1d8'),
+      avgDie: isD6 ? 3.5 : 4.5,
+      damageType: item.weaponDamageType ?? (isPierce ? 'piercing' : 'bludgeoning'),
+      abilityRule: 'melee',
+      twoHanded: item.twoHanded ?? false,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? 'sword',
+    };
+  }
+
+  // Default 1H Martial Sword / Battleaxe / Blade
+  return {
+    isRanged: false,
+    rangeFt: item.weaponRangeFt ?? 5,
+    reachFt: item.weaponRangeFt ?? 5,
+    dice: item.weaponDamageDice ?? '1d8',
+    avgDie: 4.5,
+    damageType: item.weaponDamageType ?? 'slashing',
+    abilityRule: 'melee',
+    twoHanded: item.twoHanded ?? false,
+    isCrossbow: false,
+    isHandCrossbow: false,
+    isBow: false,
+    visual: item.weaponVisual ?? 'sword',
+  };
+}
+
+export function isTwoHandedWeapon(item: GearItemDef | null | undefined): boolean {
+  if (!item || item.slot !== 'weapon') return false;
+  return resolveWeaponProfile(item).twoHanded;
 }
 
 /**
@@ -385,12 +689,13 @@ export const ITEMS: GearItemDef[] = [
   {
     id: 'steel_buckler_plus1',
     name: '+1 Kite Shield',
-    slot: 'attunement',
+    slot: 'offhand',
+    itemCategory: 'shield',
     rarity: 'common',
     requiresAttunement: false,
     costGold: 12,
     proficiencyReq: 'shields',
-    summary: 'Shield: +2 AC (requires Shield proficiency).',
+    summary: 'Off-Hand Shield: +2 AC (requires Shield proficiency).',
     bonuses: { acBonus: 2 },
   },
   {
@@ -462,12 +767,13 @@ export const ITEMS: GearItemDef[] = [
   {
     id: 'bastion_shield_plus2',
     name: '+2 Bastion Shield',
-    slot: 'attunement',
+    slot: 'offhand',
+    itemCategory: 'shield',
     rarity: 'uncommon',
     requiresAttunement: false,
     costGold: 20,
     proficiencyReq: 'shields',
-    summary: 'Shield: +3 AC & +1 Saving Throws (requires Shield proficiency).',
+    summary: 'Off-Hand Shield: +3 AC & +1 Saving Throws (requires Shield proficiency).',
     bonuses: { acBonus: 3, saveBonus: 1 },
   },
   {
@@ -663,13 +969,14 @@ export const ITEMS: GearItemDef[] = [
   {
     id: 'aegis_eternal_bastion',
     name: 'Aegis of the Eternal Bastion',
-    slot: 'attunement',
+    slot: 'offhand',
+    itemCategory: 'shield',
     rarity: 'legendary',
     requiresAttunement: true,
     costGold: 48,
     proficiencyReq: 'shields',
     legendaryEffectName: 'Force Riposte',
-    summary: 'Legendary Shield: +3 AC, +2 Saves; reflects 1d8 Force damage back at melee attackers once per cycle.',
+    summary: 'Legendary Off-Hand Shield: +3 AC, +2 Saves; reflects 1d8 Force damage back at melee attackers once per cycle.',
     bonuses: {
       acBonus: 3,
       saveBonus: 2,

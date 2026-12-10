@@ -1,8 +1,23 @@
 import * as THREE from 'three';
-import type { VisualKind } from '../sim/types.ts';
+import type { VisualKind, WeaponVisualKind } from '../sim/types.ts';
 
 export type SpriteKind = VisualKind | 'spiritual_weapon';
 export type Pose = 'idle0' | 'idle1' | 'attack' | 'cast' | 'downed';
+
+const HERO_SPRITE_KINDS = new Set<SpriteKind>([
+  'fighter',
+  'cleric',
+  'rogue',
+  'wizard',
+  'barbarian',
+  'paladin',
+  'bard',
+  'druid',
+  'monk',
+  'ranger',
+  'sorcerer',
+  'warlock',
+]);
 
 export interface SpriteSet {
   w: number;
@@ -68,10 +83,136 @@ class PixelGrid {
   }
 }
 
-function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
+function paintHeroShieldOverlay(p: PixelGrid, lunge: number, drop: number): void {
+  p.rect(3 + lunge, 11 + drop, 4, 7, '#64748b');
+  p.rect(4 + lunge, 12 + drop, 2, 5, '#b45309');
+  p.px(4 + lunge, 14 + drop, '#f5c542');
+  p.px(5 + lunge, 14 + drop, '#f5c542');
+}
+
+function paintHeroWeaponOverlay(
+  p: PixelGrid,
+  pose: Pose,
+  weaponVisual: WeaponVisualKind,
+  lunge: number,
+  drop: number,
+  cast: boolean,
+): void {
+  const wood = '#7c4d25';
+  const woodBright = '#b45309';
+  const gold = '#f5c542';
+  const silver = '#e2e8f0';
+  const steel = '#94a3b8';
+
+  switch (weaponVisual) {
+    case 'bow': {
+      // Recurve Longbow + taut string + notched arrow
+      p.rect(17 + lunge, 6 + drop, 2, 2, wood);
+      p.rect(18 + lunge, 8 + drop, 2, 9, woodBright);
+      p.rect(17 + lunge, 17 + drop, 2, 2, wood);
+      p.rect(16 + lunge, 8 + drop, 1, 9, '#e5e7eb');
+      if (pose === 'attack') {
+        p.rect(14, 12, 9, 1, '#fde68a');
+        p.rect(21, 11, 2, 3, '#f8fafc');
+      } else if (cast) {
+        p.rect(15, 12 + drop, 7, 1, '#93c5fd');
+        p.px(21, 12 + drop, '#ffffff');
+      } else {
+        p.rect(15 + lunge, 12 + drop, 7, 1, '#d6d3d1');
+        p.px(22 + lunge, 12 + drop, '#f8fafc');
+      }
+      break;
+    }
+    case 'crossbow': {
+      const yBase = (pose === 'attack' ? 12 : 13) + drop;
+      p.rect(14 + lunge, yBase, 5, 2, wood);
+      p.rect(18 + lunge, yBase - 3, 1, 8, steel);
+      p.rect(16 + lunge, yBase - 2, 1, 6, '#e5e7eb');
+      p.rect(16 + lunge, yBase, 7, 1, silver);
+      p.px(22 + lunge, yBase, pose === 'attack' ? '#fde047' : '#f8fafc');
+      break;
+    }
+    case 'polearm': {
+      if (pose === 'attack') {
+        p.rect(11, 13, 10, 1, wood);
+        p.rect(19, 10, 4, 5, silver);
+        p.px(22, 12, '#ffffff');
+      } else if (cast) {
+        p.rect(17, 4, 2, 17, wood);
+        p.rect(16, 1, 4, 4, silver);
+      } else {
+        p.rect(17, 5 + drop, 2, 17, wood);
+        p.rect(16, 2 + drop, 4, 4, silver);
+        p.px(19, 3 + drop, '#ffffff');
+      }
+      break;
+    }
+    case 'heavy': {
+      if (pose === 'attack') {
+        p.rect(14, 13, 3, 2, wood);
+        p.rect(16, 11, 1, 6, gold);
+        p.rect(17, 11, 6, 4, silver);
+        p.rect(22, 12, 1, 2, '#ffffff');
+      } else if (cast) {
+        p.rect(16, 3, 3, 11, silver);
+        p.rect(15, 13, 5, 1, gold);
+      } else {
+        p.rect(16, 5 + drop, 3, 11, silver);
+        p.rect(17, 6 + drop, 1, 9, '#f8fafc');
+        p.rect(15, 15 + drop, 5, 2, gold);
+        p.rect(17, 17 + drop, 2, 3, wood);
+      }
+      break;
+    }
+    case 'staff': {
+      const sx = pose === 'attack' ? 18 : 17;
+      p.rect(sx, (cast ? 4 : 7) + drop, 2, 14, wood);
+      p.rect(sx - 1, (cast ? 2 : 5) + drop, 4, 3, '#38bdf8');
+      p.px(sx, (cast ? 3 : 6) + drop, '#e0f2fe');
+      break;
+    }
+    case 'dual': {
+      if (pose === 'attack') {
+        p.rect(15, 12, 7, 2, silver);
+        p.rect(14, 11, 1, 4, gold);
+        p.rect(4, 13, 4, 2, silver);
+      } else {
+        p.rect(16 + lunge, 8 + drop, 2, 8, silver);
+        p.rect(15 + lunge, 14 + drop, 4, 1, gold);
+        p.rect(3 + lunge, 13 + drop, 4, 1, steel);
+        p.rect(3 + lunge, 14 + drop, 2, 3, silver);
+      }
+      break;
+    }
+    case 'sword':
+    default: {
+      if (pose === 'attack') {
+        p.rect(16, 13, 7, 2, silver);
+        p.rect(15, 12, 1, 4, gold);
+      } else if (cast) {
+        p.rect(16, 5, 2, 8, silver);
+        p.rect(15, 11, 4, 1, gold);
+      } else {
+        p.rect(17, 7 + drop, 2, 9, silver);
+        p.rect(16, 14 + drop, 4, 1, gold);
+      }
+      break;
+    }
+  }
+}
+
+function paintSprite(
+  kind: SpriteKind,
+  p: PixelGrid,
+  pose: Pose,
+  weaponVisual: WeaponVisualKind = 'default',
+  shieldEquipped?: boolean,
+): void {
   const drop = pose === 'idle1' ? 1 : 0;
   const lunge = pose === 'attack' ? 1 : 0;
   const cast = pose === 'cast';
+  const isHero = HERO_SPRITE_KINDS.has(kind);
+  const useCustomWeapon = isHero && weaponVisual !== 'default';
 
   const skinHero = '#f1c29b';
   const steel = '#b2c4d9';
@@ -94,18 +235,22 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(10 + lunge, 3 + drop, 4, 1, '#dc2626'); // plume
       p.rect(10 + lunge, 7 + drop, 5, 2, '#1e293b'); // visor
       // Big Shield (left)
-      p.rect(4 + lunge, 11 + drop, 4, 7, '#1d4ed8');
-      p.rect(5 + lunge, 13 + drop, 2, 3, gold);
+      if (shieldEquipped !== false) {
+        p.rect(4 + lunge, 11 + drop, 4, 7, '#1d4ed8');
+        p.rect(5 + lunge, 13 + drop, 2, 3, gold);
+      }
       // Sword (right)
-      if (pose === 'attack') {
-        p.rect(16, 13, 7, 2, '#e2e8f0');
-        p.rect(15, 12, 1, 4, gold);
-      } else if (cast) {
-        p.rect(16, 5, 2, 8, '#e2e8f0');
-        p.rect(15, 11, 4, 1, gold);
-      } else {
-        p.rect(17, 7 + drop, 2, 9, '#e2e8f0');
-        p.rect(16, 14 + drop, 4, 1, gold);
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(16, 13, 7, 2, '#e2e8f0');
+          p.rect(15, 12, 1, 4, gold);
+        } else if (cast) {
+          p.rect(16, 5, 2, 8, '#e2e8f0');
+          p.rect(15, 11, 4, 1, gold);
+        } else {
+          p.rect(17, 7 + drop, 2, 9, '#e2e8f0');
+          p.rect(16, 14 + drop, 4, 1, gold);
+        }
       }
       break;
     }
@@ -121,12 +266,14 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(13 + lunge, 7 + drop, 1, 1, '#1e293b');
       p.rect(8 + lunge, 3 + drop, 8, 1, gold);
       // Holy Staff
-      const sx = pose === 'attack' ? 18 : 17;
-      p.rect(sx, (cast ? 4 : 7) + drop, 2, 14, wood);
-      p.rect(sx - 1, (cast ? 2 : 5) + drop, 4, 3, '#ffe47a');
-      if (cast) {
-        p.rect(5, 8, 2, 2, '#ffe47a');
-        p.rect(17, 2, 3, 2, '#ffffff');
+      if (!useCustomWeapon) {
+        const sx = pose === 'attack' ? 18 : 17;
+        p.rect(sx, (cast ? 4 : 7) + drop, 2, 14, wood);
+        p.rect(sx - 1, (cast ? 2 : 5) + drop, 4, 3, '#ffe47a');
+        if (cast) {
+          p.rect(5, 8, 2, 2, '#ffe47a');
+          p.rect(17, 2, 3, 2, '#ffffff');
+        }
       }
       break;
     }
@@ -143,12 +290,14 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(10 + lunge, 7 + drop, 5, 3, skinHero);
       p.px(13 + lunge, 8 + drop, '#111827');
       // Twin Daggers
-      if (pose === 'attack') {
-        p.rect(16, 12, 6, 2, '#cbd5e1');
-        p.rect(15, 15, 5, 1, '#94a3b8');
-      } else {
-        p.rect(16 + lunge, 14 + drop, 4, 1, '#cbd5e1');
-        p.rect(4 + lunge, 14 + drop, 3, 1, '#cbd5e1');
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(16, 12, 6, 2, '#cbd5e1');
+          p.rect(15, 15, 5, 1, '#94a3b8');
+        } else {
+          p.rect(16 + lunge, 14 + drop, 4, 1, '#cbd5e1');
+          p.rect(4 + lunge, 14 + drop, 3, 1, '#cbd5e1');
+        }
       }
       if (cast) {
         p.rect(6, 7, 2, 2, '#86efac');
@@ -170,12 +319,14 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(8 + lunge, 3 + drop, 8, 3, '#4c1d95');
       p.rect(10 + lunge, 1 + drop, 4, 2, '#6d28d9');
       // Cyan Orb Staff
-      const sx = pose === 'attack' ? 18 : 17;
-      p.rect(sx, (cast ? 4 : 7) + drop, 1, 14, wood);
-      p.rect(sx - 1, (cast ? 2 : 5) + drop, 3, 3, '#38bdf8');
-      if (cast) {
-        p.rect(5, 8, 2, 2, '#7dd3fc');
-        p.rect(sx - 1, 2, 3, 3, '#bae6fd');
+      if (!useCustomWeapon) {
+        const sx = pose === 'attack' ? 18 : 17;
+        p.rect(sx, (cast ? 4 : 7) + drop, 1, 14, wood);
+        p.rect(sx - 1, (cast ? 2 : 5) + drop, 3, 3, '#38bdf8');
+        if (cast) {
+          p.rect(5, 8, 2, 2, '#7dd3fc');
+          p.rect(sx - 1, 2, 3, 3, '#bae6fd');
+        }
       }
       break;
     }
@@ -207,22 +358,24 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.px(13 + lunge, 7 + drop, '#1e293b');
       p.rect(9 + lunge, 9 + drop, 6, 2, '#451a03'); // wild beard
       // Giant Double-Headed Greataxe
-      if (pose === 'attack') {
-        p.rect(14, 13, 7, 2, wood);
-        p.rect(18, 9, 4, 9, '#cbd5e1');
-        p.rect(21, 10, 1, 7, '#f8fafc');
-        p.px(20, 11, '#ef4444');
-      } else if (cast) {
-        p.rect(17, 6, 2, 13, wood);
-        p.rect(15, 2, 6, 5, '#cbd5e1');
-        p.rect(20, 3, 1, 3, '#f8fafc');
-        p.rect(4, 7, 2, 2, '#ef4444');
-        p.rect(16, 1, 2, 1, '#fca5a5');
-      } else {
-        p.rect(17, 7 + drop, 2, 14, wood);
-        p.rect(15, 6 + drop, 6, 6, '#cbd5e1');
-        p.rect(20, 7 + drop, 1, 4, '#f8fafc');
-        p.rect(15, 7 + drop, 1, 4, '#94a3b8');
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(14, 13, 7, 2, wood);
+          p.rect(18, 9, 4, 9, '#cbd5e1');
+          p.rect(21, 10, 1, 7, '#f8fafc');
+          p.px(20, 11, '#ef4444');
+        } else if (cast) {
+          p.rect(17, 6, 2, 13, wood);
+          p.rect(15, 2, 6, 5, '#cbd5e1');
+          p.rect(20, 3, 1, 3, '#f8fafc');
+          p.rect(4, 7, 2, 2, '#ef4444');
+          p.rect(16, 1, 2, 1, '#fca5a5');
+        } else {
+          p.rect(17, 7 + drop, 2, 14, wood);
+          p.rect(15, 6 + drop, 6, 6, '#cbd5e1');
+          p.rect(20, 7 + drop, 1, 4, '#f8fafc');
+          p.rect(15, 7 + drop, 1, 4, '#94a3b8');
+        }
       }
       break;
     }
@@ -254,23 +407,27 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.px(11 + lunge, 7 + drop, radiant);
       p.px(14 + lunge, 7 + drop, radiant);
       // Radiant Sun Shield (left)
-      p.rect(3 + lunge, 11 + drop, 4, 8, '#f8fafc');
-      p.rect(4 + lunge, 12 + drop, 2, 6, goldPlate);
-      p.rect(3 + lunge, 14 + drop, 4, 2, goldPlate);
+      if (shieldEquipped !== false) {
+        p.rect(3 + lunge, 11 + drop, 4, 8, '#f8fafc');
+        p.rect(4 + lunge, 12 + drop, 2, 6, goldPlate);
+        p.rect(3 + lunge, 14 + drop, 4, 2, goldPlate);
+      }
       // Golden Warhammer (right)
-      if (pose === 'attack') {
-        p.rect(15, 13, 5, 2, wood);
-        p.rect(19, 10, 4, 7, '#facc15');
-        p.rect(22, 11, 1, 5, '#ffffff');
-      } else if (cast) {
-        p.rect(18, 7, 2, 10, wood);
-        p.rect(16, 3, 6, 4, radiant);
-        p.rect(4, 6, 2, 2, radiant);
-        p.rect(18, 1, 2, 2, '#ffffff');
-      } else {
-        p.rect(18, 8 + drop, 2, 12, wood);
-        p.rect(16, 5 + drop, 6, 4, goldPlate);
-        p.rect(17, 6 + drop, 4, 1, radiant);
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(15, 13, 5, 2, wood);
+          p.rect(19, 10, 4, 7, '#facc15');
+          p.rect(22, 11, 1, 5, '#ffffff');
+        } else if (cast) {
+          p.rect(18, 7, 2, 10, wood);
+          p.rect(16, 3, 6, 4, radiant);
+          p.rect(4, 6, 2, 2, radiant);
+          p.rect(18, 1, 2, 2, '#ffffff');
+        } else {
+          p.rect(18, 8 + drop, 2, 12, wood);
+          p.rect(16, 5 + drop, 6, 4, goldPlate);
+          p.rect(17, 6 + drop, 4, 1, radiant);
+        }
       }
       break;
     }
@@ -304,24 +461,26 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(4 + lunge, 2 + drop, 4, 2, '#fef3c7'); // sweeping plume
       p.rect(2 + lunge, 1 + drop, 3, 2, '#f9a8d4');
       // Lute & Rapier Flourish
-      if (pose === 'attack') {
-        p.rect(9, 14, 4, 4, '#d97706');
-        p.rect(15, 12, 2, 3, gold);
-        p.rect(16, 13, 7, 1, '#f8fafc');
-      } else if (cast) {
-        p.rect(14, 11 + drop, 5, 5, '#d97706');
-        p.px(16, 13 + drop, '#451a03');
-        p.rect(18, 7 + drop, 2, 5, '#78350f');
-        p.rect(4, 7, 2, 2, '#fde047');
-        p.px(5, 5, '#fde047');
-        p.rect(19, 3, 2, 2, '#2dd4bf');
-        p.px(20, 2, '#2dd4bf');
-      } else {
-        p.rect(13 + lunge, 13 + drop, 5, 5, '#d97706');
-        p.rect(14 + lunge, 14 + drop, 3, 3, '#f59e0b');
-        p.px(15 + lunge, 15 + drop, '#451a03');
-        p.rect(17 + lunge, 9 + drop, 2, 5, '#78350f');
-        p.rect(18 + lunge, 8 + drop, 2, 2, '#fef3c7');
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(9, 14, 4, 4, '#d97706');
+          p.rect(15, 12, 2, 3, gold);
+          p.rect(16, 13, 7, 1, '#f8fafc');
+        } else if (cast) {
+          p.rect(14, 11 + drop, 5, 5, '#d97706');
+          p.px(16, 13 + drop, '#451a03');
+          p.rect(18, 7 + drop, 2, 5, '#78350f');
+          p.rect(4, 7, 2, 2, '#fde047');
+          p.px(5, 5, '#fde047');
+          p.rect(19, 3, 2, 2, '#2dd4bf');
+          p.px(20, 2, '#2dd4bf');
+        } else {
+          p.rect(13 + lunge, 13 + drop, 5, 5, '#d97706');
+          p.rect(14 + lunge, 14 + drop, 3, 3, '#f59e0b');
+          p.px(15 + lunge, 15 + drop, '#451a03');
+          p.rect(17 + lunge, 9 + drop, 2, 5, '#78350f');
+          p.rect(18 + lunge, 8 + drop, 2, 2, '#fef3c7');
+        }
       }
       break;
     }
@@ -351,18 +510,20 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.px(18 + lunge, 1 + drop, '#fef3c7');
       p.px(15 + lunge, 2 + drop, '#fef3c7');
       // Gnarled Living-Wood Nature Staff
-      const sx = pose === 'attack' ? 18 : 17;
-      p.rect(sx, (cast ? 5 : 8) + drop, 2, 13, bark);
-      p.px(sx + 2, (cast ? 6 : 9) + drop, bark);
-      p.rect(sx - 1, (cast ? 2 : 5) + drop, 4, 3, '#22c55e');
-      p.rect(sx, (cast ? 3 : 6) + drop, 2, 2, '#86efac');
-      if (pose === 'attack') {
-        p.rect(18, 12, 5, 2, '#22c55e');
-        p.px(22, 11, '#86efac');
-      } else if (cast) {
-        p.rect(4, 8, 2, 2, '#4ade80');
-        p.rect(17, 1, 3, 2, '#bbf7d0');
-        p.px(5, 13, '#f9a8d4');
+      if (!useCustomWeapon) {
+        const sx = pose === 'attack' ? 18 : 17;
+        p.rect(sx, (cast ? 5 : 8) + drop, 2, 13, bark);
+        p.px(sx + 2, (cast ? 6 : 9) + drop, bark);
+        p.rect(sx - 1, (cast ? 2 : 5) + drop, 4, 3, '#22c55e');
+        p.rect(sx, (cast ? 3 : 6) + drop, 2, 2, '#86efac');
+        if (pose === 'attack') {
+          p.rect(18, 12, 5, 2, '#22c55e');
+          p.px(22, 11, '#86efac');
+        } else if (cast) {
+          p.rect(4, 8, 2, 2, '#4ade80');
+          p.rect(17, 1, 3, 2, '#bbf7d0');
+          p.px(5, 13, '#f9a8d4');
+        }
       }
       break;
     }
@@ -395,23 +556,25 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.px(11 + lunge, 8 + drop, '#1e293b');
       p.px(14 + lunge, 8 + drop, '#1e293b');
       // Ki-Charged Martial Fists
-      if (pose === 'attack') {
-        p.rect(15, 12, 4, 2, skinHero);
-        p.rect(18, 11, 2, 3, '#e2e8f0');
-        p.rect(20, 10, 3, 5, '#38bdf8');
-        p.rect(20, 11, 2, 3, '#fef08a');
-      } else if (cast) {
-        p.rect(4, 10, 3, 3, '#38bdf8');
-        p.px(5, 11, '#ffffff');
-        p.rect(17, 10, 3, 3, '#38bdf8');
-        p.px(18, 11, '#ffffff');
-        p.rect(10, 1, 3, 1, '#fef08a');
-      } else {
-        p.rect(5 + lunge, 13 + drop, 2, 2, skinHero);
-        p.px(4 + lunge, 13 + drop, '#7dd3fc');
-        p.rect(16 + lunge, 12 + drop, 3, 2, skinHero);
-        p.rect(18 + lunge, 11 + drop, 2, 3, '#38bdf8');
-        p.px(18 + lunge, 12 + drop, '#e0f2fe');
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(15, 12, 4, 2, skinHero);
+          p.rect(18, 11, 2, 3, '#e2e8f0');
+          p.rect(20, 10, 3, 5, '#38bdf8');
+          p.rect(20, 11, 2, 3, '#fef08a');
+        } else if (cast) {
+          p.rect(4, 10, 3, 3, '#38bdf8');
+          p.px(5, 11, '#ffffff');
+          p.rect(17, 10, 3, 3, '#38bdf8');
+          p.px(18, 11, '#ffffff');
+          p.rect(10, 1, 3, 1, '#fef08a');
+        } else {
+          p.rect(5 + lunge, 13 + drop, 2, 2, skinHero);
+          p.px(4 + lunge, 13 + drop, '#7dd3fc');
+          p.rect(16 + lunge, 12 + drop, 3, 2, skinHero);
+          p.rect(18 + lunge, 11 + drop, 2, 3, '#38bdf8');
+          p.px(18 + lunge, 12 + drop, '#e0f2fe');
+        }
       }
       break;
     }
@@ -444,20 +607,22 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.px(13 + lunge, 8 + drop, '#1e293b');
       p.rect(9 + lunge, 10 + drop, 6, 1, '#78350f');
       // Recurve Longbow & Nocked Arrow
-      p.rect(17 + lunge, 6 + drop, 2, 2, leather);
-      p.rect(18 + lunge, 8 + drop, 2, 9, '#b45309');
-      p.rect(17 + lunge, 17 + drop, 2, 2, leather);
-      p.rect(16 + lunge, 8 + drop, 1, 9, '#e5e7eb');
-      if (pose === 'attack') {
-        p.rect(15, 12, 8, 1, '#fde68a');
-        p.rect(21, 11, 2, 3, '#f8fafc');
-      } else if (cast) {
-        p.rect(15, 12 + drop, 7, 1, '#4ade80');
-        p.rect(5, 5, 2, 2, '#facc15');
-        p.rect(19, 4, 2, 2, '#4ade80');
-      } else {
-        p.rect(15 + lunge, 12 + drop, 6, 1, '#d6d3d1');
-        p.px(21 + lunge, 12 + drop, '#f8fafc');
+      if (!useCustomWeapon) {
+        p.rect(17 + lunge, 6 + drop, 2, 2, leather);
+        p.rect(18 + lunge, 8 + drop, 2, 9, '#b45309');
+        p.rect(17 + lunge, 17 + drop, 2, 2, leather);
+        p.rect(16 + lunge, 8 + drop, 1, 9, '#e5e7eb');
+        if (pose === 'attack') {
+          p.rect(15, 12, 8, 1, '#fde68a');
+          p.rect(21, 11, 2, 3, '#f8fafc');
+        } else if (cast) {
+          p.rect(15, 12 + drop, 7, 1, '#4ade80');
+          p.rect(5, 5, 2, 2, '#facc15');
+          p.rect(19, 4, 2, 2, '#4ade80');
+        } else {
+          p.rect(15 + lunge, 12 + drop, 6, 1, '#d6d3d1');
+          p.px(21 + lunge, 12 + drop, '#f8fafc');
+        }
       }
       break;
     }
@@ -485,23 +650,25 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(11 + lunge, 1 + drop, 3, 2, '#f97316');
       p.rect(14 + lunge, 2 + drop, 3, 2, '#fde047');
       // Bare Innate Fire-Blazing Hands (no staff)
-      if (pose === 'attack') {
-        p.rect(15, 12, 3, 2, skinHero);
-        p.rect(18, 10, 5, 5, '#f97316');
-        p.rect(19, 11, 3, 3, '#fef08a');
-        p.px(20, 12, '#ffffff');
-      } else if (cast) {
-        p.rect(3, 6, 3, 5, '#f97316');
-        p.rect(4, 7, 1, 3, '#fef08a');
-        p.rect(18, 5, 4, 6, '#ef4444');
-        p.rect(19, 6, 2, 4, '#fef08a');
-        p.rect(11, 0, 2, 2, '#fef08a');
-      } else {
-        p.rect(4 + lunge, 12 + drop, 3, 3, '#f97316');
-        p.px(5 + lunge, 13 + drop, '#fef08a');
-        p.rect(17 + lunge, 10 + drop, 4, 4, '#f97316');
-        p.rect(18 + lunge, 11 + drop, 2, 2, '#fef08a');
-        p.px(18 + lunge, 9 + drop, '#ef4444');
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(15, 12, 3, 2, skinHero);
+          p.rect(18, 10, 5, 5, '#f97316');
+          p.rect(19, 11, 3, 3, '#fef08a');
+          p.px(20, 12, '#ffffff');
+        } else if (cast) {
+          p.rect(3, 6, 3, 5, '#f97316');
+          p.rect(4, 7, 1, 3, '#fef08a');
+          p.rect(18, 5, 4, 6, '#ef4444');
+          p.rect(19, 6, 2, 4, '#fef08a');
+          p.rect(11, 0, 2, 2, '#fef08a');
+        } else {
+          p.rect(4 + lunge, 12 + drop, 3, 3, '#f97316');
+          p.px(5 + lunge, 13 + drop, '#fef08a');
+          p.rect(17 + lunge, 10 + drop, 4, 4, '#f97316');
+          p.rect(18 + lunge, 11 + drop, 2, 2, '#fef08a');
+          p.px(18 + lunge, 9 + drop, '#ef4444');
+        }
       }
       break;
     }
@@ -533,21 +700,23 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       p.rect(4 + lunge, 12 + drop, 2, 2, '#f0abfc');
       p.px(4 + lunge, 16 + drop, eldritchLime);
       // Eldritch Rod & Pact Blast (right)
-      if (pose === 'attack') {
-        p.rect(16, 12, 2, 6, '#334155');
-        p.rect(18, 11, 5, 3, eldritchPink);
-        p.rect(19, 12, 4, 1, eldritchLime);
-      } else if (cast) {
-        p.rect(17, 5, 2, 14, '#1e293b');
-        p.rect(16, 2, 4, 4, eldritchPink);
-        p.rect(17, 3, 2, 2, eldritchLime);
-        p.rect(4, 6, 2, 2, eldritchLime);
-        p.rect(19, 8, 2, 2, '#f0abfc');
-      } else {
-        p.rect(18, 8 + drop, 1, 13, '#334155');
-        p.rect(17, 6 + drop, 3, 2, '#581c87');
-        p.rect(17, 4 + drop, 3, 3, eldritchPink);
-        p.px(18, 5 + drop, eldritchLime);
+      if (!useCustomWeapon) {
+        if (pose === 'attack') {
+          p.rect(16, 12, 2, 6, '#334155');
+          p.rect(18, 11, 5, 3, eldritchPink);
+          p.rect(19, 12, 4, 1, eldritchLime);
+        } else if (cast) {
+          p.rect(17, 5, 2, 14, '#1e293b');
+          p.rect(16, 2, 4, 4, eldritchPink);
+          p.rect(17, 3, 2, 2, eldritchLime);
+          p.rect(4, 6, 2, 2, eldritchLime);
+          p.rect(19, 8, 2, 2, '#f0abfc');
+        } else {
+          p.rect(18, 8 + drop, 1, 13, '#334155');
+          p.rect(17, 6 + drop, 3, 2, '#581c87');
+          p.rect(17, 4 + drop, 3, 3, eldritchPink);
+          p.px(18, 5 + drop, eldritchLime);
+        }
       }
       break;
     }
@@ -979,6 +1148,13 @@ function paintSprite(kind: SpriteKind, p: PixelGrid, pose: Pose): void {
       break;
     }
   }
+
+  if (isHero && shieldEquipped === true && kind !== 'fighter' && kind !== 'paladin') {
+    paintHeroShieldOverlay(p, lunge, drop);
+  }
+  if (useCustomWeapon) {
+    paintHeroWeaponOverlay(p, pose, weaponVisual, lunge, drop, cast);
+  }
 }
 
 function mirrorCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
@@ -1024,10 +1200,19 @@ function makePortrait(idleCanvas: HTMLCanvasElement): HTMLCanvasElement {
   return portrait;
 }
 
-const cache = new Map<SpriteKind, SpriteSet>();
+const cache = new Map<string, SpriteSet>();
 
-export function getSpriteSet(kind: SpriteKind): SpriteSet {
-  const existing = cache.get(kind);
+export function getSpriteSet(
+  kind: SpriteKind,
+  weaponVisual: WeaponVisualKind = 'default',
+  shieldEquipped?: boolean,
+): SpriteSet {
+  const isHero = HERO_SPRITE_KINDS.has(kind);
+  const effWeapon: WeaponVisualKind = isHero ? weaponVisual : 'default';
+  const effShield: boolean | undefined = isHero ? shieldEquipped : undefined;
+  const cacheKey = `${kind}|${effWeapon}|${effShield === undefined ? 'auto' : effShield ? 'sh' : 'no'}`;
+
+  const existing = cache.get(cacheKey);
   if (existing) return existing;
 
   let w = 24;
@@ -1058,7 +1243,7 @@ export function getSpriteSet(kind: SpriteKind): SpriteSet {
 
   for (const pose of poses) {
     const grid = new PixelGrid(w, h);
-    paintSprite(kind, grid, pose);
+    paintSprite(kind, grid, pose, effWeapon, effShield);
     rightCanvases[pose] = grid.toCanvas();
   }
   rightCanvases.downed = makeDownedCanvas(rightCanvases.idle0);
@@ -1077,6 +1262,6 @@ export function getSpriteSet(kind: SpriteKind): SpriteSet {
     frames: { right, left },
     portrait: makePortrait(rightCanvases.idle0),
   };
-  cache.set(kind, set);
+  cache.set(cacheKey, set);
   return set;
 }

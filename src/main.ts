@@ -2,7 +2,7 @@ import './style.css';
 import { GAME_TITLE } from './app/config.ts';
 import { installGlobalHotkeys } from './app/hotkeys.ts';
 import { Router } from './app/router.ts';
-import { SaveManager, type Settings } from './app/saveManager.ts';
+import { SaveManager, type SavedRunScreen, type Settings } from './app/saveManager.ts';
 import { AppStateMachine } from './app/stateMachine.ts';
 import { WebAudioManager } from './audio/audioManager.ts';
 import { SceneManager } from './render/sceneManager.ts';
@@ -167,6 +167,61 @@ function continueRunIntoEndless(): void {
   router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
 }
 
+function normalizeSaveScreen(id: string): SavedRunScreen {
+  if (
+    id === 'ACT_MAP' ||
+    id === 'CAMPFIRE' ||
+    id === 'EVENT' ||
+    id === 'BLESSING_SELECT' ||
+    id === 'TAVERN_DRAFT' ||
+    id === 'RECRUITMENT' ||
+    id === 'STAGING'
+  ) {
+    return id;
+  }
+  if (id === 'COMBAT') return 'STAGING';
+  if (id === 'POST_COMBAT') return 'ACT_MAP';
+  return 'ACT_MAP';
+}
+
+function saveCurrentRun(
+  overrideScreen?: SavedRunScreen,
+  overrideParams?: Record<string, unknown>,
+): boolean {
+  if (runState.mode === 'sandbox') return false;
+  const screen = overrideScreen ?? normalizeSaveScreen(machine.current);
+  const params = overrideParams ?? (machine.current === 'COMBAT' || machine.current === 'POST_COMBAT' ? undefined : machine.params);
+  return saveManager.saveRun({
+    version: 2,
+    savedAt: Date.now(),
+    screen,
+    params,
+    run: runState,
+  });
+}
+
+function loadSavedRun(): void {
+  const saved = saveManager.loadRun();
+  if (!saved) {
+    toast.show('No saved expedition found.');
+    return;
+  }
+  setRunState(saved.run);
+  if (settings.gameplay.difficulty !== saved.run.difficulty) {
+    selectDifficulty(saved.run.difficulty);
+  }
+  toast.show(`Loaded Act ${saved.run.act} expedition!`);
+  router.goTo(saved.screen, saved.params);
+}
+
+window.addEventListener('nat1:save-run', () => {
+  const ok = saveCurrentRun();
+  toast.show(ok ? 'Run saved!' : 'Saving disabled in Combat Sandbox.');
+});
+window.addEventListener('nat1:save-run-silent', () => {
+  saveCurrentRun();
+});
+
 const mainMenuScreen = new MainMenuScreen(
   uiRoot,
   router,
@@ -179,6 +234,7 @@ const mainMenuScreen = new MainMenuScreen(
   startNewAdventure,
   startFreshEndless,
   startTutorial,
+  loadSavedRun,
 );
 mainMenuScreenRef = mainMenuScreen;
 
@@ -289,6 +345,13 @@ const placeholderScreen = new PlaceholderScreen(
 const pauseOverlay = new PauseModalOverlay(uiRoot, router, {
   onRetryBattle: () => combatScreen.retry(),
   onReturnTitle: () => router.goTo('MAIN_MENU'),
+  onSaveRun: () => saveCurrentRun(),
+  onSaveAndTitle: () => {
+    saveCurrentRun();
+    toast.show('Run saved!');
+    router.goTo('MAIN_MENU');
+  },
+  isSandbox: () => runState.mode === 'sandbox',
 });
 
 const settingsOverlay = new SettingsModalOverlay(
@@ -315,6 +378,21 @@ router.registerScreen(['RELIC_DRAFT', 'GUILD_HUB', 'BESTIARY'], placeholderScree
 router.registerOverlay('ROSTER_DRAWER', rosterDrawerOverlay);
 router.registerOverlay('PAUSE_MODAL', pauseOverlay);
 router.registerOverlay('SETTINGS_MODAL', settingsOverlay);
+
+// Auto-checkpoint saves when navigating between strategic expedition nodes
+machine.onChange(({ to, params }) => {
+  if (runState.mode === 'sandbox') return;
+  if (
+    to === 'ACT_MAP' ||
+    to === 'CAMPFIRE' ||
+    to === 'EVENT' ||
+    to === 'BLESSING_SELECT' ||
+    to === 'RECRUITMENT' ||
+    to === 'STAGING'
+  ) {
+    saveCurrentRun(to, params);
+  }
+});
 
 installGlobalHotkeys(router, toast);
 router.start();
