@@ -3825,11 +3825,13 @@ export class CombatEngine {
         from: { ...attacker.pos },
         to: { ...target.pos },
         kind:
-          attacker.weaponVisual === 'bow' || attacker.weaponVisual === 'crossbow'
-            ? 'arrow'
-            : attacker.visualKind === 'rogue'
-              ? 'dagger'
-              : 'arrow',
+          attacker.weaponVisual === 'crossbow'
+            ? 'bolt'
+            : attacker.weaponVisual === 'bow'
+              ? 'arrow'
+              : attacker.visualKind === 'rogue'
+                ? 'dagger'
+                : 'arrow',
         targetId: target.id,
       });
     }

@@ -2164,6 +2164,173 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         console.log(
           'Milestone 11 PASSED! (63 Blessings, Perception Weakness Spam, Patron Divine Intervention [G], 1-10 Resource Scale & Custom Weights, Arcane Archer Longbow, Shields-as-Offhands + 2H Exclusivity, Act-Broken Payoffs, Roster Reorder, Act 1-3 Boss Checks)',
         );
+
+        // === MILESTONE 11.1: Ranged Weapon Distance AI, Hand Crossbow Standoff & Arrow/Bolt Projectiles ===
+        const m111Rng = new SeededRng(11101);
+
+        // 1. Ranger with basic_longbow: no melee ranger_blade, fires 'arrow', stays at range across 40 ticks
+        const bowRanger = generateHero(m111Rng, { level: 3, classId: 'ranger', idPrefix: 'm111_bow_rng' });
+        bowRanger.equipment.weapon = { ...BASIC_STARTER_ITEMS.basic_longbow };
+        bowRanger.equipment.offhand = null;
+        const bowRangerSheet = computeEffectiveSheet(bowRanger);
+        const bowRangerAbilities = buildHeroAbilities(bowRanger, bowRangerSheet);
+        if (bowRangerAbilities.some((a) => a.id === 'ranger_blade')) {
+          throw new Error('Ranged Ranger should not receive melee ranger_blade when wielding basic_longbow');
+        }
+        const bowRangerWeapons = bowRangerAbilities.filter((a) => a.kind === 'weapon');
+        if (bowRangerWeapons.length === 0 || !bowRangerWeapons.every((a) => a.isRanged)) {
+          throw new Error('Expected all weapon abilities on longbow Ranger to be ranged');
+        }
+        const bowRangerUnit = heroToCombatUnit(bowRanger, { x: 28, y: 0 }, 0);
+        const bowRangerEng = new CombatEngine('wave1', 11102, [bowRangerUnit], 'normal');
+        for (const e of bowRangerEng.units) {
+          if (e.team === 'enemy') e.pos = { x: -24, y: 0 };
+        }
+        bowRangerEng.startCombat();
+        bowRangerEng.drainEvents();
+        let bowFiredArrow = false;
+        let bowMinEnemyDist = Infinity;
+        for (let t = 0; t < 40; t++) {
+          bowRangerEng.step(0.1);
+          const evs = bowRangerEng.drainEvents();
+          if (evs.some((ev) => ev.type === 'PROJECTILE' && ev.kind === 'arrow')) {
+            bowFiredArrow = true;
+          }
+          const uNow = bowRangerEng.units.find((u) => u.id === bowRangerUnit.id)!;
+          const distNow = bowRangerEng.units
+            .filter((u) => u.team === 'enemy' && u.hp > 0)
+            .reduce((best, e) => Math.min(best, Math.hypot(uNow.pos.x - e.pos.x, uNow.pos.y - e.pos.y)), Infinity);
+          if (Number.isFinite(distNow)) bowMinEnemyDist = Math.min(bowMinEnemyDist, distNow);
+        }
+        const bowRangerAfter = bowRangerEng.units.find((u) => u.id === bowRangerUnit.id)!;
+        if (!bowFiredArrow) {
+          throw new Error('Expected longbow Ranger to fire at least one arrow PROJECTILE event within 40 ticks');
+        }
+        if (bowRangerAfter.pos.x < 18 || bowMinEnemyDist < 16) {
+          throw new Error(
+            `Longbow Ranger closed unexpectedly (pos.x=${bowRangerAfter.pos.x.toFixed(1)}, minEnemyDist=${bowMinEnemyDist.toFixed(1)})`,
+          );
+        }
+
+        // 2. Crossbow user (rime_echo_arbalest): rangeFt === 100, fires 'bolt', holds long-range standoff
+        const arbProf = resolveWeaponProfile(ITEMS_BY_ID.rime_echo_arbalest);
+        if (arbProf.rangeFt !== 100 || !arbProf.isRanged) {
+          throw new Error(`Expected rime_echo_arbalest rangeFt=100 & isRanged=true, got ${JSON.stringify(arbProf)}`);
+        }
+        const arbHero = generateHero(m111Rng, { level: 4, classId: 'fighter', idPrefix: 'm111_arbalest' });
+        arbHero.equipment.weapon = ITEMS_BY_ID.rime_echo_arbalest;
+        arbHero.equipment.offhand = null;
+        const arbUnit = heroToCombatUnit(arbHero, { x: 26, y: 0 }, 0);
+        if (arbUnit.weaponVisual !== 'crossbow') {
+          throw new Error(`Expected weaponVisual='crossbow' for rime_echo_arbalest, got ${arbUnit.weaponVisual}`);
+        }
+        const arbEng = new CombatEngine('wave1', 11103, [arbUnit], 'normal');
+        for (const e of arbEng.units) {
+          if (e.team === 'enemy') e.pos = { x: -24, y: 0 };
+        }
+        arbEng.startCombat();
+        arbEng.drainEvents();
+        let arbFiredBolt = false;
+        let arbMinEnemyDist = Infinity;
+        for (let t = 0; t < 80; t++) {
+          arbEng.step(0.1);
+          const evs = arbEng.drainEvents();
+          if (evs.some((ev) => ev.type === 'PROJECTILE' && ev.kind === 'bolt')) {
+            arbFiredBolt = true;
+          }
+          const uNow = arbEng.units.find((u) => u.id === arbUnit.id)!;
+          const distNow = arbEng.units
+            .filter((u) => u.team === 'enemy' && u.hp > 0)
+            .reduce((best, e) => Math.min(best, Math.hypot(uNow.pos.x - e.pos.x, uNow.pos.y - e.pos.y)), Infinity);
+          if (Number.isFinite(distNow)) arbMinEnemyDist = Math.min(arbMinEnemyDist, distNow);
+          if (arbFiredBolt && t >= 40) break;
+        }
+        if (!arbFiredBolt || arbMinEnemyDist < 16) {
+          throw new Error(
+            `Arbalest user failed bolt standoff check (firedBolt=${arbFiredBolt}, minEnemyDist=${arbMinEnemyDist.toFixed(1)}, weaponVisual=${arbUnit.weaponVisual})`,
+          );
+        }
+
+        // 3. Dual Hand Crossbow user (duelist_twin_hand_crossbow + offhand_hand_crossbow)
+        const hcProf = resolveWeaponProfile(ITEMS_BY_ID.duelist_twin_hand_crossbow);
+        if (hcProf.rangeFt !== 40 || !hcProf.isRanged || hcProf.twoHanded) {
+          throw new Error(`Expected hand crossbow rangeFt=40, isRanged=true, twoHanded=false, got ${JSON.stringify(hcProf)}`);
+        }
+        const hcHero = generateHero(m111Rng, { level: 4, classId: 'fighter', idPrefix: 'm111_hc' });
+        hcHero.bonusFeat = 'Crossbow Expert';
+        hcHero.equipment.weapon = ITEMS_BY_ID.duelist_twin_hand_crossbow;
+        hcHero.equipment.offhand = ITEMS_BY_ID.offhand_hand_crossbow;
+        const hcUnit = heroToCombatUnit(hcHero, { x: 28, y: 0 }, 0);
+        if (hcUnit.weaponVisual !== 'crossbow') {
+          throw new Error(`Expected weaponVisual='crossbow' for hand crossbow, got ${hcUnit.weaponVisual}`);
+        }
+        const hcEng = new CombatEngine('wave1', 11104, [hcUnit], 'normal');
+        for (const e of hcEng.units) {
+          if (e.team === 'enemy') e.pos = { x: -24, y: 0 };
+        }
+        hcEng.startCombat();
+        hcEng.drainEvents();
+        let hcFiredBolt = false;
+        let hcEnteredEnvelope = false;
+        let hcMinEnemyDist = Infinity;
+        for (let t = 0; t < 80; t++) {
+          hcEng.step(0.1);
+          const evs = hcEng.drainEvents();
+          if (evs.some((ev) => ev.type === 'PROJECTILE' && ev.kind === 'bolt')) {
+            hcFiredBolt = true;
+          }
+          const uNow = hcEng.units.find((u) => u.id === hcUnit.id)!;
+          const distNow = hcEng.units
+            .filter((u) => u.team === 'enemy' && u.hp > 0)
+            .reduce((best, e) => Math.min(best, Math.hypot(uNow.pos.x - e.pos.x, uNow.pos.y - e.pos.y)), Infinity);
+          if (Number.isFinite(distNow)) {
+            if (distNow <= 45) hcEnteredEnvelope = true;
+            hcMinEnemyDist = Math.min(hcMinEnemyDist, distNow);
+          }
+          if (hcFiredBolt && hcEnteredEnvelope && t >= 45) break;
+        }
+        if (!hcEnteredEnvelope || !hcFiredBolt || hcMinEnemyDist < 14) {
+          throw new Error(
+            `Dual Hand Crossbow failed mid-range envelope check (entered=${hcEnteredEnvelope}, bolt=${hcFiredBolt}, minDist=${hcMinEnemyDist.toFixed(1)}, weaponVisual=${hcUnit.weaponVisual})`,
+          );
+        }
+
+        // 4. Melee-switched Ranger (basic_longsword): generates melee weapon and advances toward melee
+        const meleeRanger = generateHero(m111Rng, { level: 3, classId: 'ranger', idPrefix: 'm111_melee_rng' });
+        meleeRanger.equipment.weapon = { ...BASIC_STARTER_ITEMS.basic_longsword };
+        meleeRanger.equipment.offhand = null;
+        const meleeRangerAb = buildHeroAbilities(meleeRanger, computeEffectiveSheet(meleeRanger)).find(
+          (a) => a.kind === 'weapon',
+        );
+        if (!meleeRangerAb || meleeRangerAb.isRanged) {
+          throw new Error(`Expected melee weapon ability for Longsword Ranger, got ${JSON.stringify(meleeRangerAb)}`);
+        }
+        const meleeRngUnit = heroToCombatUnit(meleeRanger, { x: 24, y: 0 }, 0);
+        const meleeRngEng = new CombatEngine('wave1', 11105, [meleeRngUnit], 'normal');
+        for (const e of meleeRngEng.units) {
+          if (e.team === 'enemy') e.pos = { x: -24, y: 0 };
+        }
+        meleeRngEng.startCombat();
+        meleeRngEng.drainEvents();
+        for (let t = 0; t < 25; t++) meleeRngEng.step(0.1);
+        const meleeRngAfter = meleeRngEng.units.find((u) => u.id === meleeRngUnit.id)!;
+        if (meleeRngAfter.pos.x >= 20) {
+          throw new Error(
+            `Expected melee-swapped Ranger to advance leftward toward enemy from x=24, stayed at x=${meleeRngAfter.pos.x.toFixed(1)}`,
+          );
+        }
+
+        // 5. resolveWeaponProfile regression check: offhand items are never misclassified as two-handed
+        for (const itemId of ['offhand_iron_dagger', 'offhand_handaxe', 'offhand_spiked_buckler'] as const) {
+          const prof = resolveWeaponProfile(ITEMS_BY_ID[itemId]);
+          if (prof.twoHanded) {
+            throw new Error(`Expected ${itemId} resolveWeaponProfile().twoHanded === false, got true`);
+          }
+        }
+
+        console.log(
+          'Milestone 11.1 PASSED! (Longbow Ranger Backline Standoff, Arbalest Bolt Range, Dual Hand Crossbow Mid-Range Envelope, Melee-Switched Ranger Advance, Offhand twoHanded Regression)',
+        );
       }
     }
   }

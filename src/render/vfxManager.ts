@@ -163,7 +163,7 @@ export class VfxManager {
       tg.fillMesh.scale.set(progress, progress, 1);
     }
 
-    // Projectiles (physical arrows/daggers + spell projectiles & sky-drops)
+    // Projectiles (physical arrows/bolts/daggers + spell projectiles & sky-drops)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.age += dt;
@@ -174,20 +174,32 @@ export class VfxManager {
       p.mesh.visible = true;
       const activeAge = p.age - (p.delay ?? 0);
       const frac = Math.min(1, activeAge / p.duration);
-      p.mesh.position.lerpVectors(p.from, p.to, frac);
-      const arc = p.arcHeight ?? 1.4;
-      if (arc !== 0) {
-        p.mesh.position.y += Math.sin(frac * Math.PI) * arc;
-      }
-      if (p.lateralArc) {
-        const dx = p.to.x - p.from.x;
-        const dz = p.to.z - p.from.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const px = -dz / len;
-        const pz = dx / len;
-        const side = Math.sin(frac * Math.PI) * p.lateralArc;
-        p.mesh.position.x += px * side;
-        p.mesh.position.z += pz * side;
+      const evalPos = (t: number): THREE.Vector3 => {
+        const clamped = Math.min(1, t);
+        const pt = new THREE.Vector3().lerpVectors(p.from, p.to, clamped);
+        const arc = p.arcHeight ?? 1.4;
+        if (arc !== 0) {
+          pt.y += Math.sin(clamped * Math.PI) * arc;
+        }
+        if (p.lateralArc) {
+          const dx = p.to.x - p.from.x;
+          const dz = p.to.z - p.from.z;
+          const len = Math.hypot(dx, dz) || 1;
+          const px = -dz / len;
+          const pz = dx / len;
+          const side = Math.sin(clamped * Math.PI) * p.lateralArc;
+          pt.x += px * side;
+          pt.z += pz * side;
+        }
+        return pt;
+      };
+      const curPos = evalPos(frac);
+      p.mesh.position.copy(curPos);
+      if (p.kind === 'arrow' || p.kind === 'bolt' || p.kind === 'dagger') {
+        const aheadPos = evalPos(Math.min(1, frac + 0.06));
+        if (aheadPos.distanceToSquared(curPos) > 0.0001) {
+          p.mesh.lookAt(aheadPos);
+        }
       }
       if (frac >= 1) {
         if (p.onImpact) {
@@ -274,24 +286,105 @@ export class VfxManager {
         if (ev.kind === 'fireball' || ev.kind === 'firebolt' || ev.kind === 'sacred_flame') {
           break;
         }
-        const from = new THREE.Vector3(ev.from.x, 2.5, ev.from.y);
-        const to = new THREE.Vector3(ev.to.x, 2.2, ev.to.y);
-        const mesh = new THREE.Mesh(
-          new THREE.ConeGeometry(0.22, 1.4, 4),
-          new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
-        );
-        mesh.rotation.z = -Math.PI / 2;
-        mesh.position.copy(from);
-        this.scene.add(mesh);
+        const from = new THREE.Vector3(ev.from.x, 2.6, ev.from.y);
+        const tgtView = ev.targetId ? this.unitViews.get(ev.targetId) : undefined;
+        const to = tgtView
+          ? new THREE.Vector3(
+              tgtView.group.position.x,
+              Math.max(1.8, tgtView.height * 0.52),
+              tgtView.group.position.z,
+            )
+          : new THREE.Vector3(ev.to.x, 2.2, ev.to.y);
+        const dist = from.distanceTo(to);
+        const group = new THREE.Group();
+
+        if (ev.kind === 'bolt') {
+          const shaftGeo = new THREE.CylinderGeometry(0.075, 0.075, 1.45, 6);
+          shaftGeo.rotateX(Math.PI / 2);
+          const shaft = new THREE.Mesh(shaftGeo, new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+          const tipGeo = new THREE.ConeGeometry(0.18, 0.48, 4);
+          tipGeo.rotateX(Math.PI / 2);
+          const tip = new THREE.Mesh(tipGeo, new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+          tip.position.z = 0.9;
+          const fletchMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+          const fletchH = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.34), fletchMat);
+          const fletchV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.34), fletchMat);
+          fletchH.position.z = -0.6;
+          fletchV.position.z = -0.6;
+          group.add(shaft, tip, fletchH, fletchV);
+        } else if (ev.kind === 'dagger') {
+          const bladeGeo = new THREE.ConeGeometry(0.15, 1.05, 4);
+          bladeGeo.rotateX(Math.PI / 2);
+          const blade = new THREE.Mesh(bladeGeo, new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+          blade.scale.set(0.45, 1, 1);
+          blade.position.z = 0.28;
+          const guard = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.08, 0.1),
+            new THREE.MeshBasicMaterial({ color: 0xb45309 }),
+          );
+          guard.position.z = -0.22;
+          const hiltGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.38, 6);
+          hiltGeo.rotateX(Math.PI / 2);
+          const hilt = new THREE.Mesh(hiltGeo, new THREE.MeshBasicMaterial({ color: 0x78350f }));
+          hilt.position.z = -0.45;
+          group.add(blade, guard, hilt);
+        } else {
+          // Arrow
+          const shaftGeo = new THREE.CylinderGeometry(0.055, 0.055, 2.2, 6);
+          shaftGeo.rotateX(Math.PI / 2);
+          const shaft = new THREE.Mesh(shaftGeo, new THREE.MeshBasicMaterial({ color: 0xd9a05b }));
+          const tipGeo = new THREE.ConeGeometry(0.16, 0.54, 4);
+          tipGeo.rotateX(Math.PI / 2);
+          const tip = new THREE.Mesh(tipGeo, new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }));
+          tip.position.z = 1.3;
+          const fletchMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+          const fletchH = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.44), fletchMat);
+          const fletchV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.44), fletchMat);
+          fletchH.position.z = -0.92;
+          fletchV.position.z = -0.92;
+          group.add(shaft, tip, fletchH, fletchV);
+        }
+
+        group.position.copy(from);
+        group.lookAt(to);
+        this.scene.add(group);
+
+        const duration =
+          ev.kind === 'bolt'
+            ? Math.max(0.11, Math.min(0.32, dist / 145))
+            : ev.kind === 'dagger'
+              ? Math.max(0.13, Math.min(0.36, dist / 110))
+              : Math.max(0.14, Math.min(0.42, dist / 120));
+        const arcHeight =
+          ev.kind === 'bolt'
+            ? Math.min(1.1, Math.max(0.25, dist * 0.025))
+            : ev.kind === 'dagger'
+              ? Math.min(1.5, Math.max(0.4, dist * 0.04))
+              : Math.min(3.4, Math.max(0.9, dist * 0.085));
+
         this.projectiles.push({
-          mesh,
+          mesh: group,
           from,
           to,
           age: 0,
-          duration: 0.24,
+          duration,
           kind: ev.kind,
           aoeRadius: ev.aoeRadius,
-          arcHeight: 1.3,
+          arcHeight,
+          onImpact: () => {
+            const impactColor =
+              ev.kind === 'bolt' ? 0xfbbf24 : ev.kind === 'dagger' ? 0xe2e8f0 : 0x86efac;
+            const impactRadius = ev.kind === 'bolt' ? 2.1 : 1.7;
+            this.spawnRingBurst(
+              new THREE.Vector3(to.x, Math.max(0.6, to.y * 0.65), to.z),
+              impactRadius,
+              impactColor,
+              0.24,
+              0.8,
+              0.28,
+              1.15,
+            );
+          },
         });
         break;
       }

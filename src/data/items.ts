@@ -212,7 +212,7 @@ export function resolveWeaponProfile(item: GearItemDef): ResolvedWeaponProfile {
     const isHeavy = idName.includes('heavy') || idName.includes('arbalest');
     const dice = item.weaponDamageDice ?? (isHeavy ? '1d10' : isHand ? '1d6' : '1d8');
     const avgDie = isHeavy ? 5.5 : isHand ? 3.5 : 4.5;
-    const rangeFt = item.weaponRangeFt ?? (isHeavy ? 100 : isHand ? 45 : 80);
+    const rangeFt = item.weaponRangeFt ?? (isHeavy ? 100 : isHand ? 40 : 80);
     return {
       isRanged: true,
       rangeFt,
@@ -257,6 +257,24 @@ export function resolveWeaponProfile(item: GearItemDef): ResolvedWeaponProfile {
     };
   }
 
+  // Slings, Blowguns, Darts & Dedicated Ranged Thrown Weapons
+  if (/\b(sling|blowgun|dart|chakram|boomerang|tomahawk)\b/.test(idName)) {
+    return {
+      isRanged: true,
+      rangeFt: item.weaponRangeFt ?? 45,
+      reachFt: 0,
+      dice: item.weaponDamageDice ?? '1d4',
+      avgDie: 2.5,
+      damageType: item.weaponDamageType ?? 'piercing',
+      abilityRule: 'ranged',
+      twoHanded: item.twoHanded ?? false,
+      isCrossbow: false,
+      isHandCrossbow: false,
+      isBow: false,
+      visual: item.weaponVisual ?? 'bow',
+    };
+  }
+
   // Caster Staves, Wands, Rods & Scepters
   if (
     item.itemCategory === 'wand' ||
@@ -283,15 +301,9 @@ export function resolveWeaponProfile(item: GearItemDef): ResolvedWeaponProfile {
     };
   }
 
-  // Reach Polearms (Halberd, Glaive, Pike, Lance, Scythe)
-  if (
-    idName.includes('halberd') ||
-    idName.includes('glaive') ||
-    idName.includes('pike') ||
-    idName.includes('lance') ||
-    idName.includes('scythe')
-  ) {
-    const isPierce = idName.includes('pike') || idName.includes('lance');
+  // Reach Polearms (Halberd, Glaive, Pike, Lance, Scythe) — word-boundary safe against "Balanced" / "Spiked"
+  if (/\b(halberd|glaive|pike|lance|scythe)\b/.test(idName)) {
+    const isPierce = /\b(pike|lance)\b/.test(idName);
     return {
       isRanged: false,
       rangeFt: item.weaponRangeFt ?? 10,

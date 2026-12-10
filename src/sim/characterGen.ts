@@ -3090,9 +3090,8 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       if (wp?.isRanged && mainWep) {
         // Equipped a Bow or Crossbow in main hand: fight strictly at that weapon's range & stats!
         pushEquippedOrDefaultWeapon('ranged_weapon', mainWep.name, wp.dice, wp.damageType, ftrMod, 10.8, wp.avgDie);
-      } else if (hero.subclassName === 'Arcane Archer') {
+      } else if (hero.subclassName === 'Arcane Archer' && !wp) {
         pushRanged('arcane_longbow', 'Arcane Longbow', '1d8', 80, ftrMod, 10.5);
-        pushEquippedOrDefaultWeapon('longsword', 'Longsword', '1d8', 'slashing', ftrMod, 7.5);
       } else {
         pushEquippedOrDefaultWeapon('longsword', 'Longsword', '1d8', 'slashing', ftrMod, 10);
       }
@@ -3273,31 +3272,33 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       } else {
         pushMelee('unarmed_strike', 'Martial Arts Strike', martialDie, 'bludgeoning', monkMod, 10, 4.0, 5, false, 0, true);
       }
-      list.push({
-        id: 'flurry_of_blows',
-        name: 'Ki: Flurry of Blows',
-        kind: 'feature',
-        economy: 'bonus',
-        slotLevel: 0,
-        rangeFt: 5,
-        reachFt: 5,
-        isRanged: false,
-        concentration: false,
-        windup: 0.3,
-        targeting: 'enemy',
-        tags: ['damage', 'finisher'],
-        baseWeight: 10.5,
-        avgDmg: (4 + monkMod) * 2,
-        effect: 'melee_attack',
-        multiattack: 2,
-        chargeKey: 'ki',
-        restType: 'short',
-        attackBonus: sheet.profBonus + monkMod + wepAtkBonus,
-        damageDice: `${martialDie}${fmtMod(monkMod + wepDmgBonus)}`,
-        damageType: 'bludgeoning',
-        critMin,
-        description: '1 Ki (Short Rest): Unleashes 2 rapid Martial Arts strikes!',
-      });
+      if (!wp?.isRanged) {
+        list.push({
+          id: 'flurry_of_blows',
+          name: 'Ki: Flurry of Blows',
+          kind: 'feature',
+          economy: 'bonus',
+          slotLevel: 0,
+          rangeFt: 5,
+          reachFt: 5,
+          isRanged: false,
+          concentration: false,
+          windup: 0.3,
+          targeting: 'enemy',
+          tags: ['damage', 'finisher'],
+          baseWeight: 10.5,
+          avgDmg: (4 + monkMod) * 2,
+          effect: 'melee_attack',
+          multiattack: 2,
+          chargeKey: 'ki',
+          restType: 'short',
+          attackBonus: sheet.profBonus + monkMod + wepAtkBonus,
+          damageDice: `${martialDie}${fmtMod(monkMod + wepDmgBonus)}`,
+          damageType: 'bludgeoning',
+          critMin,
+          description: '1 Ki (Short Rest): Unleashes 2 rapid Martial Arts strikes!',
+        });
+      }
       list.push({
         id: 'patient_defense',
         name: 'Ki: Patient Defense',
@@ -3324,9 +3325,11 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
       if (wp && !wp.isRanged) {
         // Ranger switched main-hand to a melee weapon!
         pushEquippedOrDefaultWeapon('ranger_blade', 'Scimitar', '1d6', 'slashing', dexMod, 10.5, 3.5);
+      } else if (wp?.isRanged && mainWep) {
+        // Equipped Bow or Crossbow: fight strictly at ranged weapon distance & stats
+        pushEquippedOrDefaultWeapon('longbow', mainWep.name, wp.dice, wp.damageType, dexMod, 10.5, wp.avgDie);
       } else {
-        pushEquippedOrDefaultWeapon('longbow', 'Longbow', '1d8', 'piercing', dexMod, 10.5, 4.5);
-        pushMelee('ranger_blade', 'Scimitar', '1d6', 'slashing', dexMod, 5.5, 3.5, 5, false, 0, true);
+        pushRanged('longbow', 'Longbow', '1d8', 120, dexMod, 10.5, 4.5, 'piercing');
       }
       break;
     }
@@ -3507,29 +3510,34 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         description: `Multiclass Fighter (Short Rest): Regain 1d10+${secLvl} HP.`,
       });
       if (secLvl >= 2 && !list.some((a) => a.id === 'action_surge')) {
+        const surgeRanged = Boolean(wp?.isRanged);
+        const surgeRange = surgeRanged ? (wp?.rangeFt ?? 80) : (wp?.reachFt ?? 5);
+        const surgeMod = resolveWeaponStatMod(Math.max(strMod, dexMod));
         list.push({
           id: 'action_surge',
           name: 'Action Surge',
           kind: 'feature',
           economy: 'bonus',
           slotLevel: 0,
-          rangeFt: 5,
-          reachFt: 5,
-          isRanged: false,
+          rangeFt: surgeRange,
+          reachFt: surgeRanged ? 0 : surgeRange,
+          isRanged: surgeRanged,
           concentration: false,
           windup: 0.25,
           targeting: 'enemy',
           tags: ['damage', 'finisher'],
           baseWeight: 8.2,
-          avgDmg: 9 + Math.max(strMod, dexMod),
+          avgDmg: 9 + surgeMod,
           effect: 'action_surge',
           chargeKey: 'action_surge',
           restType: 'short',
-          attackBonus: sheet.profBonus + Math.max(strMod, dexMod) + wepAtkBonus,
-          damageDice: `1d8${fmtMod(Math.max(strMod, dexMod) + wepDmgBonus)}`,
-          damageType: 'slashing',
+          attackBonus: sheet.profBonus + surgeMod + wepAtkBonus,
+          damageDice: wp?.dice ? `${wp.dice}${fmtMod(surgeMod + wepDmgBonus)}` : `1d8${fmtMod(surgeMod + wepDmgBonus)}`,
+          damageType: wp?.damageType ?? (surgeRanged ? 'piercing' : 'slashing'),
           critMin,
-          description: 'Multiclass Fighter (Short Rest): Surge into an immediate extra melee strike!',
+          description: surgeRanged
+            ? 'Multiclass Fighter (Short Rest): Surge into an immediate extra ranged strike!'
+            : 'Multiclass Fighter (Short Rest): Surge into an immediate extra melee strike!',
         });
       }
     } else if (secClass === 'barbarian' && !list.some((a) => a.id === 'barbarian_rage')) {
@@ -3576,7 +3584,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
         restType: 'long',
         description: `Multiclass Paladin (Long Rest): Restores 1d8+${secLvl * 4} HP by touch.`,
       });
-      if (secLvl >= 2 && !list.some((a) => a.id === 'divine_smite')) {
+      if (secLvl >= 2 && !list.some((a) => a.id === 'divine_smite') && !wp?.isRanged) {
         list.push({
           id: 'divine_smite',
           name: 'Divine Smite',
@@ -3600,7 +3608,12 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
           description: 'Multiclass Paladin (L1 Slot): Channels +2d8 Radiant Smite into a melee strike!',
         });
       }
-    } else if (secClass === 'monk' && secLvl >= 2 && !list.some((a) => a.id === 'flurry_of_blows')) {
+    } else if (
+      secClass === 'monk' &&
+      secLvl >= 2 &&
+      !list.some((a) => a.id === 'flurry_of_blows') &&
+      !wp?.isRanged
+    ) {
       list.push({
         id: 'flurry_of_blows',
         name: 'Ki: Flurry of Blows',
@@ -3697,7 +3710,7 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   }
 
   // === OPEN WILDCARD SUBCLASS FEATURES (Safe Cross-Class Resolution!) ===
-  if (hero.subclassName === 'The Hexblade' && hero.classId !== 'warlock') {
+  if (hero.subclassName === 'The Hexblade' && hero.classId !== 'warlock' && !wp?.isRanged) {
     pushEquippedOrDefaultWeapon('hexblade', 'Hexblade Greatsword', '1d10', 'slashing', Math.max(chaMod, strMod), 9.4, 5.5);
   }
   if (hero.subclassName === 'Battle Master') {
@@ -3808,12 +3821,14 @@ export function buildHeroAbilities(hero: HeroCharacter, sheet: EffectiveSheet): 
   // Two-Weapon Fighting, Crossbow Expert, Shield Master (for bash shields), Fighter bonus-action training,
   // or double hand-crossbow proficiency (and main hand is not a two-handed weapon!).
   const offhand = hero.equipment.offhand;
-  if (offhand && !wp?.twoHanded && canHeroUseOffhandAttack(hero)) {
-    const offProf =
-      offhand.slot === 'weapon' && !offhand.offhandDamageDice ? resolveWeaponProfile(offhand) : null;
-    const isOffRanged = Boolean(
-      (offhand.offhandRangeFt && offhand.offhandRangeFt > 10) || offProf?.isRanged,
-    );
+  const offProf =
+    offhand && offhand.slot === 'weapon' && !offhand.offhandDamageDice
+      ? resolveWeaponProfile(offhand)
+      : null;
+  const isOffRanged = Boolean(
+    offhand && ((offhand.offhandRangeFt && offhand.offhandRangeFt > 10) || offProf?.isRanged),
+  );
+  if (offhand && !wp?.twoHanded && canHeroUseOffhandAttack(hero) && (!wp?.isRanged || isOffRanged)) {
     const offRange = offhand.offhandRangeFt ?? offProf?.rangeFt ?? 5;
     const offDie = offhand.offhandDamageDice ?? offProf?.dice ?? '1d6';
     const offDmgType: DamageType = offhand.offhandDamageType ?? offProf?.damageType ?? 'slashing';

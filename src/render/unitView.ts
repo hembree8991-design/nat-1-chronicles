@@ -314,7 +314,9 @@ export class UnitView {
 
     if (this.lunge > 0) {
       this.lunge = Math.max(0, this.lunge - dt * 5);
-      const amt = Math.sin(this.lunge * Math.PI) * 1.3;
+      const isRangedRecoil =
+        this.currentWeaponVisual === 'bow' || this.currentWeaponVisual === 'crossbow';
+      const amt = Math.sin(this.lunge * Math.PI) * (isRangedRecoil ? -0.35 : 1.3);
       this.spriteMesh.position.x = Math.cos(unit.facing) * amt;
       this.spriteMesh.position.z = Math.sin(unit.facing) * amt;
     } else {

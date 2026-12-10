@@ -697,7 +697,7 @@ export type SimEvent =
       type: 'PROJECTILE';
       from: Vec2;
       to: Vec2;
-      kind: 'arrow' | 'firebolt' | 'dagger' | 'fireball' | 'sacred_flame';
+      kind: 'arrow' | 'bolt' | 'firebolt' | 'dagger' | 'fireball' | 'sacred_flame';
       targetId?: string;
       aoeRadius?: number;
     }

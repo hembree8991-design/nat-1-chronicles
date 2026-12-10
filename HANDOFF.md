@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness AI, Save/Load Run, Drag Roster & Rename Pencil, Portraits & Classes Everywhere, 1–10 Resource Scale & Custom AI Weights, 8 New Blessings (63 Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Full Sheets, Patch Notes, Credits, Pulsating Next Map Nodes, Shields-as-Offhands & Upgraded Act 1–3 Bosses** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 11 suite verifying `63` deities, Perception weakness spam, `[G]` Divine Intervention, `1–10` Resource Scale & custom weights, Arcane Archer Longbow range/standoff, Shields-as-offhands + 2H exclusivity, Act-Broken payoffs, Roster insert-reorder, and Act 1–3 bosses); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
+| **Current Milestone** | **Milestone 11.1 — Ranged Weapon Distance AI, Hand Crossbow Mid-Range Standoff, Oriented Arrow/Bolt Projectiles & Ranger Melee-Rush Fix** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 11.1 suite verifying Longbow Ranger backline standoff, Arbalest bolt range, Dual Hand Crossbow mid-range envelope, melee-switched Ranger advance, and offhand `twoHanded` regression); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
 | **Last Updated** | 2026-12-10 |
 
@@ -51,6 +51,20 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-10 — Milestone 11.1: Ranged Weapon Distance AI, Hand Crossbow Mid-Range Standoff, Oriented Arrow/Bolt Projectiles & Ranger Melee-Rush Fix (`main`)
+- **Ranged-Only Ability & Subclass Gating (`src/sim/characterGen.ts`):**
+  - Removed automatic melee `ranger_blade` generation when a Ranger wields a ranged weapon (`longbow`/bow/crossbow), keeping melee fallback strictly for melee-swapped Rangers; removed fallback melee `longsword` for unequipped Arcane Archers.
+  - Gated melee-only class/subclass/offhand abilities (`flurry_of_blows`, multiclass `divine_smite`, wildcard `The Hexblade` override, and melee `offhand_strike`) on `!wp?.isRanged` / `(!wp?.isRanged || isOffRanged)` so ranged heroes never generate 5 ft melee weapon/bonus actions that drag them into melee.
+  - Updated Fighter/multiclass `action_surge` to mirror equipped `wp?.isRanged` for range, stat scaling, `wp?.dice`, and damage type.
+- **Distance-Mirrored Ranged Standoff AI & Backline Formations (`src/sim/ai.ts`, `src/data/formations.ts`, `src/screens/combatScreen.ts`, `src/data/items.ts`):**
+  - Fixed `computeDesiredPoint` so out-of-range pending ranged actions advance only just inside `rangeFt` (holding position once in range) and split ranged-weapon standoff cleanly: long-range bows/crossbows (`>= 60 ft`) mirror spellcaster backline positioning & kiting (`kiteDist 16/22 ft`), while Hand Crossbows & thrown weapons (`< 60 ft`, Hand Crossbow range `40 ft`) step into mid-range firing envelope (`idealMax = max(22, maxWepRange - 6)`) without rushing melee (`kiteDist 12–16 ft`); excluded bow/crossbow Clerics from frontliner advancing.
+  - Updated `'2F2B'` and `'SPREAD'` default Ranger formation coordinates to backline (`x = 28`) and adjusted `buildCustomHeroUnits` / `applyFormation` so bow/crossbow heroes deploy to backline (`x = 28`) while melee-swapped Rangers move to frontline (`x = 12`).
+  - Refined `resolveWeaponProfile` (`40 ft` Hand Crossbows, `45 ft` thrown/sling weapons, word-boundary polearm regex preventing `"Balanced"`/`"Spiked"` false positives).
+- **Oriented Arrow/Bolt/Dagger 3D Projectiles & Recoil (`src/sim/types.ts`, `src/sim/combatEngine.ts`, `src/render/vfxManager.ts`, `src/render/unitView.ts`):**
+  - Added `'bolt'` to `PROJECTILE` `SimEvent` (`combatEngine.ts` emits `'bolt'` for `crossbow`, `'arrow'` for `bow`, `'dagger'` for rogue thrown); upgraded `VfxManager` `PROJECTILE` rendering with `targetId`-anchored targets, oriented `+Z`-aligned `THREE.Group` meshes (arrow shaft + broadhead + green fletching, heavy crossbow quarrel + amber fletching, throwing dagger), speed-scaled durations, distinct arcs, and `spawnRingBurst` impact flashes; replaced melee lunge with `-0.35` recoil on bow/crossbow attack animations.
+- **Tests & Verification (`scripts/simSmoke.ts`):**
+  - Added Milestone 11.1 test suite covering Longbow Ranger ranged-only abilities & arrow standoff, `rime_echo_arbalest` 100 ft bolt standoff, Dual Hand Crossbow mid-range envelope, melee-switched Ranger advance, and `resolveWeaponProfile` offhand `twoHanded === false` regression checks. `npm run typecheck`, `npm test`, `npm run build`, and `src/sim/` + `src/data/` decoupling checks all exited `0`.
 
 ### 2026-12-10 — Milestone 11: Patron Divine Intervention `[G]`, Perception Weakness AI, Save/Load Run, Drag Roster & Rename Pencil, Portraits/Classes Everywhere, `1–10` Resource Scale & Custom Weights, 8 New Blessings (`63` Total), Weapon-Switch Visuals/Range, Conditional Payoffs, Shop Hover Full Sheets, Patch Notes, Credits, Pulsating Next Map Nodes, Shields-as-Offhands & Upgraded Bosses (`main`)
 - **Draggable Character Sheets, Inline `✎` Rename Pencil & Portraits/Classes Everywhere (`src/ui/heroIdentity.ts`, `src/screens/rosterDrawerOverlay.ts`, `campfireScreen.ts`, `postCombatModal.ts`, `recruitmentScreen.ts`, `tavernDraftScreen.ts`, `blessingScreen.ts`, `eventScreen.ts`, `overheadBars.ts`, `gearComparePopover.ts`, `combatScreen.ts`):**
@@ -514,9 +528,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 10.3 — Subclass-Perfect Legendary Stat Arrays (`[20, 18, 16, 14, 12, 10]` + Lv.4+ ASIs across all 12 classes / 104 subclasses) With Randomized Cantrips, Spells & Traits**
 - [x] **Milestone 10.4 — Replaced *The Lantern of the Lost Scout* (`act1_dwarven_tinker_wagon`) & All Cross-Lane Map Pathing Event Options Across Acts 1–3 + Health-First Auto-Swap Reserve Bench**
 - [x] **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness Recognition & AI Exploitation, Save/Load Run (`nat1.run.v2`), Drag Roster Reordering & Inline `✎` Rename Pencil, Portraits/Classes Everywhere, `1–10` Long Rest Resource Scale + Separated AI Bias & Custom Weights Editor (Off-Hand Bubbles Removed), 8 New Starting Blessings (`63` Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Character Sheets w/ Learned Spells, Patch Notes & Credits (`Consulting — Blake Hembree`), Pulsating Next Map Nodes, Shields-as-Offhands + 2H Exclusivity & Upgraded Act 1–3 Bosses**
+- [x] **Milestone 11.1 — Ranged Weapon Distance AI (`computeDesiredPoint`), Hand Crossbow Mid-Range Standoff, Oriented 3D Arrow/Bolt Projectiles & Ranger Melee-Rush Fix**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 11 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 11 / 11.1 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
 
 ---
 
@@ -526,6 +541,7 @@ Full design and UI specifications live in the repository:
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
    - **Title Screen & Persistence:** Verify **Load Game** appears when a run is saved (`TopBar Save` / `Pause Modal Save & Return to Title` / automatic checkpoints), test **Patch Notes**, and confirm **`Consulting — Blake Hembree`** under Credits.
    - **Map & Patron God Flow:** Verify reachable next nodes on the parchment Act Map pulse clearly with golden `NEXT` rings & animated dashed trails; verify starting God selection (`63` deities incl. 8 new blessings) frames you as Patron God and previews your **`[G]` Divine Intervention** miracle.
+   - **Ranged Combat & Standoff (Milestone 11.1):** Verify Rangers with Longbows deploy on the backline, fire oriented green-fletched arrows from long distance, and never rush melee; verify heavy crossbows/Arbalests hold backline standoff firing heavy bolts, Dual Hand Crossbows advance slightly to ~40 ft firing range without entering melee, and melee-swapped Rangers advance to frontline/melee as expected.
    - **Combat Features:** Trigger **`[G]` Divine Intervention** in battle (`1/Act` or `2/Act` w/ *Labelas Enoreth*) and watch enemy windups shatter (`ACT_BROKEN`); right-click foes to inspect Perception-recognized weaknesses & AI exploitation; equip an Arcane Archer Fighter with a Hunting Longbow to confirm bow visuals, arrow projectiles, and ranged AI standoff.
    - **Camp / Roster / Shop UI:** Drag hero tabs (`[I]` Drawer) and Rest cards (Campfire) to reorder; test the inline `✎` rename pencil; adjust the `1–10` Resource Spend bar and `✎` custom AI Action Weights editor (with `Off-Hand %` bubbles removed); hover hero cards in Tavern/Outfitter/Recruitment to expand full sheets with learned spells; verify class labels in item/spoils/event dropdowns and `OFF-HAND (SHIELD)` exclusivity against 2H weapons.
    - **Act Boss Checks:** Reach Act 1–3 Bosses (post full-heal) and test Phase 2 boss mechanics & payoffs.

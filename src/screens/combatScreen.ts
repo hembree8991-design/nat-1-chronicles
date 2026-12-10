@@ -10,6 +10,7 @@ import { VfxManager } from '../render/vfxManager.ts';
 import { BattleStatsTracker } from '../sim/battleStats.ts';
 import {
   createDefaultSandboxHeroes,
+  getHeroVisualEquipState,
   heroToCombatUnit,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
@@ -140,9 +141,18 @@ export class CombatScreen implements Screen {
       }
       if (!pos) {
         const formPt = FORMATIONS['2F2B'].positions[h.visualKind];
-        const key = formPt ? `${formPt.x},${formPt.y}` : '';
-        if (formPt && !usedPositions.has(key)) {
-          pos = { ...formPt };
+        let adjPt = formPt ? { ...formPt } : null;
+        if (adjPt) {
+          const vis = getHeroVisualEquipState(h).weaponVisual;
+          if ((vis === 'bow' || vis === 'crossbow') && adjPt.x < 22) {
+            adjPt.x = 28;
+          } else if (h.visualKind === 'ranger' && vis !== 'bow' && vis !== 'crossbow' && adjPt.x > 22) {
+            adjPt.x = 12;
+          }
+        }
+        const key = adjPt ? `${adjPt.x},${adjPt.y}` : '';
+        if (adjPt && !usedPositions.has(key)) {
+          pos = { ...adjPt };
           usedPositions.add(key);
         } else {
           pos = { ...(slotDefaults[idx] ?? { x: 18 + idx * 6, y: 0 }) };
@@ -820,7 +830,15 @@ export class CombatScreen implements Screen {
           };
       }
       used.add(`${pt.x},${pt.y}`);
-      this.engine.setHeroPosition(hero.id, pt.x, pt.y);
+      const isRangedShooter =
+        hero.weaponVisual === 'bow' || hero.weaponVisual === 'crossbow';
+      const adjPt = { ...pt };
+      if (isRangedShooter && adjPt.x < 22) {
+        adjPt.x = 28;
+      } else if (hero.visualKind === 'ranger' && !isRangedShooter && adjPt.x > 22) {
+        adjPt.x = 12;
+      }
+      this.engine.setHeroPosition(hero.id, adjPt.x, adjPt.y);
     });
     this.saveCurrentFormation();
     this.audio.play('blip');

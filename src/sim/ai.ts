@@ -994,15 +994,30 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
   const enemies = getAllEnemies(unit, units);
   if (enemies.length === 0) return { ...unit.pos };
 
-  // If unit has a pending action that is out of range, move directly toward its target/point;
-  // if a ranged pending action is already in range, hold position instead of running into melee.
+  // If unit has a pending action that is out of range, move only just into range for ranged actions
+  // (never charge into melee), and hold position if already in range.
   if (unit.pendingAction) {
     const pendingAb = unit.abilities.find((a) => a.id === unit.pendingAction?.abilityId);
     if (unit.pendingAction.targetId) {
       const tgt = units.find((u) => u.id === unit.pendingAction?.targetId);
       if (tgt && isConscious(tgt)) {
-        if (pendingAb?.isRanged && edgeDistance(unit, tgt) <= pendingAb.rangeFt) {
-          return { ...unit.pos };
+        if (pendingAb?.isRanged) {
+          const curD = edgeDistance(unit, tgt);
+          if (curD <= pendingAb.rangeFt) {
+            return { ...unit.pos };
+          }
+          const desiredCenterDist =
+            tgt.radius + unit.radius + Math.max(14, pendingAb.rangeFt - 6);
+          const dx = unit.pos.x - tgt.pos.x;
+          const dy = unit.pos.y - tgt.pos.y;
+          const len = Math.hypot(dx, dy) || 1;
+          return clampToArena(
+            {
+              x: tgt.pos.x + (dx / len) * desiredCenterDist,
+              y: tgt.pos.y + (dy / len) * desiredCenterDist,
+            },
+            2,
+          );
         }
         // Opportunist flank offset when closing into melee
         if (unit.trait === 'opportunist') {
@@ -1027,8 +1042,24 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       }
     }
     if (unit.pendingAction.point) {
-      if (pendingAb && edgeDistanceToPoint(unit, unit.pendingAction.point) <= pendingAb.rangeFt) {
-        return { ...unit.pos };
+      if (pendingAb) {
+        const curD = edgeDistanceToPoint(unit, unit.pendingAction.point);
+        if (curD <= pendingAb.rangeFt) {
+          return { ...unit.pos };
+        }
+        if (pendingAb.isRanged) {
+          const desiredCenterDist = unit.radius + Math.max(12, pendingAb.rangeFt - 6);
+          const dx = unit.pos.x - unit.pendingAction.point.x;
+          const dy = unit.pos.y - unit.pendingAction.point.y;
+          const len = Math.hypot(dx, dy) || 1;
+          return clampToArena(
+            {
+              x: unit.pendingAction.point.x + (dx / len) * desiredCenterDist,
+              y: unit.pendingAction.point.y + (dy / len) * desiredCenterDist,
+            },
+            2,
+          );
+        }
       }
       return clampToArena(unit.pendingAction.point, 1);
     }
@@ -1045,22 +1076,54 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
     }
   }
 
-  // Respect dynamic main-hand weapon range switches (e.g. Arcane Archer Fighter with Hunting Longbow)
+  // Mirror spellcasting distance for all ranged weapon users (bows, crossbows, hand crossbows, etc.)
   const weaponActions = unit.abilities.filter((a) => a.kind === 'weapon' && a.economy === 'action');
-  const isRangedMartial =
+  const rangedWeaponActions = weaponActions.filter((a) => a.isRanged);
+  const isRangedWeaponHero =
     unit.team === 'hero' &&
-    weaponActions.length > 0 &&
-    weaponActions.every((a) => a.isRanged);
+    rangedWeaponActions.length > 0 &&
+    (weaponActions.every((a) => a.isRanged) ||
+      unit.weaponVisual === 'bow' ||
+      unit.weaponVisual === 'crossbow');
   const isMeleeSwappedCasterOrRanger =
     unit.team === 'hero' &&
     unit.visualKind === 'ranger' &&
     weaponActions.length > 0 &&
     weaponActions.every((a) => !a.isRanged);
 
-  if (isRangedMartial) {
-    if (nearestD < 18 && !unit.ignoreRangedMeleeDisadv) {
+  if (isRangedWeaponHero) {
+    const maxWepRange = Math.max(...rangedWeaponActions.map((a) => a.rangeFt));
+    if (maxWepRange >= 60) {
+      // Longbows, Shortbows, Light/Heavy Crossbows: mirror caster backline standoff & kiting
+      const kiteDist = unit.ignoreRangedMeleeDisadv ? 16 : 22;
+      if (nearestD < kiteDist) {
+        return {
+          x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
+          y: clamp(
+            unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
+            ARENA_BOUNDS.minY + 2,
+            ARENA_BOUNDS.maxY - 2,
+          ),
+        };
+      }
+      if (nearestD > maxWepRange - 8) {
+        return {
+          x: clamp(nearest.pos.x + (maxWepRange - 8), 8, ARENA_BOUNDS.maxX - 4),
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        };
+      }
       return {
-        x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
+        x: ARENA_BOUNDS.maxX - 4,
+        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+      };
+    }
+
+    // Hand Crossbows / mid-range thrown (< 60 ft): stand closer while still firing safely at range
+    const kiteDist = Math.min(16, Math.max(12, Math.round(maxWepRange * 0.35)));
+    const idealMax = Math.max(22, maxWepRange - 6);
+    if (nearestD < kiteDist) {
+      return {
+        x: clamp(unit.pos.x + 10, 6, ARENA_BOUNDS.maxX - 2),
         y: clamp(
           unit.pos.y + (unit.pos.y >= nearest.pos.y ? 7 : -7),
           ARENA_BOUNDS.minY + 2,
@@ -1068,10 +1131,13 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
         ),
       };
     }
-    return {
-      x: clamp(Math.max(unit.pos.x, nearest.pos.x + 26), 10, ARENA_BOUNDS.maxX - 3),
-      y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-    };
+    if (nearestD > idealMax) {
+      return {
+        x: clamp(nearest.pos.x + idealMax, 6, ARENA_BOUNDS.maxX - 3),
+        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+      };
+    }
+    return { ...unit.pos };
   }
   if (isMeleeSwappedCasterOrRanger) {
     return clampToArena(nearest.pos, 1);
@@ -1165,9 +1231,15 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
     }
     case 'support': {
       if (unit.team === 'hero') {
-        // Cleric holds ~14 ft behind frontliner inside visible arena
+        // Cleric holds ~14 ft behind actual melee frontliner inside visible arena
         const fighter = units.find(
-          (u) => u.team === 'hero' && u.id !== unit.id && isConscious(u) && u.archetype === 'frontliner',
+          (u) =>
+            u.team === 'hero' &&
+            u.id !== unit.id &&
+            isConscious(u) &&
+            u.archetype === 'frontliner' &&
+            u.weaponVisual !== 'bow' &&
+            u.weaponVisual !== 'crossbow',
         );
         if (fighter) {
           return {
