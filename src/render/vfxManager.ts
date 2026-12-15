@@ -16,6 +16,11 @@ import {
   renderSpriteCellToCanvas,
   resolveHeroSheetId,
 } from './spriteSheetLoader.ts';
+import {
+  ensureSpellVfxLoaded,
+  getLoadedSpellVfxImage,
+  getSpellVfxDef,
+} from './spellVfxLoader.ts';
 import { UnitView } from './unitView.ts';
 
 interface ProjectileVfx {
@@ -41,6 +46,16 @@ interface BurstVfx {
   rise?: number;
 }
 
+interface SpriteVfxInstance {
+  root: THREE.Object3D;
+  tex: THREE.Texture;
+  frameCount: number;
+  fps: number;
+  age: number;
+  duration: number;
+  baseOpacity: number;
+}
+
 interface TelegraphVfx {
   id: string;
   group: THREE.Group;
@@ -56,10 +71,12 @@ export class VfxManager {
   public readonly unitGroups = new Map<string, THREE.Group>();
 
   private readonly webMeshes = new Map<string, THREE.Group>();
+  private readonly zoneTextures = new Map<string, THREE.Texture>();
   private readonly summonMeshes = new Map<string, THREE.Mesh>();
   private readonly telegraphs = new Map<string, TelegraphVfx>();
   private readonly projectiles: ProjectileVfx[] = [];
   private readonly bursts: BurstVfx[] = [];
+  private readonly spriteVfx: SpriteVfxInstance[] = [];
 
   private stagingGroup: THREE.Group | null = null;
   private tetherGroup: THREE.Group | null = null;
@@ -92,38 +109,124 @@ export class VfxManager {
       view.sync(u, dt, isStaging, this.celebrate);
     }
 
-    // Web zones
+    // Persistent zones (Web, Grease, Fog Cloud)
     const zoneIds = new Set(engine.zones.map((z) => z.id));
     for (const [id, mesh] of this.webMeshes) {
       if (!zoneIds.has(id)) {
         this.disposeObject(mesh);
         this.scene.remove(mesh);
         this.webMeshes.delete(id);
+        const zTex = this.zoneTextures.get(id);
+        if (zTex) {
+          zTex.dispose();
+          this.zoneTextures.delete(id);
+        }
       }
     }
     for (const z of engine.zones) {
       if (!this.webMeshes.has(z.id)) {
         const g = new THREE.Group();
-        const disc = new THREE.Mesh(
-          new THREE.CircleGeometry(z.radius, 24),
-          new THREE.MeshBasicMaterial({
-            color: 0xe2e8f0,
-            transparent: true,
-            opacity: 0.28,
-            side: THREE.DoubleSide,
-          }),
-        );
-        disc.rotation.x = -Math.PI / 2;
-        g.add(disc);
-        for (let k = 0; k < 6; k++) {
-          const line = new THREE.Mesh(
-            new THREE.PlaneGeometry(z.radius * 2, 0.22),
-            new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+        if (z.kind === 'grease') {
+          const puddle = new THREE.Mesh(
+            new THREE.CircleGeometry(z.radius, 24),
+            new THREE.MeshBasicMaterial({
+              color: 0x92400e,
+              transparent: true,
+              opacity: 0.36,
+              side: THREE.DoubleSide,
+            }),
           );
-          line.rotation.x = -Math.PI / 2;
-          line.rotation.z = (k * Math.PI) / 3;
-          line.position.y = 0.02;
-          g.add(line);
+          puddle.rotation.x = -Math.PI / 2;
+          g.add(puddle);
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(z.radius * 0.88, z.radius, 24),
+            new THREE.MeshBasicMaterial({
+              color: 0xf59e0b,
+              transparent: true,
+              opacity: 0.55,
+              side: THREE.DoubleSide,
+            }),
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.02;
+          g.add(ring);
+          const gImg = getLoadedSpellVfxImage('grease');
+          if (gImg) {
+            const def = getSpellVfxDef('grease');
+            const count = def?.frameCount ?? 8;
+            const tex = this.createSpriteStripTexture(gImg, count);
+            tex.offset.set(Math.min(count - 1, 4) / count, 0);
+            this.zoneTextures.set(z.id, tex);
+            const decal = new THREE.Mesh(
+              new THREE.PlaneGeometry(z.radius * 1.9, z.radius * 1.9),
+              new THREE.MeshBasicMaterial({
+                map: tex,
+                transparent: true,
+                opacity: 0.86,
+                alphaTest: 0.06,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+              }),
+            );
+            decal.rotation.x = -Math.PI / 2;
+            decal.position.y = 0.03;
+            g.add(decal);
+          }
+        } else if (z.kind === 'fog') {
+          const disc = new THREE.Mesh(
+            new THREE.CircleGeometry(z.radius, 24),
+            new THREE.MeshBasicMaterial({
+              color: 0xcbd5e1,
+              transparent: true,
+              opacity: 0.24,
+              side: THREE.DoubleSide,
+            }),
+          );
+          disc.rotation.x = -Math.PI / 2;
+          g.add(disc);
+          const fImg = getLoadedSpellVfxImage('fog_cloud');
+          if (fImg) {
+            const def = getSpellVfxDef('fog_cloud');
+            const count = def?.frameCount ?? 9;
+            const tex = this.createSpriteStripTexture(fImg, count);
+            tex.offset.set(Math.min(count - 1, 4) / count, 0);
+            this.zoneTextures.set(z.id, tex);
+            const mist = new THREE.Mesh(
+              new THREE.PlaneGeometry(z.radius * 1.35, z.radius * 1.05),
+              new THREE.MeshBasicMaterial({
+                map: tex,
+                transparent: true,
+                opacity: 0.68,
+                alphaTest: 0.06,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+              }),
+            );
+            mist.position.set(0, z.radius * 0.42, 0.2);
+            g.add(mist);
+          }
+        } else {
+          const disc = new THREE.Mesh(
+            new THREE.CircleGeometry(z.radius, 24),
+            new THREE.MeshBasicMaterial({
+              color: 0xe2e8f0,
+              transparent: true,
+              opacity: 0.28,
+              side: THREE.DoubleSide,
+            }),
+          );
+          disc.rotation.x = -Math.PI / 2;
+          g.add(disc);
+          for (let k = 0; k < 6; k++) {
+            const line = new THREE.Mesh(
+              new THREE.PlaneGeometry(z.radius * 2, 0.22),
+              new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+            );
+            line.rotation.x = -Math.PI / 2;
+            line.rotation.z = (k * Math.PI) / 3;
+            line.position.y = 0.02;
+            g.add(line);
+          }
         }
         g.position.set(z.pos.x, 0.09, z.pos.y);
         this.scene.add(g);
@@ -178,6 +281,10 @@ export class VfxManager {
       tg.fillMesh.scale.set(progress, progress, 1);
     }
 
+    this.stepVisualEffects(dt);
+  }
+
+  public stepVisualEffects(dt: number): void {
     // Projectiles (physical arrows/bolts/daggers + spell projectiles & sky-drops)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -244,6 +351,33 @@ export class VfxManager {
         this.disposeObject(b.mesh);
         this.scene.remove(b.mesh);
         this.bursts.splice(i, 1);
+      }
+    }
+
+    // Animated sprite-strip spell VFX
+    for (let i = this.spriteVfx.length - 1; i >= 0; i--) {
+      const sv = this.spriteVfx[i];
+      sv.age += dt;
+      const frame = Math.min(sv.frameCount - 1, Math.floor(sv.age * sv.fps));
+      sv.tex.offset.set(frame / Math.max(1, sv.frameCount), 0);
+      if (sv.age > sv.duration * 0.78) {
+        const fade = THREE.MathUtils.clamp(
+          (sv.duration - sv.age) / Math.max(0.05, sv.duration * 0.22),
+          0.05,
+          1,
+        );
+        sv.root.traverse((child) => {
+          const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+          if (mat && typeof mat.opacity === 'number') {
+            mat.opacity = sv.baseOpacity * fade;
+          }
+        });
+      }
+      if (sv.age >= sv.duration) {
+        this.disposeObject(sv.root);
+        sv.tex.dispose();
+        this.scene.remove(sv.root);
+        this.spriteVfx.splice(i, 1);
       }
     }
   }
@@ -666,6 +800,165 @@ export class VfxManager {
     });
   }
 
+  public playSpellVfxPreview(
+    abilityId: string,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    aoeRadius = 10,
+  ): boolean {
+    return this.spawnSpellSpriteVfx(abilityId, from, to, aoeRadius);
+  }
+
+  private createSpriteStripTexture(img: HTMLImageElement, frameCount: number): THREE.Texture {
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(1 / Math.max(1, frameCount), 1);
+    tex.offset.set(0, 0);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private spawnSpriteStripInstance(
+    def: NonNullable<ReturnType<typeof getSpellVfxDef>>,
+    img: HTMLImageElement,
+    placementOverride: string | null,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    aoeRadius: number,
+  ): void {
+    const placement = placementOverride ?? def.placement;
+    const tex = this.createSpriteStripTexture(img, def.frameCount);
+    const tintHex = Number.parseInt(def.tintColor.replace('#', ''), 16) || 0x38bdf8;
+    const baseOpacity = 0.96;
+
+    const makeMat = () =>
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: baseOpacity,
+        alphaTest: 0.06,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+    const groundTo = new THREE.Vector3(to.x, 0.16, to.z);
+    let root: THREE.Object3D;
+
+    if (placement === 'beam_span') {
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
+      const dist2D = Math.hypot(dx, dz);
+      const isBurstCone = def.id === 'burning_hands' || def.id === 'thunderwave';
+      const spanW = isBurstCone
+        ? Math.max(def.worldScale * 1.15, Math.min(15.5, Math.max(8.5, dist2D * 0.9)))
+        : THREE.MathUtils.clamp(dist2D, 7.5, 24);
+      const spanH = def.worldScale;
+      const g = new THREE.Group();
+      const yaw = dist2D > 0.05 ? -Math.atan2(dz, dx) : 0;
+
+      const planeV = new THREE.Mesh(new THREE.PlaneGeometry(spanW, spanH), makeMat());
+      const planeT = new THREE.Mesh(new THREE.PlaneGeometry(spanW, spanH), makeMat());
+      planeT.rotation.x = -Math.PI * 0.34;
+      g.add(planeV, planeT);
+
+      const tAlong = isBurstCone ? 0.48 : 0.5;
+      const cx = THREE.MathUtils.lerp(from.x, to.x, tAlong);
+      const cz = THREE.MathUtils.lerp(from.z, to.z, tAlong);
+      const cy = def.groundAnchor ? Math.max(0.2, spanH * 0.42) : 2.7;
+      g.position.set(cx, cy, cz);
+      g.rotation.y = yaw;
+      root = g;
+
+      this.spawnRingBurst(groundTo, isBurstCone ? Math.min(10, aoeRadius) : 2.8, tintHex, 0.38);
+    } else if (placement === 'aoe_ground_flat') {
+      const size = Math.max(def.worldScale, aoeRadius * 1.75);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), makeMat());
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(to.x, 0.18, to.z);
+      root = mesh;
+      this.spawnRingBurst(groundTo, Math.max(4, aoeRadius * 0.92), tintHex, 0.48);
+    } else if (placement === 'aoe_grounded' || placement === 'aoe_center') {
+      const size = Math.max(def.worldScale, aoeRadius * (placement === 'aoe_grounded' ? 1.15 : 1.05));
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), makeMat());
+      const yPos = placement === 'aoe_grounded' ? 0.14 + size * 0.48 : 3.6;
+      mesh.position.set(to.x, yPos, to.z + 0.45);
+      root = mesh;
+      this.spawnRingBurst(groundTo, Math.max(4, aoeRadius * 0.9), tintHex, 0.52);
+    } else if (placement === 'target_grounded') {
+      const size = def.worldScale;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), makeMat());
+      mesh.position.set(to.x, 0.12 + size * 0.48, to.z + 0.55);
+      root = mesh;
+      this.spawnRingBurst(groundTo, 3.1, tintHex, 0.42);
+    } else {
+      // 'target_center'
+      const size = def.worldScale;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), makeMat());
+      mesh.position.set(to.x, 3.6, to.z + 0.55);
+      root = mesh;
+      this.spawnRingBurst(groundTo, 2.8, tintHex, 0.4);
+    }
+
+    this.scene.add(root);
+    const fps = Math.max(1, def.defaultFps);
+    const duration = Math.max(0.55, def.frameCount / fps);
+    this.spriteVfx.push({
+      root,
+      tex,
+      frameCount: def.frameCount,
+      fps,
+      age: 0,
+      duration,
+      baseOpacity,
+    });
+  }
+
+  private spawnSpellSpriteVfx(
+    abilityId: string,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    aoeRadius = 10,
+  ): boolean {
+    const def = getSpellVfxDef(abilityId);
+    if (!def) return false;
+    const img = getLoadedSpellVfxImage(abilityId);
+    if (!img) {
+      void ensureSpellVfxLoaded(abilityId);
+      return false;
+    }
+
+    if (def.placement === 'projectile_impact') {
+      const tintHex = Number.parseInt(def.tintColor.replace('#', ''), 16) || 0xe879f9;
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.56, 8, 6),
+        new THREE.MeshBasicMaterial({ color: tintHex }),
+      );
+      orb.position.copy(from);
+      this.scene.add(orb);
+      this.projectiles.push({
+        mesh: orb,
+        from: from.clone(),
+        to: to.clone(),
+        age: 0,
+        duration: 0.2,
+        kind: 'spell_orb',
+        arcHeight: 1.1,
+        onImpact: () => {
+          this.spawnSpriteStripInstance(def, img, 'target_center', from, to, aoeRadius);
+        },
+      });
+      return true;
+    }
+
+    this.spawnSpriteStripInstance(def, img, null, from, to, aoeRadius);
+    return true;
+  }
+
   private playSpellAnimation(
     abilityId: string,
     casterId: string,
@@ -685,6 +978,10 @@ export class VfxManager {
         : from.clone();
     const groundTo = new THREE.Vector3(to.x, 0.18, to.z);
     const r = aoeRadius ?? 10;
+
+    if (this.spawnSpellSpriteVfx(abilityId, from, to, r)) {
+      return;
+    }
 
     switch (abilityId) {
       // === FIRE SPELLS ===
@@ -706,6 +1003,12 @@ export class VfxManager {
             impactRadius: 2.0,
           });
         }
+        break;
+      case 'burning_hands':
+        this.spawnConeWave(from, to, aoeRadius ?? 12, 0xfb923c, 0.48);
+        break;
+      case 'hellish_rebuke':
+        this.spawnSkyPillar(to, 0xf97316, 1.4, 0.48);
         break;
       case 'wall_of_fire':
         for (let i = -2; i <= 2; i++) {
@@ -763,8 +1066,14 @@ export class VfxManager {
         this.spawnBeam(from, to, 0x22c55e, 0.44, 0.42);
         this.spawnRingBurst(groundTo, 3.8, 0x86efac, 0.48);
         break;
+      case 'ray_of_sickness':
+        this.spawnBeam(from, to, 0x84cc16, 0.32, 0.34);
+        break;
 
       // === LIGHTNING & THUNDER ===
+      case 'witch_bolt':
+        this.spawnBeam(from, to, 0x818cf8, 0.36, 0.38);
+        break;
       case 'lightning_bolt':
         this.spawnBeam(from, to, 0x38bdf8, 0.46, 0.36);
         this.spawnBeam(from, to, 0xe0f2fe, 0.2, 0.28);
@@ -779,6 +1088,10 @@ export class VfxManager {
       case 'thunderwave':
         this.spawnConeWave(from, to, aoeRadius ?? 12, 0x7dd3fc, 0.48);
         this.spawnRingBurst(new THREE.Vector3(from.x, 0.3, from.z), (aoeRadius ?? 12) * 0.7, 0xe0f2fe, 0.42);
+        break;
+      case 'thunderous_smite':
+        this.spawnSkyPillar(to, 0x38bdf8, 1.3, 0.42);
+        this.spawnRingBurst(groundTo, 4.5, 0x7dd3fc, 0.45);
         break;
       case 'shatter':
         this.spawnSphereBurst(to, 0xbae6fd, 0.6, (aoeRadius ?? 10) * 0.65, 0.42);
@@ -826,6 +1139,13 @@ export class VfxManager {
       case 'chill_touch':
         this.spawnOrbProjectile(from, to, 0x94a3b8, 0.48, 0.24, { arcHeight: 0.8, impactRadius: 2.4 });
         break;
+      case 'inflict_wounds':
+        this.spawnSphereBurst(to, 0x9333ea, 0.5, 2.8, 0.42);
+        break;
+      case 'arms_of_hadar':
+        this.spawnRingBurst(groundTo, aoeRadius ?? 12, 0x7e22ce, 0.55);
+        this.spawnSphereBurst(to, 0x581c87, 0.6, 3.6, 0.48);
+        break;
       case 'toll_the_dead':
         this.spawnRingBurst(new THREE.Vector3(to.x, 2.8, to.z), 3.6, 0x475569, 0.55, -2.0, 1.1, 0.35);
         this.spawnRingBurst(groundTo, 3.8, 0x9333ea, 0.5);
@@ -836,6 +1156,23 @@ export class VfxManager {
         break;
       case 'hex':
         this.spawnRingBurst(new THREE.Vector3(to.x, 2.8, to.z), 2.8, 0xbe123c, 0.55, -1.2);
+        break;
+      case 'bane':
+        this.spawnRingBurst(groundTo, aoeRadius ?? 14, 0xa855f7, 0.55);
+        break;
+      case 'command':
+      case 'hideous_laughter':
+      case 'charm_person':
+        this.spawnRingBurst(
+          new THREE.Vector3(to.x, 2.4, to.z),
+          2.8,
+          abilityId === 'command' ? 0xef4444 : abilityId === 'hideous_laughter' ? 0xd946ef : 0xf472b6,
+          0.52,
+        );
+        break;
+      case 'sleep':
+        this.spawnRingBurst(groundTo, aoeRadius ?? 14, 0x8b5cf6, 0.6);
+        this.spawnSphereBurst(to, 0xc4b5fd, 0.5, 3.4, 0.5, 1.2);
         break;
       case 'hunters_mark':
         this.spawnRingBurst(new THREE.Vector3(to.x, 3.0, to.z), 2.5, 0x22c55e, 0.5, -1.0);
@@ -851,12 +1188,21 @@ export class VfxManager {
       case 'thorn_whip':
         this.spawnBeam(from, to, 0x16a34a, 0.24, 0.26);
         break;
+      case 'hail_of_thorns':
+        this.spawnRingBurst(groundTo, aoeRadius ?? 10, 0x4ade80, 0.52);
+        break;
       case 'entangle':
         this.spawnRingBurst(groundTo, aoeRadius ?? 12, 0x15803d, 0.65);
         this.spawnSphereBurst(to, 0x22c55e, 0.5, 3.5, 0.5, 1.0);
         break;
       case 'web':
         this.spawnRingBurst(groundTo, aoeRadius ?? 12, 0xe2e8f0, 0.6);
+        break;
+      case 'grease':
+        this.spawnRingBurst(groundTo, aoeRadius ?? 10, 0xa16207, 0.55);
+        break;
+      case 'fog_cloud':
+        this.spawnRingBurst(groundTo, aoeRadius ?? 14, 0xcbd5e1, 0.6);
         break;
       case 'faerie_fire':
         this.spawnRingBurst(groundTo, aoeRadius ?? 12, 0xe879f9, 0.65, 1.5);
@@ -878,6 +1224,7 @@ export class VfxManager {
         this.spawnSkyPillar(to, 0x7e22ce, 1.8, 0.65);
         break;
       case 'minor_illusion':
+      case 'silent_image':
         this.spawnRingBurst(new THREE.Vector3(to.x, 1.2, to.z), 2.6, 0x22d3ee, 0.55, 1.4);
         break;
       case 'counterspell':
@@ -889,6 +1236,7 @@ export class VfxManager {
       case 'healing_word':
       case 'shaman_healing_word':
       case 'cure_wounds':
+      case 'goodberry':
       case 'heal':
         this.spawnRingBurst(new THREE.Vector3(to.x, 0.4, to.z), abilityId === 'heal' ? 4.2 : 2.8, 0x4ade80, 0.6, 3.2);
         if (abilityId === 'heal') this.spawnSkyPillar(to, 0x86efac, 1.6, 0.55);
@@ -906,14 +1254,25 @@ export class VfxManager {
         this.spawnRingBurst(new THREE.Vector3(from.x, 0.5, from.z), 10, 0xfacc15, 0.65, 2.5);
         break;
       case 'guidance':
-        this.spawnRingBurst(new THREE.Vector3(to.x, 2.6, to.z), 2.2, 0xfde047, 0.55, 1.6);
+      case 'heroism':
+      case 'sanctuary':
+      case 'shield_of_faith':
+        this.spawnRingBurst(new THREE.Vector3(to.x, 2.2, to.z), 2.6, 0xfde047, 0.55, 1.6);
         break;
       case 'haste':
-        this.spawnRingBurst(new THREE.Vector3(to.x, 0.4, to.z), 2.6, 0xf59e0b, 0.5, 4.5);
-        this.spawnRingBurst(new THREE.Vector3(to.x, 1.2, to.z), 2.2, 0xfef08a, 0.45, 5.0);
+      case 'jump':
+      case 'longstrider':
+      case 'zephyr_strike':
+      case 'feather_fall':
+        this.spawnRingBurst(new THREE.Vector3(to.x, 0.4, to.z), 2.6, 0x38bdf8, 0.5, 3.8);
+        this.spawnRingBurst(new THREE.Vector3(to.x, 1.2, to.z), 2.2, 0x4ade80, 0.45, 4.2);
         break;
       case 'shield':
+      case 'mage_armor':
         this.spawnSphereBurst(from, 0x38bdf8, 0.8, 2.8, 0.45);
+        break;
+      case 'false_life':
+        this.spawnSphereBurst(from, 0x94a3b8, 0.7, 2.6, 0.45, 1.2);
         break;
       case 'mirror_image':
         for (let i = 0; i < 3; i++) {
@@ -1234,6 +1593,10 @@ export class VfxManager {
       this.scene.remove(w);
     }
     this.webMeshes.clear();
+    for (const tex of this.zoneTextures.values()) {
+      tex.dispose();
+    }
+    this.zoneTextures.clear();
 
     for (const s of this.summonMeshes.values()) {
       this.disposeObject(s);
@@ -1258,6 +1621,13 @@ export class VfxManager {
       this.scene.remove(b.mesh);
     }
     this.bursts.length = 0;
+
+    for (const sv of this.spriteVfx) {
+      this.disposeObject(sv.root);
+      sv.tex.dispose();
+      this.scene.remove(sv.root);
+    }
+    this.spriteVfx.length = 0;
   }
 
   private disposeObject(obj: THREE.Object3D): void {

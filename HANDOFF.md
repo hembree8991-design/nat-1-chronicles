@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes & All-Classes Sprite Sheet Tester** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites passed); `npm run build` (`vite v6.4.6` w/ 45 files in `dist/assets/sprites/heroes/`: 22 `.webp` atlases, 22 `128×128` `_portrait.png` files, & `hero_sheets.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
+| **Current Milestone** | **Milestone 11.4 — Wizard Sprite Sheets (White-BG Stripped) & All 32 Uploaded Level 1 Spells w/ Animated 3D VFX + `#sprites` Spell Tester** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites including Milestone 11.4 passed); `npm run build` (`vite v6.4.6` w/ `49` files in `dist/assets/sprites/heroes/`: 24 `.webp` atlases, 24 `128×128` `_portrait.png` files, & `hero_sheets.json` + `33` files in `dist/assets/sprites/spells/`: 32 `.webp` strips & `spell_vfx.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`) |
 | **Last Updated** | 2026-12-15 |
 
@@ -51,6 +51,19 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-15 — Milestone 11.4: Wizard Sprite Sheets & All 32 Level 1 Spells w/ Animated 3D VFX (`main`)
+- **Wizard White-BG Removal & Atlas Assembly (`scripts/sliceHeroSheets.py`, `public/assets/sprites/heroes/`):**
+  - Stripped pure white backgrounds from all 3 uploaded `2048×2048` RGB Wizard JPEGs (`wizard/Gemini_Generated_Image (9).jpeg` Staff, `(10).jpeg` Crossbow, `(11).jpeg` Spellcasting) using border-padded flood-fill + interior white cutout cleanup (protecting the blue hex shield dome in cast cell `(5, 2)` and white beard/staff highlights), assembling `wizard_staff.webp` & `wizard_crossbow.webp` (`2816×2304`, `352×256` cells) plus `128×128` portraits into `hero_sheets.json` (`24` sheets across `12` classes, `49` files, `~17M`). Only `warlock` remains on procedural fallback.
+  - Wired `wizard` into `HERO_SHEET_VISUAL_KINDS` & `HERO_CLASS_SHEET_MAP` (`src/render/spriteSheetLoader.ts`), startup preload (`src/main.ts`), and `SpriteTesterScreen` Full `8×9` Sheet Wizard row labels.
+- **32 Level 1 Spell VFX Strips (`scripts/sliceSpellVfx.py`, `public/assets/sprites/spells/`):**
+  - Cleaned, de-haloed, filtered stray edge artifacts, and packed all `32` uploaded `row_*` Level 1 spell animations across all 8 `gemini_generated_image_*` folders into `256×256`-cell horizontal `.webp` strips + `spell_vfx.json` (`33` files, `~3.7M`).
+- **26 Newly Implemented Level 1 Spells & AI (`src/data/spells.ts`, `src/sim/`):**
+  - Expanded `SPELLS` to `81` entries by implementing all `26` new Level 1 spells (`witch_bolt`, `ray_of_sickness`, `hellish_rebuke`, `inflict_wounds`, `burning_hands`, `thunderous_smite`, `hail_of_thorns`, `arms_of_hadar`, `feather_fall`, `jump`, `longstrider`, `sanctuary`, `shield_of_faith`, `mage_armor`, `false_life`, `goodberry`, `zephyr_strike`, `heroism`, `fog_cloud`, `grease`, `sleep`, `silent_image`, `command`, `bane`, `hideous_laughter`, `charm_person` — alongside the `6` existing matching L1 spells: `chromatic_orb`, `hex`, `entangle`, `thunderwave`, `faerie_fire`, `hunters_mark`), assigned across `CLASS_SPELL_LISTS`, and updated `getHeroSpellSource` (`src/sim/characterGen.ts`) for `Eldritch Knight` & `Arcane Trickster`.
+  - Implemented `CombatEngine` mechanics (`grease`/`fog` persistent zones, concentration zone cleanup, knockback, buff/ward/utility handlers, `sleep` AoE, `command`, `hideous_laughter`, etc.) and AI (`src/sim/ai.ts`) ally buff scoring + duplicate self-buff guards.
+- **Animated 3D Spell VFX Player & Upgraded `#sprites` Tester (`src/render/spellVfxLoader.ts`, `src/render/vfxManager.ts`, `src/screens/combatScreen.ts`, `src/screens/spriteTesterScreen.ts`):**
+  - Built `spellVfxLoader.ts` + animated 3D billboard/floor strip player and `grease`/`fog` zone textures in `VfxManager`, preloaded party/bench spell strips on combat entry (`CombatScreen`) and startup (`main.ts`), and added **`L1 Spells (32)`** 2D/3D inspection & click-to-cast arena mode inside **`Sprite & Spell VFX Tester`**.
+- **Verification:** `npm run typecheck`, `npm test` (including Milestone 11.4 checks), `npm run build` (`49` hero files in `dist/assets/sprites/heroes/` & `33` spell files in `dist/assets/sprites/spells/`), and `src/sim/` + `src/data/` decoupling check (`0` Three.js/DOM imports) all passed.
 
 ### 2026-12-15 — Milestone 11.3: Hero Sprite Sheets Replacement (10 Playable Classes) & All-Classes Sprite Sheet Tester (`main`)
 - **Unified Multi-Class Sprite Sheet Slicer (`scripts/sliceHeroSheets.py`, `public/assets/sprites/heroes/`):**
@@ -553,10 +566,11 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness Recognition & AI Exploitation, Save/Load Run (`nat1.run.v2`), Drag Roster Reordering & Inline `✎` Rename Pencil, Portraits/Classes Everywhere, `1–10` Long Rest Resource Scale + Separated AI Bias & Custom Weights Editor (Off-Hand Bubbles Removed), 8 New Starting Blessings (`63` Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Character Sheets w/ Learned Spells, Patch Notes & Credits (`Consulting — Blake Hembree`), Pulsating Next Map Nodes, Shields-as-Offhands + 2H Exclusivity & Upgraded Act 1–3 Bosses**
 - [x] **Milestone 11.1 — Ranged Weapon Distance AI (`computeDesiredPoint`), Hand Crossbow Mid-Range Standoff, Oriented 3D Arrow/Bolt Projectiles & Ranger Melee-Rush Fix**
 - [x] **Milestone 11.2 — Artificer Sprite Sheet Slicing (`scripts/sliceArtificerSheets.py` -> `public/assets/sprites/artificer/`) & Interactive 2D/3D Sprite Sheet Tester (`SPRITE_TESTER` / `#sprites`)**
-- [x] **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) + `artificer` (`scripts/sliceHeroSheets.py` -> `public/assets/sprites/heroes/`), 3D `HeroSpriteRig`, `128×128` UI Portraits & All-Classes `#sprites` Tester** (`wizard` and `warlock` remain on procedural fallback until uploaded)
+- [x] **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) + `artificer` (`scripts/sliceHeroSheets.py` -> `public/assets/sprites/heroes/`), 3D `HeroSpriteRig`, `128×128` UI Portraits & All-Classes `#sprites` Tester**
+- [x] **Milestone 11.4 — Wizard Sprite Sheets (`wizard_staff` + `wizard_crossbow` w/ White-BG Removal), All 32 Uploaded Level 1 Spells (`6` existing + `26` newly implemented) w/ Animated 3D Sprite-Strip VFX & `L1 Spells (32)` `#sprites` Tester** (`warlock` remains on procedural fallback for now; newly arrived `warlock/Gemini_Generated_Image (12–14).jpeg` files are ready next)
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` DOM/Three.js imports) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 11.3 hero sprite sheets across campaign/combat/dioramas/UI and All-Classes Sprite Sheet Tester on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
+- [ ] **User functional testing of Milestone 11.4 Wizard sprites, all 32 Level 1 spells/VFX, and `Sprite & Spell VFX Tester` (`Heroes` / `L1 Spells (32)`) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
 
 ---
 
@@ -564,13 +578,14 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`):**
-   - **Live Playable Class Sprite Sheets & Portraits:**
-     - Verify the 10 active starter/recruitable classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) render their animated `HeroSpriteRig` sprite sheets and `128×128` portraits across the Title Courtyard, Tavern Draft, Recruitment, Campfire Waystation, 3D Combat, Bench drag previews, Dossier, Roster Drawer, Shop hover sheets, and Run Summary — including live melee/ranged loadout switching when equipping bows, crossbows, staffs, or swords/axes/hammers.
-     - Confirm `wizard` and `warlock` continue rendering cleanly via procedural `spriteFactory.ts` sprites until their sprite sheets are added.
-   - **All-Classes Sprite Sheet Tester (`Sprite Sheet Tester (All Classes)` on Title Screen or `#sprites`):**
-     - Switch across all 11 classes / 22 uploaded sheets (`artificer` through `sorcerer`) using the Class dropdown and Variant buttons, inspect `Full 8×9 Sheet` lightboxes, and fine-tune any frame selections/FPS/offsets if desired.
+   - **Wizard Sprite Sheets & Portraits:**
+     - Verify `wizard` renders cleanly with white-background-removed animated `HeroSpriteRig` atlases (`wizard_staff` default / `wizard_crossbow` when equipped) and `128×128` portraits across the Title Courtyard, Tavern Draft, Recruitment, Campfire Waystation, 3D Combat, Bench previews, Dossier, Roster Drawer, Shop hover sheets, and Run Summary (with only `warlock` still on procedural `spriteFactory.ts` fallback).
+   - **All 32 Level 1 Spells & Animated 3D VFX:**
+     - Inspect all 32 uploaded Level 1 spell strips in combat and inside the upgraded **`Sprite & Spell VFX Tester`** (`#sprites` -> **`L1 Spells (32)`** tab): preview 2D frames/FPS, click the 3D arena floor or press `[Space]` to test 3D projectile/impact/buff/zone playback (`grease`, `fog_cloud`, `sleep`, `burning_hands`, `witch_bolt`, `chromatic_orb`, `sanctuary`, `heroism`, etc.), and flag any spell balance/VFX tweaks needed.
+   - **Sprite & Spell VFX Tester (`Heroes` Mode):**
+     - Switch across all 12 sprite-sheeted classes / 24 uploaded sheets (`artificer` through `wizard`) using the Class dropdown and Variant buttons, inspect `Full 8×9 Sheet` lightboxes, and fine-tune any frame selections/FPS/offsets if desired.
 2. **Upcoming Asset Additions & Future Polish Backlog (`docs/ROADMAP.md`):**
-   - Slice and wire `wizard` (and `warlock` when provided) into `scripts/sliceHeroSheets.py` & `HERO_CLASS_SHEET_MAP` once those sprite sheets are uploaded.
+   - Slice and wire the newly uploaded `warlock/Gemini_Generated_Image (12–14).jpeg` sprite sheets into `scripts/sliceHeroSheets.py` & `HERO_CLASS_SHEET_MAP`.
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Weapon-strike frame-synced combat SFX.

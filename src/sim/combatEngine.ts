@@ -2130,10 +2130,10 @@ export class CombatEngine {
       });
     }
 
-    // Remove linked zones (e.g., Web)
+    // Remove linked zones (e.g., Web, Fog Cloud)
     const remainingZones: Zone[] = [];
     for (const z of this.zones) {
-      if (z.concentrationOf === caster.id && z.kind === spellId) {
+      if (z.concentrationOf === caster.id && (z.kind === spellId || (z.kind === 'fog' && spellId === 'fog_cloud'))) {
         this.events.push({ t: this.time, type: 'ZONE_REMOVED', zoneId: z.id });
       } else {
         remainingZones.push(z);
@@ -3078,6 +3078,87 @@ export class CombatEngine {
         this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'SHIELD (+5 AC)!', style: 'normal' });
         break;
       }
+      case 'shield_buff': {
+        this.addStatus(unit, 'shielded', unit.id, 12);
+        this.addStatus(unit, 'dodging', unit.id, 12);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MIRROR IMAGE!', style: 'normal' });
+        break;
+      }
+      case 'mage_armor': {
+        this.addStatus(unit, 'shielded', unit.id, 20);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MAGE ARMOR (+5 AC)!', style: 'normal' });
+        break;
+      }
+      case 'false_life': {
+        const thp = Math.max(4, Math.round((this.rng.roll(ab.healDice ?? '1d4').total + (ab.healFlat ?? 6)) * powerMult));
+        this.grantTempHp(unit, thp);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: `FALSE LIFE (+${thp} THP)!`, style: 'normal' });
+        break;
+      }
+      case 'goodberry': {
+        const tgt = this.units.find((u) => u.id === targetId && u.state !== 'dead' && u.state !== 'stable') ?? unit;
+        const healAmt = Math.max(1, Math.round((this.rng.roll(ab.healDice ?? '1d4').total + (ab.healFlat ?? 6)) * powerMult));
+        this.applyHealing(unit, tgt, healAmt, ab.name);
+        this.removeStatusesByKind(tgt, 'poisoned');
+        break;
+      }
+      case 'heroism': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        const thp = Math.max(3, Math.round((ab.healFlat ?? 5) * powerMult));
+        this.grantTempHp(tgt, thp);
+        this.removeStatusesByKind(tgt, 'frightened');
+        const eid = this.addStatus(tgt, 'leadership', unit.id, 16, ab.concentration ? ab.id : undefined);
+        if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: `HEROISM (+${thp} THP)!`, style: 'gold' });
+        break;
+      }
+      case 'sanctuary_ward': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        this.addStatus(tgt, 'shielded', unit.id, 8);
+        this.addStatus(tgt, 'dodging', unit.id, 8);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'SANCTUARY!', style: 'gold' });
+        break;
+      }
+      case 'shield_of_faith': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        const eid = this.addStatus(tgt, 'shielded', unit.id, 16, ab.concentration ? ab.id : undefined);
+        if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'SHIELD OF FAITH (+5 AC)!', style: 'normal' });
+        break;
+      }
+      case 'feather_fall': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        this.addStatus(tgt, 'dodging', unit.id, 8);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'FEATHER FALL!', style: 'normal' });
+        break;
+      }
+      case 'jump_buff': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        this.addStatus(tgt, 'disengaged', unit.id, 8);
+        this.addStatus(tgt, 'hasted', unit.id, 6);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'JUMP!', style: 'normal' });
+        break;
+      }
+      case 'longstrider_buff': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
+        this.addStatus(tgt, 'disengaged', unit.id, 14);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'LONGSTRIDER!', style: 'normal' });
+        break;
+      }
+      case 'zephyr_strike': {
+        const e1 = this.addStatus(unit, 'disengaged', unit.id, 8, ab.concentration ? ab.id : undefined);
+        const e2 = this.addStatus(unit, 'hasted', unit.id, 6, ab.concentration ? ab.id : undefined);
+        if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [e1, e2] };
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'ZEPHYR STRIKE!', style: 'normal' });
+        break;
+      }
+      case 'silent_image': {
+        const e1 = this.addStatus(unit, 'dodging', unit.id, 8, ab.concentration ? ab.id : undefined);
+        const e2 = this.addStatus(unit, 'invisible', unit.id, 8, ab.concentration ? ab.id : undefined);
+        if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [e1, e2] };
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'SILENT IMAGE!', style: 'normal' });
+        break;
+      }
       case 'misty_step': {
         this.addStatus(unit, 'disengaged', unit.id, 4);
         const dirX = unit.team === 'hero' ? 1 : -1;
@@ -3170,6 +3251,13 @@ export class CombatEngine {
               }
             }
           }
+          if (ab.knockbackFt && ab.knockbackFt > 0 && isConscious(tgt)) {
+            const dx = tgt.pos.x - unit.pos.x;
+            const dy = tgt.pos.y - unit.pos.y;
+            const len = Math.hypot(dx, dy) || 1;
+            tgt.pos.x = clamp(tgt.pos.x + (dx / len) * ab.knockbackFt, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            tgt.pos.y = clamp(tgt.pos.y + (dy / len) * ab.knockbackFt, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+          }
           if (unit.team === 'hero') {
             this.applyHeroOnHitPatronProcs(unit, tgt, isSpellCrit, true);
             if (isConscious(tgt) && (ab.id === 'shocking_grasp' || (ab.knockbackFt && ab.knockbackFt > 0))) {
@@ -3177,7 +3265,8 @@ export class CombatEngine {
             }
           }
           if (ab.statusEffect && isConscious(tgt)) {
-            this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
+            const eid = this.addStatus(tgt, ab.statusEffect, unit.id, ab.statusDuration ?? 6, ab.concentration ? ab.id : undefined);
+            if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
           }
         }
         break;
@@ -3219,6 +3308,121 @@ export class CombatEngine {
             if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
           }
         }
+        break;
+      }
+      case 'command_spell':
+      case 'hideous_laughter': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
+        const save = rollSave(this.rng, tgt, ab.saveAbility ?? 'wis', dc, false, true);
+        this.events.push({
+          t: this.time,
+          type: 'SAVE_ROLLED',
+          unitId: tgt.id,
+          unitName: tgt.name,
+          ability: ab.saveAbility ?? 'wis',
+          roll: save.roll,
+          blessBonus: save.blessBonus,
+          bonus: save.bonus,
+          total: save.total,
+          dc,
+          success: save.success,
+          sourceName: ab.name,
+        });
+        if (!save.success) {
+          this.tryBreakEnemyAction(unit, tgt, ab.id === 'command' || ab.effect === 'hideous_laughter');
+          const effectIds: string[] = [];
+          const stKind: StatusKind = ab.statusEffect ?? (ab.effect === 'hideous_laughter' ? 'stunned' : 'prone');
+          effectIds.push(this.addStatus(tgt, stKind, unit.id, ab.statusDuration ?? 6, ab.concentration ? ab.id : undefined));
+          if (ab.effect === 'hideous_laughter') {
+            effectIds.push(this.addStatus(tgt, 'prone', unit.id, ab.statusDuration ?? 6, ab.concentration ? ab.id : undefined));
+          }
+          if (ab.concentration) {
+            unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds };
+          }
+          this.events.push({
+            t: this.time,
+            type: 'CALLOUT',
+            unitId: tgt.id,
+            team: tgt.team,
+            text: ab.effect === 'hideous_laughter' ? 'HIDEOUS LAUGHTER!' : ab.id === 'command' ? 'COMMAND: GROVEL!' : 'CHARMED!',
+            style: 'danger',
+          });
+        }
+        break;
+      }
+      case 'sleep_aoe': {
+        const center = point ?? unit.pos;
+        const radius = ab.aoe?.radius ?? 14;
+        let hpPool = Math.max(18, Math.round(this.rng.roll('6d8').total * totalMult));
+        const targets = this.units
+          .filter((u) => u.team !== unit.team && isConscious(u) && dist(center, u.pos) <= radius + u.radius * 0.5)
+          .sort((a, b) => a.hp - b.hp);
+        let slept = 0;
+        for (const t of targets) {
+          if (slept > 0 && hpPool < t.hp) break;
+          if (hpPool >= t.hp || slept === 0) {
+            hpPool -= t.hp;
+            slept++;
+            this.tryBreakEnemyAction(unit, t, true);
+            this.addStatus(t, 'stunned', unit.id, ab.statusDuration ?? 6);
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: t.id,
+              team: t.team,
+              text: 'ASLEEP!',
+              style: 'normal',
+            });
+          }
+        }
+        break;
+      }
+      case 'grease_zone': {
+        if (!point) return;
+        const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
+        const zone: Zone = {
+          id: uid('grease'),
+          ownerId: unit.id,
+          team: unit.team,
+          kind: 'grease',
+          pos: { ...point },
+          radius: ab.aoe?.radius ?? 10,
+          expiresAt: this.time + 16,
+          saveDc: dc,
+        };
+        this.zones.push(zone);
+        this.events.push({ t: this.time, type: 'ZONE_CREATED', zone });
+        this.checkWebZones();
+        break;
+      }
+      case 'fog_zone': {
+        if (!point) return;
+        const dc = (ab.saveDc ?? unit.spellSaveDc ?? 13) + agonyBonus;
+        const zone: Zone = {
+          id: uid('fog'),
+          ownerId: unit.id,
+          team: unit.team,
+          kind: 'fog',
+          pos: { ...point },
+          radius: ab.aoe?.radius ?? 14,
+          expiresAt: this.time + 16,
+          saveDc: dc,
+          concentrationOf: unit.id,
+        };
+        this.zones.push(zone);
+        this.events.push({ t: this.time, type: 'ZONE_CREATED', zone });
+        unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [] };
+        this.events.push({
+          t: this.time,
+          type: 'CONCENTRATION_STARTED',
+          unitId: unit.id,
+          unitName: unit.name,
+          spellId: ab.id,
+          spellName: ab.name,
+        });
+        this.checkWebZones();
         break;
       }
       case 'aoe_save':
@@ -6566,7 +6770,23 @@ export class CombatEngine {
       const key = `${u.id}:${insideZone?.id ?? ''}`;
       if (insideZone && !this.unitInWeb.has(key)) {
         this.unitInWeb.add(key);
-        if (!hasStatus(u, 'restrained')) {
+        if (insideZone.kind === 'fog') {
+          if (u.team !== insideZone.team && !hasStatus(u, 'frightened')) {
+            this.addStatus(u, 'frightened', insideZone.ownerId, 4.5);
+            this.events.push({
+              t: this.time,
+              type: 'CALLOUT',
+              unitId: u.id,
+              team: u.team,
+              text: 'OBSCURED!',
+              style: 'normal',
+            });
+          }
+          continue;
+        }
+        const statusKind: StatusKind = insideZone.kind === 'grease' ? 'prone' : 'restrained';
+        const srcName = insideZone.kind === 'grease' ? 'Grease' : 'Web';
+        if (!hasStatus(u, statusKind)) {
           const save = rollSave(this.rng, u, 'dex', insideZone.saveDc);
           this.events.push({
             t: this.time,
@@ -6580,7 +6800,7 @@ export class CombatEngine {
             total: save.total,
             dc: insideZone.saveDc,
             success: save.success,
-            sourceName: 'Web',
+            sourceName: srcName,
           });
           if (!save.success) {
             if (u.isBoss && u.legendary && u.legendary.resist > 0) {
@@ -6590,7 +6810,7 @@ export class CombatEngine {
                 type: 'LEGENDARY_RESISTANCE',
                 unitId: u.id,
                 unitName: u.name,
-                sourceName: 'Web',
+                sourceName: srcName,
                 remaining: u.legendary.resist,
               });
               this.events.push({
@@ -6602,13 +6822,13 @@ export class CombatEngine {
                 style: 'gold',
               });
             } else {
-              this.addStatus(u, 'restrained', insideZone.ownerId, 4.5);
+              this.addStatus(u, statusKind, insideZone.ownerId, 4.5);
               this.events.push({
                 t: this.time,
                 type: 'CALLOUT',
                 unitId: u.id,
                 team: u.team,
-                text: 'RESTRAINED!',
+                text: insideZone.kind === 'grease' ? 'SLIPPED!' : 'RESTRAINED!',
                 style: 'danger',
               });
             }
@@ -6619,7 +6839,9 @@ export class CombatEngine {
   }
 
   private isInsideAnyWeb(unit: Unit): boolean {
-    return this.zones.some((z) => dist(unit.pos, z.pos) <= z.radius);
+    return this.zones.some(
+      (z) => (z.kind === 'web' || z.kind === 'grease') && dist(unit.pos, z.pos) <= z.radius,
+    );
   }
 
   private stepMovement(dt: number): void {

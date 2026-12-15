@@ -61,6 +61,11 @@
       "default": "sorcerer_staff",
       "melee": "sorcerer_sword",
       "ranged": "sorcerer_staff"
+    },
+    "wizard": {
+      "default": "wizard_staff",
+      "melee": "wizard_staff",
+      "ranged": "wizard_crossbow"
     }
   },
   "sheets": [
@@ -22351,6 +22356,1612 @@
             "width": 221,
             "height": 59,
             "feetSpan": 184
+          }
+        ]
+      ]
+    },
+    {
+      "id": "wizard_staff",
+      "classId": "wizard",
+      "variant": "melee",
+      "variantLabel": "Staff & Grimoire",
+      "label": "Wizard (Staff & Grimoire)",
+      "sourceFile": "wizard/Gemini_Generated_Image (9).jpeg",
+      "imageUrl": "./assets/sprites/heroes/wizard_staff.webp",
+      "portraitUrl": "./assets/sprites/heroes/wizard_staff_portrait.png",
+      "referenceHeight": 198,
+      "displayScale": 1.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "4-frame Staff & Grimoire ready stance.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Idle",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            }
+          ]
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "loop",
+          "note": "4-frame Staff & Grimoire stride cycle.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Stride",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "cast",
+          "label": "Cast / Evocation",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "once",
+          "note": "Row 4 combines Evocation Blast (0..3) and Arcane Wave Push (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Evocation Blast (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            },
+            {
+              "id": "wave",
+              "label": "Arcane Wave (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            },
+            {
+              "id": "all",
+              "label": "Full Combo (0..7)",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "attack",
+          "label": "Attack (Staff Swing)",
+          "row": 6,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "8-frame Staff Swing attack variants assembled from Wizard rows 2 and 3.",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "High Swing (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            },
+            {
+              "id": "sweep",
+              "label": "Low Sweep (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            },
+            {
+              "id": "all",
+              "label": "Full 8-Frame Combo",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt / Stagger",
+          "row": 7,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "4-frame hit stagger and recovery.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Hurt",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "death",
+          "label": "Death / Downed",
+          "row": 8,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 6,
+          "loop": "once",
+          "note": "4-frame collapse onto the battlefield.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Collapse",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 6
+            }
+          ]
+        },
+        {
+          "id": "jump",
+          "label": "Arcane Shield (Jump)",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Arcane hex barrier cast protecting the wizard.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Arcane Shield (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "spellbook",
+          "label": "Spellbook Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [0..3]: Opens arcane grimoire to channel spells.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Spellbook (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "divination",
+          "label": "Divination Eye",
+          "row": 5,
+          "allFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [4..7]: Summons third-eye divination sigil.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Divination (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "arcane_idle",
+          "label": "Arcane Idle",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "Row 2 holds unarmed Arcane Ready (0..3) and Arcane Gesture (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Arcane Ready (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            },
+            {
+              "id": "all",
+              "label": "All 8 Poses",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 5
+            }
+          ]
+        }
+      ],
+      "frameMetrics": [
+        [
+          {
+            "width": 171,
+            "height": 198,
+            "feetSpan": 134
+          },
+          {
+            "width": 171,
+            "height": 198,
+            "feetSpan": 134
+          },
+          {
+            "width": 171,
+            "height": 198,
+            "feetSpan": 135
+          },
+          {
+            "width": 171,
+            "height": 197,
+            "feetSpan": 135
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 236,
+            "height": 195,
+            "feetSpan": 139
+          },
+          {
+            "width": 240,
+            "height": 193,
+            "feetSpan": 145
+          },
+          {
+            "width": 239,
+            "height": 192,
+            "feetSpan": 145
+          },
+          {
+            "width": 238,
+            "height": 195,
+            "feetSpan": 74
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 159,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 159,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 159,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 158,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 181,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 192,
+            "height": 188,
+            "feetSpan": 121
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          }
+        ],
+        [
+          {
+            "width": 145,
+            "height": 195,
+            "feetSpan": 106
+          },
+          {
+            "width": 181,
+            "height": 195,
+            "feetSpan": 106
+          },
+          {
+            "width": 236,
+            "height": 218,
+            "feetSpan": 183
+          },
+          {
+            "width": 145,
+            "height": 197,
+            "feetSpan": 91
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 164,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 163,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 217,
+            "height": 189,
+            "feetSpan": 120
+          },
+          {
+            "width": 173,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 181,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 192,
+            "height": 188,
+            "feetSpan": 121
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          }
+        ],
+        [
+          {
+            "width": 154,
+            "height": 195,
+            "feetSpan": 125
+          },
+          {
+            "width": 157,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 158,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 135,
+            "height": 198,
+            "feetSpan": 114
+          },
+          {
+            "width": 139,
+            "height": 198,
+            "feetSpan": 89
+          },
+          {
+            "width": 160,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 160,
+            "height": 208,
+            "feetSpan": 117
+          },
+          {
+            "width": 142,
+            "height": 198,
+            "feetSpan": 90
+          }
+        ],
+        [
+          {
+            "width": 197,
+            "height": 213,
+            "feetSpan": 118
+          },
+          {
+            "width": 248,
+            "height": 195,
+            "feetSpan": 126
+          },
+          {
+            "width": 267,
+            "height": 191,
+            "feetSpan": 127
+          },
+          {
+            "width": 171,
+            "height": 197,
+            "feetSpan": 136
+          },
+          {
+            "width": 214,
+            "height": 197,
+            "feetSpan": 120
+          },
+          {
+            "width": 295,
+            "height": 190,
+            "feetSpan": 131
+          },
+          {
+            "width": 289,
+            "height": 188,
+            "feetSpan": 250
+          },
+          {
+            "width": 171,
+            "height": 197,
+            "feetSpan": 136
+          }
+        ],
+        [
+          {
+            "width": 192,
+            "height": 205,
+            "feetSpan": 121
+          },
+          {
+            "width": 186,
+            "height": 197,
+            "feetSpan": 139
+          },
+          {
+            "width": 182,
+            "height": 196,
+            "feetSpan": 130
+          },
+          {
+            "width": 193,
+            "height": 198,
+            "feetSpan": 128
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 212,
+            "height": 193,
+            "feetSpan": 145
+          },
+          {
+            "width": 249,
+            "height": 183,
+            "feetSpan": 170
+          },
+          {
+            "width": 258,
+            "height": 113,
+            "feetSpan": 81
+          },
+          {
+            "width": 281,
+            "height": 102,
+            "feetSpan": 81
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "wizard_crossbow",
+      "classId": "wizard",
+      "variant": "ranged",
+      "variantLabel": "Crossbow & Grimoire",
+      "label": "Wizard (Crossbow & Grimoire)",
+      "sourceFile": "wizard/Gemini_Generated_Image (10).jpeg",
+      "imageUrl": "./assets/sprites/heroes/wizard_crossbow.webp",
+      "portraitUrl": "./assets/sprites/heroes/wizard_crossbow_portrait.png",
+      "referenceHeight": 198,
+      "displayScale": 1.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "4-frame Crossbow & Grimoire ready stance.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Idle",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            }
+          ]
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "loop",
+          "note": "4-frame Crossbow & Grimoire stride cycle.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Stride",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "cast",
+          "label": "Cast / Evocation",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "once",
+          "note": "Row 4 combines Evocation Blast (0..3) and Arcane Wave Push (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Evocation Blast (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            },
+            {
+              "id": "wave",
+              "label": "Arcane Wave (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            },
+            {
+              "id": "all",
+              "label": "Full Combo (0..7)",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "attack",
+          "label": "Attack (Crossbow)",
+          "row": 6,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "8-frame Crossbow attack variants assembled from Wizard rows 2 and 3.",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Aim & Shoot (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            },
+            {
+              "id": "reload",
+              "label": "Fire & Reset (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            },
+            {
+              "id": "all",
+              "label": "Full 8-Frame Volley",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt / Stagger",
+          "row": 7,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "4-frame hit stagger and recovery.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Hurt",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "death",
+          "label": "Death / Downed",
+          "row": 8,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 6,
+          "loop": "once",
+          "note": "4-frame collapse onto the battlefield.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Collapse",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 6
+            }
+          ]
+        },
+        {
+          "id": "jump",
+          "label": "Arcane Shield (Jump)",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Arcane hex barrier cast protecting the wizard.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Arcane Shield (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "spellbook",
+          "label": "Spellbook Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [0..3]: Opens arcane grimoire to channel spells.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Spellbook (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "divination",
+          "label": "Divination Eye",
+          "row": 5,
+          "allFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [4..7]: Summons third-eye divination sigil.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Divination (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "arcane_idle",
+          "label": "Arcane Idle",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "Row 2 holds unarmed Arcane Ready (0..3) and Arcane Gesture (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Arcane Ready (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            },
+            {
+              "id": "all",
+              "label": "All 8 Poses",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 5
+            }
+          ]
+        }
+      ],
+      "frameMetrics": [
+        [
+          {
+            "width": 164,
+            "height": 198,
+            "feetSpan": 105
+          },
+          {
+            "width": 164,
+            "height": 198,
+            "feetSpan": 106
+          },
+          {
+            "width": 164,
+            "height": 198,
+            "feetSpan": 105
+          },
+          {
+            "width": 165,
+            "height": 198,
+            "feetSpan": 106
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 192,
+            "height": 189,
+            "feetSpan": 120
+          },
+          {
+            "width": 198,
+            "height": 189,
+            "feetSpan": 125
+          },
+          {
+            "width": 198,
+            "height": 189,
+            "feetSpan": 129
+          },
+          {
+            "width": 199,
+            "height": 191,
+            "feetSpan": 127
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 159,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 159,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 159,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 158,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 181,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 192,
+            "height": 188,
+            "feetSpan": 121
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          }
+        ],
+        [
+          {
+            "width": 145,
+            "height": 195,
+            "feetSpan": 106
+          },
+          {
+            "width": 181,
+            "height": 195,
+            "feetSpan": 106
+          },
+          {
+            "width": 236,
+            "height": 218,
+            "feetSpan": 183
+          },
+          {
+            "width": 145,
+            "height": 197,
+            "feetSpan": 91
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 164,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 163,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 217,
+            "height": 189,
+            "feetSpan": 120
+          },
+          {
+            "width": 173,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 181,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 192,
+            "height": 188,
+            "feetSpan": 121
+          },
+          {
+            "width": 154,
+            "height": 198,
+            "feetSpan": 90
+          }
+        ],
+        [
+          {
+            "width": 154,
+            "height": 195,
+            "feetSpan": 125
+          },
+          {
+            "width": 157,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 158,
+            "height": 198,
+            "feetSpan": 90
+          },
+          {
+            "width": 135,
+            "height": 198,
+            "feetSpan": 114
+          },
+          {
+            "width": 139,
+            "height": 198,
+            "feetSpan": 89
+          },
+          {
+            "width": 160,
+            "height": 198,
+            "feetSpan": 91
+          },
+          {
+            "width": 160,
+            "height": 208,
+            "feetSpan": 117
+          },
+          {
+            "width": 142,
+            "height": 198,
+            "feetSpan": 90
+          }
+        ],
+        [
+          {
+            "width": 157,
+            "height": 187,
+            "feetSpan": 134
+          },
+          {
+            "width": 164,
+            "height": 194,
+            "feetSpan": 106
+          },
+          {
+            "width": 179,
+            "height": 197,
+            "feetSpan": 106
+          },
+          {
+            "width": 170,
+            "height": 197,
+            "feetSpan": 106
+          },
+          {
+            "width": 173,
+            "height": 197,
+            "feetSpan": 108
+          },
+          {
+            "width": 181,
+            "height": 197,
+            "feetSpan": 109
+          },
+          {
+            "width": 164,
+            "height": 196,
+            "feetSpan": 107
+          },
+          {
+            "width": 171,
+            "height": 197,
+            "feetSpan": 108
+          }
+        ],
+        [
+          {
+            "width": 151,
+            "height": 189,
+            "feetSpan": 128
+          },
+          {
+            "width": 151,
+            "height": 186,
+            "feetSpan": 128
+          },
+          {
+            "width": 153,
+            "height": 186,
+            "feetSpan": 123
+          },
+          {
+            "width": 177,
+            "height": 184,
+            "feetSpan": 121
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 207,
+            "height": 180,
+            "feetSpan": 71
+          },
+          {
+            "width": 239,
+            "height": 173,
+            "feetSpan": 237
+          },
+          {
+            "width": 259,
+            "height": 111,
+            "feetSpan": 78
+          },
+          {
+            "width": 279,
+            "height": 95,
+            "feetSpan": 69
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
           }
         ]
       ]

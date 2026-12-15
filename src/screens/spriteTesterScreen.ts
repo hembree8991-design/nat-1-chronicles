@@ -2,11 +2,18 @@ import * as THREE from 'three';
 import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
+import { SPELLS } from '../data/spells.ts';
 import {
   ALL_ARENA_THEMES,
   type ArenaThemeId,
 } from '../render/dioramas/arenaDiorama.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import {
+  ensureSpellVfxLoaded,
+  loadSpellVfxManifest,
+  type SpellVfxDef,
+  type SpellVfxManifest,
+} from '../render/spellVfxLoader.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
 import {
   ensureHeroSheetLoaded,
@@ -18,9 +25,11 @@ import {
   type SpriteSheetDef,
   type SpriteSheetManifest,
 } from '../render/spriteSheetLoader.ts';
+import { VfxManager } from '../render/vfxManager.ts';
 import { applyPaperSurface } from '../ui/paperTheme.ts';
 import type { ToastUI } from '../ui/toast.ts';
 
+type TesterMode = 'heroes' | 'spells';
 type LoopMode = 'loop' | 'pingpong' | 'once';
 type PreviewBgMode = 'checker' | 'dark' | 'parchment';
 
@@ -161,6 +170,38 @@ export class SpriteTesterScreen implements Screen {
   private lightboxShowGrid = true;
   private jsonFallbackModal: HTMLElement | null = null;
 
+  // L1 Spells (32) VFX mode state & DOM refs
+  private mode: TesterMode = 'heroes';
+  private spellManifest: SpellVfxManifest | null = null;
+  private spellImages = new Map<string, HTMLImageElement>();
+  private activeSpellId = 'chromatic_orb';
+  private spellPlayPos = 0;
+  private spellPlayAcc = 0;
+  private spellPlaying = true;
+  private spellFpsOverride: number | null = null;
+  private spellVfxMgr: VfxManager | null = null;
+  private spellTargetPos = new THREE.Vector3(-12, 2.2, 2);
+
+  private modeHeroesBtn: HTMLButtonElement | null = null;
+  private modeSpellsBtn: HTMLButtonElement | null = null;
+  private heroTopGrpEl: HTMLElement | null = null;
+  private spellTopGrpEl: HTMLElement | null = null;
+  private heroPaneEl: HTMLElement | null = null;
+  private spellPaneEl: HTMLElement | null = null;
+  private arenaHintEl: HTMLElement | null = null;
+  private spellSelectEl: HTMLSelectElement | null = null;
+  private spellNoteEl: HTMLElement | null = null;
+  private spellStageBox: HTMLElement | null = null;
+  private spellPreviewCanvas: HTMLCanvasElement | null = null;
+  private spellPreviewCtx: CanvasRenderingContext2D | null = null;
+  private spellFrameReadout: HTMLElement | null = null;
+  private spellPlayBtn: HTMLButtonElement | null = null;
+  private spellBgBtn: HTMLButtonElement | null = null;
+  private spellFpsSlider: HTMLInputElement | null = null;
+  private spellFpsReadout: HTMLElement | null = null;
+  private spellStripEl: HTMLElement | null = null;
+  private spellFrameCardEls: Map<number, HTMLElement> = new Map();
+
   private pointerDownHandler: ((e: PointerEvent) => void) | null = null;
   private disposed = false;
 
@@ -192,11 +233,21 @@ export class SpriteTesterScreen implements Screen {
     this.loadSeq += 1;
     this.detachFloorClickHandler();
     this.dispose3DRigs();
+    this.spellVfxMgr?.clearAll();
+    this.spellVfxMgr = null;
+    this.mode = 'heroes';
     this.hideLightbox();
     this.jsonFallbackModal?.remove();
     this.jsonFallbackModal = null;
     this.root?.remove();
     this.root = null;
+    this.modeHeroesBtn = null;
+    this.modeSpellsBtn = null;
+    this.heroTopGrpEl = null;
+    this.spellTopGrpEl = null;
+    this.heroPaneEl = null;
+    this.spellPaneEl = null;
+    this.arenaHintEl = null;
     this.classSelectEl = null;
     this.variantSwitchEl = null;
     this.clipGridEl = null;
@@ -207,15 +258,32 @@ export class SpriteTesterScreen implements Screen {
     this.previewCanvas = null;
     this.previewCtx = null;
     this.previewStageBox = null;
+    this.spellSelectEl = null;
+    this.spellNoteEl = null;
+    this.spellStageBox = null;
+    this.spellPreviewCanvas = null;
+    this.spellPreviewCtx = null;
+    this.spellFrameReadout = null;
+    this.spellPlayBtn = null;
+    this.spellBgBtn = null;
+    this.spellFpsSlider = null;
+    this.spellFpsReadout = null;
+    this.spellStripEl = null;
+    this.spellFrameCardEls.clear();
   }
 
   public update(realDt: number): void {
     if (!this.manifest || !this.root) return;
+    const dt = Math.min(0.1, realDt);
+
+    if (this.mode === 'spells') {
+      this.updateSpellMode(dt);
+      return;
+    }
+
     const sheet = this.getActiveSheet();
     const img = this.sheetImages.get(sheet.id);
     if (!img) return;
-
-    const dt = Math.min(0.1, realDt);
 
     // 1. Advance 2D inspector playback
     const clip = this.getActiveClip(sheet);
@@ -260,6 +328,30 @@ export class SpriteTesterScreen implements Screen {
       this.audio.play('blip');
       this.router.goTo('MAIN_MENU');
       return true;
+    }
+
+    if (this.mode === 'spells') {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.castSpellOn3DArena();
+        return true;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const def = this.getActiveSpellDef();
+        if (!def) return true;
+        const delta = e.key === 'ArrowLeft' ? -1 : 1;
+        const count = Math.max(1, def.frameCount);
+        this.spellPlaying = false;
+        this.spellPlayPos = (this.spellPlayPos + delta + count) % count;
+        if (this.spellPlayBtn) {
+          this.spellPlayBtn.textContent = 'Play';
+          this.spellPlayBtn.classList.add('active');
+        }
+        this.syncSpellTransport(def);
+        return true;
+      }
+      return false;
     }
 
     if (e.code === 'Space') {
@@ -530,12 +622,26 @@ export class SpriteTesterScreen implements Screen {
 
     const titleSpan = document.createElement('span');
     titleSpan.className = 'st-topbar-title title-font';
-    titleSpan.textContent = 'Hero Sprite Sheet Tester';
+    titleSpan.textContent = 'Sprite & Spell VFX Tester';
 
-    leftGrp.append(backBtn, titleSpan);
+    const modeTabs = document.createElement('div');
+    modeTabs.className = 'st-mode-tabs';
+    this.modeHeroesBtn = this.makeBtn('Heroes', () => {
+      this.audio.play('blip');
+      void this.setMode('heroes');
+    });
+    this.modeHeroesBtn.classList.add('active');
+    this.modeSpellsBtn = this.makeBtn('L1 Spells (32)', () => {
+      this.audio.play('blip');
+      void this.setMode('spells');
+    });
+    modeTabs.append(this.modeHeroesBtn, this.modeSpellsBtn);
 
-    const sheetSwitch = document.createElement('div');
-    sheetSwitch.className = 'st-topbar-grp';
+    leftGrp.append(backBtn, titleSpan, modeTabs);
+
+    const heroTopGrp = document.createElement('div');
+    heroTopGrp.className = 'st-topbar-grp';
+    this.heroTopGrpEl = heroTopGrp;
 
     const classSelect = document.createElement('select');
     classSelect.className = 'retro-select st-arena-select';
@@ -562,27 +668,6 @@ export class SpriteTesterScreen implements Screen {
     variantSwitch.className = 'st-topbar-grp';
     this.variantSwitchEl = variantSwitch;
     this.rebuildVariantButtons();
-
-    sheetSwitch.append(classSelect, variantSwitch);
-
-    const rightGrp = document.createElement('div');
-    rightGrp.className = 'st-topbar-grp';
-
-    const arenaSelect = document.createElement('select');
-    arenaSelect.className = 'retro-select st-arena-select';
-    arenaSelect.title = 'Select 3D Arena Backdrop';
-    for (const theme of ALL_ARENA_THEMES) {
-      const opt = document.createElement('option');
-      opt.value = theme;
-      opt.textContent = ARENA_THEME_LABELS[theme] ?? theme;
-      opt.selected = theme === this.arenaTheme;
-      arenaSelect.appendChild(opt);
-    }
-    arenaSelect.addEventListener('change', () => {
-      this.arenaTheme = arenaSelect.value as ArenaThemeId;
-      this.sceneManager.setArenaTheme(this.arenaTheme);
-      this.savePersistedState();
-    });
 
     const fullSheetBtn = document.createElement('button');
     fullSheetBtn.type = 'button';
@@ -611,8 +696,62 @@ export class SpriteTesterScreen implements Screen {
       this.resetAllSheets();
     });
 
-    rightGrp.append(arenaSelect, fullSheetBtn, copyBtn, resetAllBtn);
-    topBar.append(leftGrp, sheetSwitch, rightGrp);
+    heroTopGrp.append(classSelect, variantSwitch, fullSheetBtn, copyBtn, resetAllBtn);
+
+    const spellTopGrp = document.createElement('div');
+    spellTopGrp.className = 'st-topbar-grp hidden';
+    this.spellTopGrpEl = spellTopGrp;
+
+    const spellSelect = document.createElement('select');
+    spellSelect.className = 'retro-select st-arena-select';
+    spellSelect.title = 'Select Level 1 Spell VFX';
+    spellSelect.addEventListener('change', () => {
+      this.audio.play('blip');
+      void this.selectSpell(spellSelect.value);
+    });
+    this.spellSelectEl = spellSelect;
+
+    const castArenaBtn = document.createElement('button');
+    castArenaBtn.type = 'button';
+    castArenaBtn.className = 'retro-btn primary';
+    castArenaBtn.textContent = 'Cast on 3D Arena';
+    castArenaBtn.addEventListener('click', () => {
+      this.audio.play('confirm');
+      this.castSpellOn3DArena();
+    });
+
+    const copySpellBtn = document.createElement('button');
+    copySpellBtn.type = 'button';
+    copySpellBtn.className = 'retro-btn';
+    copySpellBtn.textContent = 'Copy Spell Map JSON';
+    copySpellBtn.addEventListener('click', () => {
+      this.audio.play('confirm');
+      void this.copySpellMapJson();
+    });
+
+    spellTopGrp.append(spellSelect, castArenaBtn, copySpellBtn);
+
+    const rightGrp = document.createElement('div');
+    rightGrp.className = 'st-topbar-grp';
+
+    const arenaSelect = document.createElement('select');
+    arenaSelect.className = 'retro-select st-arena-select';
+    arenaSelect.title = 'Select 3D Arena Backdrop';
+    for (const theme of ALL_ARENA_THEMES) {
+      const opt = document.createElement('option');
+      opt.value = theme;
+      opt.textContent = ARENA_THEME_LABELS[theme] ?? theme;
+      opt.selected = theme === this.arenaTheme;
+      arenaSelect.appendChild(opt);
+    }
+    arenaSelect.addEventListener('change', () => {
+      this.arenaTheme = arenaSelect.value as ArenaThemeId;
+      this.sceneManager.setArenaTheme(this.arenaTheme);
+      this.savePersistedState();
+    });
+
+    rightGrp.append(arenaSelect);
+    topBar.append(leftGrp, heroTopGrp, spellTopGrp, rightGrp);
     root.appendChild(topBar);
 
     // === Arena Click Hint Pill (bottom-left over 3D view) ===
@@ -622,11 +761,16 @@ export class SpriteTesterScreen implements Screen {
     arenaHint.textContent =
       'Click anywhere on the 3D arena floor to walk there · Keys: [Space] Play · [◀/▶] Step · [F] Flip · [O] Onion · [P] Patrol · [Esc] Exit';
     root.appendChild(arenaHint);
+    this.arenaHintEl = arenaHint;
 
     // === Right-Side Inspector Drawer ===
     const drawer = document.createElement('aside');
     drawer.className = 'parchment st-inspector';
     applyPaperSurface(drawer);
+
+    const heroPane = document.createElement('div');
+    heroPane.className = 'st-inspector-pane';
+    this.heroPaneEl = heroPane;
 
     // 1. Clip Selector
     const clipSec = document.createElement('section');
@@ -639,7 +783,7 @@ export class SpriteTesterScreen implements Screen {
     this.clipGridEl = clipGrid;
     this.rebuildClipButtons();
     clipSec.append(clipHead, clipGrid);
-    drawer.appendChild(clipSec);
+    heroPane.appendChild(clipSec);
 
     // 2. 2D Close-Up Stage & Transport
     const stageSec = document.createElement('section');
@@ -715,7 +859,7 @@ export class SpriteTesterScreen implements Screen {
     transportCol.append(trRow1, trRow2, trRow3, fpsRow);
     stageRow.append(stageBox, transportCol);
     stageSec.append(stageHead, stageRow);
-    drawer.appendChild(stageSec);
+    heroPane.appendChild(stageSec);
 
     // 3. 3D Arena Controls Strip
     const arenaSec = document.createElement('section');
@@ -765,12 +909,12 @@ export class SpriteTesterScreen implements Screen {
     this.rebuildQuickTriggers();
 
     arenaSec.append(arenaHead, arenaRow1, scaleRow, quickHead, quickRow);
-    drawer.appendChild(arenaSec);
+    heroPane.appendChild(arenaSec);
 
     // 4. QA Note Banner
     this.noteEl = document.createElement('div');
     this.noteEl.className = 'st-qa-note';
-    drawer.appendChild(this.noteEl);
+    heroPane.appendChild(this.noteEl);
 
     // 5. Trim Presets Row
     const presetSec = document.createElement('section');
@@ -781,7 +925,7 @@ export class SpriteTesterScreen implements Screen {
     this.presetsRowEl = document.createElement('div');
     this.presetsRowEl.className = 'st-btn-row st-wrap-row';
     presetSec.append(presetHead, this.presetsRowEl);
-    drawer.appendChild(presetSec);
+    heroPane.appendChild(presetSec);
 
     // 6. Interactive Frame Strip & Trimmer
     const stripSec = document.createElement('section');
@@ -792,7 +936,154 @@ export class SpriteTesterScreen implements Screen {
     this.frameStripEl = document.createElement('div');
     this.frameStripEl.className = 'st-frame-strip';
     stripSec.append(stripHead, this.frameStripEl);
-    drawer.appendChild(stripSec);
+    heroPane.appendChild(stripSec);
+
+    drawer.appendChild(heroPane);
+
+    // === L1 Spells (32) Inspector Pane ===
+    const spellPane = document.createElement('div');
+    spellPane.className = 'st-inspector-pane hidden';
+    this.spellPaneEl = spellPane;
+
+    // 1. Spell Note & 5e Summary
+    const spellNoteSec = document.createElement('section');
+    spellNoteSec.className = 'st-section';
+    const spellNoteHead = document.createElement('div');
+    spellNoteHead.className = 'st-sec-head';
+    spellNoteHead.textContent = '1. Spell Placement & 5e Summary';
+    this.spellNoteEl = document.createElement('div');
+    this.spellNoteEl.className = 'st-spell-desc';
+    spellNoteSec.append(spellNoteHead, this.spellNoteEl);
+    spellPane.appendChild(spellNoteSec);
+
+    // 2. 2D Spell Strip Stage & Transport
+    const spellStageSec = document.createElement('section');
+    spellStageSec.className = 'st-section';
+    const spellStageHead = document.createElement('div');
+    spellStageHead.className = 'st-sec-head';
+    const spellStageTitle = document.createElement('span');
+    spellStageTitle.textContent = '2. 2D Spell VFX Stage';
+    this.spellFrameReadout = document.createElement('span');
+    this.spellFrameReadout.className = 'st-frame-readout';
+    spellStageHead.append(spellStageTitle, this.spellFrameReadout);
+
+    const spellStageRow = document.createElement('div');
+    spellStageRow.className = 'st-stage-row';
+
+    const spellStageBox = document.createElement('div');
+    spellStageBox.className = `st-preview-box st-spell-preview bg-${this.previewBg}`;
+    spellStageBox.dataset.noPaperBg = '1';
+    const spellPreviewCanvas = document.createElement('canvas');
+    spellPreviewCanvas.width = 256;
+    spellPreviewCanvas.height = 256;
+    spellPreviewCanvas.className = 'st-preview-canvas';
+    spellPreviewCanvas.dataset.noPaperBg = '1';
+    spellStageBox.appendChild(spellPreviewCanvas);
+    this.spellStageBox = spellStageBox;
+    this.spellPreviewCanvas = spellPreviewCanvas;
+    this.spellPreviewCtx = spellPreviewCanvas.getContext('2d');
+
+    const spellTransportCol = document.createElement('div');
+    spellTransportCol.className = 'st-transport-col';
+
+    const strRow1 = document.createElement('div');
+    strRow1.className = 'st-btn-row';
+    this.spellPlayBtn = this.makeBtn('Pause', () => {
+      this.spellPlaying = !this.spellPlaying;
+      const def = this.getActiveSpellDef();
+      if (this.spellPlayBtn) {
+        this.spellPlayBtn.textContent = this.spellPlaying ? 'Pause' : 'Play';
+        this.spellPlayBtn.classList.toggle('active', !this.spellPlaying);
+      }
+      if (def) this.syncSpellTransport(def);
+    });
+    const spPrevBtn = this.makeBtn('◀', () => {
+      const def = this.getActiveSpellDef();
+      if (!def) return;
+      this.spellPlaying = false;
+      this.spellPlayPos = (this.spellPlayPos - 1 + def.frameCount) % Math.max(1, def.frameCount);
+      if (this.spellPlayBtn) {
+        this.spellPlayBtn.textContent = 'Play';
+        this.spellPlayBtn.classList.add('active');
+      }
+      this.syncSpellTransport(def);
+    }, 'Previous frame');
+    const spNextBtn = this.makeBtn('▶', () => {
+      const def = this.getActiveSpellDef();
+      if (!def) return;
+      this.spellPlaying = false;
+      this.spellPlayPos = (this.spellPlayPos + 1) % Math.max(1, def.frameCount);
+      if (this.spellPlayBtn) {
+        this.spellPlayBtn.textContent = 'Play';
+        this.spellPlayBtn.classList.add('active');
+      }
+      this.syncSpellTransport(def);
+    }, 'Next frame');
+    strRow1.append(this.spellPlayBtn, spPrevBtn, spNextBtn);
+
+    const strRow2 = document.createElement('div');
+    strRow2.className = 'st-btn-row';
+    this.spellBgBtn = this.makeBtn('BG: Check', () => {
+      this.cyclePreviewBg();
+      const def = this.getActiveSpellDef();
+      if (def) {
+        if (this.spellBgBtn) {
+          const bgLbl =
+            this.previewBg === 'checker'
+              ? 'Check'
+              : this.previewBg === 'dark'
+                ? 'Dark'
+                : 'Paper';
+          this.spellBgBtn.textContent = `BG: ${bgLbl}`;
+        }
+        if (this.spellStageBox) {
+          this.spellStageBox.classList.remove('bg-checker', 'bg-dark', 'bg-parchment');
+          this.spellStageBox.classList.add(`bg-${this.previewBg}`);
+        }
+      }
+    });
+    const cast3DBtn = this.makeBtn('Cast 3D [Space]', () => {
+      this.audio.play('confirm');
+      this.castSpellOn3DArena();
+    });
+    strRow2.append(this.spellBgBtn, cast3DBtn);
+
+    const spFpsRow = document.createElement('div');
+    spFpsRow.className = 'st-slider-row';
+    const spFpsLbl = document.createElement('label');
+    spFpsLbl.textContent = 'FPS:';
+    this.spellFpsSlider = document.createElement('input');
+    this.spellFpsSlider.type = 'range';
+    this.spellFpsSlider.min = '1';
+    this.spellFpsSlider.max = '24';
+    this.spellFpsSlider.step = '1';
+    this.spellFpsSlider.addEventListener('input', () => {
+      this.spellFpsOverride = Number(this.spellFpsSlider!.value);
+      if (this.spellFpsReadout) {
+        this.spellFpsReadout.textContent = `${this.spellFpsOverride}`;
+      }
+    });
+    this.spellFpsReadout = document.createElement('span');
+    this.spellFpsReadout.className = 'st-slider-val';
+    spFpsRow.append(spFpsLbl, this.spellFpsSlider, this.spellFpsReadout);
+
+    spellTransportCol.append(strRow1, strRow2, spFpsRow);
+    spellStageRow.append(spellStageBox, spellTransportCol);
+    spellStageSec.append(spellStageHead, spellStageRow);
+    spellPane.appendChild(spellStageSec);
+
+    // 3. Interactive Spell Frame Strip
+    const spellStripSec = document.createElement('section');
+    spellStripSec.className = 'st-section';
+    const spellStripHead = document.createElement('div');
+    spellStripHead.className = 'st-sec-head';
+    spellStripHead.textContent = '3. Spell Frame Strip (Click thumb to inspect frame)';
+    this.spellStripEl = document.createElement('div');
+    this.spellStripEl.className = 'st-frame-strip';
+    spellStripSec.append(spellStripHead, this.spellStripEl);
+    spellPane.appendChild(spellStripSec);
+
+    drawer.appendChild(spellPane);
 
     root.appendChild(drawer);
     this.uiRoot.appendChild(root);
@@ -1346,7 +1637,9 @@ export class SpriteTesterScreen implements Screen {
       const meta = document.createElement('div');
       meta.className = 'st-fc-meta';
       meta.textContent = metrics
-        ? `${metrics.width}×${metrics.height}`
+        ? metrics.width > 0
+          ? `${metrics.width}×${metrics.height}`
+          : 'empty'
         : `${this.manifest!.cellWidth}×${this.manifest!.cellHeight}`;
 
       const nudgeRow = document.createElement('div');
@@ -1791,6 +2084,11 @@ export class SpriteTesterScreen implements Screen {
       if (!hit) return;
       const tx = Math.min(26, Math.max(-30, hit.x));
       const tz = Math.min(14, Math.max(-14, hit.z));
+      if (this.mode === 'spells') {
+        this.spellTargetPos.set(tx, 2.2, tz);
+        this.castSpellOn3DArena();
+        return;
+      }
       this.walkPatrol = false;
       this.oneShot = null;
       this.holdIdle3D = false;
@@ -2032,17 +2330,30 @@ export class SpriteTesterScreen implements Screen {
     canvas.dataset.noPaperBg = '1';
     wrap.appendChild(canvas);
 
-    const rowLabels = [
-      'R0 Idle',
-      'R1 Walk',
-      'R2 Climb',
-      'R3 Jump',
-      'R4 Cast',
-      'R5 Specials',
-      'R6 Attack',
-      'R7 Hurt',
-      'R8 Death',
-    ];
+    const rowLabels =
+      sheet.classId === 'wizard'
+        ? [
+            'R0 Idle',
+            'R1 Walk',
+            'R2 Arcane',
+            'R3 Shield',
+            'R4 Cast',
+            'R5 Books',
+            'R6 Attack',
+            'R7 Hurt',
+            'R8 Death',
+          ]
+        : [
+            'R0 Idle',
+            'R1 Walk',
+            'R2 Climb',
+            'R3 Jump',
+            'R4 Cast',
+            'R5 Specials',
+            'R6 Attack',
+            'R7 Hurt',
+            'R8 Death',
+          ];
 
     const drawSheetCanvas = () => {
       const ctx = canvas.getContext('2d');
@@ -2108,6 +2419,60 @@ export class SpriteTesterScreen implements Screen {
 
   // === Copy Trimmed JSON ===
 
+  private openCopyFallbackModal(titleText: string, json: string): void {
+    if (!this.root) return;
+    this.jsonFallbackModal?.remove();
+    const backdrop = document.createElement('div');
+    backdrop.className = 'center-modal-backdrop';
+    const card = document.createElement('div');
+    card.className = 'parchment st-json-modal';
+    applyPaperSurface(card);
+    card.innerHTML = `<h3 class="title-font" style="margin:0 0 8px;">${titleText}</h3>`;
+    const ta = document.createElement('textarea');
+    ta.className = 'st-json-textarea';
+    ta.readOnly = true;
+    ta.value = json;
+    const close = this.makeBtn('Close', () => {
+      backdrop.remove();
+      this.jsonFallbackModal = null;
+    });
+    close.classList.add('parchment-btn');
+    card.append(ta, close);
+    backdrop.appendChild(card);
+    this.root.appendChild(backdrop);
+    this.jsonFallbackModal = backdrop;
+  }
+
+  private async copyTextWithFallback(
+    titleText: string,
+    toastMsg: string,
+    json: string,
+  ): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(json);
+      this.toast.show(toastMsg);
+      return;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = json;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) {
+          this.toast.show(toastMsg);
+          return;
+        }
+      } catch {
+        // Show modal fallback below
+      }
+    }
+    this.openCopyFallbackModal(titleText, json);
+  }
+
   private async copyTrimmedJson(): Promise<void> {
     if (!this.manifest) return;
     const out = {
@@ -2136,52 +2501,324 @@ export class SpriteTesterScreen implements Screen {
         }),
       })),
     };
-    const json = JSON.stringify(out, null, 2);
+    await this.copyTextWithFallback(
+      'Trimmed Hero Sheets JSON',
+      'Copied trimmed Hero Sheets JSON to clipboard!',
+      JSON.stringify(out, null, 2),
+    );
+  }
 
-    try {
-      await navigator.clipboard.writeText(json);
-      this.toast.show('Copied trimmed Hero Sheets JSON to clipboard!');
-      return;
-    } catch {
-      // Fallback textarea copy + modal preview
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = json;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        if (ok) {
-          this.toast.show('Copied trimmed Hero Sheets JSON to clipboard!');
-          return;
-        }
-      } catch {
-        // Show modal fallback below
-      }
+  // === L1 Spells (32) VFX Mode ===
+
+  private getActiveSpellDef(): SpellVfxDef | null {
+    if (!this.spellManifest || this.spellManifest.spells.length === 0) return null;
+    return (
+      this.spellManifest.spells.find((s) => s.id === this.activeSpellId) ??
+      this.spellManifest.spells[0]
+    );
+  }
+
+  private getSpellEffectiveFps(def: SpellVfxDef): number {
+    return this.spellFpsOverride ?? def.defaultFps;
+  }
+
+  private async setMode(next: TesterMode): Promise<void> {
+    if (this.mode === next) return;
+    this.mode = next;
+    this.modeHeroesBtn?.classList.toggle('active', next === 'heroes');
+    this.modeSpellsBtn?.classList.toggle('active', next === 'spells');
+    this.heroTopGrpEl?.classList.toggle('hidden', next !== 'heroes');
+    this.spellTopGrpEl?.classList.toggle('hidden', next !== 'spells');
+    this.heroPaneEl?.classList.toggle('hidden', next !== 'heroes');
+    this.spellPaneEl?.classList.toggle('hidden', next !== 'spells');
+
+    if (this.arenaHintEl) {
+      this.arenaHintEl.textContent =
+        next === 'spells'
+          ? 'Click anywhere on the 3D arena floor to cast the selected L1 Spell there · Keys: [Space] Cast 3D · [◀/▶] Step Frames · [Esc] Exit'
+          : 'Click anywhere on the 3D arena floor to walk there · Keys: [Space] Play · [◀/▶] Step · [F] Flip · [O] Onion · [P] Patrol · [Esc] Exit';
     }
 
-    if (!this.root) return;
-    this.jsonFallbackModal?.remove();
-    const backdrop = document.createElement('div');
-    backdrop.className = 'center-modal-backdrop';
-    const card = document.createElement('div');
-    card.className = 'parchment st-json-modal';
-    applyPaperSurface(card);
-    card.innerHTML = `<h3 class="title-font" style="margin:0 0 8px;">Trimmed Hero Sheets JSON</h3>`;
-    const ta = document.createElement('textarea');
-    ta.className = 'st-json-textarea';
-    ta.readOnly = true;
-    ta.value = json;
-    const close = this.makeBtn('Close', () => {
-      backdrop.remove();
-      this.jsonFallbackModal = null;
-    });
-    close.classList.add('parchment-btn');
-    card.append(ta, close);
-    backdrop.appendChild(card);
-    this.root.appendChild(backdrop);
-    this.jsonFallbackModal = backdrop;
+    if (next === 'spells') {
+      this.walkPatrol = false;
+      this.walkTarget = null;
+      this.oneShot = null;
+      this.holdIdle3D = false;
+      if (this.compareRig) {
+        this.disposeRig3D(this.compareRig);
+        this.compareRig = null;
+      }
+      if (this.primaryRig) {
+        this.primaryRig.group.position.set(10, 0, 0);
+        const wizSheet = this.manifest?.sheets.find((s) => s.id === 'wizard_staff');
+        if (wizSheet) {
+          this.primaryRig.group.scale.setScalar(wizSheet.displayScale * this.worldScale);
+        }
+        this.primaryRig.lastKey = '';
+      }
+      if (this.refFighterGroup) {
+        this.refFighterGroup.visible = true;
+        this.refFighterGroup.position.set(-12, 0, 2);
+      }
+      if (!this.spellVfxMgr) {
+        this.spellVfxMgr = new VfxManager(this.sceneManager.scene);
+      }
+      await this.initSpellModeAssets();
+      if (!this.disposed && this.mode === 'spells') {
+        this.castSpellOn3DArena();
+      }
+    } else {
+      this.spellVfxMgr?.clearAll();
+      this.spellVfxMgr = null;
+      if (this.primaryRig) {
+        this.primaryRig.group.position.set(this.primaryPos.x, 0, this.primaryPos.z);
+        this.primaryRig.lastKey = '';
+      }
+      if (this.refFighterGroup) {
+        this.refFighterGroup.visible = this.showRefFighter;
+        this.refFighterGroup.position.set(-14, 0, 4);
+      }
+      this.rebuildCompareRig();
+      this.apply3DScale();
+      this.refreshInspector();
+    }
+  }
+
+  private async initSpellModeAssets(): Promise<void> {
+    try {
+      const manifest = await loadSpellVfxManifest();
+      if (this.disposed) return;
+      this.spellManifest = manifest;
+
+      if (this.spellSelectEl && this.spellSelectEl.options.length === 0) {
+        for (const s of manifest.spells) {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = `${s.name} · ${s.sourceFolder.replace('gemini_generated_image_', '')}`;
+          opt.selected = s.id === this.activeSpellId;
+          this.spellSelectEl.appendChild(opt);
+        }
+      }
+
+      await Promise.all([
+        this.ensureClassSheetsLoaded('wizard'),
+        this.ensureSpellLoaded(this.activeSpellId),
+      ]);
+      if (this.disposed) return;
+      this.refreshSpellInspector();
+    } catch (err) {
+      if (this.disposed) return;
+      this.toast.show(
+        `Failed to load Spell VFX manifest: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  private async ensureSpellLoaded(spellId: string): Promise<HTMLImageElement | null> {
+    const ready = this.spellImages.get(spellId);
+    if (ready) return ready;
+    const img = await ensureSpellVfxLoaded(spellId);
+    if (img && !this.disposed) {
+      this.spellImages.set(spellId, img);
+    }
+    return img;
+  }
+
+  private async selectSpell(spellId: string): Promise<void> {
+    this.activeSpellId = spellId;
+    this.spellPlayPos = 0;
+    this.spellPlayAcc = 0;
+    this.spellFpsOverride = null;
+    this.spellPlaying = true;
+    await this.ensureSpellLoaded(spellId);
+    if (this.disposed || this.mode !== 'spells') return;
+    this.refreshSpellInspector();
+    this.castSpellOn3DArena();
+  }
+
+  private castSpellOn3DArena(): void {
+    const def = this.getActiveSpellDef();
+    if (!def || !this.spellVfxMgr) return;
+    const from = new THREE.Vector3(10, 2.5, 0);
+    const to = this.spellTargetPos.clone();
+    this.spellVfxMgr.playSpellVfxPreview(def.id, from, to, 11);
+    this.oneShot = { clipId: 'cast', activeIdx: 0, acc: 0, holdAtEnd: false };
+    this.spellPlayPos = 0;
+    this.spellPlayAcc = 0;
+  }
+
+  private refreshSpellInspector(): void {
+    const def = this.getActiveSpellDef();
+    if (!def) return;
+    if (this.spellSelectEl && this.spellSelectEl.value !== def.id) {
+      this.spellSelectEl.value = def.id;
+    }
+    const fps = this.getSpellEffectiveFps(def);
+    if (this.spellFpsSlider) this.spellFpsSlider.value = String(fps);
+    if (this.spellFpsReadout) this.spellFpsReadout.textContent = `${fps}`;
+    if (this.spellPlayBtn) {
+      this.spellPlayBtn.textContent = this.spellPlaying ? 'Pause' : 'Play';
+      this.spellPlayBtn.classList.toggle('active', !this.spellPlaying);
+    }
+    if (this.spellBgBtn) {
+      const bgLbl =
+        this.previewBg === 'checker' ? 'Check' : this.previewBg === 'dark' ? 'Dark' : 'Paper';
+      this.spellBgBtn.textContent = `BG: ${bgLbl}`;
+    }
+    if (this.spellStageBox) {
+      this.spellStageBox.classList.remove('bg-checker', 'bg-dark', 'bg-parchment');
+      this.spellStageBox.classList.add(`bg-${this.previewBg}`);
+    }
+    if (this.spellNoteEl) {
+      const gameDef = SPELLS[def.id];
+      const extra = gameDef ? `\n5e Stats: ${gameDef.description}` : '';
+      this.spellNoteEl.textContent = `${def.name} (${def.sourceFolder}) · placement=${def.placement}, scale=${def.worldScale} · ${def.note}${extra}`;
+    }
+    this.rebuildSpellFrameStrip(def);
+    this.syncSpellTransport(def);
+  }
+
+  private syncSpellTransport(def: SpellVfxDef): void {
+    const idx = Math.min(this.spellPlayPos, Math.max(0, def.frameCount - 1));
+    if (this.spellFrameReadout) {
+      this.spellFrameReadout.textContent = `Frame ${idx + 1}/${def.frameCount}`;
+    }
+    for (const [fIdx, card] of this.spellFrameCardEls) {
+      card.classList.toggle('is-playing', fIdx === idx);
+    }
+  }
+
+  private rebuildSpellFrameStrip(def: SpellVfxDef): void {
+    if (!this.spellStripEl) return;
+    this.spellStripEl.innerHTML = '';
+    this.spellFrameCardEls.clear();
+
+    const img = this.spellImages.get(def.id);
+    if (!img) return;
+
+    for (let i = 0; i < def.frameCount; i++) {
+      const card = document.createElement('div');
+      card.className = 'st-frame-card is-active';
+
+      const head = document.createElement('div');
+      head.className = 'st-fc-head';
+      const idLbl = document.createElement('span');
+      idLbl.className = 'st-fc-id';
+      idLbl.textContent = `f${i}`;
+      head.appendChild(idLbl);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'st-thumb-btn st-spell-thumb';
+      btn.dataset.noPaperBg = '1';
+      btn.title = `Jump to frame f${i}`;
+      const c = document.createElement('canvas');
+      c.width = 96;
+      c.height = 96;
+      c.className = 'st-thumb-canvas';
+      c.dataset.noPaperBg = '1';
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(
+          img,
+          i * def.cellWidth,
+          0,
+          def.cellWidth,
+          def.cellHeight,
+          0,
+          0,
+          96,
+          96,
+        );
+      }
+      btn.appendChild(c);
+      btn.addEventListener('click', () => {
+        this.spellPlaying = false;
+        this.spellPlayPos = i;
+        this.refreshSpellInspector();
+      });
+
+      card.append(head, btn);
+      this.spellStripEl.appendChild(card);
+      this.spellFrameCardEls.set(i, card);
+    }
+  }
+
+  private renderSpell2DPreview(def: SpellVfxDef, img: HTMLImageElement): void {
+    const ctx = this.spellPreviewCtx;
+    const canvas = this.spellPreviewCanvas;
+    if (!ctx || !canvas) return;
+    const idx = Math.min(this.spellPlayPos, Math.max(0, def.frameCount - 1));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(
+      img,
+      idx * def.cellWidth,
+      0,
+      def.cellWidth,
+      def.cellHeight,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+    this.syncSpellTransport(def);
+  }
+
+  private updateSpellMode(dt: number): void {
+    this.spellVfxMgr?.stepVisualEffects(dt);
+
+    const def = this.getActiveSpellDef();
+    const sImg = def ? this.spellImages.get(def.id) : undefined;
+    if (def && sImg) {
+      if (this.spellPlaying && def.frameCount > 1) {
+        const fps = Math.max(1, this.getSpellEffectiveFps(def));
+        const stepSec = 1 / fps;
+        this.spellPlayAcc += dt;
+        while (this.spellPlayAcc >= stepSec) {
+          this.spellPlayAcc -= stepSec;
+          this.spellPlayPos = (this.spellPlayPos + 1) % def.frameCount;
+        }
+      }
+      this.renderSpell2DPreview(def, sImg);
+    }
+
+    // Animate Wizard caster rig on the right facing left
+    const wizSheet = this.manifest?.sheets.find((s) => s.id === 'wizard_staff');
+    const wizImg = wizSheet ? this.sheetImages.get(wizSheet.id) : undefined;
+    if (wizSheet && wizImg && this.primaryRig) {
+      let clip = wizSheet.clips.find((c) => c.id === 'idle') ?? wizSheet.clips[0];
+      let frameIdx = Math.floor((performance.now() / 1000) * Math.max(1, clip.defaultFps));
+      if (this.oneShot) {
+        const castClip = wizSheet.clips.find((c) => c.id === 'cast') ?? clip;
+        const frames =
+          castClip.recommendedFrames.length > 0 ? castClip.recommendedFrames : castClip.allFrames;
+        const stepSec = 1 / Math.max(1, castClip.defaultFps);
+        this.oneShot.acc += dt;
+        while (this.oneShot && this.oneShot.acc >= stepSec) {
+          this.oneShot.acc -= stepSec;
+          if (this.oneShot.activeIdx < frames.length - 1) {
+            this.oneShot.activeIdx += 1;
+          } else {
+            this.oneShot = null;
+          }
+        }
+        if (this.oneShot) {
+          clip = castClip;
+          frameIdx = this.oneShot.activeIdx;
+        }
+      }
+      const frames = clip.recommendedFrames.length > 0 ? clip.recommendedFrames : clip.allFrames;
+      const col = frames[frameIdx % Math.max(1, frames.length)] ?? 0;
+      this.drawToRig3D(this.primaryRig, wizImg, clip.row, col, true, { dx: 0, dy: 0 });
+    }
+  }
+
+  private async copySpellMapJson(): Promise<void> {
+    if (!this.spellManifest) return;
+    await this.copyTextWithFallback(
+      'Level 1 Spell VFX Manifest JSON',
+      'Copied L1 Spell VFX Map JSON to clipboard!',
+      JSON.stringify(this.spellManifest, null, 2),
+    );
   }
 }

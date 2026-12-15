@@ -886,8 +886,8 @@ export function getHeroSpellSource(hero: HeroCharacter, spellId: string): string
     return `${hero.secondaryClassId.charAt(0).toUpperCase() + hero.secondaryClassId.slice(1)} Multiclass Spell`;
   }
   if (
-    (hero.subclassName === 'Eldritch Knight' && ['fire_bolt', 'shield', 'magic_missile', 'misty_step', 'haste'].includes(spellId)) ||
-    (hero.subclassName === 'Arcane Trickster' && ['minor_illusion', 'shield', 'misty_step', 'greater_invisibility'].includes(spellId))
+    (hero.subclassName === 'Eldritch Knight' && (CLASS_SPELL_LISTS.wizard ?? []).includes(spellId)) ||
+    (hero.subclassName === 'Arcane Trickster' && (CLASS_SPELL_LISTS.wizard ?? []).includes(spellId))
   ) {
     return `${hero.subclassName} Subclass Spell`;
   }

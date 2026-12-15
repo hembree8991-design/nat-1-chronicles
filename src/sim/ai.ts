@@ -17,6 +17,7 @@ import type {
   DamageType,
   ResourceStance,
   RngLike,
+  StatusKind,
   Summon,
   Unit,
   Vec2,
@@ -606,6 +607,63 @@ function scoreAbilityCandidate(
         weight: bestWeight * noise,
       };
     }
+
+    const expectedStatus: StatusKind | null =
+      ab.effect === 'shield_of_faith'
+        ? 'shielded'
+        : ab.effect === 'sanctuary_ward' || ab.effect === 'feather_fall'
+          ? 'dodging'
+          : ab.effect === 'heroism'
+            ? 'leadership'
+            : ab.effect === 'greater_invisibility'
+              ? 'invisible'
+              : ab.effect === 'jump_buff'
+                ? 'hasted'
+                : ab.effect === 'longstrider_buff'
+                  ? 'disengaged'
+                  : ab.effect === 'bless_single'
+                    ? 'blessed'
+                    : null;
+    const candidates = expectedStatus
+      ? alliesConscious.filter((a) => !hasStatus(a, expectedStatus))
+      : alliesConscious;
+    if (candidates.length === 0) return null;
+
+    let bestTarget: Unit | null = null;
+    let bestWeight = -1;
+    const isWard = ab.tags.includes('defensive');
+    for (const ally of candidates) {
+      let w = ab.baseWeight * getTraitTagMultiplier(unit, ab) * getResourceScaleMultiplier(unit, ab, false);
+      const hpFrac = clamp(ally.hp / Math.max(1, ally.maxHp), 0, 1);
+      if (isWard) {
+        w *= 1 + (1 - hpFrac) * 1.4;
+        if (ally.archetype === 'frontliner' || ally.archetype === 'bruiser') w *= 1.25;
+      } else if (ally.id !== unit.id) {
+        w *= 1.1;
+      }
+      const d = edgeDistance(unit, ally);
+      w *= d <= ab.rangeFt ? 1.0 : 0.6;
+      if (ab.slotLevel > 0 && !shouldIgnoreSlotConservation(unit)) {
+        w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+      }
+      if (ab.concentration && unit.concentration) {
+        w *= trait.concDropPenalty ?? 0.3;
+      }
+      if (w > bestWeight) {
+        bestWeight = w;
+        bestTarget = ally;
+      }
+    }
+    if (!bestTarget || bestWeight <= 0) return null;
+    const noise = noiseFor(unit, rng);
+    return {
+      abilityId: ab.id,
+      abilityName: ab.name,
+      economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+      targetId: bestTarget.id,
+      targetName: bestTarget.name,
+      weight: bestWeight * noise,
+    };
   }
 
   if (ab.targeting === 'multi-ally') {
@@ -680,11 +738,28 @@ function scoreAbilityCandidate(
         weight: w * noise,
       };
     }
+    // Avoid redundant recasting of active self-buffs
+    if ((ab.effect === 'mage_armor' || ab.effect === 'shield_spell') && hasStatus(unit, 'shielded')) {
+      return null;
+    }
+    if (ab.effect === 'false_life' && (unit.tempHp ?? 0) >= 6) return null;
+    if (ab.effect === 'silent_image' && (hasStatus(unit, 'invisible') || hasStatus(unit, 'dodging'))) {
+      return null;
+    }
+    if (ab.effect === 'zephyr_strike' && hasStatus(unit, 'disengaged') && hasStatus(unit, 'hasted')) {
+      return null;
+    }
+    if (ab.effect === 'shield_buff' && hasStatus(unit, 'shielded') && hasStatus(unit, 'dodging')) {
+      return null;
+    }
     // Generic resourced self actions (Rage, Wild Shape, Shield, etc.)
-    const w =
+    let w =
       ab.baseWeight *
       getTraitTagMultiplier(unit, ab) *
       getResourceScaleMultiplier(unit, ab, false);
+    if (ab.concentration && unit.concentration) {
+      w *= trait.concDropPenalty ?? 0.3;
+    }
     if (w <= 0) return null;
     return {
       abilityId: ab.id,

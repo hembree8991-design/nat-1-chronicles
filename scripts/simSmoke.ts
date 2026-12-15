@@ -25,6 +25,7 @@ import {
   rollStsGearDrop,
   STS_INITIAL_RARE_OFFSET,
 } from '../src/data/items.ts';
+import { CLASS_SPELL_LISTS, SPELLS } from '../src/data/spells.ts';
 import { previewActionOdds } from '../src/sim/ai.ts';
 import { BattleStatsTracker } from '../src/sim/battleStats.ts';
 import {
@@ -2330,6 +2331,190 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
         console.log(
           'Milestone 11.1 PASSED! (Longbow Ranger Backline Standoff, Arbalest Bolt Range, Dual Hand Crossbow Mid-Range Envelope, Melee-Switched Ranger Advance, Offhand twoHanded Regression)',
+        );
+
+        // === Milestone 11.4: Wizard Sprite Sheets Equip Visuals & All 32 Level 1 Spells ===
+        const UPLOADED_L1_SPELLS = [
+          'chromatic_orb',
+          'witch_bolt',
+          'ray_of_sickness',
+          'hellish_rebuke',
+          'inflict_wounds',
+          'burning_hands',
+          'thunderous_smite',
+          'hex',
+          'entangle',
+          'hail_of_thorns',
+          'thunderwave',
+          'arms_of_hadar',
+          'feather_fall',
+          'jump',
+          'longstrider',
+          'sanctuary',
+          'faerie_fire',
+          'shield_of_faith',
+          'mage_armor',
+          'false_life',
+          'goodberry',
+          'hunters_mark',
+          'zephyr_strike',
+          'heroism',
+          'fog_cloud',
+          'grease',
+          'sleep',
+          'silent_image',
+          'command',
+          'bane',
+          'hideous_laughter',
+          'charm_person',
+        ] as const;
+
+        for (const sid of UPLOADED_L1_SPELLS) {
+          const sp = SPELLS[sid];
+          if (!sp) {
+            throw new Error(`Missing Level 1 spell in SPELLS: ${sid}`);
+          }
+          if (sp.slotLevel !== 1) {
+            throw new Error(`Expected ${sid} to have slotLevel=1, got ${sp.slotLevel}`);
+          }
+          const assignedClasses = Object.entries(CLASS_SPELL_LISTS)
+            .filter(([, ids]) => ids.includes(sid))
+            .map(([cid]) => cid);
+          if (assignedClasses.length === 0) {
+            throw new Error(`Level 1 spell ${sid} is not assigned in any CLASS_SPELL_LISTS`);
+          }
+        }
+
+        const m114Rng = new SeededRng(11401);
+        const wiz114 = generateHero(m114Rng, { level: 5, classId: 'wizard', idPrefix: 'm114_wiz' });
+        if (getHeroVisualEquipState(wiz114).weaponVisual !== 'default') {
+          throw new Error(
+            `Expected default Wizard weaponVisual='default' (wizard_staff), got ${getHeroVisualEquipState(wiz114).weaponVisual}`,
+          );
+        }
+        wiz114.equipment.weapon = ITEMS_BY_ID.duelist_twin_hand_crossbow;
+        if (getHeroVisualEquipState(wiz114).weaponVisual !== 'crossbow') {
+          throw new Error(
+            `Expected swapped Wizard crossbow weaponVisual='crossbow' (wizard_crossbow), got ${getHeroVisualEquipState(wiz114).weaponVisual}`,
+          );
+        }
+
+        const ekHero = generateHero(m114Rng, { level: 5, classId: 'fighter', idPrefix: 'm114_ek' });
+        ekHero.subclassName = 'Eldritch Knight';
+        const atHero = generateHero(m114Rng, { level: 5, classId: 'rogue', idPrefix: 'm114_at' });
+        atHero.subclassName = 'Arcane Trickster';
+        for (const wizSpell of ['burning_hands', 'grease', 'sleep', 'mage_armor', 'fog_cloud']) {
+          if (!getHeroSpellSource(wiz114, wizSpell)) {
+            throw new Error(`Expected getHeroSpellSource(wizard, ${wizSpell}) to be truthy`);
+          }
+          if (!getHeroSpellSource(ekHero, wizSpell)) {
+            throw new Error(`Expected getHeroSpellSource(Eldritch Knight, ${wizSpell}) to be truthy`);
+          }
+          if (!getHeroSpellSource(atHero, wizSpell)) {
+            throw new Error(`Expected getHeroSpellSource(Arcane Trickster, ${wizSpell}) to be truthy`);
+          }
+        }
+
+        const makeL1Caster = (
+          classId: 'wizard' | 'cleric' | 'bard' | 'ranger',
+          spellIds: string[],
+          seedOffset: number,
+        ) => {
+          const h = generateHero(new SeededRng(11410 + seedOffset), {
+            level: 5,
+            classId,
+            idPrefix: `m114_${classId}_${seedOffset}`,
+          });
+          h.preparedSpellIds = [...spellIds];
+          setHeroResourceScale(h, 10);
+          return h;
+        };
+
+        const combatBatches: Array<{
+          classId: 'wizard' | 'cleric' | 'bard' | 'ranger';
+          spells: string[];
+        }> = [
+          {
+            classId: 'wizard',
+            spells: ['burning_hands', 'grease', 'fog_cloud', 'sleep', 'arms_of_hadar'],
+          },
+          {
+            classId: 'cleric',
+            spells: ['inflict_wounds', 'command', 'bane', 'shield_of_faith', 'sanctuary'],
+          },
+          {
+            classId: 'wizard',
+            spells: ['witch_bolt', 'ray_of_sickness', 'hideous_laughter', 'charm_person', 'mage_armor', 'false_life'],
+          },
+          {
+            classId: 'bard',
+            spells: ['heroism', 'silent_image', 'feather_fall', 'longstrider'],
+          },
+          {
+            classId: 'ranger',
+            spells: ['goodberry', 'hail_of_thorns', 'zephyr_strike', 'jump', 'thunderous_smite', 'hellish_rebuke'],
+          },
+        ];
+
+        let totalL1CastEvents = 0;
+        let sawZoneOrCondition = false;
+
+        for (let bIdx = 0; bIdx < combatBatches.length; bIdx++) {
+          const batch = combatBatches[bIdx];
+          const caster = makeL1Caster(batch.classId, batch.spells, bIdx);
+          const ally = makeL1Caster('cleric', ['heroism', 'goodberry', 'sanctuary'], 100 + bIdx);
+          const casterUnit = heroToCombatUnit(caster, { x: 14, y: -3 }, bIdx * 2);
+          const allyUnit = heroToCombatUnit(ally, { x: 18, y: 3 }, bIdx * 2 + 1);
+          const batchEng = new CombatEngine('wave1', 11450 + bIdx, [casterUnit, allyUnit], 'normal');
+          const oddsCheck = previewActionOdds(casterUnit, batchEng.units, batchEng.summons);
+          if (oddsCheck.action.some((o) => !Number.isFinite(o.pct))) {
+            throw new Error(`Non-finite AI action odds for batch ${bIdx}: ${JSON.stringify(oddsCheck)}`);
+          }
+
+          batchEng.startCombat();
+          batchEng.drainEvents();
+          for (let t = 0; t < 200; t++) {
+            batchEng.step(0.1);
+            const evs = batchEng.drainEvents();
+            for (const ev of evs) {
+              if (ev.type === 'SPELL_CAST' && batch.spells.includes(ev.abilityId)) {
+                totalL1CastEvents += 1;
+              }
+            }
+            if (batchEng.zones.some((z) => z.kind === 'grease' || z.kind === 'fog')) {
+              sawZoneOrCondition = true;
+            }
+          }
+
+          for (const u of batchEng.units) {
+            if (
+              !Number.isFinite(u.hp) ||
+              !Number.isFinite(u.tempHp ?? 0) ||
+              !Number.isFinite(u.pos.x) ||
+              !Number.isFinite(u.pos.y) ||
+              u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+              u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+              u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+              u.pos.y > ARENA_BOUNDS.maxY + 0.01
+            ) {
+              throw new Error(
+                `Milestone 11.4 invalid unit state in batch ${bIdx}: ${u.name} hp=${u.hp} pos=(${u.pos.x}, ${u.pos.y})`,
+              );
+            }
+          }
+        }
+
+        if (totalL1CastEvents < 3) {
+          throw new Error(
+            `Expected >= 3 new Level 1 SPELL_CAST events across combat batches, got ${totalL1CastEvents}`,
+          );
+        }
+        if (!sawZoneOrCondition) {
+          throw new Error('Expected at least one grease or fog persistent zone in Milestone 11.4 zone batch');
+        }
+
+        console.log(
+          `Milestone 11.4 PASSED! (All 32 L1 Spells Defined & Assigned, Wizard Staff/Crossbow Visuals, Subclass Spell Lookup, ${totalL1CastEvents} L1 Spell Casts & Grease/Fog Zones)`,
         );
       }
     }

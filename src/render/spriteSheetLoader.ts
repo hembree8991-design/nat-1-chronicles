@@ -87,6 +87,7 @@ export const HERO_SHEET_VISUAL_KINDS = new Set<VisualKind>([
   'ranger',
   'rogue',
   'sorcerer',
+  'wizard',
 ]);
 
 export const HERO_CLASS_SHEET_MAP: Record<string, ClassDefaultSheets> = {
@@ -101,6 +102,7 @@ export const HERO_CLASS_SHEET_MAP: Record<string, ClassDefaultSheets> = {
   ranger: { default: 'ranger_ranged', melee: 'ranger_melee', ranged: 'ranger_ranged' },
   rogue: { default: 'rogue_melee', melee: 'rogue_melee', ranged: 'rogue_ranged' },
   sorcerer: { default: 'sorcerer_staff', melee: 'sorcerer_sword', ranged: 'sorcerer_staff' },
+  wizard: { default: 'wizard_staff', melee: 'wizard_staff', ranged: 'wizard_crossbow' },
 };
 
 let manifestPromise: Promise<SpriteSheetManifest> | null = null;
@@ -155,6 +157,12 @@ export function resolveHeroSheetId(
         return 'sorcerer_sword';
       }
       return 'sorcerer_staff';
+    }
+    case 'wizard': {
+      if (weaponVisual === 'crossbow' || weaponVisual === 'bow') {
+        return 'wizard_crossbow';
+      }
+      return 'wizard_staff';
     }
     case 'bard':
     case 'cleric':

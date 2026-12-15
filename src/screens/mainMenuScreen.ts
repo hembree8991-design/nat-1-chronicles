@@ -168,8 +168,8 @@ export class MainMenuScreen implements Screen {
       },
       {
         id: 'sprite_tester',
-        label: 'Sprite Sheet Tester (All Classes)',
-        tooltip: 'Preview all sliced hero class sprite sheets & weapon variants, trim frames, tune FPS & test walking live in the 3D arena.',
+        label: 'Sprite & Spell VFX Tester',
+        tooltip: 'Preview all sliced hero class sprite sheets (including Wizard) and all 32 Level 1 spell animations live in 2D and the 3D arena.',
         onSelect: () => this.router.goTo('SPRITE_TESTER'),
       },
       {

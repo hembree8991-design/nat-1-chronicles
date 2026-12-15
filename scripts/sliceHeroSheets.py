@@ -955,6 +955,396 @@ def slice_sheet(spec: dict) -> dict:
     }
 
 
+def build_wizard_clips(variant_label: str, is_crossbow: bool) -> list[dict]:
+    atk_label = "Crossbow" if is_crossbow else "Staff Swing"
+    atk_presets = (
+        [
+            {"id": "recommended", "label": "Aim & Shoot (0..3)", "frames": [0, 1, 2, 3], "fps": 9},
+            {"id": "reload", "label": "Fire & Reset (4..7)", "frames": [4, 5, 6, 7], "fps": 9},
+            {"id": "all", "label": "Full 8-Frame Volley", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 9},
+        ]
+        if is_crossbow
+        else [
+            {"id": "recommended", "label": "High Swing (0..3)", "frames": [0, 1, 2, 3], "fps": 9},
+            {"id": "sweep", "label": "Low Sweep (4..7)", "frames": [4, 5, 6, 7], "fps": 9},
+            {"id": "all", "label": "Full 8-Frame Combo", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 9},
+        ]
+    )
+    return [
+        {
+            "id": "idle",
+            "label": "Idle",
+            "row": 0,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 5,
+            "loop": "loop",
+            "note": f"4-frame {variant_label} ready stance.",
+            "presets": [{"id": "all", "label": "4-Frame Idle", "frames": [0, 1, 2, 3], "fps": 5}],
+        },
+        {
+            "id": "walk",
+            "label": "Walk",
+            "row": 1,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 8,
+            "loop": "loop",
+            "note": f"4-frame {variant_label} stride cycle.",
+            "presets": [{"id": "all", "label": "4-Frame Stride", "frames": [0, 1, 2, 3], "fps": 8}],
+        },
+        {
+            "id": "cast",
+            "label": "Cast / Evocation",
+            "row": 4,
+            "allFrames": [0, 1, 2, 3, 4, 5, 6, 7],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 8,
+            "loop": "once",
+            "note": "Row 4 combines Evocation Blast (0..3) and Arcane Wave Push (4..7).",
+            "presets": [
+                {"id": "recommended", "label": "Evocation Blast (0..3)", "frames": [0, 1, 2, 3], "fps": 8},
+                {"id": "wave", "label": "Arcane Wave (4..7)", "frames": [4, 5, 6, 7], "fps": 8},
+                {"id": "all", "label": "Full Combo (0..7)", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 8},
+            ],
+        },
+        {
+            "id": "attack",
+            "label": f"Attack ({atk_label})",
+            "row": 6,
+            "allFrames": [0, 1, 2, 3, 4, 5, 6, 7],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 9,
+            "loop": "once",
+            "note": f"8-frame {atk_label} attack variants assembled from Wizard rows 2 and 3.",
+            "presets": atk_presets,
+        },
+        {
+            "id": "hurt",
+            "label": "Hurt / Stagger",
+            "row": 7,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 9,
+            "loop": "once",
+            "note": "4-frame hit stagger and recovery.",
+            "presets": [{"id": "all", "label": "4-Frame Hurt", "frames": [0, 1, 2, 3], "fps": 9}],
+        },
+        {
+            "id": "death",
+            "label": "Death / Downed",
+            "row": 8,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 6,
+            "loop": "once",
+            "note": "4-frame collapse onto the battlefield.",
+            "presets": [{"id": "all", "label": "4-Frame Collapse", "frames": [0, 1, 2, 3], "fps": 6}],
+        },
+        {
+            "id": "jump",
+            "label": "Arcane Shield (Jump)",
+            "row": 3,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 7,
+            "loop": "once",
+            "note": "Arcane hex barrier cast protecting the wizard.",
+            "presets": [{"id": "all", "label": "Arcane Shield (0..3)", "frames": [0, 1, 2, 3], "fps": 7}],
+        },
+        {
+            "id": "spellbook",
+            "label": "Spellbook Cast",
+            "row": 5,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 7,
+            "loop": "once",
+            "note": "Row 5 cols [0..3]: Opens arcane grimoire to channel spells.",
+            "presets": [{"id": "all", "label": "Spellbook (0..3)", "frames": [0, 1, 2, 3], "fps": 7}],
+        },
+        {
+            "id": "divination",
+            "label": "Divination Eye",
+            "row": 5,
+            "allFrames": [4, 5, 6, 7],
+            "recommendedFrames": [4, 5, 6, 7],
+            "defaultFps": 7,
+            "loop": "once",
+            "note": "Row 5 cols [4..7]: Summons third-eye divination sigil.",
+            "presets": [{"id": "all", "label": "Divination (4..7)", "frames": [4, 5, 6, 7], "fps": 7}],
+        },
+        {
+            "id": "arcane_idle",
+            "label": "Arcane Idle",
+            "row": 2,
+            "allFrames": [0, 1, 2, 3, 4, 5, 6, 7],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 5,
+            "loop": "loop",
+            "note": "Row 2 holds unarmed Arcane Ready (0..3) and Arcane Gesture (4..7).",
+            "presets": [
+                {"id": "recommended", "label": "Arcane Ready (0..3)", "frames": [0, 1, 2, 3], "fps": 5},
+                {"id": "all", "label": "All 8 Poses", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 5},
+            ],
+        },
+    ]
+
+
+def is_bg_white(r: int, g: int, b: int) -> bool:
+    mn = min(r, g, b)
+    mx = max(r, g, b)
+    return mn >= 232 and (mx - mn) <= 18
+
+
+def remove_white_background(crop_rgb: Image.Image, punch_interior: bool = True) -> Image.Image:
+    cw, ch = crop_rgb.size
+    pw, ph = cw + 8, ch + 8
+    padded = Image.new("RGB", (pw, ph), (255, 255, 255))
+    padded.paste(crop_rgb, (4, 4))
+    px = padded.load()
+
+    bg = bytearray(pw * ph)
+    q: deque[tuple[int, int]] = deque()
+    for x in range(pw):
+        for y in (0, ph - 1):
+            idx = y * pw + x
+            if not bg[idx] and is_bg_white(*px[x, y]):
+                bg[idx] = 1
+                q.append((x, y))
+    for y in range(ph):
+        for x in (0, pw - 1):
+            idx = y * pw + x
+            if not bg[idx] and is_bg_white(*px[x, y]):
+                bg[idx] = 1
+                q.append((x, y))
+
+    while q:
+        cx, cy = q.popleft()
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 0 <= nx < pw and 0 <= ny < ph:
+                nidx = ny * pw + nx
+                if not bg[nidx] and is_bg_white(*px[nx, ny]):
+                    bg[nidx] = 1
+                    q.append((nx, ny))
+
+    if punch_interior:
+        vis = bytearray(pw * ph)
+        for y in range(ph):
+            for x in range(pw):
+                idx = y * pw + x
+                if bg[idx] or vis[idx]:
+                    continue
+                r, g, b = px[x, y]
+                if min(r, g, b) >= 242 and (max(r, g, b) - min(r, g, b)) <= 10:
+                    cq: deque[tuple[int, int]] = deque([(x, y)])
+                    vis[idx] = 1
+                    comp: list[int] = []
+                    while cq:
+                        cx, cy = cq.popleft()
+                        comp.append(cy * pw + cx)
+                        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                            if 0 <= nx < pw and 0 <= ny < ph:
+                                nidx = ny * pw + nx
+                                if not bg[nidx] and not vis[nidx]:
+                                    nr, ng, nb = px[nx, ny]
+                                    if min(nr, ng, nb) >= 242 and (max(nr, ng, nb) - min(nr, ng, nb)) <= 10:
+                                        vis[nidx] = 1
+                                        cq.append((nx, ny))
+                    if len(comp) >= 12:
+                        for cidx in comp:
+                            bg[cidx] = 1
+
+    out = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    opx = out.load()
+    for y in range(ph):
+        ro = y * pw
+        for x in range(pw):
+            if not bg[ro + x]:
+                r, g, b = px[x, y]
+                opx[x, y] = (r, g, b, 255)
+
+    # 1-pass white-fringe cleanup on opaque pixels adjacent to transparent background
+    for y in range(1, ph - 1):
+        ro = y * pw
+        for x in range(1, pw - 1):
+            if bg[ro + x]:
+                continue
+            adj_bg = (
+                bg[ro + x - 1]
+                or bg[ro + x + 1]
+                or bg[(y - 1) * pw + x]
+                or bg[(y + 1) * pw + x]
+            )
+            if not adj_bg:
+                continue
+            r, g, b = px[x, y]
+            if min(r, g, b) >= 205 and (max(r, g, b) - min(r, g, b)) <= 20:
+                lum = (r + g + b) / 3.0
+                alpha_f = max(0.0, min(1.0, (242.0 - lum) / 40.0))
+                if alpha_f <= 0.08:
+                    opx[x, y] = (0, 0, 0, 0)
+                else:
+                    nr = max(0, min(255, round((r - 255.0 * (1.0 - alpha_f)) / alpha_f)))
+                    ng = max(0, min(255, round((g - 255.0 * (1.0 - alpha_f)) / alpha_f)))
+                    nb = max(0, min(255, round((b - 255.0 * (1.0 - alpha_f)) / alpha_f)))
+                    opx[x, y] = (nr, ng, nb, round(alpha_f * 255))
+
+    unpadded = out.crop((4, 4, pw - 4, ph - 4))
+    bb = unpadded.getbbox()
+    return unpadded.crop(bb) if bb else unpadded
+
+
+def extract_4x6_cells(
+    src_path: Path,
+    skip_interior_cells: set[tuple[int, int]] | None = None,
+) -> tuple[list[list[Image.Image]], int]:
+    skip_set = skip_interior_cells or set()
+    img = Image.open(src_path).convert("RGB")
+    w, h = img.size
+    px = img.load()
+
+    row_cnt = [0] * h
+    for y in range(h):
+        c = 0
+        for x in range(0, w, 2):
+            r, g, b = px[x, y]
+            if min(r, g, b) < 235 or (max(r, g, b) - min(r, g, b)) > 16:
+                c += 1
+        row_cnt[y] = c
+    rows = split_bands(row_cnt, min_len=30, max_single=420)
+    assert len(rows) == 6, f"{src_path.name}: expected 6 rows, detected {len(rows)}: {rows}"
+
+    raw_grid: list[list[Image.Image]] = []
+    for ri, (ry0, ry1) in enumerate(rows):
+        col_cnt = [0] * w
+        for x in range(w):
+            c = 0
+            for y in range(ry0, ry1 + 1, 2):
+                r, g, b = px[x, y]
+                if min(r, g, b) < 235 or (max(r, g, b) - min(r, g, b)) > 16:
+                    c += 1
+            col_cnt[x] = c
+        cols = split_bands(col_cnt, min_len=25, max_single=540)
+        assert len(cols) == 4, f"{src_path.name} row {ri}: expected 4 cols, detected {len(cols)}: {cols}"
+
+        row_cells: list[Image.Image] = []
+        for ci, (x0, x1) in enumerate(cols):
+            crop = img.crop((max(0, x0 - 4), max(0, ry0 - 4), min(w, x1 + 5), min(h, ry1 + 5)))
+            cleaned = remove_white_background(crop, punch_interior=((ri, ci) not in skip_set))
+            row_cells.append(cleaned)
+        raw_grid.append(row_cells)
+
+    raw_idle_heights = sorted(c.size[1] for c in raw_grid[0])
+    raw_idle_h = raw_idle_heights[len(raw_idle_heights) // 2]
+    scale = REF_STANDING_HEIGHT / float(raw_idle_h)
+
+    scaled_grid: list[list[Image.Image]] = []
+    for row_cells in raw_grid:
+        s_row: list[Image.Image] = []
+        for cell in row_cells:
+            sw = max(1, round(cell.size[0] * scale))
+            sh = max(1, round(cell.size[1] * scale))
+            s_row.append(cell.resize((sw, sh), Image.Resampling.LANCZOS))
+        scaled_grid.append(s_row)
+
+    return scaled_grid, raw_idle_h
+
+
+def slice_wizard_variant(
+    spec: dict,
+    cast_grid: list[list[Image.Image]],
+) -> dict:
+    src_path = ROOT / spec["source"]
+    assert src_path.exists(), f"Missing Wizard source file: {src_path}"
+    wep_grid, raw_idle_h = extract_4x6_cells(src_path)
+
+    row_sources: list[list[Image.Image | None]] = [
+        [*wep_grid[0], None, None, None, None],               # Row 0: Idle (4f)
+        [*wep_grid[1], None, None, None, None],               # Row 1: Walk (4f)
+        [*cast_grid[0], *cast_grid[2]],                       # Row 2: Arcane Idle / Gesture (8f)
+        [*cast_grid[5], None, None, None, None],              # Row 3: Arcane Shield / Jump (4f)
+        [*cast_grid[1], *cast_grid[2]],                       # Row 4: Evocation Cast / Push (8f)
+        [*cast_grid[3], *cast_grid[4]],                       # Row 5: Spellbook & Divination (8f)
+        [*wep_grid[2], *wep_grid[3]],                         # Row 6: Weapon Attack Variants (8f)
+        [*wep_grid[4], None, None, None, None],               # Row 7: Hurt (4f)
+        [*wep_grid[5], None, None, None, None],               # Row 8: Death (4f)
+    ]
+
+    atlas = Image.new("RGBA", (CELL_W * COLS, CELL_H * ROWS), (0, 0, 0, 0))
+    frame_metrics: list[list[dict]] = []
+
+    for ri in range(ROWS):
+        row_metrics: list[dict] = []
+        for ci in range(COLS):
+            crop = row_sources[ri][ci]
+            if crop is None:
+                row_metrics.append({"width": 0, "height": 0, "feetSpan": 0})
+                continue
+
+            cw, ch = crop.size
+            assert cw <= CELL_W, f"{spec['id']} r{ri} c{ci}: width {cw} > {CELL_W}"
+            assert ch <= CELL_H, f"{spec['id']} r{ri} c{ci}: height {ch} > {CELL_H}"
+
+            feet_x, feet_span = measure_feet_span(crop)
+            local_dx = max(0, min(CELL_W - cw, round(ANCHOR_X - feet_x)))
+            y_bot = min(CELL_H - 2, ANCHOR_Y + 12) if (ri == 3 and ci == 2) else ANCHOR_Y
+            local_dy = max(0, min(CELL_H - ch, y_bot - ch))
+
+            dest_x = ci * CELL_W + local_dx
+            dest_y = ri * CELL_H + local_dy
+            atlas.paste(crop, (dest_x, dest_y), crop)
+            row_metrics.append({"width": cw, "height": ch, "feetSpan": feet_span})
+        frame_metrics.append(row_metrics)
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    atlas_filename = f"{spec['id']}.webp"
+    portrait_filename = f"{spec['id']}_portrait.png"
+    atlas_out = OUT_DIR / atlas_filename
+    atlas.save(atlas_out, format="WEBP", quality=94, method=4)
+
+    cell0 = atlas.crop((0, 0, CELL_W, CELL_H))
+    bb0 = cell0.getbbox()
+    assert bb0 is not None
+    head_top = max(0, bb0[1] - 4)
+    char_h = bb0[3] - bb0[1]
+    crop_h = max(96, int(round(char_h * 0.58)))
+    crop_w = crop_h
+    px0 = max(0, min(CELL_W - crop_w, ANCHOR_X - crop_w // 2))
+    py0 = max(0, min(CELL_H - crop_h, head_top))
+    portrait = cell0.crop((px0, py0, px0 + crop_w, py0 + crop_h)).resize(
+        (128, 128), Image.Resampling.LANCZOS
+    )
+    portrait_out = OUT_DIR / portrait_filename
+    portrait.save(portrait_out, format="PNG", optimize=True)
+
+    idle_heights = [m["height"] for m in frame_metrics[0] if m["height"] > 0]
+    med_idle_h = sorted(idle_heights)[len(idle_heights) // 2]
+    display_scale = round(REF_STANDING_HEIGHT / float(med_idle_h), 3)
+    clips = build_wizard_clips(spec["variantLabel"], spec["variant"] == "ranged")
+
+    size_kb = atlas_out.stat().st_size / 1024.0
+    print(
+        f"Sliced {spec['id']:19s} -> {atlas_filename:24s} ({size_kb:6.1f} KB) | "
+        f"medH={med_idle_h} (raw={raw_idle_h}) scale={display_scale:.3f} white-bg-removed"
+    )
+
+    return {
+        "id": spec["id"],
+        "classId": "wizard",
+        "variant": spec["variant"],
+        "variantLabel": spec["variantLabel"],
+        "label": spec["label"],
+        "sourceFile": spec["source"],
+        "imageUrl": f"./assets/sprites/heroes/{atlas_filename}",
+        "portraitUrl": f"./assets/sprites/heroes/{portrait_filename}",
+        "referenceHeight": med_idle_h,
+        "displayScale": display_scale,
+        "clips": clips,
+        "frameMetrics": frame_metrics,
+    }
+
+
 def main() -> None:
     specs = [
         # Artificer
@@ -1146,6 +1536,25 @@ def main() -> None:
         },
     ]
 
+    wizard_specs = [
+        {
+            "id": "wizard_staff",
+            "classId": "wizard",
+            "variant": "melee",
+            "variantLabel": "Staff & Grimoire",
+            "label": "Wizard (Staff & Grimoire)",
+            "source": "wizard/Gemini_Generated_Image (9).jpeg",
+        },
+        {
+            "id": "wizard_crossbow",
+            "classId": "wizard",
+            "variant": "ranged",
+            "variantLabel": "Crossbow & Grimoire",
+            "label": "Wizard (Crossbow & Grimoire)",
+            "source": "wizard/Gemini_Generated_Image (10).jpeg",
+        },
+    ]
+
     class_defaults = {
         "artificer": {"default": "artificer_hammer", "melee": "artificer_hammer", "ranged": "artificer_crossbow"},
         "barbarian": {"default": "barbarian_melee", "melee": "barbarian_melee", "ranged": "barbarian_ranged"},
@@ -1158,9 +1567,17 @@ def main() -> None:
         "ranger": {"default": "ranger_ranged", "melee": "ranger_melee", "ranged": "ranger_ranged"},
         "rogue": {"default": "rogue_melee", "melee": "rogue_melee", "ranged": "rogue_ranged"},
         "sorcerer": {"default": "sorcerer_staff", "melee": "sorcerer_sword", "ranged": "sorcerer_staff"},
+        "wizard": {"default": "wizard_staff", "melee": "wizard_staff", "ranged": "wizard_crossbow"},
     }
 
     sheets = [slice_sheet(s) for s in specs]
+
+    # Wizard 4x6 white-background sheets assembled with spellcasting sheet (11)
+    wizard_cast_path = ROOT / "wizard" / "Gemini_Generated_Image (11).jpeg"
+    cast_grid, _ = extract_4x6_cells(wizard_cast_path, skip_interior_cells={(5, 2)})
+    for ws in wizard_specs:
+        sheets.append(slice_wizard_variant(ws, cast_grid))
+
     manifest = {
         "version": 2,
         "cellWidth": CELL_W,

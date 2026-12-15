@@ -10,6 +10,7 @@ import {
   loadHeroSpriteManifest,
   preloadHeroSheetsForVisualKinds,
 } from './render/spriteSheetLoader.ts';
+import { loadSpellVfxManifest } from './render/spellVfxLoader.ts';
 import { ActMapScreen } from './screens/actMapScreen.ts';
 import { BlessingScreen } from './screens/blessingScreen.ts';
 import { CampfireScreen } from './screens/campfireScreen.ts';
@@ -128,12 +129,14 @@ function selectDifficulty(d: DifficultyId): void {
 
 applySettings(settings);
 
-// Preload hero sprite manifest & Title Courtyard heroes immediately on startup
+// Preload hero sprite manifest, spell VFX manifest & Title Courtyard heroes immediately on startup
 void loadHeroSpriteManifest();
+void loadSpellVfxManifest();
 preloadHeroSheetsForVisualKinds([
   { visualKind: 'fighter' },
   { visualKind: 'cleric' },
   { visualKind: 'rogue' },
+  { visualKind: 'wizard' },
 ]);
 
 function preloadRunHeroSheets(run: RunState): void {

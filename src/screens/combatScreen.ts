@@ -7,6 +7,7 @@ import type { IAudioManager } from '../audio/audioManager.ts';
 import { pickArenaThemeForEncounter } from '../render/dioramas/arenaDiorama.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
 import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
+import { preloadSpellVfxForIds } from '../render/spellVfxLoader.ts';
 import { VfxManager } from '../render/vfxManager.ts';
 import { BattleStatsTracker } from '../sim/battleStats.ts';
 import {
@@ -204,6 +205,11 @@ export class CombatScreen implements Screen {
           shieldEquipped: vis.shieldEquipped,
         };
       }),
+    );
+    preloadSpellVfxForIds(
+      [...enterRun.activeParty, ...enterRun.bench].flatMap((h) =>
+        h.graftedSpellId ? [...h.preparedSpellIds, h.graftedSpellId] : h.preparedSpellIds,
+      ),
     );
     const enterArenaTheme = pickArenaThemeForEncounter(
       this.currentEncounter,

@@ -473,7 +473,7 @@ export interface Zone {
   id: string;
   ownerId: string;
   team: Team;
-  kind: 'web';
+  kind: 'web' | 'grease' | 'fog';
   pos: Vec2;
   radius: number;
   expiresAt: number;

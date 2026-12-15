@@ -1,0 +1,136 @@
+export type SpellVfxPlacement =
+  | 'target_center'
+  | 'target_grounded'
+  | 'beam_span'
+  | 'aoe_grounded'
+  | 'aoe_center'
+  | 'aoe_ground_flat'
+  | 'projectile_impact';
+
+export interface SpellVfxDef {
+  id: string;
+  name: string;
+  sourceFolder: string;
+  imageUrl: string;
+  frameCount: number;
+  totalRawFrames: number;
+  cellWidth: number;
+  cellHeight: number;
+  defaultFps: number;
+  placement: SpellVfxPlacement;
+  worldScale: number;
+  groundAnchor: boolean;
+  flatOnGround: boolean;
+  tintColor: string;
+  note: string;
+}
+
+export interface SpellVfxManifest {
+  version: number;
+  cellWidth: number;
+  cellHeight: number;
+  spells: SpellVfxDef[];
+}
+
+const SPELL_VFX_MANIFEST_URL = './assets/sprites/spells/spell_vfx.json';
+
+let manifestPromise: Promise<SpellVfxManifest> | null = null;
+let loadedManifest: SpellVfxManifest | null = null;
+const spellDefsById = new Map<string, SpellVfxDef>();
+const imagePromiseCache = new Map<string, Promise<HTMLImageElement>>();
+const loadedImagesById = new Map<string, HTMLImageElement>();
+const spellLoadPromises = new Map<string, Promise<HTMLImageElement | null>>();
+
+export function loadSpellVfxManifest(): Promise<SpellVfxManifest> {
+  if (!manifestPromise) {
+    manifestPromise = fetch(SPELL_VFX_MANIFEST_URL).then(async (res) => {
+      if (!res.ok) {
+        manifestPromise = null;
+        throw new Error(`Failed to load spell VFX manifest (${res.status} ${res.statusText})`);
+      }
+      const manifest = (await res.json()) as SpellVfxManifest;
+      loadedManifest = manifest;
+      spellDefsById.clear();
+      for (const s of manifest.spells) {
+        spellDefsById.set(s.id, s);
+      }
+      return manifest;
+    });
+  }
+  return manifestPromise;
+}
+
+export function getLoadedSpellVfxManifest(): SpellVfxManifest | null {
+  return loadedManifest;
+}
+
+export function getSpellVfxDef(spellId: string): SpellVfxDef | null {
+  return spellDefsById.get(spellId) ?? null;
+}
+
+export function getLoadedSpellVfxImage(spellId: string): HTMLImageElement | null {
+  return loadedImagesById.get(spellId) ?? null;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  const cached = imagePromiseCache.get(url);
+  if (cached) return cached;
+
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      imagePromiseCache.delete(url);
+      reject(new Error(`Failed to load spell VFX image: ${url}`));
+    };
+    img.src = url;
+  });
+
+  imagePromiseCache.set(url, promise);
+  return promise;
+}
+
+export function ensureSpellVfxLoaded(spellId: string): Promise<HTMLImageElement | null> {
+  const ready = loadedImagesById.get(spellId);
+  if (ready) return Promise.resolve(ready);
+
+  const pending = spellLoadPromises.get(spellId);
+  if (pending) return pending;
+
+  const promise = loadSpellVfxManifest()
+    .then(async (manifest) => {
+      const def = spellDefsById.get(spellId) ?? manifest.spells.find((s) => s.id === spellId);
+      if (!def) return null;
+      const img = await loadImage(def.imageUrl);
+      loadedImagesById.set(spellId, img);
+      return img;
+    })
+    .catch(() => {
+      spellLoadPromises.delete(spellId);
+      return null;
+    });
+
+  spellLoadPromises.set(spellId, promise);
+  return promise;
+}
+
+export function preloadSpellVfxForIds(spellIds: Iterable<string>): void {
+  const unique = new Set<string>();
+  for (const sid of spellIds) {
+    if (sid) unique.add(sid);
+  }
+  if (unique.size === 0) return;
+
+  void loadSpellVfxManifest()
+    .then(() => {
+      for (const sid of unique) {
+        if (spellDefsById.has(sid)) {
+          void ensureSpellVfxLoaded(sid);
+        }
+      }
+    })
+    .catch(() => {
+      // Non-fatal
+    });
+}

@@ -6243,5 +6243,36 @@ body {
   user-select: text;
 }
 
+#ui .st-inspector-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 
+#ui .st-inspector-pane.hidden,
+#ui .st-topbar-grp.hidden {
+  display: none;
+}
 
+#ui .st-mode-tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+#ui .st-preview-box.st-spell-preview {
+  width: 196px;
+  height: 196px;
+}
+
+#ui .st-thumb-btn.st-spell-thumb {
+  aspect-ratio: 1 / 1;
+}
+
+#ui .st-spell-desc {
+  font-size: 12px;
+  line-height: 1.35;
+  border: 1px dashed #000000;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.55);
+}
