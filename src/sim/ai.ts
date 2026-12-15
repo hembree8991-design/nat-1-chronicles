@@ -1360,6 +1360,214 @@ function applyAllyCorridorYield(unit: Unit, baseTarget: Vec2, units: Unit[]): Ve
   return baseTarget;
 }
 
+interface RangedZoneConfig {
+  kiteDist: number;
+  idealMin: number;
+  idealMax: number;
+  zoneMinX: number;
+  zoneMaxX: number;
+  anchorPos?: Vec2;
+}
+
+function pickRangedTacticalPoint(
+  unit: Unit,
+  units: Unit[],
+  enemies: Unit[],
+  nearest: Unit,
+  nearestD: number,
+  cfg: RangedZoneConfig,
+): Vec2 {
+  const finalize = (rawTarget: Vec2): Vec2 => {
+    const yielded = applyAllyCorridorYield(unit, rawTarget, units);
+    if (unit.team === 'enemy' && unit.archetype === 'caster') {
+      return { x: Math.min(yielded.x, -4), y: yielded.y };
+    }
+    return yielded;
+  };
+
+  if ((unit.postActionHold ?? 0) > 0 && nearestD >= cfg.kiteDist - 4) {
+    return finalize({ ...unit.pos });
+  }
+
+  if (
+    unit.tacticalPoint &&
+    Math.hypot(unit.tacticalPoint.x - unit.pos.x, unit.tacticalPoint.y - unit.pos.y) <= 1.25
+  ) {
+    unit.repositionTimer = Math.min(unit.repositionTimer ?? 0, 0.35);
+  }
+
+  const minEnemyDistAt = (px: number, py: number): number => {
+    let minE = Infinity;
+    for (const e of enemies) {
+      const ed = Math.max(0, Math.hypot(px - e.pos.x, py - e.pos.y) - unit.radius - e.radius);
+      if (ed < minE) minE = ed;
+    }
+    return minE;
+  };
+
+  const tp = unit.tacticalPoint;
+  const isUrgentKite =
+    nearestD < cfg.kiteDist && (!tp || minEnemyDistAt(tp.x, tp.y) < cfg.kiteDist - 1);
+
+  const needsRefresh =
+    !tp ||
+    (unit.repositionTimer ?? 0) <= 0 ||
+    isUrgentKite ||
+    tp.x < cfg.zoneMinX ||
+    tp.x > cfg.zoneMaxX ||
+    tp.y < ARENA_BOUNDS.minY + 2 ||
+    tp.y > ARENA_BOUNDS.maxY - 2 ||
+    Math.max(0, dist(tp, nearest.pos) - unit.radius - nearest.radius) > cfg.idealMax + 6 ||
+    units.some(
+      (a) =>
+        a.id !== unit.id &&
+        a.team === unit.team &&
+        isConscious(a) &&
+        Math.hypot(a.pos.x - tp.x, a.pos.y - tp.y) < 4.5,
+    );
+
+  if (needsRefresh) {
+    const hash = unitHash(unit.id);
+    const step = unit.repositionCount ?? 0;
+    unit.repositionCount = step + 1;
+    const baseAngle = ((hash % 12) + step * 5) * ((Math.PI * 2) / 12);
+    const minY = ARENA_BOUNDS.minY + 2.5;
+    const maxY = ARENA_BOUNDS.maxY - 2.5;
+
+    const candidates: Vec2[] = [];
+    for (let k = 0; k < 12; k++) {
+      const ang = baseAngle + k * ((Math.PI * 2) / 12);
+      const r = k % 2 === 0 ? 10 : 14;
+      candidates.push({
+        x: clamp(unit.pos.x + Math.cos(ang) * r, cfg.zoneMinX, cfg.zoneMaxX),
+        y: clamp(unit.pos.y + Math.sin(ang) * r, minY, maxY),
+      });
+    }
+
+    const midX = (cfg.zoneMinX + cfg.zoneMaxX) * 0.5;
+    const deepX = unit.team === 'hero' ? cfg.zoneMaxX - 3 : cfg.zoneMinX + 3;
+    const fwdX = unit.team === 'hero' ? cfg.zoneMinX + 6 : cfg.zoneMaxX - 6;
+    const pockets: Vec2[] = [
+      { x: fwdX, y: -11 },
+      { x: fwdX, y: 11 },
+      { x: midX, y: -12 },
+      { x: midX, y: 0 },
+      { x: midX, y: 12 },
+      { x: deepX, y: -9 },
+      { x: deepX, y: 9 },
+    ];
+    for (const pk of pockets) {
+      candidates.push({
+        x: clamp(pk.x, cfg.zoneMinX, cfg.zoneMaxX),
+        y: clamp(pk.y, minY, maxY),
+      });
+    }
+
+    const allies = units.filter(
+      (a) => a.id !== unit.id && a.team === unit.team && isConscious(a),
+    );
+    let best: Vec2 = { ...unit.pos };
+    let bestScore = Infinity;
+
+    for (let k = 0; k < candidates.length; k++) {
+      const px = candidates[k].x;
+      const py = candidates[k].y;
+      let score = 0;
+
+      const minEnemyEdge = minEnemyDistAt(px, py);
+      const nearestEnemyEdge = Math.max(
+        0,
+        Math.hypot(px - nearest.pos.x, py - nearest.pos.y) - unit.radius - nearest.radius,
+      );
+
+      if (minEnemyEdge < cfg.idealMin) {
+        score += (cfg.idealMin - minEnemyEdge) * 4.2;
+      }
+      if (nearestEnemyEdge > cfg.idealMax) {
+        score += (nearestEnemyEdge - cfg.idealMax) * 1.4;
+      }
+
+      for (const a of allies) {
+        const da = Math.hypot(px - a.pos.x, py - a.pos.y);
+        if (da < 9.5) {
+          score += (9.5 - da) * 4.5;
+        }
+        if (a.tacticalPoint) {
+          const dtp = Math.hypot(px - a.tacticalPoint.x, py - a.tacticalPoint.y);
+          if (dtp < 8.0) {
+            score += (8.0 - dtp) * 3.5;
+          }
+        }
+        const isBacklineOrRanged =
+          a.archetype === 'caster' ||
+          a.archetype === 'sniper' ||
+          a.archetype === 'support' ||
+          a.weaponVisual === 'bow' ||
+          a.weaponVisual === 'crossbow';
+        if (isBacklineOrRanged) {
+          const dxAlly = Math.abs(px - a.pos.x);
+          if (dxAlly < 5.0) {
+            score += (5.0 - dxAlly) * 2.4;
+          }
+          if (a.tacticalPoint && Math.abs(px - a.tacticalPoint.x) < 5.0) {
+            score += 4.5;
+          }
+        }
+
+        const adx = a.desiredPoint.x - a.pos.x;
+        const ady = a.desiredPoint.y - a.pos.y;
+        const alen = Math.hypot(adx, ady);
+        if (alen > 2.5) {
+          const ax = adx / alen;
+          const ay = ady / alen;
+          const rx = px - a.pos.x;
+          const ry = py - a.pos.y;
+          const proj = rx * ax + ry * ay;
+          const perp = Math.abs(rx * -ay + ry * ax);
+          if (proj > 0 && proj < alen + 4 && perp < a.radius + unit.radius + 1.5) {
+            score += 12;
+          }
+        }
+      }
+
+      const wallMarginX = Math.min(px - ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX - px);
+      if (wallMarginX < 6.5) {
+        score += (6.5 - wallMarginX) * 2.4;
+      }
+      const wallMarginY = Math.min(py - ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY - py);
+      if (wallMarginY < 4.0) {
+        score += (4.0 - wallMarginY) * 1.8;
+      }
+
+      if (cfg.anchorPos) {
+        score += Math.hypot(px - cfg.anchorPos.x, py - cfg.anchorPos.y) * 0.35;
+      }
+
+      const moveDist = Math.hypot(px - unit.pos.x, py - unit.pos.y);
+      if (nearestD >= cfg.kiteDist) {
+        if (moveDist < 6.5) {
+          score += (6.5 - moveDist) * 3.8;
+        }
+        if (moveDist > 16.5) {
+          score += (moveDist - 16.5) * 1.0;
+        }
+      }
+
+      score += ((k + hash + step * 3) % 7) * 0.45;
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = { x: px, y: py };
+      }
+    }
+
+    unit.tacticalPoint = best;
+    unit.repositionTimer = isUrgentKite ? 1.15 : 2.1 + (hash % 13) * 0.1;
+  }
+
+  return finalize(unit.tacticalPoint!);
+}
+
 export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
   const enemies = getAllEnemies(unit, units);
   if (enemies.length === 0) return { ...unit.pos };
@@ -1457,70 +1665,25 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
   if (isRangedWeaponHero) {
     const maxWepRange = Math.max(...rangedWeaponActions.map((a) => a.rangeFt));
     if (maxWepRange >= 60) {
-      // Longbows, Shortbows, Light/Heavy Crossbows: mirror caster backline standoff & kiting
       const kiteDist = unit.ignoreRangedMeleeDisadv ? 16 : 22;
-      if (nearestD < kiteDist) {
-        return applyAllyCorridorYield(
-          unit,
-          {
-            x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
-            y: clamp(
-              unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
-              ARENA_BOUNDS.minY + 2,
-              ARENA_BOUNDS.maxY - 2,
-            ),
-          },
-          units,
-        );
-      }
-      if (nearestD > maxWepRange - 8) {
-        return applyAllyCorridorYield(
-          unit,
-          {
-            x: clamp(nearest.pos.x + (maxWepRange - 8), 8, ARENA_BOUNDS.maxX - 4),
-            y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-          },
-          units,
-        );
-      }
-      return applyAllyCorridorYield(
-        unit,
-        {
-          x: ARENA_BOUNDS.maxX - 4,
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        },
-        units,
-      );
+      return pickRangedTacticalPoint(unit, units, enemies, nearest, nearestD, {
+        kiteDist,
+        idealMin: kiteDist + 2,
+        idealMax: Math.min(46, maxWepRange - 8),
+        zoneMinX: 6,
+        zoneMaxX: ARENA_BOUNDS.maxX - 3.5,
+      });
     }
 
-    // Hand Crossbows / mid-range thrown (< 60 ft): stand closer while still firing safely at range
     const kiteDist = Math.min(16, Math.max(12, Math.round(maxWepRange * 0.35)));
     const idealMax = Math.max(22, maxWepRange - 6);
-    if (nearestD < kiteDist) {
-      return applyAllyCorridorYield(
-        unit,
-        {
-          x: clamp(unit.pos.x + 10, 6, ARENA_BOUNDS.maxX - 2),
-          y: clamp(
-            unit.pos.y + (unit.pos.y >= nearest.pos.y ? 7 : -7),
-            ARENA_BOUNDS.minY + 2,
-            ARENA_BOUNDS.maxY - 2,
-          ),
-        },
-        units,
-      );
-    }
-    if (nearestD > idealMax) {
-      return applyAllyCorridorYield(
-        unit,
-        {
-          x: clamp(nearest.pos.x + idealMax, 6, ARENA_BOUNDS.maxX - 3),
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        },
-        units,
-      );
-    }
-    return applyAllyCorridorYield(unit, { ...unit.pos }, units);
+    return pickRangedTacticalPoint(unit, units, enemies, nearest, nearestD, {
+      kiteDist,
+      idealMin: kiteDist + 2,
+      idealMax,
+      zoneMinX: 4,
+      zoneMaxX: ARENA_BOUNDS.maxX - 4,
+    });
   }
   if (isMeleeSwappedCasterOrRanger) {
     return computeMeleeAttackSlot(unit, nearest, units);
@@ -1585,57 +1748,41 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       return computeMeleeAttackSlot(unit, prey, units);
     }
     case 'sniper': {
-      // Enemy Archers kite inside the visible arena edge (x >= minX + 2)
-      if (nearestD < 26) {
-        const awayX = clamp(unit.pos.x - 12, ARENA_BOUNDS.minX + 2, -8);
-        const awayY = clamp(
-          unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
-          ARENA_BOUNDS.minY + 2,
-          ARENA_BOUNDS.maxY - 2,
-        );
-        return applyAllyCorridorYield(unit, { x: awayX, y: awayY }, units);
-      }
-      return applyAllyCorridorYield(
-        unit,
-        {
-          x: ARENA_BOUNDS.minX + 4,
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        },
-        units,
-      );
+      const isHero = unit.team === 'hero';
+      return pickRangedTacticalPoint(unit, units, enemies, nearest, nearestD, {
+        kiteDist: 22,
+        idealMin: 25,
+        idealMax: 46,
+        zoneMinX: isHero ? 6 : ARENA_BOUNDS.minX + 3.5,
+        zoneMaxX: isHero ? ARENA_BOUNDS.maxX - 3.5 : -10,
+      });
     }
     case 'support': {
       if (unit.team === 'hero') {
-        // Cleric holds ~14 ft behind actual melee frontliner inside visible arena
         const fighter = units.find(
           (u) =>
             u.team === 'hero' &&
             u.id !== unit.id &&
             isConscious(u) &&
-            u.archetype === 'frontliner' &&
+            (u.archetype === 'frontliner' || u.archetype === 'bruiser') &&
             u.weaponVisual !== 'bow' &&
             u.weaponVisual !== 'crossbow',
         );
-        if (fighter) {
-          return applyAllyCorridorYield(
-            unit,
-            {
-              x: clamp(fighter.pos.x + 14, 4, ARENA_BOUNDS.maxX - 3),
-              y: clamp(fighter.pos.y - 3, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-            },
-            units,
-          );
-        }
-        return applyAllyCorridorYield(
-          unit,
-          {
-            x: clamp(nearest.pos.x + 20, ARENA_BOUNDS.minX + 4, ARENA_BOUNDS.maxX - 3),
-            y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-          },
-          units,
-        );
+        const anchorPos = fighter
+          ? {
+              x: clamp(fighter.pos.x + 14, 6, ARENA_BOUNDS.maxX - 5),
+              y: clamp(fighter.pos.y, ARENA_BOUNDS.minY + 3, ARENA_BOUNDS.maxY - 3),
+            }
+          : undefined;
+        return pickRangedTacticalPoint(unit, units, enemies, nearest, nearestD, {
+          kiteDist: 17,
+          idealMin: 20,
+          idealMax: 40,
+          zoneMinX: 4,
+          zoneMaxX: ARENA_BOUNDS.maxX - 3.5,
+          anchorPos,
+        });
       } else {
-        // Enemy Shaman holds 12 ft behind nearest friendly bruiser/leader inside visible arena
         const frontline = units.find(
           (u) =>
             u.team === 'enemy' &&
@@ -1643,53 +1790,36 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
             isConscious(u) &&
             (u.archetype === 'bruiser' || u.archetype === 'leader'),
         );
-        if (frontline) {
-          return applyAllyCorridorYield(
-            unit,
-            {
-              x: clamp(frontline.pos.x - 12, ARENA_BOUNDS.minX + 2, -8),
-              y: clamp(frontline.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-            },
-            units,
-          );
-        }
-        return applyAllyCorridorYield(
-          unit,
-          {
-            x: ARENA_BOUNDS.minX + 6,
-            y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-          },
-          units,
-        );
+        const anchorPos = frontline
+          ? {
+              x: clamp(frontline.pos.x - 12, ARENA_BOUNDS.minX + 5, -10),
+              y: clamp(frontline.pos.y, ARENA_BOUNDS.minY + 3, ARENA_BOUNDS.maxY - 3),
+            }
+          : undefined;
+        return pickRangedTacticalPoint(unit, units, enemies, nearest, nearestD, {
+          kiteDist: 17,
+          idealMin: 20,
+          idealMax: 40,
+          zoneMinX: ARENA_BOUNDS.minX + 3.5,
+          zoneMaxX: -8,
+          anchorPos,
+        });
       }
     }
     case 'caster': {
-      // Hero Casters stay around right backline (+x), Enemy Casters stay around left backline (-x)
       const isHero = unit.team === 'hero';
-      if (nearestD < 22) {
-        return applyAllyCorridorYield(
-          unit,
-          {
-            x: isHero
-              ? clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2)
-              : clamp(unit.pos.x - 12, ARENA_BOUNDS.minX + 2, -8),
-            y: clamp(
-              unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
-              ARENA_BOUNDS.minY + 2,
-              ARENA_BOUNDS.maxY - 2,
-            ),
-          },
-          units,
-        );
-      }
-      return applyAllyCorridorYield(
-        unit,
-        {
-          x: isHero ? ARENA_BOUNDS.maxX - 4 : ARENA_BOUNDS.minX + 4,
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        },
-        units,
-      );
+      const offensiveSpellRanges = unit.abilities
+        .filter((a) => a.kind === 'spell' && a.targeting === 'enemy' && a.isRanged && a.rangeFt > 0)
+        .map((a) => a.rangeFt);
+      const maxSpellRange =
+        offensiveSpellRanges.length > 0 ? Math.max(...offensiveSpellRanges) : 60;
+      return pickRangedTacticalPoint(unit, units, enemies, nearest, nearestD, {
+        kiteDist: 20,
+        idealMin: 23,
+        idealMax: Math.min(44, Math.max(28, maxSpellRange - 8)),
+        zoneMinX: isHero ? 6 : ARENA_BOUNDS.minX + 3.5,
+        zoneMaxX: isHero ? ARENA_BOUNDS.maxX - 3.5 : -10,
+      });
     }
   }
 }

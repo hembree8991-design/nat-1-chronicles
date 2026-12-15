@@ -186,6 +186,69 @@ export class CombatEngine {
     );
   }
 
+  private isRangedOrBackline(unit: Unit): boolean {
+    if (
+      unit.archetype === 'caster' ||
+      unit.archetype === 'sniper' ||
+      unit.archetype === 'support'
+    ) {
+      return true;
+    }
+    const weaponActions = unit.abilities.filter(
+      (a) => a.kind === 'weapon' && a.economy === 'action',
+    );
+    const rangedWeaponActions = weaponActions.filter((a) => a.isRanged);
+    return (
+      rangedWeaponActions.length > 0 &&
+      (weaponActions.every((a) => a.isRanged) ||
+        unit.weaponVisual === 'bow' ||
+        unit.weaponVisual === 'crossbow')
+    );
+  }
+
+  private faceTowardTarget(unit: Unit, targetId?: string, point?: Vec2, dir?: Vec2): void {
+    if (targetId && targetId !== unit.id) {
+      const tgt = this.units.find((u) => u.id === targetId);
+      if (tgt) {
+        const dx = tgt.pos.x - unit.pos.x;
+        const dy = tgt.pos.y - unit.pos.y;
+        if (Math.hypot(dx, dy) > 0.01) {
+          unit.facing = Math.atan2(dy, dx);
+          return;
+        }
+      }
+    }
+    if (point) {
+      const dx = point.x - unit.pos.x;
+      const dy = point.y - unit.pos.y;
+      if (Math.hypot(dx, dy) > 0.01) {
+        unit.facing = Math.atan2(dy, dx);
+        return;
+      }
+    }
+    if (dir && Math.hypot(dir.x, dir.y) > 0.01) {
+      unit.facing = Math.atan2(dir.y, dir.x);
+      return;
+    }
+
+    let nearest: Unit | null = null;
+    let bestD = Infinity;
+    for (const other of this.units) {
+      if (other.team !== unit.team && isConscious(other)) {
+        const d = Math.hypot(other.pos.x - unit.pos.x, other.pos.y - unit.pos.y);
+        if (d < bestD) {
+          bestD = d;
+          nearest = other;
+        }
+      }
+    }
+    if (nearest && bestD > 0.01) {
+      unit.facing = Math.atan2(nearest.pos.y - unit.pos.y, nearest.pos.x - unit.pos.x);
+    } else {
+      unit.facing = unit.team === 'hero' ? Math.PI : 0;
+    }
+  }
+
   private grantTempHp(unit: Unit, amount: number, stack = false): boolean {
     if (stack) {
       unit.tempHp = (unit.tempHp ?? 0) + amount;
@@ -1897,6 +1960,16 @@ export class CombatEngine {
       if (!isConscious(u)) continue;
 
       if (u.state === 'casting' && u.pendingAction) {
+        if (u.pendingAction.abilityId === 'brutal_cleave' && u.pendingAction.dir) {
+          this.faceTowardTarget(u, undefined, undefined, u.pendingAction.dir);
+        } else {
+          this.faceTowardTarget(
+            u,
+            u.pendingAction.targetId,
+            u.pendingAction.point,
+            u.pendingAction.dir,
+          );
+        }
         u.windupRemaining -= dt;
         if (u.windupRemaining <= 0) {
           this.finishCasting(u);
@@ -2443,6 +2516,7 @@ export class CombatEngine {
       unit.state = 'casting';
       unit.windupRemaining = ab.windup;
       unit.windupDuration = ab.windup;
+      this.faceTowardTarget(unit, p.targetId, p.point, p.dir);
       this.events.push({
         t: this.time,
         type: 'CAST_WINDUP_START',
@@ -2474,6 +2548,7 @@ export class CombatEngine {
           const len = Math.hypot(dx, dy) || 1;
           p.dir = { x: dx / len, y: dy / len };
         }
+        unit.facing = Math.atan2(p.dir.y, p.dir.x);
         const tg: Telegraph = {
           id: uid('tg'),
           ownerId: unit.id,
@@ -2514,6 +2589,8 @@ export class CombatEngine {
       unit.timer = 0;
       return;
     }
+
+    this.faceTowardTarget(unit, p.targetId, p.point, p.dir);
 
     // Consume persistent spell slots (supports spell slots 1..6)
     if (ab.slotLevel >= 1 && ab.slotLevel <= 6) {
@@ -2776,6 +2853,10 @@ export class CombatEngine {
         if (!startedBonusWindup) {
           unit.timer = 0;
           unit.state = 'idle';
+          if (this.isRangedOrBackline(unit)) {
+            unit.postActionHold = ab.kind === 'weapon' ? 0.42 : 0.18;
+            unit.repositionTimer = 0;
+          }
         }
       } else {
         unit.timer = 0;
@@ -2783,7 +2864,13 @@ export class CombatEngine {
     } else {
       // Bonus action finished -> end turn
       unit.timer = 0;
-      if (isConscious(unit)) unit.state = 'idle';
+      if (isConscious(unit)) {
+        unit.state = 'idle';
+        if (this.isRangedOrBackline(unit)) {
+          unit.postActionHold = ab.kind === 'weapon' ? 0.42 : 0.18;
+          unit.repositionTimer = 0;
+        }
+      }
     }
   }
 
@@ -2925,6 +3012,7 @@ export class CombatEngine {
         .filter((u) => u.team !== unit.team && isConscious(u))
         .sort((a, b) => edgeDistance(unit, a) - edgeDistance(unit, b))[0];
       if (foe) {
+        this.faceTowardTarget(unit, foe.id);
         const dc = unit.spellSaveDc ?? 15;
         const baseDmg = this.rng.roll('6d6').total;
         this.events.push({
@@ -3014,6 +3102,7 @@ export class CombatEngine {
     powerMult = 1.0,
     isEchoHit = false,
   ): void {
+    this.faceTowardTarget(unit, targetId, point);
     const agonyBonus =
       (unit.team === 'hero' && this.hasBlessing('loviatar_agony_pact') ? (unit.agonyStacks ?? 0) : 0) +
       this.getWaukeenBonus(unit) -
@@ -4220,6 +4309,7 @@ export class CombatEngine {
     const sw = this.summons.find((s) => s.id === cand.summonId);
     const tgt = this.units.find((u) => u.id === cand.targetId && isConscious(u));
     if (!sw || !tgt) return;
+    this.faceTowardTarget(caster, tgt.id);
     sw.pos = { x: tgt.pos.x + (caster.team === 'hero' ? 3.5 : -3.5), y: tgt.pos.y };
     this.resolveSummonAttack(caster, sw, tgt);
   }
@@ -6846,6 +6936,7 @@ export class CombatEngine {
         (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
       ).length;
       if (minionsAlive < 2) {
+        this.faceTowardTarget(boss);
         this.spawnBossMinion(
           'skeleton_guard',
           { x: boss.pos.x + 6, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
@@ -6870,6 +6961,7 @@ export class CombatEngine {
         });
       } else if (heroes.length > 0) {
         const prey = [...heroes].sort((a, b) => a.hp - b.hp)[0];
+        this.faceTowardTarget(boss, prey.id);
         const drain = this.rng.roll('2d6+2').total;
         this.applyDamage(boss, prey, drain, 'necrotic', false, 'Soul Drain');
         this.applyHealing(boss, boss, Math.ceil(drain * 0.6), 'Soul Drain');
@@ -6899,6 +6991,11 @@ export class CombatEngine {
       const farthest = [...heroes]
         .sort((a, b) => edgeDistance(boss, b) - edgeDistance(boss, a))
         .slice(0, 2);
+      if (farthest.length > 0) {
+        this.faceTowardTarget(boss, farthest[0].id);
+      } else {
+        this.faceTowardTarget(boss);
+      }
       for (const h of farthest) {
         this.events.push({
           t: this.time,
@@ -6957,6 +7054,7 @@ export class CombatEngine {
       const stepDist = Math.min(10, Math.max(0, d - boss.radius - nearest.radius - 2));
       boss.pos.x = clamp(boss.pos.x + (dx / d) * stepDist, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
       boss.pos.y = clamp(boss.pos.y + (dy / d) * stepDist, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+      this.faceTowardTarget(boss, nearest.id);
     }
 
     this.events.push({
@@ -7075,8 +7173,16 @@ export class CombatEngine {
     for (const u of this.units) {
       if (!isConscious(u)) continue;
       if (u.state === 'casting') continue;
+      u.postActionHold = Math.max(0, (u.postActionHold ?? 0) - dt);
+      u.repositionTimer = Math.max(0, (u.repositionTimer ?? 0) - dt);
       if (hasStatus(u, 'restrained') || hasStatus(u, 'prone')) {
         if (u.state === 'moving') u.state = 'idle';
+        this.faceTowardTarget(
+          u,
+          u.pendingAction?.targetId,
+          u.pendingAction?.point,
+          u.pendingAction?.dir,
+        );
         continue;
       }
 
@@ -7092,6 +7198,12 @@ export class CombatEngine {
         u.stuckTimer = 0;
         u.lastProgressDist = undefined;
         if (u.state === 'moving') u.state = 'idle';
+        this.faceTowardTarget(
+          u,
+          u.pendingAction?.targetId,
+          u.pendingAction?.point,
+          u.pendingAction?.dir,
+        );
         continue;
       }
 
@@ -7265,12 +7377,37 @@ export class CombatEngine {
 
       const hastedMult = hasStatus(u, 'hasted') ? 2.0 : 1.0;
       const webMult = this.isInsideAnyWeb(u) ? 0.33 : 1.0;
-      const speedFtPerSec = (u.speedFt / 4) * hastedMult * webMult * zocSlow;
+      const isRangedRole = this.isRangedOrBackline(u);
+      let casualStrafeMult = 1.0;
+      if (isRangedRole && !u.pendingAction) {
+        const anyCloseFoe = this.units.some(
+          (enemy) =>
+            enemy.team !== u.team && isConscious(enemy) && edgeDistance(u, enemy) < 20,
+        );
+        if (!anyCloseFoe) casualStrafeMult = 0.85;
+      }
+      const speedFtPerSec = (u.speedFt / 4) * hastedMult * webMult * zocSlow * casualStrafeMult;
       const moveAmt = Math.min(d, speedFtPerSec * dt);
 
       u.pos.x = clamp(u.pos.x + dirX * moveAmt, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
       u.pos.y = clamp(u.pos.y + dirY * moveAmt, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
-      u.facing = Math.atan2(dirY, dirX);
+      if (isRangedRole) {
+        this.faceTowardTarget(
+          u,
+          u.pendingAction?.targetId,
+          u.pendingAction?.point,
+          u.pendingAction?.dir,
+        );
+      } else if (Math.abs(dirX) >= 0.25 && (u.stuckTimer ?? 0) <= 0.8) {
+        u.facing = Math.atan2(dirY, dirX);
+      } else {
+        this.faceTowardTarget(
+          u,
+          u.pendingAction?.targetId,
+          u.pendingAction?.point,
+          u.pendingAction?.dir,
+        );
+      }
 
       if (u.state === 'idle' && moveAmt > 0.01) {
         u.state = 'moving';

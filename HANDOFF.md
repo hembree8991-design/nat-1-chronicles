@@ -7,8 +7,8 @@
 | :--- | :--- |
 | **Title / Stack** | *Auto Party* (`src/app/config.ts`) — TypeScript, Vite 6, Three.js, tsx, Web Audio |
 | **Repo / Live URL** | `https://github.com/hembree8991-design/nat-1-chronicles` · `https://hembree8991-design.github.io/nat-1-chronicles/` |
-| **Current Milestone** | **Milestone 11.10** — Displacement-based walk animations, true random duplicate-capable starter parties & pure-caster 20% weapon-weight cap (`main`) |
-| **Verify / Build Status** | `typecheck` (0 err), `npm test` (M1–11.10 pass), `npm run build` (`29` enemy files, `202` spell files, `53` hero files), `0` sim/data DOM/Three.js imports |
+| **Current Milestone** | **Milestone 11.11** — Caster/ranged target-facing lock & dynamic staggered positioning (`main`) |
+| **Verify / Build Status** | `typecheck` (0 err), `npm test` (M1–11.11 pass), `npm run build` (`29` enemy files, `202` spell files, `53` hero files), `0` sim/data DOM/Three.js imports |
 | **Last Updated** | 2026-12-15 |
 
 ## Non-Negotiable Invariants
@@ -25,7 +25,7 @@
 4. Run `npm test` only during final verification.
 
 ## Current Status & Next Steps
-- **Completed (M11.10):** `UnitView` displacement walk tracker (`moveAnimTimer` prevents idle sliding during `pending`/repositioning); `createStarterLevel3Party` samples with replacement allowing duplicate classes (`buildCustomHeroUnits` prevents spawn overlaps); pure-caster (`wizard`/`sorcerer`/`warlock`) weapon weights capped `≤ 20%`, out-of-combat `previewActionOdds` uses virtual target/ally context (fixes `"Weapon Attack — 100%"` fallback), and randomized pure casters guarantee `≥ 1` damage cantrip.
+- **Completed (M11.11):** `CombatEngine` tracks `facing` toward active/nearest foes across `step`, cast windup, `finishCasting`, `resolveAbilityEffect`, summons, scrolls, legendary actions, and ranged strafe movement (fixes Ogre-Binder Priest & hero casters looking/casting backward); `pickRangedTacticalPoint` weaves ranged/caster/support units dynamically across staggered open pockets with brief cast follow-through (`UnitView` `castHoldTimer`).
 - **Next:** User live QA on GitHub Pages; expand `#sprites` tester when asked; pre-publish D&D name pass; frame-synced weapon SFX.
 
 ## Verification & Deploy Commands

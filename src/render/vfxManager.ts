@@ -463,6 +463,7 @@ export class VfxManager {
         break;
       }
       case 'SPELL_CAST': {
+        this.unitViews.get(ev.unitId)?.triggerCastFollowThrough(0.22);
         this.playSpellAnimation(ev.abilityId, ev.unitId, ev.targetId, ev.point, ev.aoeRadius);
         break;
       }

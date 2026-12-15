@@ -313,6 +313,10 @@ export interface Unit {
   avoidSideTimer?: number;
   stuckTimer?: number;
   lastProgressDist?: number;
+  tacticalPoint?: Vec2;
+  repositionTimer?: number;
+  repositionCount?: number;
+  postActionHold?: number;
   isBoss: boolean;
   legendary?: {
     resist: number;

@@ -81,6 +81,7 @@ export class UnitView {
   private prevPosX: number;
   private prevPosY: number;
   private moveAnimTimer = 0;
+  private castHoldTimer = 0;
 
   constructor(private readonly scene: THREE.Scene, unit: Unit) {
     this.currentWeaponVisual = unit.weaponVisual ?? 'default';
@@ -301,6 +302,10 @@ export class UnitView {
     }
   }
 
+  public triggerCastFollowThrough(duration = 0.22): void {
+    this.castHoldTimer = Math.max(this.castHoldTimer, duration);
+  }
+
   public triggerHit(): void {
     this.hitFlash = 1;
     const activeRig = this.heroRig ?? this.enemyRig;
@@ -358,6 +363,7 @@ export class UnitView {
 
     if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+    if (this.castHoldTimer > 0) this.castHoldTimer = Math.max(0, this.castHoldTimer - dt);
 
     const nextWeaponVisual = unit.weaponVisual ?? 'default';
     const nextShieldEquipped = unit.shieldEquipped;
@@ -381,6 +387,7 @@ export class UnitView {
         this.castElapsed = 0;
         this.walkElapsed = 0;
         this.moveAnimTimer = 0;
+        this.castHoldTimer = 0;
         activeRig.renderClip('death', this.deathElapsed, { mirror, mode: 'once' });
       } else if (unit.state === 'casting') {
         this.deathElapsed = 0;
@@ -397,6 +404,12 @@ export class UnitView {
           mirror,
           mode: 'once',
         });
+      } else if (this.castHoldTimer > 0) {
+        this.deathElapsed = 0;
+        this.castElapsed += dt;
+        this.walkElapsed = 0;
+        this.moveAnimTimer = 0;
+        activeRig.renderClip('cast', this.castElapsed, { mirror, mode: 'once' });
       } else if (this.hurtTimer > 0) {
         this.deathElapsed = 0;
         this.castElapsed = 0;
@@ -428,6 +441,7 @@ export class UnitView {
       let pose: Pose = 'idle0';
       if (unit.state === 'downed' || unit.state === 'stable' || unit.state === 'dead') {
         this.moveAnimTimer = 0;
+        this.castHoldTimer = 0;
         pose = 'downed';
       } else if (unit.state === 'casting') {
         this.moveAnimTimer = 0;
@@ -435,6 +449,9 @@ export class UnitView {
       } else if (this.attackTimer > 0) {
         this.moveAnimTimer = 0;
         pose = 'attack';
+      } else if (this.castHoldTimer > 0) {
+        this.moveAnimTimer = 0;
+        pose = 'cast';
       } else if (unit.state === 'moving' || this.moveAnimTimer > 0) {
         pose = Math.floor((this.elapsed + this.phase) / 0.18) % 2 === 0 ? 'idle0' : 'idle1';
       } else {

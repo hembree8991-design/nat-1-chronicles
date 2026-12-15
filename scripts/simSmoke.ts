@@ -3053,6 +3053,166 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         console.log(
           `Milestone 11.10 PASSED! (True Random Duplicate Starter Classes, Out-of-Combat Preview Fixed, Max Pure-Caster Weapon Pct=${maxWizWeaponPct}% <= 20%, Damage Cantrips Guaranteed)`,
         );
+
+        // ============================================================
+        // Milestone 11.11: Caster/Ranged Target Facing & Dynamic Positioning
+        // ============================================================
+        const party1111 = [
+          generateHero(new SeededRng(111101), { level: 4, classId: 'sorcerer', idPrefix: 'm1111_s1' }),
+          generateHero(new SeededRng(111102), { level: 4, classId: 'sorcerer', idPrefix: 'm1111_s2' }),
+          generateHero(new SeededRng(111103), { level: 4, classId: 'sorcerer', idPrefix: 'm1111_s3' }),
+          generateHero(new SeededRng(111104), { level: 4, classId: 'fighter', idPrefix: 'm1111_f1' }),
+        ];
+        const heroUnits1111 = party1111.map((h, idx) =>
+          heroToCombatUnit(h, idx === 3 ? { x: 14, y: 0 } : { x: 28, y: (idx - 1) * 9 }, idx),
+        );
+        const eng1111 = new CombatEngine('act1_elite_ogre', 111110, heroUnits1111, 'normal');
+        eng1111.startCombat();
+
+        const sorcIds = new Set(heroUnits1111.slice(0, 3).map((u) => u.id));
+        const priest = eng1111.units.find(
+          (u) => u.team === 'enemy' && (u.name.includes('Ogre-Binder') || u.classOrKind.includes('Acolyte')),
+        );
+        if (!priest) {
+          throw new Error('Milestone 11.11: expected Ogre-Binder Priest in act1_elite_ogre encounter');
+        }
+
+        const trackedPos = new Map<string, { x: number; y: number; dist: number; aliveSec: number }>();
+        for (const u of eng1111.units) {
+          if (sorcIds.has(u.id) || u.id === priest.id) {
+            trackedPos.set(u.id, { x: u.pos.x, y: u.pos.y, dist: 0, aliveSec: 0 });
+          }
+        }
+
+        let spreadSamples = 0;
+        let spreadXSum = 0;
+        let avgXSum = 0;
+
+        for (let t = 0; t < 180; t++) {
+          eng1111.step(0.1);
+          const heroesAlive = eng1111.units.filter((u) => u.team === 'hero' && u.state !== 'dead' && u.state !== 'downed' && u.state !== 'stable');
+          const enemiesAlive = eng1111.units.filter((u) => u.team === 'enemy' && u.state !== 'dead' && u.state !== 'downed' && u.state !== 'stable');
+
+          for (const u of eng1111.units) {
+            if (
+              !Number.isFinite(u.pos.x) ||
+              !Number.isFinite(u.pos.y) ||
+              !Number.isFinite(u.facing) ||
+              u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+              u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+              u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+              u.pos.y > ARENA_BOUNDS.maxY + 0.01
+            ) {
+              throw new Error(`Milestone 11.11: invalid unit pos/facing at t=${(t * 0.1).toFixed(1)}s for ${u.name}`);
+            }
+
+            const tp = trackedPos.get(u.id);
+            if (tp && u.state !== 'dead' && u.state !== 'downed' && u.state !== 'stable') {
+              tp.dist += Math.hypot(u.pos.x - tp.x, u.pos.y - tp.y);
+              tp.x = u.pos.x;
+              tp.y = u.pos.y;
+              tp.aliveSec += 0.1;
+            }
+
+            // Zero backward-casting check
+            if (u.state === 'casting' && u.pendingAction) {
+              if (u.pendingAction.targetId && u.pendingAction.targetId !== u.id) {
+                const tgt = eng1111.units.find((x) => x.id === u.pendingAction!.targetId);
+                if (tgt && tgt.team !== u.team && Math.abs(tgt.pos.x - u.pos.x) > 1.0) {
+                  if (Math.sign(Math.cos(u.facing)) !== Math.sign(tgt.pos.x - u.pos.x)) {
+                    throw new Error(
+                      `Milestone 11.11: ${u.name} cast backward at ${tgt.name} (u.x=${u.pos.x.toFixed(1)}, tgt.x=${tgt.pos.x.toFixed(1)}, cosF=${Math.cos(u.facing).toFixed(2)})`,
+                    );
+                  }
+                }
+              } else if (u.pendingAction.point && Math.abs(u.pendingAction.point.x - u.pos.x) > 1.0) {
+                if (Math.sign(Math.cos(u.facing)) !== Math.sign(u.pendingAction.point.x - u.pos.x)) {
+                  throw new Error(
+                    `Milestone 11.11: ${u.name} cast backward toward point (${u.pendingAction.point.x.toFixed(1)}) from x=${u.pos.x.toFixed(1)}`,
+                  );
+                }
+              }
+            }
+          }
+
+          if (eng1111.phase === 'victory' || eng1111.phase === 'defeat') break;
+
+          // Ogre-Binder Priest facing check
+          if (
+            priest.state !== 'dead' &&
+            priest.state !== 'downed' &&
+            priest.state !== 'stable' &&
+            heroesAlive.length > 0
+          ) {
+            const minHeroX = Math.min(...heroesAlive.map((h) => h.pos.x));
+            if (minHeroX > priest.pos.x + 2) {
+              const castingBehindAlly =
+                priest.state === 'casting' &&
+                priest.pendingAction?.targetId &&
+                priest.pendingAction.targetId !== priest.id &&
+                (() => {
+                  const ally = eng1111.units.find((x) => x.id === priest.pendingAction!.targetId);
+                  return Boolean(ally && ally.team === priest.team && ally.pos.x < priest.pos.x);
+                })();
+              if (!castingBehindAlly && Math.cos(priest.facing) <= 0) {
+                throw new Error(
+                  `Milestone 11.11: Ogre-Binder Priest looked backward at t=${(t * 0.1).toFixed(1)}s (cosF=${Math.cos(priest.facing).toFixed(2)}, x=${priest.pos.x.toFixed(1)}, minHeroX=${minHeroX.toFixed(1)})`,
+                );
+              }
+            }
+          }
+
+          // Hero Sorcerers facing check & spread measurement
+          if (enemiesAlive.length > 0) {
+            const maxEnemyX = Math.max(...enemiesAlive.map((e) => e.pos.x));
+            const aliveSorcs = eng1111.units.filter(
+              (s) =>
+                sorcIds.has(s.id) &&
+                s.state !== 'dead' &&
+                s.state !== 'downed' &&
+                s.state !== 'stable',
+            );
+            for (const s of aliveSorcs) {
+              if (maxEnemyX < s.pos.x - 2 && Math.cos(s.facing) >= 0) {
+                throw new Error(
+                  `Milestone 11.11: Sorcerer ${s.name} looked backward at t=${(t * 0.1).toFixed(1)}s (cosF=${Math.cos(s.facing).toFixed(2)}, x=${s.pos.x.toFixed(1)}, maxEnemyX=${maxEnemyX.toFixed(1)})`,
+                );
+              }
+            }
+            if (t >= 30 && aliveSorcs.length === 3) {
+              const xs = aliveSorcs.map((s) => s.pos.x);
+              spreadXSum += Math.max(...xs) - Math.min(...xs);
+              avgXSum += (xs[0] + xs[1] + xs[2]) / 3;
+              spreadSamples++;
+            }
+          }
+        }
+
+        for (const sId of sorcIds) {
+          const tp = trackedPos.get(sId)!;
+          if (tp.aliveSec >= 8.0 && tp.dist < 10.0) {
+            throw new Error(
+              `Milestone 11.11: Sorcerer ${sId} barely moved (dist=${tp.dist.toFixed(2)} ft over ${tp.aliveSec.toFixed(1)}s)`,
+            );
+          }
+        }
+        const priestTrack = trackedPos.get(priest.id)!;
+        if (priestTrack.aliveSec >= 6.0 && priestTrack.dist < 6.0) {
+          throw new Error(
+            `Milestone 11.11: Ogre-Binder Priest barely moved (dist=${priestTrack.dist.toFixed(2)} ft over ${priestTrack.aliveSec.toFixed(1)}s)`,
+          );
+        }
+        const avgSpreadX = spreadSamples > 0 ? spreadXSum / spreadSamples : 0;
+        const avgSorcX = spreadSamples > 0 ? avgXSum / spreadSamples : 0;
+        if (spreadSamples > 0 && (avgSpreadX < 3.0 || avgSorcX >= ARENA_BOUNDS.maxX - 5.0)) {
+          throw new Error(
+            `Milestone 11.11: Sorcerers formed flat wall row (avgSpreadX=${avgSpreadX.toFixed(2)} ft, avgSorcX=${avgSorcX.toFixed(2)})`,
+          );
+        }
+
+        console.log(
+          `Milestone 11.11 PASSED! (Zero Backward-Casting, Ogre-Binder & Casters Always Face Foes, Sorcerer X-Spread=${avgSpreadX.toFixed(1)} ft @ avgX=${avgSorcX.toFixed(1)}, Priest Dist=${priestTrack.dist.toFixed(1)} ft)`,
+        );
       }
     }
   }
