@@ -35,10 +35,10 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act1_opener_spiders: {
     id: 'act1_opener_spiders',
     name: 'Opener I: Webbed Hollow',
-    subtitle: 'Act 1 Opener — Giant Wolf Spiders & Bandit Spotter',
+    subtitle: 'Act 1 Opener — Giant Wolf Spider, Crystal Bog-Toad & Bandit Spotter',
     enemies: [
       { templateId: 'giant_wolf_spider', pos: { x: -15, y: 11 }, label: 'Timber Wolf Spider' },
-      { templateId: 'giant_wolf_spider', pos: { x: -15, y: -11 }, label: 'Hollow Weaver' },
+      { templateId: 'crystal_toad', pos: { x: -15, y: -11 }, label: 'Crystal Bog-Toad' },
       { templateId: 'bandit_crossbowman', pos: { x: -36, y: 0 }, label: 'Web-Trail Lookout' },
     ],
   },
@@ -56,10 +56,10 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act1_opener_undead: {
     id: 'act1_opener_undead',
     name: 'Opener II: Roadside Barrow',
-    subtitle: 'Act 1 Opener — Barrow Skeletons & Bone Marksman',
+    subtitle: 'Act 1 Opener — Barrow Skeleton, Wicker Bone-Heron & Bone Marksman',
     enemies: [
       { templateId: 'skeleton_guard', pos: { x: -16, y: 10 }, label: 'Barrow Guard A' },
-      { templateId: 'skeleton_guard', pos: { x: -16, y: -10 }, label: 'Barrow Guard B' },
+      { templateId: 'bone_heron', pos: { x: -16, y: -10 }, label: 'Wicker Bone-Heron' },
       { templateId: 'skeleton_marksman', pos: { x: -38, y: 0 }, label: 'Bone Marksman' },
     ],
   },
@@ -123,21 +123,21 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act1_spider_brood: {
     id: 'act1_spider_brood',
     name: 'Act 1 Standard: Venomfang Brood',
-    subtitle: 'Act 1 Standard Tier — Giant Wolf Spiders, Dire Wolf & Pyromancer',
+    subtitle: 'Act 1 Standard Tier — Giant Wolf Spiders, Hollow Bone-Crab & Pyromancer',
     enemies: [
       { templateId: 'giant_wolf_spider', pos: { x: -15, y: 12 }, label: 'Venomfang Stalker' },
       { templateId: 'giant_wolf_spider', pos: { x: -15, y: -12 }, label: 'Silksnare Hunter' },
-      { templateId: 'dire_wolf', pos: { x: -22, y: 0 }, label: 'Timber Dire Wolf' },
+      { templateId: 'tomb_crab', pos: { x: -22, y: 0 }, label: 'Hollow Bone-Crab' },
       { templateId: 'kobold_pyromancer', pos: { x: -40, y: 10 }, label: 'Brood Keeper' },
     ],
   },
   act1_barrow_undead: {
     id: 'act1_barrow_undead',
     name: 'Act 1 Standard: Barrow-Crypt Watch',
-    subtitle: 'Act 1 Standard Tier — Skeleton Shields, Bone Marksmen & Cult Fanatic',
+    subtitle: 'Act 1 Standard Tier — Skeleton Shield, Bone-Heron, Marksman & Cultist',
     enemies: [
       { templateId: 'skeleton_guard', pos: { x: -15, y: 10 }, label: 'Barrow Shield A' },
-      { templateId: 'skeleton_guard', pos: { x: -15, y: -10 }, label: 'Barrow Shield B' },
+      { templateId: 'bone_heron', pos: { x: -15, y: -10 }, label: 'Barrow Bone-Heron' },
       { templateId: 'skeleton_marksman', pos: { x: -44, y: 14 }, label: 'Bone Marksman' },
       { templateId: 'cult_fanatic', pos: { x: -38, y: -12 }, label: 'Barrow Necro-Cultist' },
     ],
@@ -193,10 +193,10 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act2_skirmish: {
     id: 'act2_skirmish',
     name: 'Act 2 Standard: Crypt Vanguard',
-    subtitle: 'Act 2 Standard Tier — Sepulcher Wight, Barrow Shields, Bone Bow & Necromancer',
+    subtitle: 'Act 2 Standard Tier — Sepulcher Wight, Bone-Heron, Bone Bow & Necromancer',
     enemies: [
       { templateId: 'wight_captain', pos: { x: -16, y: 10 }, label: 'Sepulcher Wight' },
-      { templateId: 'skeleton_guard', pos: { x: -16, y: -10 }, label: 'Tomb Phalanx' },
+      { templateId: 'bone_heron', pos: { x: -16, y: -10 }, label: 'Sepulcher Bone-Heron' },
       { templateId: 'skeleton_marksman', pos: { x: -44, y: 14 }, label: 'Bone Marksman' },
       { templateId: 'necromancer_acolyte', pos: { x: -38, y: -12 }, label: 'Catacomb Necromancer' },
     ],
@@ -204,22 +204,22 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act2_cult_coven: {
     id: 'act2_cult_coven',
     name: 'Act 2 Standard: Ashen Cult Coven',
-    subtitle: 'Act 2 Standard Tier — Gargoyle Sentinel, Twin Fanatics & Necromancer',
+    subtitle: 'Act 2 Standard Tier — Gargoyle Sentinel, Hellfire Lantern & Necromancer',
     enemies: [
       { templateId: 'gargoyle_sentinel', pos: { x: -16, y: 0 }, label: 'Gargoyle Sentinel' },
       { templateId: 'wight_captain', pos: { x: -18, y: 14 }, label: 'Ashen Zealot' },
-      { templateId: 'cult_fanatic', pos: { x: -40, y: 12 }, label: 'Coven Priest' },
+      { templateId: 'hellfire_lantern', pos: { x: -40, y: 12 }, label: 'Coven Hellfire Lantern' },
       { templateId: 'necromancer_acolyte', pos: { x: -40, y: -12 }, label: 'Blight Invoker' },
     ],
   },
   act2_mire_stalkers: {
     id: 'act2_mire_stalkers',
     name: 'Act 2 Standard: Sunken Mire Predators',
-    subtitle: 'Act 2 Standard Tier — Ashen Mire-Troll, Blight Stalkers & Bone Bow',
+    subtitle: 'Act 2 Standard Tier — Ashen Mire-Troll, Crystal Toad, Leech-Swarm & Bone Bow',
     enemies: [
       { templateId: 'mire_troll', pos: { x: -16, y: 0 }, label: 'Ashen Mire-Troll' },
-      { templateId: 'plague_stalker', pos: { x: -18, y: 15 }, label: 'Blight Stalker A' },
-      { templateId: 'plague_stalker', pos: { x: -18, y: -15 }, label: 'Blight Stalker B' },
+      { templateId: 'crystal_toad', pos: { x: -18, y: 15 }, label: 'Sunken Crystal Toad' },
+      { templateId: 'blood_worm_swarm', pos: { x: -18, y: -15 }, label: 'Mire Leech-Swarm' },
       { templateId: 'skeleton_marksman', pos: { x: -44, y: 0 }, label: 'Marsh Bone-Bow' },
     ],
   },
@@ -237,22 +237,22 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act2_elite: {
     id: 'act2_elite',
     name: 'Act 2 Elite: Sepulcher Wardens',
-    subtitle: 'Act 2 Elite Tier (Guaranteed Rare Gear) — Twin Wights, Blight Stalker & Necromancer',
+    subtitle: 'Act 2 Elite Tier (Guaranteed Rare Gear) — Twin Wights, Flameskull & Necromancer',
     enemies: [
       { templateId: 'wight_captain', pos: { x: -18, y: 10 }, label: 'Sepulcher Warden' },
       { templateId: 'wight_captain', pos: { x: -18, y: -10 }, label: 'Crypt Executioner' },
-      { templateId: 'plague_stalker', pos: { x: -22, y: 18 }, label: 'Venom Dread-Weaver' },
+      { templateId: 'flameskull', pos: { x: -22, y: 18 }, label: 'Ossuary Flameskull' },
       { templateId: 'necromancer_acolyte', pos: { x: -42, y: 0 }, label: 'High Necromancer' },
     ],
   },
   act2_elite_golem: {
     id: 'act2_elite_golem',
     name: 'Act 2 Elite: Sunken Reliquary Guard',
-    subtitle: 'Act 2 Elite Tier (Guaranteed Rare Gear) — Mire-Troll, Twin Gargoyles & Cultist',
+    subtitle: 'Act 2 Elite Tier (Guaranteed Rare Gear) — Mire-Troll, Gargoyle, Shell-Crab & Binder',
     enemies: [
       { templateId: 'mire_troll', pos: { x: -18, y: 0 }, label: 'Reliquary Troll' },
       { templateId: 'gargoyle_sentinel', pos: { x: -18, y: 15 }, label: 'Gargoyle North' },
-      { templateId: 'gargoyle_sentinel', pos: { x: -18, y: -15 }, label: 'Gargoyle South' },
+      { templateId: 'tomb_crab', pos: { x: -18, y: -15 }, label: 'Reliquary Shell-Crab' },
       { templateId: 'necromancer_acolyte', pos: { x: -44, y: 0 }, label: 'Vault Binder' },
     ],
   },
@@ -272,10 +272,10 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act3_skirmish: {
     id: 'act3_skirmish',
     name: 'Act 3 Standard: Spire Garrison',
-    subtitle: 'Act 3 Standard Tier — Death Knight, Obsidian Golem, Astral Deadeye & Abyssal Warlock',
+    subtitle: 'Act 3 Standard Tier — Death Knight, Abyssal Blood-Swarm, Astral Deadeye & Abyssal Warlock',
     enemies: [
       { templateId: 'death_knight_vanguard', pos: { x: -16, y: 10 }, label: 'Spire Death Knight' },
-      { templateId: 'obsidian_golem', pos: { x: -16, y: -10 }, label: 'Obsidian Golem' },
+      { templateId: 'blood_worm_swarm', pos: { x: -16, y: -10 }, label: 'Abyssal Blood-Swarm' },
       { templateId: 'astral_sharpshooter', pos: { x: -46, y: 14 }, label: 'Astral Deadeye' },
       { templateId: 'abyssal_warlock', pos: { x: -40, y: -12 }, label: 'Abyssal Warlock' },
     ],
@@ -283,22 +283,22 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act3_infernal_vanguard: {
     id: 'act3_infernal_vanguard',
     name: 'Act 3 Standard: Infernal Vanguard',
-    subtitle: 'Act 3 Standard Tier — Cambion Hell-Lancers, Spire Hellhounds & Abyssal Warlock',
+    subtitle: 'Act 3 Standard Tier — Cambion Hell-Lancers, Spire Hellfire Lantern & Abyssal Warlock',
     enemies: [
       { templateId: 'cambion_lancer', pos: { x: -16, y: 11 }, label: 'Cambion Lancer A' },
       { templateId: 'cambion_lancer', pos: { x: -16, y: -11 }, label: 'Cambion Lancer B' },
-      { templateId: 'hellhound_alpha', pos: { x: -22, y: 0 }, label: 'Spire Hellhound' },
+      { templateId: 'hellfire_lantern', pos: { x: -22, y: 0 }, label: 'Spire Hellfire Lantern' },
       { templateId: 'abyssal_warlock', pos: { x: -42, y: -10 }, label: 'Rift Warlock' },
     ],
   },
   act3_astral_raiders: {
     id: 'act3_astral_raiders',
     name: 'Act 3 Standard: Astral Skiff Raiders',
-    subtitle: 'Act 3 Standard Tier — Death Knight, Gargoyle & Twin Astral Deadeyes',
+    subtitle: 'Act 3 Standard Tier — Death Knight, Gargoyle, Astral Flameskull & Deadeye',
     enemies: [
       { templateId: 'death_knight_vanguard', pos: { x: -16, y: 9 }, label: 'Astral Knight' },
       { templateId: 'gargoyle_sentinel', pos: { x: -16, y: -9 }, label: 'Spire Gargoyle' },
-      { templateId: 'astral_sharpshooter', pos: { x: -46, y: 14 }, label: 'Starlight Sniper A' },
+      { templateId: 'flameskull', pos: { x: -46, y: 14 }, label: 'Astral Flameskull' },
       { templateId: 'astral_sharpshooter', pos: { x: -46, y: -14 }, label: 'Starlight Sniper B' },
     ],
   },
@@ -388,10 +388,10 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   undead_crypt: {
     id: 'undead_crypt',
     name: 'Choir of the Weeping Crypt',
-    subtitle: 'Event Ambush — Sepulcher Wight, Barrow Shields & Necromancer (Guaranteed Rare+ Drop)',
+    subtitle: 'Event Ambush — Sepulcher Wight, Crypt Flameskull & Necromancer (Guaranteed Rare+ Drop)',
     enemies: [
       { templateId: 'wight_captain', pos: { x: -16, y: 0 }, label: 'Crypt Cantor' },
-      { templateId: 'skeleton_guard', pos: { x: -16, y: 14 }, label: 'Choir Skeleton' },
+      { templateId: 'flameskull', pos: { x: -16, y: 14 }, label: 'Crypt Flameskull' },
       { templateId: 'skeleton_marksman', pos: { x: -42, y: 10 }, label: 'Belfry Marksman' },
       { templateId: 'necromancer_acolyte', pos: { x: -40, y: -12 }, label: 'Weeping Necromancer' },
     ],

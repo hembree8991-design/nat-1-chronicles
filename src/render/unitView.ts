@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { hasStatus } from '../sim/rules5e.ts';
 import type { Unit, VisualKind, WeaponVisualKind } from '../sim/types.ts';
+import { hasEnemySpriteSheet } from './enemySpriteLoader.ts';
+import { EnemySpriteRig } from './enemySpriteRig.ts';
 import { HeroSpriteRig } from './heroSpriteRig.ts';
 import { getSpriteSet, type Pose, type SpriteSet } from './spriteFactory.ts';
 import { hasHeroSpriteSheet } from './spriteSheetLoader.ts';
@@ -41,6 +43,7 @@ export class UnitView {
 
   private sprites: SpriteSet | null = null;
   private readonly heroRig: HeroSpriteRig | null = null;
+  private readonly enemyRig: EnemySpriteRig | null = null;
   private currentWeaponVisual: WeaponVisualKind;
   private currentShieldEquipped: boolean | undefined;
   private readonly material: THREE.MeshStandardMaterial;
@@ -93,6 +96,18 @@ export class UnitView {
       this.height = this.heroRig.standingHeight;
       this.spriteMesh.userData.unitId = unit.id;
       this.heroRig.renderClip('idle', 0, {
+        mirror: this.facingDir === 'left',
+        mode: 'loop',
+      });
+      this.group.add(this.spriteMesh);
+    } else if (hasEnemySpriteSheet(unit.visualKind)) {
+      this.enemyRig = new EnemySpriteRig(unit.visualKind, bossScale);
+      this.spriteMesh = this.enemyRig.mesh;
+      this.material = this.enemyRig.material;
+      this.depthMaterial = this.enemyRig.depthMaterial;
+      this.height = this.enemyRig.standingHeight;
+      this.spriteMesh.userData.unitId = unit.id;
+      this.enemyRig.renderClip('idle', 0, {
         mirror: this.facingDir === 'left',
         mode: 'loop',
       });
@@ -260,8 +275,9 @@ export class UnitView {
 
   public triggerAttack(): void {
     this.lunge = 1;
-    if (this.heroRig) {
-      const atkClip = this.heroRig.getClip('attack');
+    const activeRig = this.heroRig ?? this.enemyRig;
+    if (activeRig) {
+      const atkClip = activeRig.getClip('attack');
       const frameCount = atkClip
         ? atkClip.recommendedFrames.length || atkClip.allFrames.length
         : 7;
@@ -276,8 +292,9 @@ export class UnitView {
 
   public triggerHit(): void {
     this.hitFlash = 1;
-    if (this.heroRig) {
-      const hurtClip = this.heroRig.getClip('hurt');
+    const activeRig = this.heroRig ?? this.enemyRig;
+    if (activeRig) {
+      const hurtClip = activeRig.getClip('hurt');
       const frameCount = hurtClip
         ? hurtClip.recommendedFrames.length || hurtClip.allFrames.length
         : 6;
@@ -326,10 +343,12 @@ export class UnitView {
     const nextShieldEquipped = unit.shieldEquipped;
 
     let yOff = 0;
-    if (this.heroRig) {
+    const activeRig = this.heroRig ?? this.enemyRig;
+    if (activeRig) {
       if (
-        nextWeaponVisual !== this.currentWeaponVisual ||
-        nextShieldEquipped !== this.currentShieldEquipped
+        this.heroRig &&
+        (nextWeaponVisual !== this.currentWeaponVisual ||
+          nextShieldEquipped !== this.currentShieldEquipped)
       ) {
         this.currentWeaponVisual = nextWeaponVisual;
         this.currentShieldEquipped = nextShieldEquipped;
@@ -341,17 +360,17 @@ export class UnitView {
         this.deathElapsed += dt;
         this.castElapsed = 0;
         this.walkElapsed = 0;
-        this.heroRig.renderClip('death', this.deathElapsed, { mirror, mode: 'once' });
+        activeRig.renderClip('death', this.deathElapsed, { mirror, mode: 'once' });
       } else if (unit.state === 'casting') {
         this.deathElapsed = 0;
         this.castElapsed += dt;
         this.walkElapsed = 0;
-        this.heroRig.renderClip('cast', this.castElapsed, { mirror, mode: 'loop' });
+        activeRig.renderClip('cast', this.castElapsed, { mirror, mode: 'loop' });
       } else if (this.attackTimer > 0) {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
-        this.heroRig.renderClip('attack', this.attackDuration - this.attackTimer, {
+        activeRig.renderClip('attack', this.attackDuration - this.attackTimer, {
           mirror,
           mode: 'once',
         });
@@ -359,11 +378,11 @@ export class UnitView {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
-        this.heroRig.renderClip('hurt', this.hurtDuration - this.hurtTimer, {
+        activeRig.renderClip('hurt', this.hurtDuration - this.hurtTimer, {
           mirror,
           mode: 'once',
         });
-      } else if (celebrate && unit.team === 'hero') {
+      } else if (celebrate && unit.team === 'hero' && this.heroRig) {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
@@ -372,12 +391,12 @@ export class UnitView {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed += dt;
-        this.heroRig.renderClip('walk', this.walkElapsed, { mirror, mode: 'loop' });
+        activeRig.renderClip('walk', this.walkElapsed, { mirror, mode: 'loop' });
       } else {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
-        this.heroRig.renderClip('idle', this.elapsed + this.phase, { mirror, mode: 'loop' });
+        activeRig.renderClip('idle', this.elapsed + this.phase, { mirror, mode: 'loop' });
       }
     } else if (this.sprites) {
       // Determine Pose
@@ -531,9 +550,10 @@ export class UnitView {
 
   public dispose(): void {
     this.scene.remove(this.group);
-    if (this.heroRig) {
+    const activeRig = this.heroRig ?? this.enemyRig;
+    if (activeRig) {
       this.group.remove(this.spriteMesh);
-      this.heroRig.dispose();
+      activeRig.dispose();
     }
     for (const s of this.shards) {
       s.mesh.geometry.dispose();
@@ -547,7 +567,7 @@ export class UnitView {
       if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
       else if (m.material) m.material.dispose();
     });
-    if (!this.heroRig) {
+    if (!activeRig) {
       this.depthMaterial.dispose();
     }
   }

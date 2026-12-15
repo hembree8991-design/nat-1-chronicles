@@ -667,9 +667,42 @@ function scoreAbilityCandidate(
   }
 
   if (ab.targeting === 'multi-ally') {
-    const statusKind = ab.effect === 'leadership' ? 'leadership' : 'blessed';
+    if (ab.effect === 'mass_heal') {
+      const injured = alliesAll.filter((a) => a.hp < a.maxHp * 0.85 || a.state === 'downed');
+      if (injured.length === 0) return null;
+      const emergency = injured.some((a) => a.state === 'downed' || a.hp < a.maxHp * 0.35);
+      let w = ab.baseWeight * getTraitTagMultiplier(unit, ab) * getResourceScaleMultiplier(unit, ab, emergency);
+      w *= Math.min(2.2, 0.75 + 0.55 * injured.length);
+      if (emergency) w *= 2.0;
+      if (unit.healWeightMult) w *= unit.healWeightMult;
+      if (ab.slotLevel > 0 && !emergency && !shouldIgnoreSlotConservation(unit)) {
+        w *= Math.max(0.3, 1 - 0.12 * ab.slotLevel);
+      }
+      if (ab.concentration && unit.concentration) {
+        w *= trait.concDropPenalty ?? 0.3;
+      }
+      if (w <= 0) return null;
+      const noise = noiseFor(unit, rng);
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+        targetId: unit.id,
+        targetName: 'Party',
+        weight: w * noise,
+      };
+    }
+
+    const statusKind: StatusKind =
+      ab.effect === 'leadership'
+        ? 'leadership'
+        : ab.effect === 'party_ward'
+          ? (ab.statusEffect ?? 'shielded')
+          : ab.effect === 'party_veil'
+            ? 'dodging'
+            : 'blessed';
     const unbuffed = alliesConscious.filter(
-      (a) => !hasStatus(a, statusKind) && edgeDistance(unit, a) <= ab.rangeFt + 15,
+      (a) => !hasStatus(a, statusKind) && edgeDistance(unit, a) <= Math.max(25, ab.rangeFt) + 20,
     );
     if (unbuffed.length === 0) return null;
     let w = ab.baseWeight * getTraitTagMultiplier(unit, ab) * getResourceScaleMultiplier(unit, ab, false);
@@ -750,6 +783,9 @@ function scoreAbilityCandidate(
       return null;
     }
     if (ab.effect === 'shield_buff' && hasStatus(unit, 'shielded') && hasStatus(unit, 'dodging')) {
+      return null;
+    }
+    if (ab.effect === 'misty_step' && hasStatus(unit, 'disengaged')) {
       return null;
     }
     // Generic resourced self actions (Rage, Wild Shape, Shield, etc.)
@@ -851,8 +887,8 @@ function scoreCandidates(
     if (unit.suppressMelee && ab.kind === 'weapon' && !ab.isRanged) continue;
     if (unit.cursedLockMelee && ab.kind !== 'weapon') continue;
 
-    // Cannot cast Spiritual Weapon again while one is already active
-    if (ab.id === 'spiritual_weapon' && summons.some((s) => s.ownerId === unit.id)) {
+    // Cannot cast summon spells again while one is already active
+    if (ab.effect === 'spiritual_weapon' && summons.some((s) => s.ownerId === unit.id)) {
       continue;
     }
 

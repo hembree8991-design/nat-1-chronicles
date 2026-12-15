@@ -6,6 +6,7 @@ import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import { pickArenaThemeForEncounter } from '../render/dioramas/arenaDiorama.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import { preloadEnemySheetsForVisualKinds } from '../render/enemySpriteLoader.ts';
 import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
 import { preloadSpellVfxForIds } from '../render/spellVfxLoader.ts';
 import { VfxManager } from '../render/vfxManager.ts';
@@ -906,6 +907,9 @@ export class CombatScreen implements Screen {
         if (u.visualKind === 'wizard') ids.push('shield');
         return ids;
       }),
+    );
+    preloadEnemySheetsForVisualKinds(
+      this.engine.units.filter((u) => u.team === 'enemy').map((u) => u.visualKind),
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();

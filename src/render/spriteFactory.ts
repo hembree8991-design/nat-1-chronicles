@@ -1202,11 +1202,23 @@ function makePortrait(idleCanvas: HTMLCanvasElement): HTMLCanvasElement {
 
 const cache = new Map<string, SpriteSet>();
 
+const FALLBACK_ENEMY_KIND: Partial<Record<SpriteKind, SpriteKind>> = {
+  gargoyle_sentinel: 'stone_golem',
+  mire_troll: 'orc_berserker',
+  crystal_toad: 'giant_spider',
+  bone_heron: 'skeleton_warrior',
+  blood_worm_swarm: 'dire_wolf',
+  hellfire_lantern: 'cultist_mage',
+  flameskull: 'cultist_mage',
+  tomb_crab: 'stone_golem',
+};
+
 export function getSpriteSet(
-  kind: SpriteKind,
+  rawKind: SpriteKind,
   weaponVisual: WeaponVisualKind = 'default',
   shieldEquipped?: boolean,
 ): SpriteSet {
+  const kind = FALLBACK_ENEMY_KIND[rawKind] ?? rawKind;
   const isHero = HERO_SPRITE_KINDS.has(kind);
   const effWeapon: WeaponVisualKind = isHero ? weaponVisual : 'default';
   const effShield: boolean | undefined = isHero ? shieldEquipped : undefined;

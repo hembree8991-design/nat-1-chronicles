@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { AppStateMachine } from '../src/app/stateMachine.ts';
+import { ENEMY_SHEET_VISUAL_KINDS } from '../src/render/enemySpriteLoader.ts';
 import { resolveSpellVfxId, SPELL_VFX_ALIASES } from '../src/render/spellVfxLoader.ts';
 import {
   BLESSING_LIST,
@@ -2578,9 +2579,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             `Milestone 11.6: missing sprite VFX -> cantrips=[${missingCantripVfx.join(', ')}], l1=[${missingL1Vfx.join(', ')}]`,
           );
         }
-        if (vfxManifest.spells.length !== 50) {
+        if (vfxManifest.spells.length < 50) {
           throw new Error(
-            `Milestone 11.6: expected 50 spell VFX entries in spell_vfx.json, got ${vfxManifest.spells.length}`,
+            `Milestone 11.6: expected >= 50 spell VFX entries in spell_vfx.json, got ${vfxManifest.spells.length}`,
           );
         }
         for (const s of vfxManifest.spells) {
@@ -2607,7 +2608,159 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           }
         }
         console.log(
-          `Milestone 11.6 PASSED! (${playerCantrips.length} Cantrips + ${playerL1Spells.length} L1 Spells = ${vfxManifest.spells.length} Spell VFX Strips Validated, 100% L0+L1 Coverage)`,
+          `Milestone 11.6 PASSED! (${playerCantrips.length} Cantrips + ${playerL1Spells.length} L1 Spells Covered, ${vfxManifest.spells.length} Total Spell VFX Strips Validated)`,
+        );
+
+        // === Milestone 11.7: 12 Enemy Animation Sheets + 6 New Enemies + Full L2–L6 Spell Roster (201 Spells) ===
+        const allHeroSpells = Object.values(SPELLS).filter((s) => !s.id.startsWith('shaman_'));
+        if (allHeroSpells.length !== 201 || vfxManifest.spells.length !== 201) {
+          throw new Error(
+            `Milestone 11.7: expected 201 hero spells & 201 VFX strips, got ${allHeroSpells.length} / ${vfxManifest.spells.length}`,
+          );
+        }
+        const missingSpellVfx = allHeroSpells.filter((s) => !vfxIds.has(s.id)).map((s) => s.id);
+        if (missingSpellVfx.length > 0) {
+          throw new Error(`Milestone 11.7: spells missing VFX -> [${missingSpellVfx.join(', ')}]`);
+        }
+        for (const sp of allHeroSpells) {
+          const classes = Object.entries(CLASS_SPELL_LISTS)
+            .filter(([, ids]) => ids.includes(sp.id))
+            .map(([cls]) => cls);
+          if (classes.length === 0) {
+            throw new Error(`Milestone 11.7: spell '${sp.id}' is not assigned to any class in CLASS_SPELL_LISTS`);
+          }
+        }
+        for (const [cls, ids] of Object.entries(CLASS_SPELL_LISTS)) {
+          const seen = new Set<string>();
+          for (const id of ids) {
+            if (!SPELLS[id]) throw new Error(`Milestone 11.7: CLASS_SPELL_LISTS.${cls} references unknown spell '${id}'`);
+            if (seen.has(id)) throw new Error(`Milestone 11.7: CLASS_SPELL_LISTS.${cls} has duplicate '${id}'`);
+            seen.add(id);
+          }
+        }
+
+        const enemyManifest = JSON.parse(
+          readFileSync(new URL('../public/assets/sprites/enemies/enemy_sheets.json', import.meta.url), 'utf-8'),
+        ) as {
+          sheets: Array<{
+            id: string;
+            visualKind: string;
+            imageUrl: string;
+            portraitUrl: string;
+            clips: Array<{ id: string; allFrames: number[] }>;
+          }>;
+        };
+        if (enemyManifest.sheets.length !== 12 || ENEMY_SHEET_VISUAL_KINDS.size !== 12) {
+          throw new Error(
+            `Milestone 11.7: expected 12 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
+          );
+        }
+        for (const es of enemyManifest.sheets) {
+          if (!ENEMY_SHEET_VISUAL_KINDS.has(es.visualKind as any)) {
+            throw new Error(`Milestone 11.7: enemy sheet '${es.visualKind}' missing from ENEMY_SHEET_VISUAL_KINDS`);
+          }
+          const sheetPath = new URL(`../public/${es.imageUrl.replace(/^\.\//, '')}`, import.meta.url);
+          const portPath = new URL(`../public/${es.portraitUrl.replace(/^\.\//, '')}`, import.meta.url);
+          if (!existsSync(sheetPath) || statSync(sheetPath).size === 0) {
+            throw new Error(`Milestone 11.7: missing enemy sheet WebP for '${es.id}'`);
+          }
+          if (!existsSync(portPath) || statSync(portPath).size === 0) {
+            throw new Error(`Milestone 11.7: missing enemy portrait PNG for '${es.id}'`);
+          }
+          const clipIds = new Set(es.clips.map((c) => c.id));
+          for (const reqClip of ['idle', 'walk', 'attack', 'cast', 'hurt', 'death']) {
+            const c = es.clips.find((cl) => cl.id === reqClip);
+            if (!clipIds.has(reqClip) || !c || c.allFrames.length === 0) {
+              throw new Error(`Milestone 11.7: enemy sheet '${es.id}' missing frames for clip '${reqClip}'`);
+            }
+          }
+        }
+
+        const newEnemyKindsSeen = new Set<string>();
+        const newEnemyEncounters: EncounterId[] = [
+          'act1_opener_spiders',
+          'act1_opener_undead',
+          'act1_spider_brood',
+          'act2_cult_coven',
+          'act2_mire_stalkers',
+          'act2_elite',
+        ];
+        for (let i = 0; i < newEnemyEncounters.length; i++) {
+          const eid = newEnemyEncounters[i];
+          const eng117 = new CombatEngine(eid, 11700 + i, undefined, 'normal');
+          for (const u of eng117.units) {
+            if (u.team === 'enemy') newEnemyKindsSeen.add(u.visualKind);
+          }
+          eng117.startCombat();
+          for (let t = 0; t < 240; t++) {
+            eng117.step(0.1);
+          }
+          for (const u of eng117.units) {
+            if (!Number.isFinite(u.hp) || !Number.isFinite(u.pos.x) || !Number.isFinite(u.pos.y)) {
+              throw new Error(`Milestone 11.7: invalid unit state in ${eid}: ${u.name}`);
+            }
+          }
+        }
+        for (const reqKind of ['crystal_toad', 'bone_heron', 'blood_worm_swarm', 'hellfire_lantern', 'flameskull', 'tomb_crab']) {
+          if (!newEnemyKindsSeen.has(reqKind)) {
+            throw new Error(`Milestone 11.7: new enemy visualKind '${reqKind}' did not spawn in test encounters`);
+          }
+        }
+
+        const highCasterPartySpecs: Array<{ classId: 'wizard' | 'cleric' | 'druid' | 'warlock'; spells: string[] }> = [
+          { classId: 'wizard', spells: ['dispel_magic', 'psychic_lance', 'globe_of_invulnerability'] },
+          { classId: 'cleric', spells: ['flame_strike', 'harm', 'mass_healing_word', 'heroes_feast'] },
+          { classId: 'druid', spells: ['pass_without_trace', 'sunbeam', 'call_lightning'] },
+          { classId: 'warlock', spells: ['vampiric_touch', 'create_undead', 'dimension_door'] },
+        ];
+        const highUnits = highCasterPartySpecs.map((spec, idx) => {
+          const hero = generateHero(new SeededRng(11740 + idx), {
+            level: 11,
+            classId: spec.classId,
+            idPrefix: `m117_${spec.classId}`,
+          });
+          hero.preparedSpellIds = [...spec.spells];
+          setHeroResourceScale(hero, 10);
+          return heroToCombatUnit(hero, { x: 14 + idx * 3, y: (idx - 1.5) * 4 }, idx);
+        });
+        const highEng = new CombatEngine('act2_mire_stalkers', 11790, highUnits, 'normal');
+        for (const hu of highUnits) {
+          const odds = previewActionOdds(hu, highEng.units, highEng.summons);
+          if (odds.action.some((o) => !Number.isFinite(o.pct)) || odds.bonus.some((o) => !Number.isFinite(o.pct))) {
+            throw new Error(`Milestone 11.7: non-finite odds for high caster ${hu.name}`);
+          }
+        }
+        highEng.startCombat();
+        highEng.drainEvents();
+        let newL2L6Casts = 0;
+        const newTestSpellSet = new Set(highCasterPartySpecs.flatMap((s) => s.spells));
+        for (let t = 0; t < 180; t++) {
+          highEng.step(0.1);
+          for (const ev of highEng.drainEvents()) {
+            if (ev.type === 'SPELL_CAST' && newTestSpellSet.has(ev.abilityId)) {
+              newL2L6Casts++;
+            }
+          }
+        }
+        for (const u of highEng.units) {
+          if (
+            !Number.isFinite(u.hp) ||
+            !Number.isFinite(u.tempHp ?? 0) ||
+            !Number.isFinite(u.pos.x) ||
+            !Number.isFinite(u.pos.y) ||
+            u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+            u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+            u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+            u.pos.y > ARENA_BOUNDS.maxY + 0.01
+          ) {
+            throw new Error(`Milestone 11.7: invalid high-level combat unit state for ${u.name}`);
+          }
+        }
+        if (newL2L6Casts < 1) {
+          throw new Error('Milestone 11.7: expected >= 1 new L2-L6 spell cast in high-level combat smoke test');
+        }
+        console.log(
+          `Milestone 11.7 PASSED! (12 Enemy Sheets, 6 New Enemies, ${allHeroSpells.length} Total L0-L6 Spells w/ 100% VFX Coverage, ${newL2L6Casts} High-Level Spell Casts)`,
         );
       }
     }

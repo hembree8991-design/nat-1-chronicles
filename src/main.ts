@@ -6,6 +6,7 @@ import { SaveManager, type SavedRunScreen, type Settings } from './app/saveManag
 import { AppStateMachine } from './app/stateMachine.ts';
 import { WebAudioManager } from './audio/audioManager.ts';
 import { SceneManager } from './render/sceneManager.ts';
+import { loadEnemySheetManifest } from './render/enemySpriteLoader.ts';
 import {
   loadHeroSpriteManifest,
   preloadHeroSheetsForVisualKinds,
@@ -129,8 +130,9 @@ function selectDifficulty(d: DifficultyId): void {
 
 applySettings(settings);
 
-// Preload hero sprite manifest, spell VFX manifest & Title Courtyard heroes immediately on startup
+// Preload hero & enemy sprite manifests, spell VFX manifest & Title Courtyard heroes immediately on startup
 void loadHeroSpriteManifest();
+void loadEnemySheetManifest();
 void loadSpellVfxManifest();
 preloadHeroSheetsForVisualKinds([
   { visualKind: 'fighter' },

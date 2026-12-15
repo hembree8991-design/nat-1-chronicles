@@ -3079,9 +3079,22 @@ export class CombatEngine {
         break;
       }
       case 'shield_buff': {
-        this.addStatus(unit, 'shielded', unit.id, 12);
-        this.addStatus(unit, 'dodging', unit.id, 12);
-        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MIRROR IMAGE!', style: 'normal' });
+        const dur = ab.statusDuration ?? 12;
+        const concId = ab.concentration ? ab.id : undefined;
+        const e1 = this.addStatus(unit, 'shielded', unit.id, dur, concId);
+        const e2 = this.addStatus(unit, 'dodging', unit.id, dur, concId);
+        if (ab.concentration) {
+          unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [e1, e2] };
+          this.events.push({
+            t: this.time,
+            type: 'CONCENTRATION_STARTED',
+            unitId: unit.id,
+            unitName: unit.name,
+            spellId: ab.id,
+            spellName: ab.name,
+          });
+        }
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: `${ab.name.toUpperCase()}!`, style: 'normal' });
         break;
       }
       case 'mage_armor': {
@@ -3107,23 +3120,24 @@ export class CombatEngine {
         const thp = Math.max(3, Math.round((ab.healFlat ?? 5) * powerMult));
         this.grantTempHp(tgt, thp);
         this.removeStatusesByKind(tgt, 'frightened');
-        const eid = this.addStatus(tgt, 'leadership', unit.id, 16, ab.concentration ? ab.id : undefined);
+        const eid = this.addStatus(tgt, 'leadership', unit.id, ab.statusDuration ?? 16, ab.concentration ? ab.id : undefined);
         if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
-        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: `HEROISM (+${thp} THP)!`, style: 'gold' });
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: `${ab.name.toUpperCase()} (+${thp} THP)!`, style: 'gold' });
         break;
       }
       case 'sanctuary_ward': {
         const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
-        this.addStatus(tgt, 'shielded', unit.id, 8);
-        this.addStatus(tgt, 'dodging', unit.id, 8);
-        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'SANCTUARY!', style: 'gold' });
+        const dur = ab.statusDuration ?? 8;
+        this.addStatus(tgt, 'shielded', unit.id, dur);
+        this.addStatus(tgt, 'dodging', unit.id, dur);
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: `${ab.name.toUpperCase()}!`, style: 'gold' });
         break;
       }
       case 'shield_of_faith': {
         const tgt = this.units.find((u) => u.id === targetId && isConscious(u)) ?? unit;
-        const eid = this.addStatus(tgt, 'shielded', unit.id, 16, ab.concentration ? ab.id : undefined);
+        const eid = this.addStatus(tgt, 'shielded', unit.id, ab.statusDuration ?? 16, ab.concentration ? ab.id : undefined);
         if (ab.concentration) unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [eid] };
-        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: 'SHIELD OF FAITH (+5 AC)!', style: 'normal' });
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: tgt.id, team: tgt.team, text: `${ab.name.toUpperCase()}!`, style: 'normal' });
         break;
       }
       case 'feather_fall': {
@@ -3160,10 +3174,10 @@ export class CombatEngine {
         break;
       }
       case 'misty_step': {
-        this.addStatus(unit, 'disengaged', unit.id, 4);
+        this.addStatus(unit, 'disengaged', unit.id, ab.statusDuration ?? 4);
         const dirX = unit.team === 'hero' ? 1 : -1;
         unit.pos.x = clamp(unit.pos.x + dirX * 22, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
-        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: 'MISTY STEP!', style: 'normal' });
+        this.events.push({ t: this.time, type: 'CALLOUT', unitId: unit.id, team: unit.team, text: `${ab.name.toUpperCase()}!`, style: 'normal' });
         break;
       }
       case 'bless_single': {
@@ -3434,6 +3448,8 @@ export class CombatEngine {
         const enemiesOnly = ab.effect === 'aoe_save_enemies_only';
         const saveAbil = ab.saveAbility ?? 'dex';
         const isSpellAbility = Boolean(ab.slotLevel || ab.kind === 'spell');
+        const concId = ab.concentration ? ab.id : undefined;
+        const effectIds: string[] = [];
         for (const u of this.units) {
           if (!isConscious(u)) continue;
           if (enemiesOnly && u.team === unit.team) continue;
@@ -3457,10 +3473,21 @@ export class CombatEngine {
                 this.tryBreakEnemyAction(unit, u, false);
               }
               if (ab.statusEffect && isConscious(u)) {
-                this.addStatus(u, ab.statusEffect, unit.id, ab.statusDuration ?? 6);
+                effectIds.push(this.addStatus(u, ab.statusEffect, unit.id, ab.statusDuration ?? 6, concId));
               }
             }
           }
+        }
+        if (ab.concentration) {
+          unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds };
+          this.events.push({
+            t: this.time,
+            type: 'CONCENTRATION_STARTED',
+            unitId: unit.id,
+            unitName: unit.name,
+            spellId: ab.id,
+            spellName: ab.name,
+          });
         }
         break;
       }
@@ -3613,7 +3640,7 @@ export class CombatEngine {
           ownerId: unit.id,
           team: unit.team,
           kind: 'spiritual_weapon',
-          name: 'Spiritual Weapon',
+          name: ab.name,
           pos,
           expiresAt: this.time + 18,
           attackBonus: ab.attackBonus ?? 5,
@@ -3622,6 +3649,17 @@ export class CombatEngine {
         };
         this.summons.push(sw);
         this.events.push({ t: this.time, type: 'SUMMON_CREATED', summon: sw });
+        if (ab.concentration) {
+          unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [] };
+          this.events.push({
+            t: this.time,
+            type: 'CONCENTRATION_STARTED',
+            unitId: unit.id,
+            unitName: unit.name,
+            spellId: ab.id,
+            spellName: ab.name,
+          });
+        }
         if (tgt) {
           this.resolveSummonAttack(unit, sw, tgt);
         }
@@ -3950,6 +3988,188 @@ export class CombatEngine {
         }
         break;
       }
+      case 'drain_attack': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...unit.pos },
+          to: { ...tgt.pos },
+          kind: 'sacred_flame',
+          targetId: tgt.id,
+        });
+        const sharAmbush =
+          unit.team === 'hero' && this.hasBlessing('shar_empty_veil') && hasStatus(unit, 'invisible');
+        const suneAtk =
+          unit.team === 'hero' &&
+          this.hasBlessing('sune_rapturous_aura') &&
+          this.hasConsciousAllyWithin(unit, 15)
+            ? 2
+            : 0;
+        const suneDefPenalty =
+          tgt.team === 'hero' &&
+          this.hasBlessing('sune_rapturous_aura') &&
+          this.hasConsciousAllyWithin(tgt, 15)
+            ? -1
+            : 0;
+        const baneAtk =
+          unit.team === 'hero' && this.hasBlessing('bane_iron_tyranny')
+            ? (unit.baneKillStacks ?? 0) * 2
+            : 0;
+        const atk = rollAttack(
+          this.rng,
+          unit,
+          tgt,
+          (ab.attackBonus ?? unit.spellAttackBonus ?? 5) + agonyBonus + suneAtk + suneDefPenalty + baneAtk,
+          ab.isRanged,
+          sharAmbush ? 18 : 20,
+          this.units,
+          this.hasHeroBlessingAdvantage(unit, tgt, ab.isRanged),
+        );
+        if (sharAmbush) {
+          unit.statuses = unit.statuses.filter((s) => s.kind !== 'invisible');
+        }
+        this.emitAttackEvent(unit, tgt, ab.name, atk);
+        if (atk.result === 'hit' || atk.result === 'crit') {
+          const isSpellCrit = atk.result === 'crit' && !tgt.critImmune;
+          const arcaneBonus = unit.team === 'hero' && this.hasBlessing('blessing_arcane') ? 3 : 0;
+          const raw = this.rng.roll(ab.damageDice ?? '4d6', isSpellCrit).total + arcaneBonus;
+          const dmg = Math.max(1, Math.round(raw * totalMult));
+          this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'necrotic', isSpellCrit, ab.name);
+          if (unit.team === 'hero') {
+            this.applyHeroOnHitPatronProcs(unit, tgt, isSpellCrit, true);
+          }
+          if (isConscious(unit)) {
+            const healAmt = Math.max(1, Math.floor(dmg * 0.5));
+            this.applyHealing(unit, unit, healAmt, ab.name);
+          }
+        }
+        if (ab.concentration) {
+          unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds: [] };
+          this.events.push({
+            t: this.time,
+            type: 'CONCENTRATION_STARTED',
+            unitId: unit.id,
+            unitName: unit.name,
+            spellId: ab.id,
+            spellName: ab.name,
+          });
+        }
+        break;
+      }
+      case 'party_ward': {
+        const allies = this.units
+          .filter(
+            (u) =>
+              u.team === unit.team &&
+              isConscious(u) &&
+              edgeDistance(unit, u) <= Math.max(25, ab.rangeFt) + 20,
+          )
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)
+          .slice(0, 4);
+        const dur = ab.statusDuration ?? 14;
+        const statusKind: StatusKind = ab.statusEffect ?? 'shielded';
+        const concId = ab.concentration ? ab.id : undefined;
+        const effectIds: string[] = [];
+        for (const a of allies) {
+          effectIds.push(this.addStatus(a, statusKind, unit.id, dur, concId));
+          if (ab.healFlat && ab.healFlat > 0) {
+            const thp = Math.max(3, Math.round(ab.healFlat * powerMult));
+            this.grantTempHp(a, thp);
+          }
+          if (ab.tags.includes('buff') && statusKind !== 'blessed') {
+            effectIds.push(this.addStatus(a, 'blessed', unit.id, dur, concId));
+          }
+          if (ab.tags.includes('heal')) {
+            this.removeStatusesByKind(a, 'poisoned');
+            this.removeStatusesByKind(a, 'frightened');
+            this.removeStatusesByKind(a, 'burning');
+          }
+        }
+        if (ab.concentration) {
+          unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds };
+          this.events.push({
+            t: this.time,
+            type: 'CONCENTRATION_STARTED',
+            unitId: unit.id,
+            unitName: unit.name,
+            spellId: ab.id,
+            spellName: ab.name,
+          });
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: `${ab.name.toUpperCase()}!`,
+          style: 'gold',
+        });
+        break;
+      }
+      case 'party_veil': {
+        const allies = this.units
+          .filter(
+            (u) =>
+              u.team === unit.team &&
+              isConscious(u) &&
+              edgeDistance(unit, u) <= Math.max(25, ab.rangeFt) + 20,
+          )
+          .slice(0, 4);
+        const dur = ab.statusDuration ?? 12;
+        const concId = ab.concentration ? ab.id : undefined;
+        const effectIds: string[] = [];
+        for (const a of allies) {
+          effectIds.push(this.addStatus(a, 'dodging', unit.id, dur, concId));
+          effectIds.push(this.addStatus(a, 'blessed', unit.id, dur, concId));
+          if (ab.tags.includes('disengage')) {
+            effectIds.push(this.addStatus(a, 'disengaged', unit.id, dur, concId));
+          }
+        }
+        if (ab.concentration) {
+          unit.concentration = { spellId: ab.id, spellName: ab.name, effectIds };
+          this.events.push({
+            t: this.time,
+            type: 'CONCENTRATION_STARTED',
+            unitId: unit.id,
+            unitName: unit.name,
+            spellId: ab.id,
+            spellName: ab.name,
+          });
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: `${ab.name.toUpperCase()}!`,
+          style: 'gold',
+        });
+        break;
+      }
+      case 'dispel_magic': {
+        const tgt = this.units.find((u) => u.id === targetId && isConscious(u));
+        if (!tgt) return;
+        if (tgt.concentration) {
+          this.breakConcentration(tgt, 'Dispelled');
+        }
+        for (const kind of ['shielded', 'hasted', 'blessed', 'invisible', 'dodging', 'leadership'] as StatusKind[]) {
+          this.removeStatusesByKind(tgt, kind);
+        }
+        this.tryBreakEnemyAction(unit, tgt, false);
+        const dmg = Math.max(1, Math.round(this.rng.roll(ab.damageDice ?? '2d8').total * totalMult));
+        this.applyDamage(unit, tgt, dmg, ab.damageType ?? 'force', false, ab.name);
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'DISPEL MAGIC!',
+          style: 'gold',
+        });
+        break;
+      }
     }
 
     // Double-Hit / Double-Cast Payoff on offensive spells (e.g., Stormwake Conduit Signet / Ledger of Twice-Reaped)
@@ -3959,6 +4179,7 @@ export class CombatEngine {
       isConscious(unit) &&
       unit.doubleHitOnKillTypes?.length &&
       (ab.effect === 'spell_attack' ||
+        ab.effect === 'drain_attack' ||
         ab.effect === 'fire_bolt' ||
         ab.effect === 'magic_missile' ||
         ab.effect === 'spell_save' ||

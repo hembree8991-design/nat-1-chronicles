@@ -1,3 +1,4 @@
+import { getEnemyPortraitAssetUrl, hasEnemySpriteSheet } from '../render/enemySpriteLoader.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
 import { getHeroPortraitAssetUrl, hasHeroSpriteSheet } from '../render/spriteSheetLoader.ts';
 import type { HeroCharacter } from '../sim/characterGen.ts';
@@ -15,7 +16,7 @@ export function escapeHtml(str: string): string {
 }
 
 export function getHeroPortraitUrl(visualKind: VisualKind): string {
-  const assetUrl = getHeroPortraitAssetUrl(visualKind);
+  const assetUrl = getHeroPortraitAssetUrl(visualKind) ?? getEnemyPortraitAssetUrl(visualKind);
   if (assetUrl) return assetUrl;
   const cached = portraitUrlCache.get(visualKind);
   if (cached) return cached;
@@ -29,7 +30,8 @@ export function createHeroPortraitElement(visualKind: VisualKind, extraClass = '
   img.src = getHeroPortraitUrl(visualKind);
   img.alt = '';
   img.decoding = 'async';
-  const modeClass = hasHeroSpriteSheet(visualKind) ? 'hd-portrait' : 'pixelated';
+  const modeClass =
+    hasHeroSpriteSheet(visualKind) || hasEnemySpriteSheet(visualKind) ? 'hd-portrait' : 'pixelated';
   img.className = [modeClass, extraClass].filter(Boolean).join(' ');
   img.style.width = '100%';
   img.style.height = '100%';
@@ -79,7 +81,8 @@ export function renderHeroBadgeHtml(opts: HeroBadgeOptions): string {
     opts.classLabel ?? (hero ? formatHeroClassLabel(hero, Boolean(opts.showLevel)) : '');
   const sizePx = opts.sizePx ?? (opts.compact ? 20 : 26);
   const portraitUrl = getHeroPortraitUrl(visualKind);
-  const portraitClass = hasHeroSpriteSheet(visualKind) ? 'hd-portrait' : 'pixelated';
+  const portraitClass =
+    hasHeroSpriteSheet(visualKind) || hasEnemySpriteSheet(visualKind) ? 'hd-portrait' : 'pixelated';
   const editId = opts.editableId ?? '';
 
   return `<span class="hero-identity-chip${opts.compact ? ' is-compact' : ''}">
