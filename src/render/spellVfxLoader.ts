@@ -59,6 +59,17 @@ export interface SpellVfxManifest {
 
 const SPELL_VFX_MANIFEST_URL = './assets/sprites/spells/spell_vfx.json';
 
+/** Spell ids that reuse another spell's VFX strip (mirrors scripts/sliceSpellVfx.py). */
+export const SPELL_VFX_ALIASES: Readonly<Record<string, string>> = {
+  shaman_sacred_flame: 'sacred_flame',
+  shaman_bless: 'bless',
+  shaman_healing_word: 'healing_word',
+};
+
+export function resolveSpellVfxId(spellId: string): string {
+  return SPELL_VFX_ALIASES[spellId] ?? spellId;
+}
+
 let manifestPromise: Promise<SpellVfxManifest> | null = null;
 let loadedManifest: SpellVfxManifest | null = null;
 const spellDefsById = new Map<string, SpellVfxDef>();
@@ -90,11 +101,11 @@ export function getLoadedSpellVfxManifest(): SpellVfxManifest | null {
 }
 
 export function getSpellVfxDef(spellId: string): SpellVfxDef | null {
-  return spellDefsById.get(spellId) ?? null;
+  return spellDefsById.get(resolveSpellVfxId(spellId)) ?? null;
 }
 
 export function getLoadedSpellVfxImage(spellId: string): HTMLImageElement | null {
-  return loadedImagesById.get(spellId) ?? null;
+  return loadedImagesById.get(resolveSpellVfxId(spellId)) ?? null;
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -117,33 +128,34 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 export function ensureSpellVfxLoaded(spellId: string): Promise<HTMLImageElement | null> {
-  const ready = loadedImagesById.get(spellId);
+  const canonicalId = resolveSpellVfxId(spellId);
+  const ready = loadedImagesById.get(canonicalId);
   if (ready) return Promise.resolve(ready);
 
-  const pending = spellLoadPromises.get(spellId);
+  const pending = spellLoadPromises.get(canonicalId);
   if (pending) return pending;
 
   const promise = loadSpellVfxManifest()
     .then(async (manifest) => {
-      const def = spellDefsById.get(spellId) ?? manifest.spells.find((s) => s.id === spellId);
+      const def = spellDefsById.get(canonicalId) ?? manifest.spells.find((s) => s.id === canonicalId);
       if (!def) return null;
       const img = await loadImage(def.imageUrl);
-      loadedImagesById.set(spellId, img);
+      loadedImagesById.set(canonicalId, img);
       return img;
     })
     .catch(() => {
-      spellLoadPromises.delete(spellId);
+      spellLoadPromises.delete(canonicalId);
       return null;
     });
 
-  spellLoadPromises.set(spellId, promise);
+  spellLoadPromises.set(canonicalId, promise);
   return promise;
 }
 
 export function preloadSpellVfxForIds(spellIds: Iterable<string>): void {
   const unique = new Set<string>();
   for (const sid of spellIds) {
-    if (sid) unique.add(sid);
+    if (sid) unique.add(resolveSpellVfxId(sid));
   }
   if (unique.size === 0) return;
 

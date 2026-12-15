@@ -900,6 +900,13 @@ export class CombatScreen implements Screen {
         resourceStance: run.resourceStance,
       },
     );
+    preloadSpellVfxForIds(
+      this.engine.units.flatMap((u) => {
+        const ids = u.abilities.map((a) => a.id);
+        if (u.visualKind === 'wizard') ids.push('shield');
+        return ids;
+      }),
+    );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
     this.stats.seedUnits(this.engine.units);

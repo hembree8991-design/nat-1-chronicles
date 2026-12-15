@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 11.5 — Warlock Sprite Sheets (All 12 Playable Classes + Artificer Complete) & Phased 3D Spell VFX Choreography** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites including Milestone 11.4 & 11.5 passed); `npm run build` (`vite v6.4.6` w/ `53` files in `dist/assets/sprites/heroes/`: 26 `.webp` atlases, 26 `128×128` `_portrait.png` files, & `hero_sheets.json` + `33` files in `dist/assets/sprites/spells/`: 32 `.webp` strips & `spell_vfx.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
+| **Current Milestone** | **Milestone 11.6 — 100% Cantrip + Level 1 Spell Sprite-Strip VFX Coverage (`50` Strips + `3` Enemy Aliases, Zero Invented Spells)** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites including Milestone 11.4, 11.5 & 11.6 passed); `npm run build` (`vite v6.4.6` w/ `53` files in `dist/assets/sprites/heroes/`: 26 `.webp` atlases, 26 `128×128` `_portrait.png` files, & `hero_sheets.json` + `51` files in `dist/assets/sprites/spells/`: 50 `.webp` strips & `spell_vfx.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`) |
 | **Last Updated** | 2026-12-15 |
 
@@ -34,7 +34,7 @@ Every contributor or session working on this repository in the cloud environment
 ## 3. Architecture & Non-Negotiable Design Rules
 
 Full design and UI specifications live in the repository:
-- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses, Smart 5e Auto Level-Up, 34 Starting Gods (22 Standard + 12 Sacrificial including Ao's custom Mortal Avatar Sheet), Named Legendary Recruits (flat 15% Town Tavern chance) & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 90 non-repeating `?` events (30/Act), 9 Act 1–3 arenas, expanded enemy/encounter decks, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
+- [docs/GDD.md](docs/GDD.md) — Core 5e adaptation rules, all 12 starting classes, Natural Class Subclasses, Smart 5e Auto Level-Up, 34 Starting Gods (22 Standard + 12 Sacrificial including Ao's Mortal Avatar Sheet), Named Legendary Recruits (flat 15% Town Tavern chance) & Golden-Hue Legendary Relics, Slay the Spire–style rarity pity & rebalanced Gold economy, 3-Act 13-Rank campaign (Level 3 → 12) + Endless Wave Simulator, 90 non-repeating `?` events (30/Act), 9 Act 1–3 arenas, expanded enemy/encounter decks, Persistent 5e Action Economy, Quick-Belts, Hard/Hell resource punishments, and Pre-Fight AI Resource Stance.
 - [docs/UI_SPEC.md](docs/UI_SPEC.md) — Handwritten pure black ink (`#000000`, `Caveat` headings + `Patrick Hand` body/UI, zero grey text or ink-shade options) with clean paper buttons/bubbles and crisp solid `#000000` black borders across `character_sheet.jpg`, full-screen antique rolled scroll map (`map.png`), 9 Act 1–3 combat arenas, Guided Tutorial coach, Ao's Mortal Avatar 5e Character Sheet Creator modal, Smart Auto Level-Up UI controls, Golden Legendary hue, comprehensive hover tooltips, bottom drag-and-drop Reserve Bench tray, Pointer-Events Layering Law, Viewport Safe-Zone Budget.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Milestone 1–7 progress checklist and future polish backlog.
 
@@ -51,6 +51,21 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-15 — Milestone 11.6: 100% Cantrip + Level 1 Spell Sprite-Strip VFX Coverage (`main`)
+- **Source Uploads & Zero-Invented-Spells Policy:** Processed uploaded spell-sheet folders `gemini_generated_image`, `_1` … `_8` (`_12` is a byte-identical duplicate of `_4` and ignored). Per user instruction, **zero new spells/cantrips were added to `src/data/spells.ts`** — instead, the uploads cover **all 12 pre-existing player Cantrips** plus **all 6 pre-existing Level 1 spells previously missing sprite VFX** (`magic_missile`, `shield`, `cure_wounds`, `healing_word`, `guiding_bolt`, `bless`), achieving **100% sprite VFX coverage across every Level 0 & Level 1 spell in the game** (`50` strips total = `12` Cantrips + `38` L1 spells, plus `3` enemy shaman aliases).
+- **Cantrip & Remaining L1 Mapping (`scripts/sliceSpellVfx.py`):**
+  - *Cantrips (`12`):* `eldritch_blast` (`image/row_00`, phased charge→bolt flight→force burst), `toll_the_dead` (`image/row_02`), `booming_blade` (`_4/row_03`, electric-blue thunder shockwave rings), `guidance` (`_1/row_00`), `fire_bolt` (`_2/row_00`, phased), `ray_of_frost` (`_2/row_01`, phased), `shocking_grasp` (`_2/row_02` top band), `sacred_flame` (`_2/row_02` bottom band), `minor_illusion` (`_3/row_01`), `thorn_whip` (`_5/row_00`), `vicious_mockery` (`_5/row_03`), `chill_touch` (`_8/row_00`, `flipTowardsTarget`).
+  - *Missing Level 1 Spells (`6`):* `magic_missile` (`_4/row_00`, phased vortex→3 curving darts→triple burst), `shield` (`_4/row_01`, hex-barrier dome w/ merged shatter shards), `cure_wounds` (`_6/row_00`), `healing_word` (`_6/row_01`, rejoined symmetrical golden sound-wave halves), `guiding_bolt` (`_6/row_02`, phased flare→radiant lance→starburst), `bless` (`_6/row_03`, includes `67×37` ground rune sigil via `minDim: 30`).
+- **Slicer Enhancements (`scripts/sliceSpellVfx.py`):** Added `split_band_frames` (`bandSplit`) to separate `_2/row_02`'s fused Shocking Grasp / Sacred Flame bands (and side-by-side `frame_03`), `compose_frame_groups` (`frameGroups`) to merge split sound-wave halves in `healing_word` (`f01+f02`, `f03+f04`) and shatter shard fragments in `shield` (`f07+f08+f09`), and configurable `minDim` (used on `bless`).
+- **Runtime Loader, Reaction VFX & Combat Preloading (`src/render/spellVfxLoader.ts`, `src/render/vfxManager.ts`, `src/screens/combatScreen.ts`):**
+  - Canonicalized spell IDs via `resolveSpellVfxId` + `SPELL_VFX_ALIASES` (`shaman_sacred_flame -> sacred_flame`, `shaman_bless -> bless`, `shaman_healing_word -> healing_word`) so enemy shamans seamlessly share player spell strips.
+  - Added `REACTION_TRIGGERED` (`reactionName === 'Shield'`) handling in `VfxManager` so Wizard/caster reactive `Shield` triggers play the animated hex-barrier dome on the defender.
+  - Added unit-level `preloadSpellVfxForIds` in `CombatScreen.reset()` covering all deployed enemies + heroes + Wizard reactive `shield`.
+- **Tester & Automated Smoke Checks (`src/screens/spriteTesterScreen.ts`, `scripts/simSmoke.ts`):**
+  - Updated `#sprites` tab to **`Spells (50)`** with **`Cantrips (12)`** and **`Level 1 (38)`** `<optgroup>` buckets and clean `0/row_*` folder labels.
+  - Expanded `scripts/simSmoke.ts` Milestone 11.6 to assert 100% L0 (`12`) + L1 (`38`) coverage (`50` manifest entries total), zero invented spells, valid `.webp` assets & phase indices, and all `3` enemy shaman aliases.
+
 
 ### 2026-12-15 — Milestone 11.5: Warlock Sprite Sheets & Phased 3D Spell VFX Choreography (`main`)
 - **Warlock White-BG Removal & Full Game Wiring (`scripts/sliceHeroSheets.py`, `src/render/spriteSheetLoader.ts`, `src/main.ts`, `src/screens/spriteTesterScreen.ts`):**
@@ -578,9 +593,10 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) + `artificer` (`scripts/sliceHeroSheets.py` -> `public/assets/sprites/heroes/`), 3D `HeroSpriteRig`, `128×128` UI Portraits & All-Classes `#sprites` Tester**
 - [x] **Milestone 11.4 — Wizard Sprite Sheets (`wizard_staff` + `wizard_crossbow` w/ White-BG Removal), All 32 Uploaded Level 1 Spells (`6` existing + `26` newly implemented) w/ Animated 3D Sprite-Strip VFX & `L1 Spells (32)` `#sprites` Tester**
 - [x] **Milestone 11.5 — Warlock Sprite Sheets (`warlock_blade` + `warlock_crossbow` w/ White-BG Removal, Completing All 12 Playable Classes + Artificer) & Phased 3D Spell VFX Choreography (`chromatic_orb`, `ray_of_sickness`, `burning_hands`, `hex`, `hail_of_thorns`, `thunderwave`, Directional Flips)**
+- [x] **Milestone 11.6 — 100% Cantrip + Level 1 Spell Sprite-Strip VFX Coverage (`50` Strips = `12` Cantrips + `38` L1 Spells, `3` Enemy Shaman Aliases, Reactive `Shield` VFX, `Spells (50)` Tester w/ Cantrip/L1 Groups, Zero Invented Spells)**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` DOM/Three.js imports) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 11.5 Warlock sprites, phased `chromatic_orb` / Level 1 spell VFX choreography, and `Sprite & Spell VFX Tester` (`Heroes` / `L1 Spells (32)`) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
+- [ ] **User functional testing of Milestone 11.5–11.6 Warlock sprites, 100% Cantrip + Level 1 spell VFX choreography (incl. `magic_missile`, `shield` reaction, `healing_word`, `guiding_bolt`, `bless`, `cure_wounds`, `booming_blade`), and `Sprite & Spell VFX Tester` (`Heroes` / `Spells (50)`) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
 
 ---
 
@@ -588,10 +604,15 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`):**
+   - **100% Cantrip & Level 1 Spell VFX (Milestone 11.6):**
+     - In `#sprites` → `Spells (50)` → `Cantrips (12)` and `Level 1 (38)`, and in combat, verify:
+       - *Phased projectiles:* `fire_bolt`, `ray_of_frost`, `eldritch_blast`, `magic_missile` (curving triple darts), `guiding_bolt` (radiant lance).
+       - *Remaining L1 & Cantrip effects:* `shield` (including Wizard reactive `Shield` deflections in combat), `cure_wounds`, `healing_word` (rejoined symmetrical sound waves), `bless` (rising from ground rune sigil), `booming_blade` (electric-blue thunder rings), `shocking_grasp` & `sacred_flame` (split from merged row + enemy shaman alias), `chill_touch` facing, and on-target cantrips (`toll_the_dead`, `vicious_mockery`, `thorn_whip`, `guidance`, `minor_illusion`).
+     - Report any worldScale/FPS/phase timing tweaks.
    - **Warlock Sprite Sheets & Portraits (All 12 Playable Classes + Artificer Complete):**
      - Verify `warlock` renders cleanly with white-background-removed animated `HeroSpriteRig` atlases (`warlock_blade` default / `warlock_crossbow` when equipped, plus `128×128` portraits) across the Title Courtyard, Tavern Draft, Recruitment, Campfire Waystation, 3D Combat, Bench previews, Dossier, Roster Drawer, Shop hover sheets, and Run Summary — zero remaining playable classes on procedural fallback.
    - **Phased 3D Spell VFX Choreography & Directional Alignment:**
-     - Inspect **`chromatic_orb`** in `#sprites` (`L1 Spells (32)` tab) and combat: confirms `f1–f4` charge in caster's hands -> `f5` step-out release -> extended `f6` pulsing projectile flight -> `f6–f8` enemy impact detonation.
+     - Inspect **`chromatic_orb`** in `#sprites` (`Spells (50)` tab) and combat: confirms `f1–f4` charge in caster's hands -> `f5` step-out release -> extended `f6` pulsing projectile flight -> `f6–f8` enemy impact detonation.
      - Verify **`ray_of_sickness`**, **`burning_hands`**, **`hex`**, **`hail_of_thorns`**, **`thunderwave`**, **`inflict_wounds`**, **`zephyr_strike`**, **`longstrider`**, and **`witch_bolt`** (preserved beam span) across different target positions on the 3D arena floor, and report any additional L1 spells needing custom phase timing.
    - **Sprite & Spell VFX Tester (`Heroes` Mode):**
      - Switch across all 13 classes (12 playable + Artificer) / 26 uploaded sheets (`artificer` through `wizard`) using the Class dropdown and Variant buttons, inspect `Full 8×9 Sheet` lightboxes (including Warlock's `R0..R8` row labels), and fine-tune any frame selections/FPS/offsets if desired.

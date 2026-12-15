@@ -170,7 +170,7 @@ export class SpriteTesterScreen implements Screen {
   private lightboxShowGrid = true;
   private jsonFallbackModal: HTMLElement | null = null;
 
-  // L1 Spells (32) VFX mode state & DOM refs
+  // Spells (Cantrips + L1) VFX mode state & DOM refs
   private mode: TesterMode = 'heroes';
   private spellManifest: SpellVfxManifest | null = null;
   private spellImages = new Map<string, HTMLImageElement>();
@@ -631,7 +631,7 @@ export class SpriteTesterScreen implements Screen {
       void this.setMode('heroes');
     });
     this.modeHeroesBtn.classList.add('active');
-    this.modeSpellsBtn = this.makeBtn('L1 Spells (32)', () => {
+    this.modeSpellsBtn = this.makeBtn('Spells (50)', () => {
       this.audio.play('blip');
       void this.setMode('spells');
     });
@@ -704,7 +704,7 @@ export class SpriteTesterScreen implements Screen {
 
     const spellSelect = document.createElement('select');
     spellSelect.className = 'retro-select st-arena-select';
-    spellSelect.title = 'Select Level 1 Spell VFX';
+    spellSelect.title = 'Select Cantrip / Level 1 Spell VFX';
     spellSelect.addEventListener('change', () => {
       this.audio.play('blip');
       void this.selectSpell(spellSelect.value);
@@ -940,7 +940,7 @@ export class SpriteTesterScreen implements Screen {
 
     drawer.appendChild(heroPane);
 
-    // === L1 Spells (32) Inspector Pane ===
+    // === Spells (Cantrips + L1) Inspector Pane ===
     const spellPane = document.createElement('div');
     spellPane.className = 'st-inspector-pane hidden';
     this.spellPaneEl = spellPane;
@@ -2520,7 +2520,7 @@ export class SpriteTesterScreen implements Screen {
     );
   }
 
-  // === L1 Spells (32) VFX Mode ===
+  // === Spells (Cantrips + L1) VFX Mode ===
 
   private getActiveSpellDef(): SpellVfxDef | null {
     if (!this.spellManifest || this.spellManifest.spells.length === 0) return null;
@@ -2547,7 +2547,7 @@ export class SpriteTesterScreen implements Screen {
     if (this.arenaHintEl) {
       this.arenaHintEl.textContent =
         next === 'spells'
-          ? 'Click anywhere on the 3D arena floor to cast the selected L1 Spell there · Keys: [Space] Cast 3D · [◀/▶] Step Frames · [Esc] Exit'
+          ? 'Click anywhere on the 3D arena floor to cast the selected Spell there · Keys: [Space] Cast 3D · [◀/▶] Step Frames · [Esc] Exit'
           : 'Click anywhere on the 3D arena floor to walk there · Keys: [Space] Play · [◀/▶] Step · [F] Flip · [O] Onion · [P] Patrol · [Esc] Exit';
     }
 
@@ -2603,12 +2603,29 @@ export class SpriteTesterScreen implements Screen {
       this.spellManifest = manifest;
 
       if (this.spellSelectEl && this.spellSelectEl.options.length === 0) {
-        for (const s of manifest.spells) {
-          const opt = document.createElement('option');
-          opt.value = s.id;
-          opt.textContent = `${s.name} · ${s.sourceFolder.replace('gemini_generated_image_', '')}`;
-          opt.selected = s.id === this.activeSpellId;
-          this.spellSelectEl.appendChild(opt);
+        const groups: Array<{ label: string; level: number }> = [
+          { label: 'Cantrips', level: 0 },
+          { label: 'Level 1', level: 1 },
+        ];
+        for (const g of groups) {
+          const specs = manifest.spells.filter((s) => (SPELLS[s.id]?.slotLevel ?? 1) === g.level);
+          if (specs.length === 0) continue;
+          const og = document.createElement('optgroup');
+          og.label = `${g.label} (${specs.length})`;
+          for (const s of specs) {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            const folderShort = s.sourceFolder
+              .replace(/^gemini_generated_image_/, '')
+              .replace(/^gemini_generated_image\//, '0/');
+            opt.textContent = `${s.name} · ${folderShort}`;
+            opt.selected = s.id === this.activeSpellId;
+            og.appendChild(opt);
+          }
+          this.spellSelectEl.appendChild(og);
+        }
+        if (this.modeSpellsBtn) {
+          this.modeSpellsBtn.textContent = `Spells (${manifest.spells.length})`;
         }
       }
 
@@ -2839,8 +2856,8 @@ export class SpriteTesterScreen implements Screen {
   private async copySpellMapJson(): Promise<void> {
     if (!this.spellManifest) return;
     await this.copyTextWithFallback(
-      'Level 1 Spell VFX Manifest JSON',
-      'Copied L1 Spell VFX Map JSON to clipboard!',
+      'Spell VFX Manifest JSON (Cantrips + L1)',
+      'Copied Spell VFX Map JSON to clipboard!',
       JSON.stringify(this.spellManifest, null, 2),
     );
   }

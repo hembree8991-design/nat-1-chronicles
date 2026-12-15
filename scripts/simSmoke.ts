@@ -1,4 +1,6 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { AppStateMachine } from '../src/app/stateMachine.ts';
+import { resolveSpellVfxId, SPELL_VFX_ALIASES } from '../src/render/spellVfxLoader.ts';
 import {
   BLESSING_LIST,
   DAMAGE_SYNERGY_BOONS,
@@ -2549,6 +2551,63 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         }
         console.log(
           'Milestone 11.5 PASSED! (Warlock Pact Blade/Crossbow Visuals, Warlock Combat Smoke)',
+        );
+
+        // === Milestone 11.6: 100% Cantrip + Level 1 Sprite-Strip VFX Coverage (no invented spells) ===
+        const vfxManifest = JSON.parse(
+          readFileSync(new URL('../public/assets/sprites/spells/spell_vfx.json', import.meta.url), 'utf-8'),
+        ) as {
+          spells: Array<{ id: string; imageUrl: string; frameCount: number; phases?: Array<{ frames: number[] }> }>;
+        };
+        const vfxIds = new Set(vfxManifest.spells.map((s) => s.id));
+        const playerCantrips = Object.values(SPELLS)
+          .filter((s) => s.slotLevel === 0 && !s.id.startsWith('shaman_'))
+          .map((s) => s.id);
+        const playerL1Spells = Object.values(SPELLS)
+          .filter((s) => s.slotLevel === 1 && !s.id.startsWith('shaman_'))
+          .map((s) => s.id);
+        if (playerCantrips.length !== 12 || playerL1Spells.length !== 38) {
+          throw new Error(
+            `Milestone 11.6: expected 12 Cantrips + 38 L1 spells, got ${playerCantrips.length} + ${playerL1Spells.length}`,
+          );
+        }
+        const missingCantripVfx = playerCantrips.filter((id) => !vfxIds.has(id));
+        const missingL1Vfx = playerL1Spells.filter((id) => !vfxIds.has(id));
+        if (missingCantripVfx.length > 0 || missingL1Vfx.length > 0) {
+          throw new Error(
+            `Milestone 11.6: missing sprite VFX -> cantrips=[${missingCantripVfx.join(', ')}], l1=[${missingL1Vfx.join(', ')}]`,
+          );
+        }
+        if (vfxManifest.spells.length !== 50) {
+          throw new Error(
+            `Milestone 11.6: expected 50 spell VFX entries in spell_vfx.json, got ${vfxManifest.spells.length}`,
+          );
+        }
+        for (const s of vfxManifest.spells) {
+          if (!SPELLS[s.id]) {
+            throw new Error(`Milestone 11.6: VFX manifest entry '${s.id}' has no matching spell in SPELLS`);
+          }
+          const imgPath = new URL(`../public/${s.imageUrl.replace(/^\.\//, '')}`, import.meta.url);
+          if (!existsSync(imgPath) || statSync(imgPath).size === 0) {
+            throw new Error(`Milestone 11.6: missing VFX strip for '${s.id}' (${s.imageUrl})`);
+          }
+          for (const ph of s.phases ?? []) {
+            if (ph.frames.some((f) => f < 0 || f >= s.frameCount)) {
+              throw new Error(`Milestone 11.6: '${s.id}' phase frames ${ph.frames} out of range (${s.frameCount})`);
+            }
+          }
+        }
+        const shamanL0L1 = Object.values(SPELLS)
+          .filter((s) => s.id.startsWith('shaman_') && (s.slotLevel === 0 || s.slotLevel === 1))
+          .map((s) => s.id);
+        for (const sid of shamanL0L1) {
+          const canonical = resolveSpellVfxId(sid);
+          if (!SPELL_VFX_ALIASES[sid] || !vfxIds.has(canonical)) {
+            throw new Error(`Milestone 11.6: enemy spell '${sid}' failed alias resolution -> '${canonical}'`);
+          }
+        }
+        console.log(
+          `Milestone 11.6 PASSED! (${playerCantrips.length} Cantrips + ${playerL1Spells.length} L1 Spells = ${vfxManifest.spells.length} Spell VFX Strips Validated, 100% L0+L1 Coverage)`,
         );
       }
     }

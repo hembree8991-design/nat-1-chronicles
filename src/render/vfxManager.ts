@@ -466,6 +466,12 @@ export class VfxManager {
         this.playSpellAnimation(ev.abilityId, ev.unitId, ev.targetId, ev.point, ev.aoeRadius);
         break;
       }
+      case 'REACTION_TRIGGERED': {
+        if (ev.reactionName === 'Shield') {
+          this.playSpellAnimation('shield', ev.unitId, ev.unitId);
+        }
+        break;
+      }
       case 'PROJECTILE': {
         // Spell projectiles are animated directly via SPELL_CAST for bespoke visuals per spell
         if (ev.kind === 'fireball' || ev.kind === 'firebolt' || ev.kind === 'sacred_flame') {

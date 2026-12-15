@@ -835,6 +835,556 @@
       "flatOnGround": false,
       "tintColor": "#f472b6",
       "note": "Rose-gold enchanting heart aura."
+    },
+    {
+      "id": "eldritch_blast",
+      "name": "Eldritch Blast",
+      "sourceFolder": "gemini_generated_image/row_00",
+      "imageUrl": "./assets/sprites/spells/eldritch_blast.webp",
+      "frameCount": 7,
+      "totalRawFrames": 14,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "phased",
+      "worldScale": 9.8,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#c026d3",
+      "note": "Phased eldritch beam: hand vortex charge (f1-f2) -> crackling bolt flight (f3-f4) -> force burst & rune ring (f5-f7).",
+      "phases": [
+        {
+          "frames": [
+            0,
+            1
+          ],
+          "fps": 12,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.46,
+          "scaleEnd": 0.6,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            2,
+            3
+          ],
+          "fps": 14,
+          "speed": 44,
+          "minDuration": 0.24,
+          "maxDuration": 0.5,
+          "tStart": 0.08,
+          "tEnd": 1.0,
+          "scaleStart": 0.72,
+          "scaleEnd": 0.8,
+          "orient": "aim",
+          "pulseAmp": 0.06
+        },
+        {
+          "frames": [
+            4,
+            5,
+            6
+          ],
+          "fps": 12,
+          "duration": 0.3,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.92,
+          "scaleEnd": 1.1,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
+    },
+    {
+      "id": "toll_the_dead",
+      "name": "Toll the Dead",
+      "sourceFolder": "gemini_generated_image/row_02",
+      "imageUrl": "./assets/sprites/spells/toll_the_dead.webp",
+      "frameCount": 8,
+      "totalRawFrames": 10,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_center",
+      "worldScale": 10.5,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#6b21a8",
+      "note": "Dolorous spectral bell tolls over the target with skull wisps."
+    },
+    {
+      "id": "booming_blade",
+      "name": "Booming Blade",
+      "sourceFolder": "gemini_generated_image_4/row_03",
+      "imageUrl": "./assets/sprites/spells/booming_blade.webp",
+      "frameCount": 8,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "target_center",
+      "worldScale": 10.2,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#38bdf8",
+      "note": "Electric-blue thunderous shockwave rings sheathing and bursting around the struck foe."
+    },
+    {
+      "id": "guidance",
+      "name": "Guidance",
+      "sourceFolder": "gemini_generated_image_1/row_00",
+      "imageUrl": "./assets/sprites/spells/guidance.webp",
+      "frameCount": 6,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_grounded",
+      "worldScale": 10.5,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#facc15",
+      "note": "Golden divine rune rising from a glowing sigil around the ally."
+    },
+    {
+      "id": "fire_bolt",
+      "name": "Fire Bolt",
+      "sourceFolder": "gemini_generated_image_2/row_00",
+      "imageUrl": "./assets/sprites/spells/fire_bolt.webp",
+      "frameCount": 7,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "phased",
+      "worldScale": 9.6,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#ff7b29",
+      "note": "Phased fire mote: hand ember swirl (f1-f2) -> streaking bolt flight (f3-f4) -> fiery explosion & smoke (f5-f7).",
+      "phases": [
+        {
+          "frames": [
+            0,
+            1
+          ],
+          "fps": 12,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.46,
+          "scaleEnd": 0.6,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            2,
+            3
+          ],
+          "fps": 14,
+          "speed": 40,
+          "minDuration": 0.26,
+          "maxDuration": 0.55,
+          "tStart": 0.08,
+          "tEnd": 1.0,
+          "arcHeight": 0.6,
+          "scaleStart": 0.7,
+          "scaleEnd": 0.78,
+          "orient": "aim",
+          "bobAmp": 0.08
+        },
+        {
+          "frames": [
+            4,
+            5,
+            6
+          ],
+          "fps": 12,
+          "duration": 0.3,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.92,
+          "scaleEnd": 1.12,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
+    },
+    {
+      "id": "ray_of_frost",
+      "name": "Ray of Frost",
+      "sourceFolder": "gemini_generated_image_2/row_01",
+      "imageUrl": "./assets/sprites/spells/ray_of_frost.webp",
+      "frameCount": 7,
+      "totalRawFrames": 7,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "phased",
+      "worldScale": 9.6,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#7dd3fc",
+      "note": "Phased frost ray: chill mist gather (f1) -> ringed ice lance forms (f2) -> lance flight (f3-f4) -> frost shatter & mist (f5-f7).",
+      "phases": [
+        {
+          "frames": [
+            0
+          ],
+          "duration": 0.1,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.46,
+          "scaleEnd": 0.56,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            1
+          ],
+          "duration": 0.09,
+          "tStart": 0.06,
+          "tEnd": 0.12,
+          "scaleStart": 0.64,
+          "scaleEnd": 0.7,
+          "orient": "aim"
+        },
+        {
+          "frames": [
+            2,
+            3
+          ],
+          "fps": 14,
+          "speed": 46,
+          "minDuration": 0.22,
+          "maxDuration": 0.48,
+          "tStart": 0.12,
+          "tEnd": 1.0,
+          "scaleStart": 0.74,
+          "scaleEnd": 0.8,
+          "orient": "aim"
+        },
+        {
+          "frames": [
+            4,
+            5,
+            6
+          ],
+          "fps": 11,
+          "duration": 0.32,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.92,
+          "scaleEnd": 1.1,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
+    },
+    {
+      "id": "shocking_grasp",
+      "name": "Shocking Grasp",
+      "sourceFolder": "gemini_generated_image_2/row_02",
+      "imageUrl": "./assets/sprites/spells/shocking_grasp.webp",
+      "frameCount": 7,
+      "totalRawFrames": 6,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "target_center",
+      "worldScale": 9.4,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#38bdf8",
+      "note": "Crackling blue lightning discharge on touch (top band of merged source row)."
+    },
+    {
+      "id": "sacred_flame",
+      "name": "Sacred Flame",
+      "sourceFolder": "gemini_generated_image_2/row_02",
+      "imageUrl": "./assets/sprites/spells/sacred_flame.webp",
+      "frameCount": 7,
+      "totalRawFrames": 6,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_grounded",
+      "worldScale": 11.5,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#ffe47a",
+      "note": "Radiant golden flame column descending onto the target (bottom band of merged source row)."
+    },
+    {
+      "id": "minor_illusion",
+      "name": "Minor Illusion",
+      "sourceFolder": "gemini_generated_image_3/row_01",
+      "imageUrl": "./assets/sprites/spells/minor_illusion.webp",
+      "frameCount": 7,
+      "totalRawFrames": 9,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 11,
+      "placement": "target_grounded",
+      "worldScale": 9.4,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#a78bfa",
+      "note": "Shimmering illusory chest conjured from starry mist, then shattering."
+    },
+    {
+      "id": "thorn_whip",
+      "name": "Thorn Whip",
+      "sourceFolder": "gemini_generated_image_5/row_00",
+      "imageUrl": "./assets/sprites/spells/thorn_whip.webp",
+      "frameCount": 8,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 13,
+      "placement": "target_grounded",
+      "worldScale": 11.0,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#65a30d",
+      "note": "Thorny vines erupt and coil around the target, then wither."
+    },
+    {
+      "id": "vicious_mockery",
+      "name": "Vicious Mockery",
+      "sourceFolder": "gemini_generated_image_5/row_03",
+      "imageUrl": "./assets/sprites/spells/vicious_mockery.webp",
+      "frameCount": 7,
+      "totalRawFrames": 9,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 13,
+      "placement": "target_center",
+      "worldScale": 10.4,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#e11d48",
+      "note": "Crimson psychic insult waves pulsing around the target."
+    },
+    {
+      "id": "chill_touch",
+      "name": "Chill Touch",
+      "sourceFolder": "gemini_generated_image_8/row_00",
+      "imageUrl": "./assets/sprites/spells/chill_touch.webp",
+      "frameCount": 8,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_center",
+      "worldScale": 10.4,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#93c5fd",
+      "note": "Ghostly skeletal hand clutches the target in spectral flame.",
+      "flipTowardsTarget": true
+    },
+    {
+      "id": "magic_missile",
+      "name": "Magic Missile",
+      "sourceFolder": "gemini_generated_image_4/row_00",
+      "imageUrl": "./assets/sprites/spells/magic_missile.webp",
+      "frameCount": 8,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "phased",
+      "worldScale": 9.8,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#818cf8",
+      "note": "Phased arcane darts: hand vortex charge (f1) -> 3 homing darts curving in flight (f2-f5) -> triple starburst detonation (f6-f8).",
+      "phases": [
+        {
+          "frames": [
+            0
+          ],
+          "duration": 0.11,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.48,
+          "scaleEnd": 0.62,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "fps": 13,
+          "speed": 40,
+          "minDuration": 0.3,
+          "maxDuration": 0.56,
+          "tStart": 0.08,
+          "tEnd": 1.0,
+          "arcHeight": 0.9,
+          "scaleStart": 0.74,
+          "scaleEnd": 0.86,
+          "orient": "aim",
+          "bobAmp": 0.1
+        },
+        {
+          "frames": [
+            5,
+            6,
+            7
+          ],
+          "fps": 12,
+          "duration": 0.3,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.94,
+          "scaleEnd": 1.15,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
+    },
+    {
+      "id": "shield",
+      "name": "Shield",
+      "sourceFolder": "gemini_generated_image_4/row_01",
+      "imageUrl": "./assets/sprites/spells/shield.webp",
+      "frameCount": 8,
+      "totalRawFrames": 10,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 13,
+      "placement": "target_grounded",
+      "worldScale": 10.8,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#38bdf8",
+      "note": "Translucent arcane hex-barrier dome materializing, deflecting an incoming blow, and shattering."
+    },
+    {
+      "id": "cure_wounds",
+      "name": "Cure Wounds",
+      "sourceFolder": "gemini_generated_image_6/row_00",
+      "imageUrl": "./assets/sprites/spells/cure_wounds.webp",
+      "frameCount": 7,
+      "totalRawFrames": 10,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_grounded",
+      "worldScale": 10.6,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#4ade80",
+      "note": "Swirling emerald restorative vortex rising into gentle healing light."
+    },
+    {
+      "id": "healing_word",
+      "name": "Healing Word",
+      "sourceFolder": "gemini_generated_image_6/row_01",
+      "imageUrl": "./assets/sprites/spells/healing_word.webp",
+      "frameCount": 8,
+      "totalRawFrames": 10,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_center",
+      "worldScale": 10.4,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#facc15",
+      "note": "Resonant golden sound waves chiming into a healing burst and rising sparkles."
+    },
+    {
+      "id": "guiding_bolt",
+      "name": "Guiding Bolt",
+      "sourceFolder": "gemini_generated_image_6/row_02",
+      "imageUrl": "./assets/sprites/spells/guiding_bolt.webp",
+      "frameCount": 8,
+      "totalRawFrames": 8,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 14,
+      "placement": "phased",
+      "worldScale": 10.0,
+      "groundAnchor": false,
+      "flatOnGround": false,
+      "tintColor": "#fde047",
+      "note": "Phased radiant lance: golden flare charge (f1) -> blazing bolt flight (f2-f4) -> blinding starburst detonation (f5-f8).",
+      "phases": [
+        {
+          "frames": [
+            0
+          ],
+          "duration": 0.11,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.48,
+          "scaleEnd": 0.62,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            1,
+            2,
+            3
+          ],
+          "fps": 14,
+          "speed": 44,
+          "minDuration": 0.24,
+          "maxDuration": 0.52,
+          "tStart": 0.08,
+          "tEnd": 1.0,
+          "arcHeight": 0.5,
+          "scaleStart": 0.74,
+          "scaleEnd": 0.84,
+          "orient": "aim"
+        },
+        {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 12,
+          "duration": 0.34,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.96,
+          "scaleEnd": 1.16,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
+    },
+    {
+      "id": "bless",
+      "name": "Bless",
+      "sourceFolder": "gemini_generated_image_6/row_03",
+      "imageUrl": "./assets/sprites/spells/bless.webp",
+      "frameCount": 7,
+      "totalRawFrames": 11,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "defaultFps": 12,
+      "placement": "target_grounded",
+      "worldScale": 11.2,
+      "groundAnchor": true,
+      "flatOnGround": false,
+      "tintColor": "#facc15",
+      "note": "Golden runic sigil rising into a radiant blessing pillar and shimmering halo."
     }
   ]
 }
