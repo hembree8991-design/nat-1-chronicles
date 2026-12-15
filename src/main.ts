@@ -18,6 +18,7 @@ import { RecruitmentScreen } from './screens/recruitmentScreen.ts';
 import { RosterDrawerOverlay } from './screens/rosterDrawerOverlay.ts';
 import { RunSummaryScreen } from './screens/runSummaryScreen.ts';
 import { SettingsModalOverlay } from './screens/settingsModal.ts';
+import { SpriteTesterScreen } from './screens/spriteTesterScreen.ts';
 import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
 import {
   createDefaultSandboxHeroes,
@@ -342,6 +343,14 @@ const placeholderScreen = new PlaceholderScreen(
   saveManager,
 );
 
+const spriteTesterScreen = new SpriteTesterScreen(
+  uiRoot,
+  router,
+  sceneManager,
+  audio,
+  toast,
+);
+
 const pauseOverlay = new PauseModalOverlay(uiRoot, router, {
   onRetryBattle: () => combatScreen.retry(),
   onReturnTitle: () => router.goTo('MAIN_MENU'),
@@ -373,6 +382,7 @@ router.registerScreen(['CAMPFIRE'], campfireScreen);
 router.registerScreen(['RUN_SUMMARY'], runSummaryScreen);
 router.registerScreen(['RECRUITMENT'], recruitmentScreen);
 router.registerScreen(['STAGING', 'COMBAT', 'POST_COMBAT'], combatScreen);
+router.registerScreen(['SPRITE_TESTER'], spriteTesterScreen);
 router.registerScreen(['RELIC_DRAFT', 'GUILD_HUB', 'BESTIARY'], placeholderScreen);
 
 router.registerOverlay('ROSTER_DRAWER', rosterDrawerOverlay);
@@ -396,6 +406,13 @@ machine.onChange(({ to, params }) => {
 
 installGlobalHotkeys(router, toast);
 router.start();
+
+if (
+  window.location.hash === '#sprites' ||
+  new URLSearchParams(window.location.search).get('screen') === 'sprites'
+) {
+  router.goTo('SPRITE_TESTER');
+}
 
 let lastTs = performance.now();
 let lastTutSig = '';

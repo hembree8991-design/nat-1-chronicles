@@ -166,6 +166,12 @@ export class MainMenuScreen implements Screen {
         onSelect: () => this.router.goTo('STAGING', { sandbox: true }),
       },
       {
+        id: 'sprite_tester',
+        label: 'Sprite Sheet Tester (Artificer)',
+        tooltip: 'Preview sliced Artificer Hammer & Crossbow sheets, trim choppy frames, tune FPS & test walking live in the 3D arena.',
+        onSelect: () => this.router.goTo('SPRITE_TESTER'),
+      },
+      {
         id: 'class_names',
         label: 'Class Names (Saveable Hero Names)',
         tooltip: 'Customize and save a default name for each of the 12 D&D classes so you never have to keep renaming them!',

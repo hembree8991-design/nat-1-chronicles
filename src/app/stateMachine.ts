@@ -12,7 +12,8 @@ export type ScreenId =
   | 'RELIC_DRAFT'
   | 'GUILD_HUB'
   | 'BESTIARY'
-  | 'RUN_SUMMARY';
+  | 'RUN_SUMMARY'
+  | 'SPRITE_TESTER';
 
 export type OverlayId = 'ROSTER_DRAWER' | 'PAUSE_MODAL' | 'SETTINGS_MODAL';
 
@@ -37,6 +38,7 @@ export const SCREEN_META: Record<ScreenId, ScreenMeta> = {
   GUILD_HUB: { title: "Adventurer's Guild", milestone: 4, showsTopBar: false },
   BESTIARY: { title: 'Monster Manual', milestone: 4, showsTopBar: false },
   RUN_SUMMARY: { title: 'Chronicle Summary', milestone: 3, showsTopBar: false },
+  SPRITE_TESTER: { title: 'Sprite Sheet Tester', milestone: 11.2, showsTopBar: false },
 };
 
 export interface StateChangeEvent {

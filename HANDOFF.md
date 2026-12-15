@@ -14,10 +14,10 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 11.1 — Ranged Weapon Distance AI, Hand Crossbow Mid-Range Standoff, Oriented Arrow/Bolt Projectiles & Ranger Melee-Rush Fix** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all passed including Milestone 11.1 suite verifying Longbow Ranger backline standoff, Arbalest bolt range, Dual Hand Crossbow mid-range envelope, melee-switched Ranger advance, and offhand `twoHanded` regression); `npm run build` (clean production bundle); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
-| **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`) |
-| **Last Updated** | 2026-12-10 |
+| **Current Milestone** | **Milestone 11.2 — Artificer Sprite Sheet Slicing & Interactive 2D/3D Sprite Sheet Tester** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites passed); `npm run build` (clean bundle w/ `dist/assets/sprites/artificer/` atlases, portraits & manifest); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
+| **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`) |
+| **Last Updated** | 2026-12-14 |
 
 ---
 
@@ -51,6 +51,15 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-14 — Milestone 11.2: Artificer Sprite Sheet Slicing & Interactive 2D/3D Sprite Sheet Tester (`main`)
+- **Content-Aware Sprite Sheet Slicing (`scripts/sliceArtificerSheets.py`, `public/assets/sprites/artificer/`):**
+  - Built a reusable pure-Python + Pillow slicer (`scripts/sliceArtificerSheets.py`) normalizing both uploaded 2048×2048 RGBA Artificer sheets (`Gemini_Generated_Image_hv2gqzhv2gqzhv2g.png` Hammer & Shield and `Gemini_Generated_Image_hv2gqzhv2gqzhv2g (1).png` Crossbow) into uniform `2048×2304` (`8×9`, `256×256` cell) foot/anchor-centered atlases (`artificer_hammer.png`, `artificer_crossbow.png`), stripping 1px stray alpha specks and calibrating `displayScale: 1.07` on Crossbow to match Hammer standing height.
+  - Exported `128×128` head-and-shoulders portraits (`artificer_hammer_portrait.png`, `artificer_crossbow_portrait.png`) and `artificer_sheets.json` containing per-clip metadata (Idle, Walk, Climb, Jump, Cast, Attack, Hurt, Death, plus Row 5's four 2-frame Artificer specials: Flask, Turret, Punch, Wrench), QA observations, measured per-frame bounding boxes, and suggested frame-trim presets.
+- **Interactive 2D & Live 3D Arena Sprite Sheet Tester (`src/render/spriteSheetLoader.ts`, `src/screens/spriteTesterScreen.ts`, `src/app/stateMachine.ts`, `src/screens/mainMenuScreen.ts`, `src/main.ts`, `src/style.css`):**
+  - Added `SPRITE_TESTER` route accessible from the Main Menu (`Sprite Sheet Tester (Artificer)`) or directly via `#sprites` / `?screen=sprites`.
+  - Features a live 3D Arena stage (`ALL_ARENA_THEMES` selector, `Walk Patrol [P]`, click-floor-to-walk raycasting, `Ref Fighter` scale comparison, `Compare Both` side-by-side Hammer vs Crossbow preview, Smooth/Pixel texture filter toggle, `0.6×–1.6×` world scale, and quick one-shot triggers) paired with a 2D inspector (Onion Skin `[O]`, `anchorX/Y` guides, Checker/Dark/Paper backgrounds, `1–24` FPS slider, Loop/Ping-Pong/Once modes, one-click trim presets, per-frame active toggle, `◀/▶` reordering, `X/Y` pixel nudges, `Full 8×9 Sheet` grid lightbox, `localStorage` persistence `'nat1.spriteTester.v1'`, and `Copy Trimmed JSON`).
+- **Verification:** `python3 scripts/sliceArtificerSheets.py` (all 72 cells on both sheets verified), `npm run typecheck`, `npm test`, `npm run build` (including `dist/assets/sprites/artificer/`), and `src/sim/` + `src/data/` decoupling checks all exited `0`.
 
 ### 2026-12-10 — Milestone 11.1: Ranged Weapon Distance AI, Hand Crossbow Mid-Range Standoff, Oriented Arrow/Bolt Projectiles & Ranger Melee-Rush Fix (`main`)
 - **Ranged-Only Ability & Subclass Gating (`src/sim/characterGen.ts`):**
@@ -529,22 +538,23 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 10.4 — Replaced *The Lantern of the Lost Scout* (`act1_dwarven_tinker_wagon`) & All Cross-Lane Map Pathing Event Options Across Acts 1–3 + Health-First Auto-Swap Reserve Bench**
 - [x] **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness Recognition & AI Exploitation, Save/Load Run (`nat1.run.v2`), Drag Roster Reordering & Inline `✎` Rename Pencil, Portraits/Classes Everywhere, `1–10` Long Rest Resource Scale + Separated AI Bias & Custom Weights Editor (Off-Hand Bubbles Removed), 8 New Starting Blessings (`63` Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Character Sheets w/ Learned Spells, Patch Notes & Credits (`Consulting — Blake Hembree`), Pulsating Next Map Nodes, Shields-as-Offhands + 2H Exclusivity & Upgraded Act 1–3 Bosses**
 - [x] **Milestone 11.1 — Ranged Weapon Distance AI (`computeDesiredPoint`), Hand Crossbow Mid-Range Standoff, Oriented 3D Arrow/Bolt Projectiles & Ranger Melee-Rush Fix**
+- [x] **Milestone 11.2 — Artificer Sprite Sheet Slicing (`scripts/sliceArtificerSheets.py` -> `public/assets/sprites/artificer/`) & Interactive 2D/3D Sprite Sheet Tester (`SPRITE_TESTER` / `#sprites`)**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 11 / 11.1 on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`)**
+- [ ] **User functional testing of Milestone 11.2 Artificer Sprite Sheet Tester on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/#sprites`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-   - **Title Screen & Persistence:** Verify **Load Game** appears when a run is saved (`TopBar Save` / `Pause Modal Save & Return to Title` / automatic checkpoints), test **Patch Notes**, and confirm **`Consulting — Blake Hembree`** under Credits.
-   - **Map & Patron God Flow:** Verify reachable next nodes on the parchment Act Map pulse clearly with golden `NEXT` rings & animated dashed trails; verify starting God selection (`63` deities incl. 8 new blessings) frames you as Patron God and previews your **`[G]` Divine Intervention** miracle.
-   - **Ranged Combat & Standoff (Milestone 11.1):** Verify Rangers with Longbows deploy on the backline, fire oriented green-fletched arrows from long distance, and never rush melee; verify heavy crossbows/Arbalests hold backline standoff firing heavy bolts, Dual Hand Crossbows advance slightly to ~40 ft firing range without entering melee, and melee-swapped Rangers advance to frontline/melee as expected.
-   - **Combat Features:** Trigger **`[G]` Divine Intervention** in battle (`1/Act` or `2/Act` w/ *Labelas Enoreth*) and watch enemy windups shatter (`ACT_BROKEN`); right-click foes to inspect Perception-recognized weaknesses & AI exploitation; equip an Arcane Archer Fighter with a Hunting Longbow to confirm bow visuals, arrow projectiles, and ranged AI standoff.
-   - **Camp / Roster / Shop UI:** Drag hero tabs (`[I]` Drawer) and Rest cards (Campfire) to reorder; test the inline `✎` rename pencil; adjust the `1–10` Resource Spend bar and `✎` custom AI Action Weights editor (with `Off-Hand %` bubbles removed); hover hero cards in Tavern/Outfitter/Recruitment to expand full sheets with learned spells; verify class labels in item/spoils/event dropdowns and `OFF-HAND (SHIELD)` exclusivity against 2H weapons.
-   - **Act Boss Checks:** Reach Act 1–3 Bosses (post full-heal) and test Phase 2 boss mechanics & payoffs.
+1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/#sprites`):**
+   - **Artificer Sprite Sheet Tester (`Sprite Sheet Tester (Artificer)` on Title Screen or `#sprites`):**
+     - Audit both sliced `8×9` sheets (`Hammer & Shield` and `Crossbow`) via **Full 8×9 Sheet** lightbox with `256px Grid & Anchors` overlay.
+     - Test **Walk Patrol (`P`)** and click anywhere on the 3D arena floor to compare `All 8 Raw` vs `Suggested 6-Frame` and `Crisp 4-Frame` walk cycles; toggle individual frames (`f0`–`f7`), adjust `FPS`, reorder frames (`◀`/`▶`), and nudge offsets (`-X/+X/-Y/+Y`) while comparing against the Reference Fighter (`Ref Fighter`) or side-by-side (`Compare Both`).
+     - Test **Idle** (`f4` dip trim), **Cast** (Hammer `0..4` vs `All 8`), **Attack**, **Hurt**, **Death**, and Row 5 subclass specials (**Flask**, **Turret**, **Punch**, **Wrench**), then click **Copy Trimmed JSON** to export the finalized frame lists for wiring Artificer into combat units next.
+   - **Milestone 11 / 11.1 Combat & Campaign Checks (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
+     - Verify **Load Game**, **Patch Notes**, **`[G]` Divine Intervention**, Perception weakness recognition, ranged weapon standoff (Longbow vs Dual Hand Crossbow vs melee Ranger), and Act 1–3 Boss Phase 2 mechanics.
 2. **Future Polish Backlog (`docs/ROADMAP.md`):**
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
