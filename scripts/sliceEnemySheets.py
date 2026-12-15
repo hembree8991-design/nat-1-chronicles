@@ -19,6 +19,11 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "public" / "assets" / "sprites" / "enemies"
 
+
+def resolve_raw_path(rel: str | Path) -> Path:
+    p = ROOT / rel
+    return p if p.exists() else ROOT / "raw_archive" / rel
+
 CELL_W = 352
 CELL_H = 256
 COLS = 8
@@ -136,6 +141,24 @@ ENEMY_SPECS = [
         "displayScale": 1.04,
         "fps": [8, 10, 12, 11, 10],
     },
+    {
+        "id": "blight_beetle",
+        "visualKind": "blight_beetle",
+        "name": "Blight Acid-Beetle",
+        "sourceFolder": "gemini_generated_image_lldmonlldmonlldm",
+        "anchorYRows": [240, 240, 240, 240, 240],
+        "displayScale": 1.48,
+        "fps": [8, 10, 12, 11, 10],
+    },
+    {
+        "id": "candle_moth",
+        "visualKind": "candle_moth",
+        "name": "Cinder Candle-Moth",
+        "sourceFolder": "gemini_generated_image_rnvjakrnvjakrnvj",
+        "anchorYRows": [214, 214, 214, 214, 240],
+        "displayScale": 1.00,
+        "fps": [9, 11, 12, 11, 10],
+    },
 ]
 
 
@@ -152,8 +175,35 @@ def clean_enemy_frame(im: Image.Image) -> Image.Image:
     return rgba
 
 
-def split_wide_enemy_frame(im: Image.Image) -> list[Image.Image]:
+def split_lldmon_attack_frame(im: Image.Image) -> list[Image.Image]:
+    """Split diagonal acid-arc overlap in gemini_generated_image_lldmonlldmonlldm/row_02/frame_03.png."""
+    w, h = im.size
+    px = im.load()
+    left = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    right = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    lpx = left.load()
+    rpx = right.load()
+    for y in range(h):
+        for x in range(w):
+            p = px[x, y]
+            if p[3] <= 20:
+                continue
+            if x < 354 or (y < 73 and x < 545):
+                lpx[x, y] = p
+            elif x >= 354 and y >= 73:
+                rpx[x, y] = p
+    out: list[Image.Image] = []
+    for part in (left, right):
+        bbox = part.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox()
+        if bbox:
+            out.append(part.crop(bbox))
+    return out or [im]
+
+
+def split_wide_enemy_frame(im: Image.Image, folder_name: str = "", row_idx: int = -1, file_name: str = "") -> list[Image.Image]:
     """Split horizontally fused animation frames (e.g., gargoyle_sentinel row_02 frame_03)."""
+    if folder_name == "gemini_generated_image_lldmonlldmonlldm" and row_idx == 2 and file_name == "frame_03.png":
+        return split_lldmon_attack_frame(im)
     w, h = im.size
     if not (w > 460 and w > h * 1.45):
         return [im]
@@ -189,7 +239,7 @@ def filter_and_sample_row(folder: Path, row_idx: int) -> list[Image.Image]:
     raw: list[tuple[Image.Image, int]] = []
     for f in files:
         im = Image.open(f).convert("RGBA")
-        for piece in split_wide_enemy_frame(im):
+        for piece in split_wide_enemy_frame(im, folder.name, row_idx, f.name):
             nz = sum(piece.getchannel("A").histogram()[21:])
             raw.append((piece, nz))
 
@@ -232,7 +282,7 @@ def build_portrait(frame0: Image.Image, out_path: Path) -> None:
 
 
 def build_enemy_sheet(spec: dict) -> dict:
-    folder = ROOT / spec["sourceFolder"]
+    folder = resolve_raw_path(spec["sourceFolder"])
     assert folder.exists(), f"Missing enemy folder: {folder}"
 
     row_frames = [filter_and_sample_row(folder, r) for r in range(ROWS)]

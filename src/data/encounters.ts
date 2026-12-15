@@ -123,10 +123,10 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act1_spider_brood: {
     id: 'act1_spider_brood',
     name: 'Act 1 Standard: Venomfang Brood',
-    subtitle: 'Act 1 Standard Tier — Giant Wolf Spiders, Hollow Bone-Crab & Pyromancer',
+    subtitle: 'Act 1 Standard Tier — Giant Wolf Spider, Blight Acid-Beetle, Hollow Bone-Crab & Pyromancer',
     enemies: [
       { templateId: 'giant_wolf_spider', pos: { x: -15, y: 12 }, label: 'Venomfang Stalker' },
-      { templateId: 'giant_wolf_spider', pos: { x: -15, y: -12 }, label: 'Silksnare Hunter' },
+      { templateId: 'blight_beetle', pos: { x: -15, y: -12 }, label: 'Blight Acid-Beetle' },
       { templateId: 'tomb_crab', pos: { x: -22, y: 0 }, label: 'Hollow Bone-Crab' },
       { templateId: 'kobold_pyromancer', pos: { x: -40, y: 10 }, label: 'Brood Keeper' },
     ],
@@ -134,12 +134,12 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act1_barrow_undead: {
     id: 'act1_barrow_undead',
     name: 'Act 1 Standard: Barrow-Crypt Watch',
-    subtitle: 'Act 1 Standard Tier — Skeleton Shield, Bone-Heron, Marksman & Cultist',
+    subtitle: 'Act 1 Standard Tier — Skeleton Shield, Bone-Heron, Marksman & Candle-Moth',
     enemies: [
       { templateId: 'skeleton_guard', pos: { x: -15, y: 10 }, label: 'Barrow Shield A' },
       { templateId: 'bone_heron', pos: { x: -15, y: -10 }, label: 'Barrow Bone-Heron' },
       { templateId: 'skeleton_marksman', pos: { x: -44, y: 14 }, label: 'Bone Marksman' },
-      { templateId: 'cult_fanatic', pos: { x: -38, y: -12 }, label: 'Barrow Necro-Cultist' },
+      { templateId: 'candle_moth', pos: { x: -38, y: -12 }, label: 'Barrow Candle-Moth' },
     ],
   },
 
@@ -226,11 +226,11 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act2_orc_reavers: {
     id: 'act2_orc_reavers',
     name: 'Act 2 Standard: Ashen War-Reavers',
-    subtitle: 'Act 2 Standard Tier — Bloodtusk Orcs, Gnoll Fangs & Necro-Shaman',
+    subtitle: 'Act 2 Standard Tier — Bloodtusk Orc, Blight Acid-Beetle, Candle-Moth & Necro-Shaman',
     enemies: [
       { templateId: 'orc_raider', pos: { x: -15, y: 10 }, label: 'Ashen Berserker' },
-      { templateId: 'orc_raider', pos: { x: -15, y: -10 }, label: 'Cinder Cleaver' },
-      { templateId: 'gnoll_fang', pos: { x: -22, y: 16 }, label: 'Ash-Gnawer' },
+      { templateId: 'blight_beetle', pos: { x: -15, y: -10 }, label: 'Ashen Blight-Beetle' },
+      { templateId: 'candle_moth', pos: { x: -38, y: 14 }, label: 'Cinder Candle-Moth' },
       { templateId: 'necromancer_acolyte', pos: { x: -40, y: -12 }, label: 'Ash-Speaker' },
     ],
   },
@@ -305,22 +305,22 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
   act3_elite: {
     id: 'act3_elite',
     name: 'Act 3 Elite: Crownbreaker Guard',
-    subtitle: 'Act 3 Elite Tier (Guaranteed Rare Gear) — Twin Death Knights, Hellhounds & Warlock',
+    subtitle: 'Act 3 Elite Tier (Guaranteed Rare Gear) — Twin Death Knights, Hellhound, Candle-Moth & Warlock',
     enemies: [
       { templateId: 'death_knight_vanguard', pos: { x: -18, y: 12 }, label: 'Crownbreaker Knight' },
       { templateId: 'death_knight_vanguard', pos: { x: -18, y: -12 }, label: 'Spire Executioner' },
       { templateId: 'hellhound_alpha', pos: { x: -24, y: 18 }, label: 'Hellhound Alpha' },
-      { templateId: 'hellhound_alpha', pos: { x: -24, y: -18 }, label: 'Hellhound Beta' },
+      { templateId: 'candle_moth', pos: { x: -34, y: -16 }, label: 'Spire Candle-Moth' },
       { templateId: 'abyssal_warlock', pos: { x: -44, y: 0 }, label: 'Cinder Hierophant' },
     ],
   },
   act3_elite_titans: {
     id: 'act3_elite_titans',
     name: 'Act 3 Elite: Obsidian Titans',
-    subtitle: 'Act 3 Elite Tier (Guaranteed Rare Gear) — Twin Obsidian Golems, Cambion & Warlock',
+    subtitle: 'Act 3 Elite Tier (Guaranteed Rare Gear) — Obsidian Golem, Blight Acid-Beetle, Cambion & Warlock',
     enemies: [
       { templateId: 'obsidian_golem', pos: { x: -18, y: 11 }, label: 'Obsidian Titan A' },
-      { templateId: 'obsidian_golem', pos: { x: -18, y: -11 }, label: 'Obsidian Titan B' },
+      { templateId: 'blight_beetle', pos: { x: -18, y: -11 }, label: 'Obsidian Blight-Beetle' },
       { templateId: 'cambion_lancer', pos: { x: -24, y: 0 }, label: 'Infernal Overseer' },
       { templateId: 'abyssal_warlock', pos: { x: -44, y: 10 }, label: 'Spire Artificer' },
     ],

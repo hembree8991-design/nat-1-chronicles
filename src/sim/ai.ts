@@ -6,6 +6,7 @@ import {
   dist,
   edgeDistance,
   edgeDistanceToPoint,
+  getUnitMeleeReach,
   hasHostileWithinEdge,
   hasStatus,
   isConscious,
@@ -1101,6 +1102,182 @@ export function predictInitialTarget(unit: Unit, units: Unit[]): string | null {
   }
 }
 
+function unitHash(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) {
+    h = (h * 31 + id.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+function unitHashSign(id: string): -1 | 1 {
+  return unitHash(id) % 2 === 0 ? 1 : -1;
+}
+
+function computeMeleeAttackSlot(
+  unit: Unit,
+  target: Unit,
+  units: Unit[],
+  preferOppositeOf?: Unit | null,
+): Vec2 {
+  const reach = getUnitMeleeReach(unit);
+  const curEdge = edgeDistance(unit, target);
+  const overlappingOther = units.some(
+    (o) =>
+      o.id !== unit.id &&
+      o.id !== target.id &&
+      isConscious(o) &&
+      Math.hypot(unit.pos.x - o.pos.x, unit.pos.y - o.pos.y) < unit.radius + o.radius - 0.1,
+  );
+  if (curEdge <= reach - 0.2 && !overlappingOther && !preferOppositeOf) {
+    return { ...unit.pos };
+  }
+
+  const slotR = target.radius + unit.radius + Math.min(2.0, Math.max(0.4, reach * 0.35));
+  const hashSlot = unitHash(unit.id) % 12;
+
+  let fx = 0;
+  let fy = 0;
+  let hasFlank = false;
+  if (preferOppositeOf && preferOppositeOf.id !== unit.id && preferOppositeOf.id !== target.id) {
+    const dx = target.pos.x - preferOppositeOf.pos.x;
+    const dy = target.pos.y - preferOppositeOf.pos.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0.01) {
+      fx = dx / len;
+      fy = dy / len;
+      hasFlank = true;
+    }
+  }
+
+  let bestPos: Vec2 = { x: target.pos.x + slotR, y: target.pos.y };
+  let bestScore = Infinity;
+
+  for (let k = 0; k < 12; k++) {
+    const theta = k * (Math.PI / 6);
+    const ux = Math.cos(theta);
+    const uy = Math.sin(theta);
+    const px = target.pos.x + ux * slotR;
+    const py = target.pos.y + uy * slotR;
+
+    let score = Math.hypot(px - unit.pos.x, py - unit.pos.y);
+
+    if (
+      px < ARENA_BOUNDS.minX + 1.2 ||
+      px > ARENA_BOUNDS.maxX - 1.2 ||
+      py < ARENA_BOUNDS.minY + 1.2 ||
+      py > ARENA_BOUNDS.maxY - 1.2
+    ) {
+      score += 500;
+    }
+
+    for (const o of units) {
+      if (o.id === unit.id || o.id === target.id || !isConscious(o)) continue;
+      const minClear = unit.radius + o.radius + 0.6;
+      const od = Math.hypot(px - o.pos.x, py - o.pos.y);
+      if (od < minClear) {
+        score += 250 * (minClear - od + 1);
+      }
+      if (o.team === unit.team && o.desiredPoint) {
+        const cd = Math.hypot(px - o.desiredPoint.x, py - o.desiredPoint.y);
+        if (cd < minClear) {
+          const oEdge = edgeDistance(o, target);
+          if (oEdge + 0.5 < curEdge || (Math.abs(oEdge - curEdge) <= 0.5 && o.id < unit.id)) {
+            score += 120;
+          }
+        }
+      }
+    }
+
+    // Mild penalty if straight segment from unit.pos to slot passes through target body
+    const svx = px - unit.pos.x;
+    const svy = py - unit.pos.y;
+    const sv2 = svx * svx + svy * svy;
+    if (sv2 > 0.001) {
+      const t = clamp(((target.pos.x - unit.pos.x) * svx + (target.pos.y - unit.pos.y) * svy) / sv2, 0, 1);
+      const cx = unit.pos.x + svx * t;
+      const cy = unit.pos.y + svy * t;
+      if (Math.hypot(cx - target.pos.x, cy - target.pos.y) < target.radius + unit.radius * 0.5) {
+        score += 8;
+      }
+    }
+
+    if (hasFlank) {
+      score -= 10 * (ux * fx + uy * fy);
+    }
+
+    if (unit.desiredPoint && Math.hypot(px - unit.desiredPoint.x, py - unit.desiredPoint.y) < 3.0) {
+      score -= 3.5;
+    }
+
+    score += 0.05 * ((k + hashSlot) % 12);
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestPos = { x: px, y: py };
+    }
+  }
+
+  return clampToArena(bestPos, 1);
+}
+
+function applyAllyCorridorYield(unit: Unit, baseTarget: Vec2, units: Unit[]): Vec2 {
+  if (unit.state === 'casting') return baseTarget;
+
+  for (const ally of units) {
+    if (ally.id === unit.id || ally.team !== unit.team || !isConscious(ally)) continue;
+    const centerDist = Math.hypot(unit.pos.x - ally.pos.x, unit.pos.y - ally.pos.y);
+    if (centerDist >= unit.radius + ally.radius + 5.5) continue;
+
+    const adx = ally.desiredPoint.x - ally.pos.x;
+    const ady = ally.desiredPoint.y - ally.pos.y;
+    const alen = Math.hypot(adx, ady);
+    if (alen <= 2.5) continue;
+
+    // Only yield to advancing melee/midline movers (avoid two backliners mutual-yielding)
+    const allyIsBackline =
+      ally.archetype === 'caster' || ally.archetype === 'sniper' || ally.archetype === 'support';
+    if (allyIsBackline && alen <= 4.5) continue;
+
+    const ax = adx / alen;
+    const ay = ady / alen;
+    const rx = unit.pos.x - ally.pos.x;
+    const ry = unit.pos.y - ally.pos.y;
+    const proj = rx * ax + ry * ay;
+    const perp = rx * -ay + ry * ax;
+    const clearBand = unit.radius + ally.radius + 1.2;
+
+    if (proj > 0 && proj < centerDist + 2 && Math.abs(perp) < clearBand) {
+      const sideOffset = unit.radius + ally.radius + 2.5;
+      let yieldSign: -1 | 1;
+      if (ally.avoidSide) {
+        yieldSign = ally.avoidSide === 1 ? -1 : 1;
+      } else if (Math.abs(perp) > 0.25) {
+        yieldSign = perp >= 0 ? 1 : -1;
+      } else {
+        yieldSign = unitHashSign(unit.id);
+      }
+
+      const lineX = ally.pos.x + ax * proj;
+      const lineY = ally.pos.y + ay * proj;
+      const candPos = { x: lineX + -ay * yieldSign * sideOffset, y: lineY + ax * yieldSign * sideOffset };
+      const altSign: -1 | 1 = yieldSign === 1 ? -1 : 1;
+      const altPos = { x: lineX + -ay * altSign * sideOffset, y: lineY + ax * altSign * sideOffset };
+
+      const inArena = (p: Vec2) =>
+        p.x >= ARENA_BOUNDS.minX + 2 &&
+        p.x <= ARENA_BOUNDS.maxX - 2 &&
+        p.y >= ARENA_BOUNDS.minY + 2 &&
+        p.y <= ARENA_BOUNDS.maxY - 2;
+
+      const chosen = !inArena(candPos) && inArena(altPos) ? altPos : candPos;
+      return clampToArena(chosen, 2);
+    }
+  }
+
+  return baseTarget;
+}
+
 export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
   const enemies = getAllEnemies(unit, units);
   if (enemies.length === 0) return { ...unit.pos };
@@ -1115,7 +1292,7 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
         if (pendingAb?.isRanged) {
           const curD = edgeDistance(unit, tgt);
           if (curD <= pendingAb.rangeFt) {
-            return { ...unit.pos };
+            return applyAllyCorridorYield(unit, { ...unit.pos }, units);
           }
           const desiredCenterDist =
             tgt.radius + unit.radius + Math.max(14, pendingAb.rangeFt - 6);
@@ -1130,33 +1307,26 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
             2,
           );
         }
-        // Opportunist flank offset when closing into melee
+        // Opportunist flank preference + anti-stacking surround slot when closing into melee
+        let engager: Unit | null = null;
         if (unit.trait === 'opportunist') {
-          const engager = units.find(
-            (u) => u.id !== unit.id && u.team === unit.team && isConscious(u) && edgeDistance(u, tgt) <= 6,
-          );
-          if (engager) {
-            const dx = tgt.pos.x - engager.pos.x;
-            const dy = tgt.pos.y - engager.pos.y;
-            const len = Math.hypot(dx, dy) || 1;
-            const offset = tgt.radius + unit.radius + 1.5;
-            return clampToArena(
-              {
-                x: tgt.pos.x + (dx / len) * offset,
-                y: tgt.pos.y + (dy / len) * offset,
-              },
-              1,
-            );
-          }
+          engager =
+            units.find(
+              (u) =>
+                u.id !== unit.id &&
+                u.team === unit.team &&
+                isConscious(u) &&
+                edgeDistance(u, tgt) <= 6,
+            ) ?? null;
         }
-        return clampToArena(tgt.pos, 1);
+        return computeMeleeAttackSlot(unit, tgt, units, engager);
       }
     }
     if (unit.pendingAction.point) {
       if (pendingAb) {
         const curD = edgeDistanceToPoint(unit, unit.pendingAction.point);
         if (curD <= pendingAb.rangeFt) {
-          return { ...unit.pos };
+          return applyAllyCorridorYield(unit, { ...unit.pos }, units);
         }
         if (pendingAb.isRanged) {
           const desiredCenterDist = unit.radius + Math.max(12, pendingAb.rangeFt - 6);
@@ -1208,50 +1378,70 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       // Longbows, Shortbows, Light/Heavy Crossbows: mirror caster backline standoff & kiting
       const kiteDist = unit.ignoreRangedMeleeDisadv ? 16 : 22;
       if (nearestD < kiteDist) {
-        return {
-          x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
-          y: clamp(
-            unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
-            ARENA_BOUNDS.minY + 2,
-            ARENA_BOUNDS.maxY - 2,
-          ),
-        };
+        return applyAllyCorridorYield(
+          unit,
+          {
+            x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
+            y: clamp(
+              unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
+              ARENA_BOUNDS.minY + 2,
+              ARENA_BOUNDS.maxY - 2,
+            ),
+          },
+          units,
+        );
       }
       if (nearestD > maxWepRange - 8) {
-        return {
-          x: clamp(nearest.pos.x + (maxWepRange - 8), 8, ARENA_BOUNDS.maxX - 4),
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        };
+        return applyAllyCorridorYield(
+          unit,
+          {
+            x: clamp(nearest.pos.x + (maxWepRange - 8), 8, ARENA_BOUNDS.maxX - 4),
+            y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+          },
+          units,
+        );
       }
-      return {
-        x: ARENA_BOUNDS.maxX - 4,
-        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-      };
+      return applyAllyCorridorYield(
+        unit,
+        {
+          x: ARENA_BOUNDS.maxX - 4,
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        },
+        units,
+      );
     }
 
     // Hand Crossbows / mid-range thrown (< 60 ft): stand closer while still firing safely at range
     const kiteDist = Math.min(16, Math.max(12, Math.round(maxWepRange * 0.35)));
     const idealMax = Math.max(22, maxWepRange - 6);
     if (nearestD < kiteDist) {
-      return {
-        x: clamp(unit.pos.x + 10, 6, ARENA_BOUNDS.maxX - 2),
-        y: clamp(
-          unit.pos.y + (unit.pos.y >= nearest.pos.y ? 7 : -7),
-          ARENA_BOUNDS.minY + 2,
-          ARENA_BOUNDS.maxY - 2,
-        ),
-      };
+      return applyAllyCorridorYield(
+        unit,
+        {
+          x: clamp(unit.pos.x + 10, 6, ARENA_BOUNDS.maxX - 2),
+          y: clamp(
+            unit.pos.y + (unit.pos.y >= nearest.pos.y ? 7 : -7),
+            ARENA_BOUNDS.minY + 2,
+            ARENA_BOUNDS.maxY - 2,
+          ),
+        },
+        units,
+      );
     }
     if (nearestD > idealMax) {
-      return {
-        x: clamp(nearest.pos.x + idealMax, 6, ARENA_BOUNDS.maxX - 3),
-        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-      };
+      return applyAllyCorridorYield(
+        unit,
+        {
+          x: clamp(nearest.pos.x + idealMax, 6, ARENA_BOUNDS.maxX - 3),
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        },
+        units,
+      );
     }
-    return { ...unit.pos };
+    return applyAllyCorridorYield(unit, { ...unit.pos }, units);
   }
   if (isMeleeSwappedCasterOrRanger) {
-    return clampToArena(nearest.pos, 1);
+    return computeMeleeAttackSlot(unit, nearest, units);
   }
 
   switch (unit.archetype) {
@@ -1260,12 +1450,12 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       const hurtAlly = findMostHurtAlly(unit, units);
       if (hurtAlly && hurtAlly.hp < hurtAlly.maxHp * 0.65) {
         const threat = findThreatToAlly(hurtAlly, enemies);
-        if (threat) return clampToArena(threat.pos, 1);
+        if (threat) return computeMeleeAttackSlot(unit, threat, units);
       }
-      return clampToArena(nearest.pos, 1);
+      return computeMeleeAttackSlot(unit, nearest, units);
     }
     case 'bruiser':
-      return clampToArena(nearest.pos, 1);
+      return computeMeleeAttackSlot(unit, nearest, units);
     case 'leader': {
       let best = nearest;
       let mostAllies = -1;
@@ -1276,10 +1466,10 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
           best = e;
         }
       }
-      return clampToArena(best.pos, 1);
+      return computeMeleeAttackSlot(unit, best, units);
     }
     case 'boss':
-      return clampToArena(nearest.pos, 1);
+      return computeMeleeAttackSlot(unit, nearest, units);
     case 'skirmisher': {
       // Rogue: flank opposite an engaging ally around nearest/engaged enemy
       let target = nearest;
@@ -1289,23 +1479,11 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
           break;
         }
       }
-      const engager = units.find(
-        (u) => u.id !== unit.id && u.team === unit.team && isConscious(u) && edgeDistance(u, target) <= 6,
-      );
-      if (engager) {
-        const dx = target.pos.x - engager.pos.x;
-        const dy = target.pos.y - engager.pos.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const offset = target.radius + unit.radius + 1.5;
-        return clampToArena(
-          {
-            x: target.pos.x + (dx / len) * offset,
-            y: target.pos.y + (dy / len) * offset,
-          },
-          1,
-        );
-      }
-      return clampToArena(target.pos, 1);
+      const engager =
+        units.find(
+          (u) => u.id !== unit.id && u.team === unit.team && isConscious(u) && edgeDistance(u, target) <= 6,
+        ) ?? null;
+      return computeMeleeAttackSlot(unit, target, units, engager);
     }
     case 'flanker': {
       // Dire Wolves path along outer lanes inside the arena toward lowest AC/HP hero, then dive
@@ -1322,7 +1500,7 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
       if (unit.pos.x < prey.pos.x - 10 && Math.abs(unit.pos.y - prey.pos.y) > 8) {
         return { x: clamp(prey.pos.x, ARENA_BOUNDS.minX + 2, ARENA_BOUNDS.maxX - 2), y: laneY };
       }
-      return clampToArena(prey.pos, 1);
+      return computeMeleeAttackSlot(unit, prey, units);
     }
     case 'sniper': {
       // Enemy Archers kite inside the visible arena edge (x >= minX + 2)
@@ -1333,12 +1511,16 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
           ARENA_BOUNDS.minY + 2,
           ARENA_BOUNDS.maxY - 2,
         );
-        return { x: awayX, y: awayY };
+        return applyAllyCorridorYield(unit, { x: awayX, y: awayY }, units);
       }
-      return {
-        x: ARENA_BOUNDS.minX + 4,
-        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-      };
+      return applyAllyCorridorYield(
+        unit,
+        {
+          x: ARENA_BOUNDS.minX + 4,
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        },
+        units,
+      );
     }
     case 'support': {
       if (unit.team === 'hero') {
@@ -1353,15 +1535,23 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
             u.weaponVisual !== 'crossbow',
         );
         if (fighter) {
-          return {
-            x: clamp(fighter.pos.x + 14, 4, ARENA_BOUNDS.maxX - 3),
-            y: clamp(fighter.pos.y - 3, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-          };
+          return applyAllyCorridorYield(
+            unit,
+            {
+              x: clamp(fighter.pos.x + 14, 4, ARENA_BOUNDS.maxX - 3),
+              y: clamp(fighter.pos.y - 3, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+            },
+            units,
+          );
         }
-        return {
-          x: clamp(nearest.pos.x + 20, ARENA_BOUNDS.minX + 4, ARENA_BOUNDS.maxX - 3),
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        };
+        return applyAllyCorridorYield(
+          unit,
+          {
+            x: clamp(nearest.pos.x + 20, ARENA_BOUNDS.minX + 4, ARENA_BOUNDS.maxX - 3),
+            y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+          },
+          units,
+        );
       } else {
         // Enemy Shaman holds 12 ft behind nearest friendly bruiser/leader inside visible arena
         const frontline = units.find(
@@ -1372,33 +1562,52 @@ export function computeDesiredPoint(unit: Unit, units: Unit[]): Vec2 {
             (u.archetype === 'bruiser' || u.archetype === 'leader'),
         );
         if (frontline) {
-          return {
-            x: clamp(frontline.pos.x - 12, ARENA_BOUNDS.minX + 2, -8),
-            y: clamp(frontline.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-          };
+          return applyAllyCorridorYield(
+            unit,
+            {
+              x: clamp(frontline.pos.x - 12, ARENA_BOUNDS.minX + 2, -8),
+              y: clamp(frontline.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+            },
+            units,
+          );
         }
-        return {
-          x: ARENA_BOUNDS.minX + 6,
-          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-        };
+        return applyAllyCorridorYield(
+          unit,
+          {
+            x: ARENA_BOUNDS.minX + 6,
+            y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+          },
+          units,
+        );
       }
     }
     case 'caster': {
-      // Hero Casters stay around x = 32, retreating inside ARENA_BOUNDS if an enemy closes in
+      // Hero Casters stay around right backline (+x), Enemy Casters stay around left backline (-x)
+      const isHero = unit.team === 'hero';
       if (nearestD < 22) {
-        return {
-          x: clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2),
-          y: clamp(
-            unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
-            ARENA_BOUNDS.minY + 2,
-            ARENA_BOUNDS.maxY - 2,
-          ),
-        };
+        return applyAllyCorridorYield(
+          unit,
+          {
+            x: isHero
+              ? clamp(unit.pos.x + 12, 8, ARENA_BOUNDS.maxX - 2)
+              : clamp(unit.pos.x - 12, ARENA_BOUNDS.minX + 2, -8),
+            y: clamp(
+              unit.pos.y + (unit.pos.y >= nearest.pos.y ? 8 : -8),
+              ARENA_BOUNDS.minY + 2,
+              ARENA_BOUNDS.maxY - 2,
+            ),
+          },
+          units,
+        );
       }
-      return {
-        x: ARENA_BOUNDS.maxX - 4,
-        y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
-      };
+      return applyAllyCorridorYield(
+        unit,
+        {
+          x: isHero ? ARENA_BOUNDS.maxX - 4 : ARENA_BOUNDS.minX + 4,
+          y: clamp(unit.pos.y, ARENA_BOUNDS.minY + 2, ARENA_BOUNDS.maxY - 2),
+        },
+        units,
+      );
     }
   }
 }

@@ -20,6 +20,11 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "public" / "assets" / "sprites" / "heroes"
 
+
+def resolve_raw_path(rel: str | Path) -> Path:
+    p = ROOT / rel
+    return p if p.exists() else ROOT / "raw_archive" / rel
+
 CELL_W = 352
 CELL_H = 256
 COLS = 8
@@ -821,7 +826,7 @@ def clean_crop(img: Image.Image, box: tuple[int, int, int, int]) -> tuple[Image.
 
 
 def slice_sheet(spec: dict) -> dict:
-    src_path = ROOT / spec["source"]
+    src_path = resolve_raw_path(spec["source"])
     assert src_path.exists(), f"Missing source file: {src_path}"
     img = Image.open(src_path).convert("RGBA")
     clear_corners(img)
@@ -1392,7 +1397,7 @@ def slice_4x6_whitebg_variant(
     cast_grid: list[list[Image.Image]],
     clips: list[dict],
 ) -> dict:
-    src_path = ROOT / spec["source"]
+    src_path = resolve_raw_path(spec["source"])
     assert src_path.exists(), f"Missing {spec['classId']} source file: {src_path}"
     wep_grid, raw_idle_h = extract_4x6_cells(src_path)
 
@@ -1729,14 +1734,14 @@ def main() -> None:
     sheets = [slice_sheet(s) for s in specs]
 
     # Wizard 4x6 white-background sheets assembled with spellcasting sheet (11)
-    wizard_cast_path = ROOT / "wizard" / "Gemini_Generated_Image (11).jpeg"
+    wizard_cast_path = resolve_raw_path(Path("wizard") / "Gemini_Generated_Image (11).jpeg")
     wiz_cast_grid, _ = extract_4x6_cells(wizard_cast_path, skip_interior_cells={(5, 2)})
     for ws in wizard_specs:
         wiz_clips = build_wizard_clips(ws["variantLabel"], ws["variant"] == "ranged")
         sheets.append(slice_4x6_whitebg_variant(ws, wiz_cast_grid, wiz_clips))
 
     # Warlock 4x6 white-background sheets assembled with spellcasting sheet (12)
-    warlock_cast_path = ROOT / "warlock" / "Gemini_Generated_Image (12).jpeg"
+    warlock_cast_path = resolve_raw_path(Path("warlock") / "Gemini_Generated_Image (12).jpeg")
     war_cast_grid, _ = extract_4x6_cells(warlock_cast_path, skip_interior_cells={(5, 1), (5, 2)})
     for wls in warlock_specs:
         war_clips = build_warlock_clips(wls["variantLabel"], wls["variant"] == "ranged")

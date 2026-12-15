@@ -86,6 +86,8 @@ export type VisualKind =
   | 'hellfire_lantern'
   | 'flameskull'
   | 'tomb_crab'
+  | 'blight_beetle'
+  | 'candle_moth'
   | 'boss_warchief'
   | 'boss_dreadlord'
   | 'boss_archwarlord';
@@ -307,6 +309,10 @@ export interface Unit {
   windupDuration: number;
   vetoedThisTurn: string[];
   desiredPoint: Vec2;
+  avoidSide?: -1 | 1;
+  avoidSideTimer?: number;
+  stuckTimer?: number;
+  lastProgressDist?: number;
   isBoss: boolean;
   legendary?: {
     resist: number;

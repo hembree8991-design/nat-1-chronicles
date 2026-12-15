@@ -7066,6 +7066,12 @@ export class CombatEngine {
   }
 
   private stepMovement(dt: number): void {
+    const inInnerArena = (px: number, py: number): boolean =>
+      px >= ARENA_BOUNDS.minX + 1.5 &&
+      px <= ARENA_BOUNDS.maxX - 1.5 &&
+      py >= ARENA_BOUNDS.minY + 1.5 &&
+      py <= ARENA_BOUNDS.maxY - 1.5;
+
     for (const u of this.units) {
       if (!isConscious(u)) continue;
       if (u.state === 'casting') continue;
@@ -7074,45 +7080,171 @@ export class CombatEngine {
         continue;
       }
 
+      u.avoidSideTimer = Math.max(0, (u.avoidSideTimer ?? 0) - dt);
       u.desiredPoint = computeDesiredPoint(u, this.units);
       const dx = u.desiredPoint.x - u.pos.x;
       const dy = u.desiredPoint.y - u.pos.y;
       const d = Math.hypot(dx, dy);
 
       // Stop if already close enough to desired target
-      const stopThreshold = u.pendingAction?.targetId ? 2.5 : 1.0;
+      const stopThreshold = 0.85;
       if (d <= stopThreshold) {
+        u.stuckTimer = 0;
+        u.lastProgressDist = undefined;
         if (u.state === 'moving') u.state = 'idle';
         continue;
       }
 
+      const expectedStep = 0.15 * dt * (u.speedFt / 4);
+      if (u.lastProgressDist !== undefined && d >= u.lastProgressDist - expectedStep) {
+        u.stuckTimer = (u.stuckTimer ?? 0) + dt;
+      } else {
+        u.stuckTimer = Math.max(0, (u.stuckTimer ?? 0) - dt * 2);
+      }
+      u.lastProgressDist = d;
+
       let dirX = dx / d;
       let dirY = dy / d;
 
-      // Tangential sidestepping if direct path crosses another conscious unit's circle
+      // Multi-obstacle steering with persistent side commit + local repulsion
+      let blocker: Unit | null = null;
+      let bestBlockerProj = Infinity;
+      let bestBlockerPerp = 0;
+      let bestBlockerMinSep = 0;
+      let repX = 0;
+      let repY = 0;
+
       for (const other of this.units) {
         if (other.id === u.id || !isConscious(other)) continue;
-        if (u.pendingAction?.targetId === other.id) continue;
+        if (
+          u.pendingAction?.targetId === other.id &&
+          edgeDistance(u, other) <= getUnitMeleeReach(u) + 0.5
+        ) {
+          continue;
+        }
+
         const ox = other.pos.x - u.pos.x;
         const oy = other.pos.y - u.pos.y;
+        const centerD = Math.hypot(ox, oy);
         const proj = ox * dirX + oy * dirY;
-        const lookAhead = u.radius + other.radius + 3.0;
-        if (proj > 0 && proj < lookAhead) {
-          const perpDist = Math.abs(ox * -dirY + oy * dirX);
-          const minSep = u.radius + other.radius + 0.5;
-          if (perpDist < minSep) {
-            const cross = ox * dirY - oy * dirX;
-            const sign = cross >= 0 ? -1 : 1;
-            const tx = -dirY * sign;
-            const ty = dirX * sign;
-            dirX = dirX * 0.45 + tx * 0.89;
-            dirY = dirY * 0.45 + ty * 0.89;
-            const norm = Math.hypot(dirX, dirY) || 1;
-            dirX /= norm;
-            dirY /= norm;
-            break;
+        const lookAhead = u.radius + other.radius + 4.5;
+        const perpDist = Math.abs(ox * -dirY + oy * dirX);
+        const minSep = u.radius + other.radius + 0.9;
+
+        if (proj > -0.5 && proj < lookAhead && perpDist < minSep) {
+          if (proj < bestBlockerProj) {
+            bestBlockerProj = proj;
+            bestBlockerPerp = perpDist;
+            bestBlockerMinSep = minSep;
+            blocker = other;
           }
         }
+
+        const repRange = u.radius + other.radius + 1.5;
+        if (centerD < repRange && centerD > 0.001) {
+          const push = (repRange - centerD) / repRange;
+          repX += (-ox / centerD) * push;
+          repY += (-oy / centerD) * push;
+        }
+      }
+
+      if (blocker) {
+        const hitsWall = (s: -1 | 1): boolean =>
+          !inInnerArena(u.pos.x + -dirY * s * 4, u.pos.y + dirX * s * 4);
+        const isSidePinched = (s: -1 | 1): boolean => {
+          if (hitsWall(s)) return true;
+          const px = u.pos.x + dirX * 4.5 + -dirY * s * 4.0;
+          const py = u.pos.y + dirY * 4.5 + dirX * s * 4.0;
+          for (const o of this.units) {
+            if (o.id === u.id || o.id === blocker!.id || !isConscious(o)) continue;
+            if (Math.hypot(px - o.pos.x, py - o.pos.y) < u.radius + o.radius + 1.8) {
+              return true;
+            }
+          }
+          return false;
+        };
+
+        let sign: -1 | 1;
+        if (u.avoidSide && (u.avoidSideTimer ?? 0) > 0) {
+          sign = u.avoidSide;
+          const altSign: -1 | 1 = sign === 1 ? -1 : 1;
+          if (isSidePinched(sign) && !isSidePinched(altSign)) {
+            sign = altSign;
+            u.avoidSide = sign;
+            u.avoidSideTimer = 1.0;
+          }
+        } else {
+          const otherDx = blocker.desiredPoint.x - blocker.pos.x;
+          const otherDy = blocker.desiredPoint.y - blocker.pos.y;
+          const otherDLen = Math.hypot(otherDx, otherDy);
+          const isHeadOn =
+            otherDLen > 1.5 &&
+            (otherDx / otherDLen) * dirX + (otherDy / otherDLen) * dirY < -0.35;
+
+          if (isHeadOn) {
+            sign = hitsWall(1) && !hitsWall(-1) ? -1 : 1;
+          } else {
+            const box = blocker.pos.x - u.pos.x;
+            const boy = blocker.pos.y - u.pos.y;
+            const cross = box * dirY - boy * dirX;
+            const naturalSign: -1 | 1 = cross >= 0 ? -1 : 1;
+            const idTieSign: -1 | 1 = (u.id.charCodeAt(0) ?? 0) % 2 === 0 ? 1 : -1;
+
+            const scoreSide = (s: -1 | 1): number => {
+              const lx = u.pos.x + -dirY * s * 4.5;
+              const ly = u.pos.y + dirX * s * 4.5;
+              const fx = u.pos.x + dirX * 5.0 + -dirY * s * 4.5;
+              const fy = u.pos.y + dirY * 5.0 + dirX * s * 4.5;
+              let sc = hitsWall(s) ? 100 : 0;
+              for (const o of this.units) {
+                if (o.id === u.id || o.id === blocker!.id || !isConscious(o)) continue;
+                const clear = u.radius + o.radius + 2.2;
+                if (
+                  Math.hypot(lx - o.pos.x, ly - o.pos.y) < clear ||
+                  Math.hypot(fx - o.pos.x, fy - o.pos.y) < clear
+                ) {
+                  sc += 40;
+                }
+              }
+              if (Math.abs(cross) >= 0.4) {
+                if (s === naturalSign) sc -= 3;
+              } else if (s === idTieSign) {
+                sc -= 1;
+              }
+              return sc;
+            };
+
+            sign = scoreSide(1) <= scoreSide(-1) ? 1 : -1;
+          }
+          u.avoidSide = sign;
+          u.avoidSideTimer = 0.95;
+        }
+
+        const tx = -dirY * sign;
+        const ty = dirX * sign;
+        const perpRatio = clamp(bestBlockerPerp / Math.max(0.01, bestBlockerMinSep), 0, 1);
+        let tangWeight = clamp(0.65 + (1 - perpRatio) * 0.35, 0.65, 0.96);
+        let fwdWeight = Math.sqrt(Math.max(0.04, 1 - tangWeight * tangWeight));
+
+        if ((u.stuckTimer ?? 0) > 0.8) {
+          tangWeight = 1.0;
+          fwdWeight = -0.1;
+        } else if ((u.stuckTimer ?? 0) > 0.35) {
+          tangWeight = 1.0;
+          fwdWeight = 0.12;
+        }
+
+        dirX = dirX * fwdWeight + tx * tangWeight + repX * 0.35;
+        dirY = dirY * fwdWeight + ty * tangWeight + repY * 0.35;
+        const norm = Math.hypot(dirX, dirY) || 1;
+        dirX /= norm;
+        dirY /= norm;
+      } else if (repX !== 0 || repY !== 0) {
+        dirX += repX * 0.3;
+        dirY += repY * 0.3;
+        const norm = Math.hypot(dirX, dirY) || 1;
+        dirX /= norm;
+        dirY /= norm;
       }
 
       // Zone of Control: moving away while within an enemy's reach halves speed
@@ -7147,7 +7279,7 @@ export class CombatEngine {
   }
 
   private separateCollisions(): void {
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 3; iter++) {
       for (let i = 0; i < this.units.length; i++) {
         const a = this.units[i];
         if (!isConscious(a)) continue;
@@ -7164,11 +7296,51 @@ export class CombatEngine {
             const overlap = minD - d;
             const ux = d > 0.001 ? dx / d : 1;
             const uy = d > 0.001 ? dy / d : 0;
-            const half = overlap * 0.5;
-            a.pos.x = clamp(a.pos.x - ux * half, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
-            a.pos.y = clamp(a.pos.y - uy * half, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
-            b.pos.x = clamp(b.pos.x + ux * half, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
-            b.pos.y = clamp(b.pos.y + uy * half, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+
+            let wA = 0.5;
+            let wB = 0.5;
+            const aCast = a.state === 'casting';
+            const bCast = b.state === 'casting';
+
+            if (aCast !== bCast) {
+              wA = aCast ? 0.15 : 0.85;
+              wB = 1 - wA;
+            } else if (a.team === b.team && (a.state === 'moving') !== (b.state === 'moving')) {
+              const aMoving = a.state === 'moving';
+              wA = aMoving ? 0.4 : 0.6;
+              wB = aMoving ? 0.6 : 0.4;
+
+              const mover = aMoving ? a : b;
+              const holder = aMoving ? b : a;
+              const slideSign: -1 | 1 = mover.avoidSide ?? (mover.id < holder.id ? 1 : -1);
+              const tx = -uy * slideSign;
+              const ty = ux * slideSign;
+              mover.pos.x = clamp(
+                mover.pos.x + tx * overlap * 0.28,
+                ARENA_BOUNDS.minX,
+                ARENA_BOUNDS.maxX,
+              );
+              mover.pos.y = clamp(
+                mover.pos.y + ty * overlap * 0.28,
+                ARENA_BOUNDS.minY,
+                ARENA_BOUNDS.maxY,
+              );
+              holder.pos.x = clamp(
+                holder.pos.x - tx * overlap * 0.12,
+                ARENA_BOUNDS.minX,
+                ARENA_BOUNDS.maxX,
+              );
+              holder.pos.y = clamp(
+                holder.pos.y - ty * overlap * 0.12,
+                ARENA_BOUNDS.minY,
+                ARENA_BOUNDS.maxY,
+              );
+            }
+
+            a.pos.x = clamp(a.pos.x - ux * overlap * wA, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            a.pos.y = clamp(a.pos.y - uy * overlap * wA, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+            b.pos.x = clamp(b.pos.x + ux * overlap * wB, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            b.pos.y = clamp(b.pos.y + uy * overlap * wB, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
           }
         }
       }

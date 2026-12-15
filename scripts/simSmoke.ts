@@ -112,7 +112,7 @@ import {
   getReachableNodeIds,
   verifyAct1CampfireInvariant,
 } from '../src/sim/mapGen.ts';
-import { ARENA_BOUNDS } from '../src/sim/rules5e.ts';
+import { ARENA_BOUNDS, edgeDistance, getUnitMeleeReach } from '../src/sim/rules5e.ts';
 import type { AbilityScore, EncounterId } from '../src/sim/types.ts';
 
 interface Metrics {
@@ -2650,9 +2650,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             clips: Array<{ id: string; allFrames: number[] }>;
           }>;
         };
-        if (enemyManifest.sheets.length !== 12 || ENEMY_SHEET_VISUAL_KINDS.size !== 12) {
+        if (enemyManifest.sheets.length !== 14 || ENEMY_SHEET_VISUAL_KINDS.size !== 14) {
           throw new Error(
-            `Milestone 11.7: expected 12 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
+            `Milestone 11.7: expected 14 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
           );
         }
         for (const es of enemyManifest.sheets) {
@@ -2760,7 +2760,177 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           throw new Error('Milestone 11.7: expected >= 1 new L2-L6 spell cast in high-level combat smoke test');
         }
         console.log(
-          `Milestone 11.7 PASSED! (12 Enemy Sheets, 6 New Enemies, ${allHeroSpells.length} Total L0-L6 Spells w/ 100% VFX Coverage, ${newL2L6Casts} High-Level Spell Casts)`,
+          `Milestone 11.7 PASSED! (14 Enemy Sheets, 6 New Enemies, ${allHeroSpells.length} Total L0-L6 Spells w/ 100% VFX Coverage, ${newL2L6Casts} High-Level Spell Casts)`,
+        );
+
+        // === Milestone 11.8: Anti-Stacking Surround Pathing, Ally Corridor Yield & 2 New Enemies ===
+        // Test A: 3 melee heroes spawned in a line (12, 18, 24) vs single high-HP enemy at (-12, 0)
+        const meleeSpecs: Array<'barbarian' | 'fighter' | 'paladin'> = ['barbarian', 'fighter', 'paladin'];
+        const surroundHeroes = meleeSpecs.map((cls, idx) => {
+          const hero = generateHero(new SeededRng(11800 + idx), {
+            level: 5,
+            classId: cls,
+            idPrefix: `m118_${cls}`,
+          });
+          // Force melee weapon profile so all 3 close into melee reach
+          return heroToCombatUnit(hero, { x: 12 + idx * 6, y: 0 }, idx);
+        });
+        const engA = new CombatEngine('act2_mire_stalkers', 11810, surroundHeroes, 'normal');
+        const trollTarget = engA.units.find((u) => u.team === 'enemy')!;
+        trollTarget.pos = { x: -12, y: 0 };
+        trollTarget.desiredPoint = { x: -12, y: 0 };
+        trollTarget.maxHp = 600;
+        trollTarget.hp = 600;
+        // Keep only the 3 heroes and the single target troll
+        engA.units = [...engA.units.filter((u) => u.team === 'hero'), trollTarget];
+        engA.startCombat();
+        engA.drainEvents();
+        const attackersSeen = new Set<string>();
+        for (let t = 0; t < 90; t++) {
+          engA.step(0.1);
+          for (const ev of engA.drainEvents()) {
+            if (ev.type === 'ATTACK_ROLLED' && ev.attackerId.startsWith('m118_')) {
+              attackersSeen.add(ev.attackerId);
+            }
+          }
+        }
+        const liveHeroesA = engA.units.filter((u) => u.team === 'hero');
+        for (const h of liveHeroesA) {
+          const ed = edgeDistance(h, trollTarget);
+          const reach = getUnitMeleeReach(h);
+          if (ed > reach + 0.8) {
+            throw new Error(
+              `Milestone 11.8 Test A: melee hero ${h.name} failed to surround target (edgeDist=${ed.toFixed(2)}, reach=${reach})`,
+            );
+          }
+        }
+        const anglesA = liveHeroesA.map((h) => Math.atan2(h.pos.y - trollTarget.pos.y, h.pos.x - trollTarget.pos.x));
+        for (let i = 0; i < liveHeroesA.length; i++) {
+          for (let j = i + 1; j < liveHeroesA.length; j++) {
+            const a = liveHeroesA[i];
+            const b = liveHeroesA[j];
+            const pairDist = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
+            if (pairDist < a.radius + b.radius - 0.5) {
+              throw new Error(
+                `Milestone 11.8 Test A: heroes ${a.name} & ${b.name} stacked (dist=${pairDist.toFixed(2)})`,
+              );
+            }
+            let diff = Math.abs(anglesA[i] - anglesA[j]);
+            if (diff > Math.PI) diff = 2 * Math.PI - diff;
+            if (diff < 0.45) {
+              throw new Error(
+                `Milestone 11.8 Test A: heroes ${a.name} & ${b.name} did not spread around target (angleDiff=${diff.toFixed(2)})`,
+              );
+            }
+          }
+        }
+        if (attackersSeen.size < 3) {
+          throw new Error(
+            `Milestone 11.8 Test A: expected all 3 melee heroes to attack, got ${attackersSeen.size}`,
+          );
+        }
+
+        // Test B: Warlock blocking Barbarian corridor (x=12 vs x=18, both y=0) facing enemy at (-10, 0)
+        const lock118 = generateHero(new SeededRng(11820), {
+          level: 5,
+          classId: 'warlock',
+          idPrefix: 'm118_lock',
+        });
+        const barb118 = generateHero(new SeededRng(11821), {
+          level: 5,
+          classId: 'barbarian',
+          idPrefix: 'm118_barb',
+        });
+        const lockUnit118 = heroToCombatUnit(lock118, { x: 12, y: 0 }, 0);
+        const barbUnit118 = heroToCombatUnit(barb118, { x: 18, y: 0 }, 1);
+        const engB = new CombatEngine('act2_mire_stalkers', 11830, [lockUnit118, barbUnit118], 'normal');
+        const foeB = engB.units.find((u) => u.team === 'enemy')!;
+        foeB.pos = { x: -10, y: 0 };
+        foeB.desiredPoint = { x: -10, y: 0 };
+        foeB.maxHp = 500;
+        foeB.hp = 500;
+        engB.units = [...engB.units.filter((u) => u.team === 'hero'), foeB];
+        engB.startCombat();
+        const lockLive = engB.units.find((u) => u.id === lockUnit118.id)!;
+        const barbLive = engB.units.find((u) => u.id === barbUnit118.id)!;
+        let prevBarbX = barbLive.pos.x;
+        let prevDirSign = 0;
+        let xDirFlips = 0;
+        for (let t = 0; t < 50; t++) {
+          engB.step(0.1);
+          const dx = barbLive.pos.x - prevBarbX;
+          if (Math.abs(dx) > 0.08) {
+            const s = dx > 0 ? 1 : -1;
+            if (prevDirSign !== 0 && s !== prevDirSign) xDirFlips++;
+            prevDirSign = s;
+          }
+          prevBarbX = barbLive.pos.x;
+        }
+        if (barbLive.pos.x >= lockLive.pos.x - 2) {
+          throw new Error(
+            `Milestone 11.8 Test B: Barbarian (${barbLive.pos.x.toFixed(2)}) stuck behind Warlock (${lockLive.pos.x.toFixed(2)})`,
+          );
+        }
+        if (edgeDistance(barbLive, foeB) > getUnitMeleeReach(barbLive) + 0.8) {
+          throw new Error(
+            `Milestone 11.8 Test B: Barbarian failed to reach melee range (edgeDist=${edgeDistance(barbLive, foeB).toFixed(2)})`,
+          );
+        }
+        if (xDirFlips > 2) {
+          throw new Error(`Milestone 11.8 Test B: Barbarian oscillated along X (${xDirFlips} flips)`);
+        }
+
+        // Test C: Enemy caster backline check (candle_moth & flameskull stay on enemy side x < 0)
+        for (const eid of ['act1_barrow_undead', 'act2_elite'] as EncounterId[]) {
+          const engC = new CombatEngine(eid, 11840 + eid.length, undefined, 'normal');
+          engC.startCombat();
+          for (let t = 0; t < 30; t++) {
+            engC.step(0.1);
+          }
+          for (const u of engC.units) {
+            if (u.team === 'enemy' && u.archetype === 'caster') {
+              if (u.pos.x >= 0 || u.desiredPoint.x >= 0) {
+                throw new Error(
+                  `Milestone 11.8 Test C: enemy caster ${u.name} drifted toward hero side (pos.x=${u.pos.x.toFixed(2)}, desired.x=${u.desiredPoint.x.toFixed(2)})`,
+                );
+              }
+            }
+          }
+        }
+
+        // Test D: Verify blight_beetle & candle_moth spawn & simulate cleanly in updated encounters
+        const m118EnemyKinds = new Set<string>();
+        for (const [idx, eid] of (['act1_spider_brood', 'act1_barrow_undead', 'act2_orc_reavers'] as EncounterId[]).entries()) {
+          const engD = new CombatEngine(eid, 11860 + idx, undefined, 'normal');
+          for (const u of engD.units) {
+            if (u.team === 'enemy') m118EnemyKinds.add(u.visualKind);
+          }
+          engD.startCombat();
+          for (let t = 0; t < 240; t++) {
+            engD.step(0.1);
+          }
+          for (const u of engD.units) {
+            if (
+              !Number.isFinite(u.hp) ||
+              !Number.isFinite(u.pos.x) ||
+              !Number.isFinite(u.pos.y) ||
+              u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+              u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+              u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+              u.pos.y > ARENA_BOUNDS.maxY + 0.01
+            ) {
+              throw new Error(`Milestone 11.8 Test D: invalid unit state in ${eid}: ${u.name}`);
+            }
+          }
+        }
+        for (const reqKind of ['blight_beetle', 'candle_moth']) {
+          if (!m118EnemyKinds.has(reqKind)) {
+            throw new Error(`Milestone 11.8 Test D: new enemy '${reqKind}' did not spawn in test encounters`);
+          }
+        }
+
+        console.log(
+          `Milestone 11.8 PASSED! (3-on-1 Surround, Warlock/Barbarian Anti-Block xFlips=${xDirFlips}, Enemy Caster Backline, 14 Enemy Sheets w/ blight_beetle & candle_moth)`,
         );
       }
     }

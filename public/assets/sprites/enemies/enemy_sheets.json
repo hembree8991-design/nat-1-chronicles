@@ -2104,6 +2104,356 @@
           "loop": "once"
         }
       ]
+    },
+    {
+      "id": "blight_beetle",
+      "visualKind": "blight_beetle",
+      "name": "Blight Acid-Beetle",
+      "sourceFolder": "gemini_generated_image_lldmonlldmonlldm",
+      "imageUrl": "./assets/sprites/enemies/blight_beetle.webp",
+      "portraitUrl": "./assets/sprites/enemies/blight_beetle_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.48,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "candle_moth",
+      "visualKind": "candle_moth",
+      "name": "Cinder Candle-Moth",
+      "sourceFolder": "gemini_generated_image_rnvjakrnvjakrnvj",
+      "imageUrl": "./assets/sprites/enemies/candle_moth.webp",
+      "portraitUrl": "./assets/sprites/enemies/candle_moth_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 9,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 11,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        }
+      ]
     }
   ]
 }

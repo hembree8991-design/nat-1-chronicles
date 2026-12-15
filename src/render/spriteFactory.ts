@@ -1211,6 +1211,8 @@ const FALLBACK_ENEMY_KIND: Partial<Record<SpriteKind, SpriteKind>> = {
   hellfire_lantern: 'cultist_mage',
   flameskull: 'cultist_mage',
   tomb_crab: 'stone_golem',
+  blight_beetle: 'giant_spider',
+  candle_moth: 'cultist_mage',
 };
 
 export function getSpriteSet(

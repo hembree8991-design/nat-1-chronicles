@@ -20,6 +20,11 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "public" / "assets" / "sprites" / "spells"
 
+
+def resolve_raw_path(rel: str | Path) -> Path:
+    p = ROOT / rel
+    return p if p.exists() else ROOT / "raw_archive" / rel
+
 CELL_SIZE = 256
 MAX_ART_DIM = 240
 
@@ -3459,7 +3464,7 @@ def clean_spell_frame(im: Image.Image) -> Image.Image:
 
 
 def build_spell_strip(spec: dict) -> dict:
-    folder = ROOT / spec["sourceFolder"]
+    folder = resolve_raw_path(spec["sourceFolder"])
     assert folder.exists(), f"Missing spell folder: {folder}"
     all_files = sorted(folder.glob("frame_*.png"))
     assert all_files, f"No frame PNGs found in {folder}"
