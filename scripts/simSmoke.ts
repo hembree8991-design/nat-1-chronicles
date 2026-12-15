@@ -580,9 +580,21 @@ console.log(`All 96 Act 1–3 '?' Events (32 per Act) verified!`);
 {
   const wRng = new SeededRng(4242);
   const starter = createStarterLevel3Party(wRng);
-  const distinctClasses = new Set(starter.map((h) => h.classId));
-  if (starter.length !== 4 || distinctClasses.size !== 4) {
-    throw new Error('Starter party must have 4 distinct classes');
+  if (starter.length !== 4 || starter.some((h) => !ALL_CLASS_IDS.includes(h.classId))) {
+    throw new Error('Starter party must have 4 valid class members');
+  }
+  let sawDuplicateStarter = false;
+  let sawDistinctStarter = false;
+  for (let s = 0; s < 80; s++) {
+    const sample = createStarterLevel3Party(new SeededRng(4300 + s));
+    const distinct = new Set(sample.map((h) => h.classId)).size;
+    if (distinct < 4) sawDuplicateStarter = true;
+    if (distinct === 4) sawDistinctStarter = true;
+  }
+  if (!sawDuplicateStarter || !sawDistinctStarter) {
+    throw new Error(
+      `Expected true random starter party with both duplicate (${sawDuplicateStarter}) and all-distinct (${sawDistinctStarter}) draws across 80 runs`,
+    );
   }
   if (starter.some((h) => Boolean(h.legendaryTemplateId))) {
     throw new Error('Starter party must exclude Named Legendary Recruits');
@@ -2931,6 +2943,115 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
         console.log(
           `Milestone 11.8 PASSED! (3-on-1 Surround, Warlock/Barbarian Anti-Block xFlips=${xDirFlips}, Enemy Caster Backline, 14 Enemy Sheets w/ blight_beetle & candle_moth)`,
+        );
+
+        // === Milestone 11.10: Out-of-Combat Action Preview, <=20% Pure-Caster Weapon Cap & Duplicate-Class Party ===
+        let maxWizWeaponPct = 0;
+        let sawPositiveWizWeaponPct = false;
+        for (let i = 0; i < 40; i++) {
+          const wizRng = new SeededRng(111000 + i);
+          const wizHero = generateHero(wizRng, {
+            level: 3,
+            classId: 'wizard',
+            idPrefix: `m1110_wiz_${i}`,
+          });
+          // Skip Bladesinging martial subclass for pure-caster cap check
+          if (wizHero.subclassName === 'Bladesinging') continue;
+          const wizUnit = heroToCombatUnit(wizHero, { x: 30, y: 0 }, 0);
+
+          // 1. Out-of-combat Character Sheet / Tavern Draft preview ([wizUnit] with 0 enemies) must show spell options, NOT empty/100% weapon!
+          const sheetOdds = previewActionOdds(wizUnit, [wizUnit], [], 'balanced');
+          if (sheetOdds.action.length === 0) {
+            throw new Error(`Milestone 11.10: out-of-combat previewActionOdds returned empty for Wizard #${i}`);
+          }
+          const sheetWepPct = sheetOdds.action
+            .filter((o) => wizUnit.abilities.find((a) => a.id === o.abilityId)?.kind === 'weapon')
+            .reduce((s, o) => s + o.pct, 0);
+          if (sheetWepPct > 20) {
+            throw new Error(
+              `Milestone 11.10: out-of-combat Wizard #${i} weapon pct=${sheetWepPct}% exceeds 20% cap`,
+            );
+          }
+
+          // 2. Test both balanced & conserve stances, plus drained leveled spell slots
+          const wizEng = new CombatEngine('wave1', 111100 + i, [wizUnit], 'normal');
+          const liveWiz = wizEng.units.find((u) => u.id === wizUnit.id)!;
+          for (const drainSlots of [false, true]) {
+            if (drainSlots) {
+              for (const lvl of [1, 2, 3, 4, 5, 6] as const) {
+                if (liveWiz.slots[lvl]) liveWiz.slots[lvl]!.cur = 0;
+              }
+            }
+            for (const stance of ['balanced', 'conserve'] as const) {
+              const cOdds = previewActionOdds(liveWiz, wizEng.units, wizEng.summons, stance);
+              const wPct = cOdds.action
+                .filter((o) => liveWiz.abilities.find((a) => a.id === o.abilityId)?.kind === 'weapon')
+                .reduce((s, o) => s + o.pct, 0);
+              if (wPct > maxWizWeaponPct) maxWizWeaponPct = wPct;
+              if (wPct > 0) sawPositiveWizWeaponPct = true;
+              if (wPct > 20) {
+                throw new Error(
+                  `Milestone 11.10: Wizard #${i} (${wizHero.subclassName}, stance=${stance}, drained=${drainSlots}) weapon pct=${wPct}% exceeds 20% cap`,
+                );
+              }
+            }
+          }
+        }
+        if (!sawPositiveWizWeaponPct) {
+          throw new Error('Milestone 11.10: expected low-roll Wizard weapon attack to remain possible (>0%, <=20%)');
+        }
+
+        // 3. Randomized Legendary pure casters must always have >= 1 damage cantrip
+        for (const cls of ['wizard', 'sorcerer', 'warlock'] as const) {
+          for (let k = 0; k < 20; k++) {
+            const legCaster = generateHero(new SeededRng(111200 + k * 7 + cls.length), {
+              level: 5,
+              classId: cls,
+              rollMode: 'legendary',
+              idPrefix: `m1110_leg_${cls}_${k}`,
+            });
+            const hasDmgCantrip = legCaster.preparedSpellIds.some(
+              (sid) => SPELLS[sid]?.slotLevel === 0 && SPELLS[sid]?.tags.includes('damage'),
+            );
+            if (!hasDmgCantrip) {
+              throw new Error(
+                `Milestone 11.10: Legendary ${cls} #${k} spawned without a damage cantrip: [${legCaster.preparedSpellIds.join(', ')}]`,
+              );
+            }
+          }
+        }
+
+        // 4. Duplicate-class 3 Sorcerers + 1 Fighter party simulates cleanly inside ARENA_BOUNDS
+        const dupParty = [
+          generateHero(new SeededRng(111301), { level: 3, classId: 'sorcerer', idPrefix: 'm1110_s1' }),
+          generateHero(new SeededRng(111302), { level: 3, classId: 'sorcerer', idPrefix: 'm1110_s2' }),
+          generateHero(new SeededRng(111303), { level: 3, classId: 'sorcerer', idPrefix: 'm1110_s3' }),
+          generateHero(new SeededRng(111304), { level: 3, classId: 'fighter', idPrefix: 'm1110_f1' }),
+        ];
+        const dupUnits = dupParty.map((h, idx) =>
+          heroToCombatUnit(h, idx === 3 ? { x: 14, y: 0 } : { x: 28, y: (idx - 1) * 9 }, idx),
+        );
+        const dupEng = new CombatEngine('wave1', 111310, dupUnits, 'normal');
+        dupEng.startCombat();
+        for (let t = 0; t < 180; t++) {
+          dupEng.step(0.1);
+        }
+        for (const u of dupEng.units) {
+          if (
+            !Number.isFinite(u.hp) ||
+            !Number.isFinite(u.pos.x) ||
+            !Number.isFinite(u.pos.y) ||
+            u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+            u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+            u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+            u.pos.y > ARENA_BOUNDS.maxY + 0.01
+          ) {
+            throw new Error(`Milestone 11.10: duplicate-class party invalid state for ${u.name}`);
+          }
+        }
+
+        console.log(
+          `Milestone 11.10 PASSED! (True Random Duplicate Starter Classes, Out-of-Combat Preview Fixed, Max Pure-Caster Weapon Pct=${maxWizWeaponPct}% <= 20%, Damage Cantrips Guaranteed)`,
         );
       }
     }

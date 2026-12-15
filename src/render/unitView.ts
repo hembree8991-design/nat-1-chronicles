@@ -78,11 +78,16 @@ export class UnitView {
   private castElapsed = 0;
   private deathElapsed = 0;
   private currentTex: THREE.CanvasTexture | null = null;
+  private prevPosX: number;
+  private prevPosY: number;
+  private moveAnimTimer = 0;
 
   constructor(private readonly scene: THREE.Scene, unit: Unit) {
     this.currentWeaponVisual = unit.weaponVisual ?? 'default';
     this.currentShieldEquipped = unit.shieldEquipped;
     this.facingDir = unit.team === 'hero' ? 'left' : 'right';
+    this.prevPosX = unit.pos.x;
+    this.prevPosY = unit.pos.y;
 
     const bossScale = unit.isBoss ? 1.15 : 1.0;
 
@@ -333,6 +338,15 @@ export class UnitView {
 
   public sync(unit: Unit, dt: number, isStaging: boolean, celebrate: boolean): void {
     this.elapsed += dt;
+    const movedDist = Math.hypot(unit.pos.x - this.prevPosX, unit.pos.y - this.prevPosY);
+    this.prevPosX = unit.pos.x;
+    this.prevPosY = unit.pos.y;
+    if (movedDist > 0.025 && dt > 0) {
+      this.moveAnimTimer = 0.14;
+    } else {
+      this.moveAnimTimer = Math.max(0, this.moveAnimTimer - dt);
+    }
+
     const lerp = isStaging ? 1 : Math.min(1, dt * 16);
     this.group.position.x = THREE.MathUtils.lerp(this.group.position.x, unit.pos.x, lerp);
     this.group.position.z = THREE.MathUtils.lerp(this.group.position.z, unit.pos.y, lerp);
@@ -366,16 +380,19 @@ export class UnitView {
         this.deathElapsed += dt;
         this.castElapsed = 0;
         this.walkElapsed = 0;
+        this.moveAnimTimer = 0;
         activeRig.renderClip('death', this.deathElapsed, { mirror, mode: 'once' });
       } else if (unit.state === 'casting') {
         this.deathElapsed = 0;
         this.castElapsed += dt;
         this.walkElapsed = 0;
+        this.moveAnimTimer = 0;
         activeRig.renderClip('cast', this.castElapsed, { mirror, mode: 'loop' });
       } else if (this.attackTimer > 0) {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
+        this.moveAnimTimer = 0;
         activeRig.renderClip('attack', this.attackDuration - this.attackTimer, {
           mirror,
           mode: 'once',
@@ -384,6 +401,7 @@ export class UnitView {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
+        this.moveAnimTimer = 0;
         activeRig.renderClip('hurt', this.hurtDuration - this.hurtTimer, {
           mirror,
           mode: 'once',
@@ -392,8 +410,9 @@ export class UnitView {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed = 0;
+        this.moveAnimTimer = 0;
         this.heroRig.renderClip('jump', this.elapsed + this.phase, { mirror, mode: 'loop' });
-      } else if (unit.state === 'moving') {
+      } else if (unit.state === 'moving' || this.moveAnimTimer > 0) {
         this.deathElapsed = 0;
         this.castElapsed = 0;
         this.walkElapsed += dt;
@@ -408,12 +427,15 @@ export class UnitView {
       // Determine Pose
       let pose: Pose = 'idle0';
       if (unit.state === 'downed' || unit.state === 'stable' || unit.state === 'dead') {
+        this.moveAnimTimer = 0;
         pose = 'downed';
       } else if (unit.state === 'casting') {
+        this.moveAnimTimer = 0;
         pose = 'cast';
       } else if (this.attackTimer > 0) {
+        this.moveAnimTimer = 0;
         pose = 'attack';
-      } else if (unit.state === 'moving') {
+      } else if (unit.state === 'moving' || this.moveAnimTimer > 0) {
         pose = Math.floor((this.elapsed + this.phase) / 0.18) % 2 === 0 ? 'idle0' : 'idle1';
       } else {
         pose = Math.floor((this.elapsed + this.phase) / 0.5) % 2 === 0 ? 'idle0' : 'idle1';
@@ -439,7 +461,7 @@ export class UnitView {
       // Bob & celebrate hop for procedural sprites
       if (celebrate && unit.team === 'hero' && unit.state !== 'downed' && unit.state !== 'dead') {
         yOff = Math.abs(Math.sin(this.elapsed * 7 + this.phase)) * 1.2;
-      } else if (unit.state === 'moving') {
+      } else if (unit.state === 'moving' || this.moveAnimTimer > 0) {
         yOff = Math.abs(Math.sin((this.elapsed + this.phase) * 14)) * 0.3;
       }
     }

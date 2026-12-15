@@ -126,7 +126,9 @@ export class CombatScreen implements Screen {
     const heroes = living.length > 0 ? living : run.activeParty;
     const flags = getPartyBackgroundFlags(run.activeParty);
     const saved = run.savedFormationPositions;
-    const usedPositions = new Set<string>();
+    const usedPositions: Array<{ x: number; y: number }> = [];
+    const isClear = (cand: { x: number; y: number }): boolean =>
+      usedPositions.every((p) => Math.hypot(p.x - cand.x, p.y - cand.y) >= 5.5);
 
     return heroes.map((h, idx) => {
       let pos = preservedPositions?.get(h.id);
@@ -134,33 +136,45 @@ export class CombatScreen implements Screen {
         const byHero = saved[h.id];
         const bySlot = saved[`slot_${idx}`];
         const cand = byHero ?? bySlot;
-        if (cand) {
-          const key = `${Math.round(cand.x)},${Math.round(cand.y)}`;
-          if (!usedPositions.has(key)) {
-            pos = { x: cand.x, y: cand.y };
-            usedPositions.add(key);
-          }
+        if (cand && isClear(cand)) {
+          pos = { x: cand.x, y: cand.y };
         }
       }
       if (!pos) {
         const formPt = FORMATIONS['2F2B'].positions[h.visualKind];
+        const vis = getHeroVisualEquipState(h).weaponVisual;
+        const isRanged = vis === 'bow' || vis === 'crossbow';
         let adjPt = formPt ? { ...formPt } : null;
         if (adjPt) {
-          const vis = getHeroVisualEquipState(h).weaponVisual;
-          if ((vis === 'bow' || vis === 'crossbow') && adjPt.x < 22) {
+          if (isRanged && adjPt.x < 22) {
             adjPt.x = 28;
-          } else if (h.visualKind === 'ranger' && vis !== 'bow' && vis !== 'crossbow' && adjPt.x > 22) {
+          } else if (h.visualKind === 'ranger' && !isRanged && adjPt.x > 22) {
             adjPt.x = 12;
           }
         }
-        const key = adjPt ? `${adjPt.x},${adjPt.y}` : '';
-        if (adjPt && !usedPositions.has(key)) {
+        if (adjPt && isClear(adjPt)) {
           pos = { ...adjPt };
-          usedPositions.add(key);
         } else {
-          pos = { ...(slotDefaults[idx] ?? { x: 18 + idx * 6, y: 0 }) };
+          const prefX = adjPt?.x ?? (isRanged ? 28 : 14);
+          const fallbacks = [
+            slotDefaults[idx] ?? { x: prefX, y: 0 },
+            { x: prefX, y: -12 },
+            { x: prefX, y: 12 },
+            { x: prefX, y: -5 },
+            { x: prefX, y: 5 },
+            { x: Math.min(ARENA_BOUNDS.heroStageMaxX - 2, prefX + 6), y: -8 },
+            { x: Math.min(ARENA_BOUNDS.heroStageMaxX - 2, prefX + 6), y: 8 },
+            { x: Math.max(ARENA_BOUNDS.heroStageMinX + 2, prefX - 6), y: -8 },
+            { x: Math.max(ARENA_BOUNDS.heroStageMinX + 2, prefX - 6), y: 8 },
+          ];
+          const picked = fallbacks.find((c) => isClear(c)) ?? {
+            x: Math.min(ARENA_BOUNDS.heroStageMaxX - 2, Math.max(ARENA_BOUNDS.heroStageMinX + 2, 16 + idx * 6)),
+            y: (idx - 1.5) * 6,
+          };
+          pos = { ...picked };
         }
       }
+      usedPositions.push({ x: pos.x, y: pos.y });
       return heroToCombatUnit(h, pos, flags.partyInitBonus, run.blessings);
     });
   }

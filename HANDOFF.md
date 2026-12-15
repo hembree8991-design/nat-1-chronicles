@@ -7,8 +7,8 @@
 | :--- | :--- |
 | **Title / Stack** | *Auto Party* (`src/app/config.ts`) — TypeScript, Vite 6, Three.js, tsx, Web Audio |
 | **Repo / Live URL** | `https://github.com/hembree8991-design/nat-1-chronicles` · `https://hembree8991-design.github.io/nat-1-chronicles/` |
-| **Current Milestone** | **Milestone 11.9** — Hero & enemy world scales calibrated to previous prefab proportions (`main`) |
-| **Verify / Build Status** | `typecheck` (0 err), `npm test` (M1–11.8 pass), `npm run build` (`29` enemy files, `202` spell files, `53` hero files), `0` sim/data DOM/Three.js imports |
+| **Current Milestone** | **Milestone 11.10** — Displacement-based walk animations, true random duplicate-capable starter parties & pure-caster 20% weapon-weight cap (`main`) |
+| **Verify / Build Status** | `typecheck` (0 err), `npm test` (M1–11.10 pass), `npm run build` (`29` enemy files, `202` spell files, `53` hero files), `0` sim/data DOM/Three.js imports |
 | **Last Updated** | 2026-12-15 |
 
 ## Non-Negotiable Invariants
@@ -25,8 +25,8 @@
 4. Run `npm test` only during final verification.
 
 ## Current Status & Next Steps
-- **Completed (M11.9):** `HeroSpriteRig` (`BASE_HERO_WORLD_H = 11.2`, `standingHeight = 9.0`, `~8.66` visible world height), `EnemySpriteRig` (`BASE_ENEMY_WORLD_H = 11.2`, double-`scaleMul` bug fixed, manifest `standingHeight` sync via `UnitView.height` getter), and `sliceEnemySheets.py` auto-calibrated `displayScale` + `standingHeight` matching prefab size tiers (`7.2–15.2` world units across all `14` enemies).
-- **Next:** User live QA on GitHub Pages (hero/enemy proportions, melee surround, Warlock/Barbarian passing, M11.7–11.9 enemies/spells); expand `#sprites` tester when asked; pre-publish D&D name pass; frame-synced weapon SFX.
+- **Completed (M11.10):** `UnitView` displacement walk tracker (`moveAnimTimer` prevents idle sliding during `pending`/repositioning); `createStarterLevel3Party` samples with replacement allowing duplicate classes (`buildCustomHeroUnits` prevents spawn overlaps); pure-caster (`wizard`/`sorcerer`/`warlock`) weapon weights capped `≤ 20%`, out-of-combat `previewActionOdds` uses virtual target/ally context (fixes `"Weapon Attack — 100%"` fallback), and randomized pure casters guarantee `≥ 1` damage cantrip.
+- **Next:** User live QA on GitHub Pages; expand `#sprites` tester when asked; pre-publish D&D name pass; frame-synced weapon SFX.
 
 ## Verification & Deploy Commands
 ```bash

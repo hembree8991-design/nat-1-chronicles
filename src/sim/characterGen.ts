@@ -1340,8 +1340,23 @@ function getTierUnlockedSpells(
 
     const cantripPool = classPool.filter((sid) => SPELLS[sid]?.slotLevel === 0);
     for (let i = 0; i < defaultCantripCount && cantripPool.length > 0; i++) {
-      const idx = Math.floor(rng.chance() * cantripPool.length);
-      base.push(cantripPool.splice(idx, 1)[0]);
+      const isPureCaster = classId === 'wizard' || classId === 'sorcerer' || classId === 'warlock';
+      const needsDmgCantrip =
+        isPureCaster &&
+        i === defaultCantripCount - 1 &&
+        !base.some((sid) => SPELLS[sid]?.slotLevel === 0 && SPELLS[sid]?.tags.includes('damage'));
+      const dmgOnly = needsDmgCantrip
+        ? cantripPool.filter((sid) => SPELLS[sid]?.tags.includes('damage'))
+        : [];
+      if (dmgOnly.length > 0) {
+        const pickId = dmgOnly[Math.floor(rng.chance() * dmgOnly.length)];
+        base.push(pickId);
+        const rmIdx = cantripPool.indexOf(pickId);
+        if (rmIdx >= 0) cantripPool.splice(rmIdx, 1);
+      } else {
+        const idx = Math.floor(rng.chance() * cantripPool.length);
+        base.push(cantripPool.splice(idx, 1)[0]);
+      }
     }
 
     const leveledPool = classPool.filter((sid) => {
@@ -1754,12 +1769,9 @@ export function setHeroOffhandFreq(hero: HeroCharacter, freq: OffhandFreq): void
  * and zero starting potions. Excludes Legendary Recruits.
  */
 export function createStarterLevel3Party(rng: SeededRng): HeroCharacter[] {
-  const shuffled = [...ALL_CLASS_IDS];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.chance() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  const pickedClasses = shuffled.slice(0, 4);
+  const pickedClasses: AnyClassId[] = Array.from({ length: 4 }, () =>
+    ALL_CLASS_IDS[Math.floor(rng.chance() * ALL_CLASS_IDS.length)],
+  );
   return pickedClasses.map((classId) =>
     generateHero(rng, {
       level: 3,

@@ -987,6 +987,35 @@ function scoreCandidates(
     }
   }
 
+  if (economy === 'action' && candidates.length > 0) {
+    const isPureCaster =
+      unit.team === 'hero' &&
+      unit.archetype === 'caster' &&
+      unit.subclassName !== 'Bladesinging' &&
+      unit.subclassName !== 'The Hexblade' &&
+      !unit.cursedLockMelee &&
+      (unit.customActionWeights?.attack ?? 5) < 8;
+    if (isPureCaster) {
+      const weaponCands: CandidateAction[] = [];
+      const nonWeaponCands: CandidateAction[] = [];
+      for (const c of candidates) {
+        if (c.isNone) continue;
+        const ab = unit.abilities.find((a) => a.id === c.abilityId);
+        if (ab?.kind === 'weapon') weaponCands.push(c);
+        else nonWeaponCands.push(c);
+      }
+      const spellTotal = nonWeaponCands.reduce((s, c) => s + c.weight, 0);
+      const weaponTotal = weaponCands.reduce((s, c) => s + c.weight, 0);
+      const maxWeaponTotal = spellTotal * 0.25; // max 20% share of total action weight
+      if (spellTotal > 0 && weaponTotal > maxWeaponTotal && weaponTotal > 0) {
+        const scale = maxWeaponTotal / weaponTotal;
+        for (const c of weaponCands) {
+          c.weight *= scale;
+        }
+      }
+    }
+  }
+
   return candidates;
 }
 
@@ -1042,8 +1071,61 @@ export function previewActionOdds(
   resourceStance: ResourceStance = 'balanced',
 ): { action: AIOptionScore[]; bonus: AIOptionScore[] } {
   const stubRng: RngLike = { chance: () => 0.5 };
+  const evalUnits: Unit[] = [...units];
+  if (!evalUnits.some((u) => u.team !== unit.team && isConscious(u))) {
+    const dummyEnemy: Unit = {
+      ...unit,
+      id: '__preview_dummy_foe__',
+      name: 'Training Dummy',
+      team: unit.team === 'hero' ? 'enemy' : 'hero',
+      archetype: 'bruiser',
+      pos: { x: unit.pos.x + (unit.team === 'hero' ? -28 : 28), y: unit.pos.y },
+      desiredPoint: { x: unit.pos.x + (unit.team === 'hero' ? -28 : 28), y: unit.pos.y },
+      hp: 60,
+      maxHp: 60,
+      baseMaxHp: 60,
+      ac: 14,
+      radius: 2.5,
+      state: 'idle',
+      statuses: [],
+      concentration: null,
+      abilities: [],
+      isBoss: false,
+    };
+    evalUnits.push(dummyEnemy);
+  }
+  if (
+    unit.abilities.some(
+      (a) =>
+        (a.targeting === 'ally' || a.targeting === 'multi-ally') &&
+        (a.tags.includes('heal') || a.tags.includes('buff')),
+    ) &&
+    !evalUnits.some((u) => u.team === unit.team && u.id !== unit.id && isConscious(u))
+  ) {
+    const dummyAlly: Unit = {
+      ...unit,
+      id: '__preview_dummy_ally__',
+      name: 'Party Ally',
+      team: unit.team,
+      archetype: 'frontliner',
+      pos: { x: unit.pos.x + (unit.team === 'hero' ? -10 : 10), y: unit.pos.y + 4 },
+      desiredPoint: { x: unit.pos.x + (unit.team === 'hero' ? -10 : 10), y: unit.pos.y + 4 },
+      hp: 35,
+      maxHp: 50,
+      baseMaxHp: 50,
+      ac: 15,
+      radius: 2.5,
+      state: 'idle',
+      statuses: [],
+      concentration: null,
+      abilities: [],
+      isBoss: false,
+    };
+    evalUnits.push(dummyAlly);
+  }
+
   const format = (economy: 'action' | 'bonus'): AIOptionScore[] => {
-    const cands = scoreCandidates(unit, economy, units, summons, stubRng, resourceStance);
+    const cands = scoreCandidates(unit, economy, evalUnits, summons, stubRng, resourceStance);
     const total = cands.reduce((acc, c) => acc + c.weight, 0);
     if (total <= 0) return [];
     return [...cands]
