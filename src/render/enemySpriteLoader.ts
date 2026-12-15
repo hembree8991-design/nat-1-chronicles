@@ -21,6 +21,7 @@ export interface EnemySheetDef {
   cols: number;
   rows: number;
   displayScale: number;
+  standingHeight?: number;
   clips: EnemyClipDef[];
 }
 

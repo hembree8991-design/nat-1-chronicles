@@ -15,7 +15,7 @@ export const HERO_SHEET_CELL_W = 352;
 export const HERO_SHEET_CELL_H = 256;
 export const HERO_SHEET_ANCHOR_X = 176;
 export const HERO_SHEET_ANCHOR_Y = 240;
-export const BASE_HERO_WORLD_H = 8.6;
+export const BASE_HERO_WORLD_H = 11.2;
 
 export interface RenderHeroClipOptions {
   mirror: boolean;
@@ -50,7 +50,7 @@ export class HeroSpriteRig {
     this.weaponVisual = weaponVisual;
     this.shieldEquipped = shieldEquipped;
     this.sheetId = resolveHeroSheetId(visualKind, weaponVisual, shieldEquipped);
-    this.standingHeight = 7.2 * scaleMul;
+    this.standingHeight = 9.0 * scaleMul;
 
     this.canvas = document.createElement('canvas');
     this.canvas.width = HERO_SHEET_CELL_W;

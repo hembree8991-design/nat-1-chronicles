@@ -7,7 +7,7 @@
 | :--- | :--- |
 | **Title / Stack** | *Auto Party* (`src/app/config.ts`) — TypeScript, Vite 6, Three.js, tsx, Web Audio |
 | **Repo / Live URL** | `https://github.com/hembree8991-design/nat-1-chronicles` · `https://hembree8991-design.github.io/nat-1-chronicles/` |
-| **Current Milestone** | **Milestone 11.8** — Anti-stacking surround pathing & ally corridor yield, 14 animated enemy sheets (`blight_beetle`, `candle_moth`), low-token repo layout (`main`) |
+| **Current Milestone** | **Milestone 11.9** — Hero & enemy world scales calibrated to previous prefab proportions (`main`) |
 | **Verify / Build Status** | `typecheck` (0 err), `npm test` (M1–11.8 pass), `npm run build` (`29` enemy files, `202` spell files, `53` hero files), `0` sim/data DOM/Three.js imports |
 | **Last Updated** | 2026-12-15 |
 
@@ -25,8 +25,8 @@
 4. Run `npm test` only during final verification.
 
 ## Current Status & Next Steps
-- **Completed (M11.8):** 12-angle surround slots + claimed-slot spread, persistent multi-obstacle/gap-pinch steering, ranged/support ally corridor yield, enemy/hero caster symmetry (`src/sim/ai.ts`, `combatEngine.ts`, `types.ts`); `blight_beetle` (`1.48` scale) & `candle_moth` sliced (`14` enemy sheets total) & woven into Act 1–3 encounters; `raw_archive/`, `docs/HISTORY.md`, `scripts/status.sh`.
-- **Next:** User live QA on GitHub Pages (melee surround, Warlock/Barbarian passing, M11.7–11.8 enemies/spells); expand `#sprites` tester when asked; pre-publish D&D name pass; frame-synced weapon SFX.
+- **Completed (M11.9):** `HeroSpriteRig` (`BASE_HERO_WORLD_H = 11.2`, `standingHeight = 9.0`, `~8.66` visible world height), `EnemySpriteRig` (`BASE_ENEMY_WORLD_H = 11.2`, double-`scaleMul` bug fixed, manifest `standingHeight` sync via `UnitView.height` getter), and `sliceEnemySheets.py` auto-calibrated `displayScale` + `standingHeight` matching prefab size tiers (`7.2–15.2` world units across all `14` enemies).
+- **Next:** User live QA on GitHub Pages (hero/enemy proportions, melee surround, Warlock/Barbarian passing, M11.7–11.9 enemies/spells); expand `#sprites` tester when asked; pre-publish D&D name pass; frame-synced weapon SFX.
 
 ## Verification & Deploy Commands
 ```bash

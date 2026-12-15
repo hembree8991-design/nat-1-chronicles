@@ -39,7 +39,13 @@ function classRingColor(unit: Unit): number {
 export class UnitView {
   public readonly group: THREE.Group;
   public readonly spriteMesh: THREE.Mesh;
-  public readonly height: number;
+  private readonly baseHeight: number;
+
+  public get height(): number {
+    if (this.enemyRig) return this.enemyRig.standingHeight;
+    if (this.heroRig) return this.heroRig.standingHeight;
+    return this.baseHeight;
+  }
 
   private sprites: SpriteSet | null = null;
   private readonly heroRig: HeroSpriteRig | null = null;
@@ -93,7 +99,7 @@ export class UnitView {
       this.spriteMesh = this.heroRig.mesh;
       this.material = this.heroRig.material;
       this.depthMaterial = this.heroRig.depthMaterial;
-      this.height = this.heroRig.standingHeight;
+      this.baseHeight = this.heroRig.standingHeight;
       this.spriteMesh.userData.unitId = unit.id;
       this.heroRig.renderClip('idle', 0, {
         mirror: this.facingDir === 'left',
@@ -105,7 +111,7 @@ export class UnitView {
       this.spriteMesh = this.enemyRig.mesh;
       this.material = this.enemyRig.material;
       this.depthMaterial = this.enemyRig.depthMaterial;
-      this.height = this.enemyRig.standingHeight;
+      this.baseHeight = this.enemyRig.standingHeight;
       this.spriteMesh.userData.unitId = unit.id;
       this.enemyRig.renderClip('idle', 0, {
         mirror: this.facingDir === 'left',
@@ -116,7 +122,7 @@ export class UnitView {
       this.sprites = getSpriteSet(unit.visualKind, this.currentWeaponVisual, this.currentShieldEquipped);
       const worldW = this.sprites.w * 0.3 * bossScale;
       const worldH = this.sprites.h * 0.3 * bossScale;
-      this.height = worldH;
+      this.baseHeight = worldH;
 
       const geo = new THREE.PlaneGeometry(worldW, worldH);
       geo.translate(0, worldH * 0.5, 0);

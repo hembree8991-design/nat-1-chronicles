@@ -15,7 +15,7 @@ export const ENEMY_SHEET_CELL_W = 352;
 export const ENEMY_SHEET_CELL_H = 256;
 export const ENEMY_SHEET_ANCHOR_X = 176;
 export const ENEMY_SHEET_ANCHOR_Y = 240;
-export const BASE_ENEMY_WORLD_H = 8.6;
+export const BASE_ENEMY_WORLD_H = 11.2;
 
 export interface RenderEnemyClipOptions {
   mirror: boolean;
@@ -27,7 +27,7 @@ export class EnemySpriteRig {
   public readonly mesh: THREE.Mesh;
   public readonly material: THREE.MeshStandardMaterial;
   public readonly depthMaterial: THREE.MeshDepthMaterial;
-  public readonly standingHeight: number;
+  public standingHeight: number;
 
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -35,15 +35,14 @@ export class EnemySpriteRig {
 
   private readonly visualKind: VisualKind;
   private readonly sheetId: string | null;
-  private readonly scaleMul: number;
   private lastFrameKey = '';
   private disposed = false;
 
   constructor(visualKind: VisualKind, scaleMul = 1.0) {
     this.visualKind = visualKind;
-    this.scaleMul = scaleMul;
     this.sheetId = resolveEnemySheetId(visualKind);
-    this.standingHeight = 7.2 * scaleMul;
+    const def = this.sheetId ? getEnemySheetDefById(this.sheetId) : null;
+    this.standingHeight = def?.standingHeight ?? 9.2 * scaleMul;
 
     this.canvas = document.createElement('canvas');
     this.canvas.width = ENEMY_SHEET_CELL_W;
@@ -105,7 +104,10 @@ export class EnemySpriteRig {
       return false;
     }
 
-    this.mesh.scale.setScalar(sheet.displayScale * this.scaleMul);
+    if (sheet.standingHeight) {
+      this.standingHeight = sheet.standingHeight;
+    }
+    this.mesh.scale.setScalar(sheet.displayScale);
 
     const clip =
       sheet.clips.find((c) => c.id === clipId) ??

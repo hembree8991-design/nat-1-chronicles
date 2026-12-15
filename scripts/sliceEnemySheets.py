@@ -32,6 +32,8 @@ ANCHOR_X = 176
 ANCHOR_Y = 240
 MAX_ART_DIM = 228
 
+BASE_ENEMY_WORLD_H = 11.2
+
 ENEMY_SPECS = [
     {
         "id": "goblin_archer",
@@ -39,7 +41,7 @@ ENEMY_SPECS = [
         "name": "Goblin Archer",
         "sourceFolder": "gemini_generated_image_t4og7ot4og7ot4og",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 0.86,
+        "targetWorldH": 7.4,
         "fps": [8, 11, 13, 11, 10],
     },
     {
@@ -48,7 +50,7 @@ ENEMY_SPECS = [
         "name": "Cultist Mage",
         "sourceFolder": "gemini_generated_image_dkir5zdkir5zdkir",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.00,
+        "targetWorldH": 8.8,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -57,7 +59,7 @@ ENEMY_SPECS = [
         "name": "Undead Knight",
         "sourceFolder": "gemini_generated_image_urx30hurx30hurx3",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.12,
+        "targetWorldH": 10.2,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -66,7 +68,7 @@ ENEMY_SPECS = [
         "name": "Gargoyle Sentinel",
         "sourceFolder": "gemini_generated_image_4trlrx4trlrx4trl",
         "anchorYRows": [232, 232, 232, 232, 240],
-        "displayScale": 1.14,
+        "targetWorldH": 11.4,
         "fps": [9, 11, 13, 11, 10],
     },
     {
@@ -75,7 +77,7 @@ ENEMY_SPECS = [
         "name": "Ashen Mire-Troll",
         "sourceFolder": "gemini_generated_image_3koyz73koyz73koy",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.08,
+        "targetWorldH": 11.8,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -84,7 +86,7 @@ ENEMY_SPECS = [
         "name": "Crystal Bog-Toad",
         "sourceFolder": "gemini_generated_image_ojslpxojslpxojsl",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.00,
+        "targetWorldH": 8.6,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -93,7 +95,7 @@ ENEMY_SPECS = [
         "name": "Wicker Bone-Heron",
         "sourceFolder": "gemini_generated_image_4k7r2e4k7r2e4k7r",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.06,
+        "targetWorldH": 9.8,
         "fps": [8, 11, 13, 11, 10],
     },
     {
@@ -102,7 +104,7 @@ ENEMY_SPECS = [
         "name": "Crimson Leech-Swarm",
         "sourceFolder": "gemini_generated_image_laeflnlaeflnlaef",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 0.98,
+        "targetWorldH": 8.2,
         "fps": [9, 10, 12, 11, 10],
     },
     {
@@ -111,7 +113,7 @@ ENEMY_SPECS = [
         "name": "Hellfire Lantern",
         "sourceFolder": "gemini_generated_image_ja361bja361bja36",
         "anchorYRows": [214, 214, 214, 214, 240],
-        "displayScale": 0.98,
+        "targetWorldH": 8.4,
         "fps": [9, 11, 13, 11, 10],
     },
     {
@@ -120,7 +122,7 @@ ENEMY_SPECS = [
         "name": "Ossuary Flameskull",
         "sourceFolder": "gemini_generated_image_ajyqdoajyqdoajyq",
         "anchorYRows": [210, 210, 210, 210, 240],
-        "displayScale": 0.96,
+        "targetWorldH": 7.2,
         "fps": [9, 11, 13, 11, 10],
     },
     {
@@ -129,7 +131,7 @@ ENEMY_SPECS = [
         "name": "Malakor, Ossuary Dread-Lord",
         "sourceFolder": "gemini_generated_image_doj30vdoj30vdoj3",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.15,
+        "targetWorldH": 15.2,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -138,7 +140,7 @@ ENEMY_SPECS = [
         "name": "Ossuary Shell-Crab",
         "sourceFolder": "gemini_generated_image_ge3un3ge3un3ge3u",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.04,
+        "targetWorldH": 8.8,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -147,7 +149,7 @@ ENEMY_SPECS = [
         "name": "Blight Acid-Beetle",
         "sourceFolder": "gemini_generated_image_lldmonlldmonlldm",
         "anchorYRows": [240, 240, 240, 240, 240],
-        "displayScale": 1.48,
+        "targetWorldH": 7.6,
         "fps": [8, 10, 12, 11, 10],
     },
     {
@@ -156,7 +158,7 @@ ENEMY_SPECS = [
         "name": "Cinder Candle-Moth",
         "sourceFolder": "gemini_generated_image_rnvjakrnvjakrnvj",
         "anchorYRows": [214, 214, 214, 214, 240],
-        "displayScale": 1.00,
+        "targetWorldH": 8.2,
         "fps": [9, 11, 12, 11, 10],
     },
 ]
@@ -383,11 +385,20 @@ def build_enemy_sheet(spec: dict) -> dict:
         },
     ]
 
+    idle_cell = atlas.crop((0, 0, CELL_W, CELL_H))
+    idle_bbox = idle_cell.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox()
+    idle_h = (idle_bbox[3] - idle_bbox[1]) if idle_bbox else CELL_H
+    boss_mul = 1.15 if spec["id"].startswith("boss_") else 1.0
+    target_world_h = float(spec["targetWorldH"])
+    display_scale = round(target_world_h / ((idle_h / float(CELL_H)) * BASE_ENEMY_WORLD_H * boss_mul), 3)
+    standing_height = round(target_world_h + 0.6, 2)
+    verified_world_h = (idle_h / float(CELL_H)) * BASE_ENEMY_WORLD_H * boss_mul * display_scale
+
     counts = [len(f) for f in row_frames]
     size_kb = sheet_path.stat().st_size / 1024.0
     print(
         f"Sliced {spec['id']:18s} <- {spec['sourceFolder']} | "
-        f"rows={counts} scale={scale:.2f} ({size_kb:5.1f} KB)"
+        f"rows={counts} idle_h={idle_h:3d}px disp={display_scale:.3f} worldH={verified_world_h:.2f} ({size_kb:5.1f} KB)"
     )
 
     return {
@@ -399,7 +410,8 @@ def build_enemy_sheet(spec: dict) -> dict:
         "portraitUrl": f"./assets/sprites/enemies/{portrait_name}",
         "cols": COLS,
         "rows": ROWS,
-        "displayScale": spec["displayScale"],
+        "displayScale": display_scale,
+        "standingHeight": standing_height,
         "clips": clips,
     }
 
