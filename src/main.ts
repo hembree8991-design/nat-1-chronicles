@@ -136,6 +136,7 @@ preloadHeroSheetsForVisualKinds([
   { visualKind: 'fighter' },
   { visualKind: 'cleric' },
   { visualKind: 'rogue' },
+  { visualKind: 'warlock' },
   { visualKind: 'wizard' },
 ]);
 

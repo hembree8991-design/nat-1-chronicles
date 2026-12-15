@@ -5,7 +5,30 @@ export type SpellVfxPlacement =
   | 'aoe_grounded'
   | 'aoe_center'
   | 'aoe_ground_flat'
-  | 'projectile_impact';
+  | 'projectile_impact'
+  | 'phased';
+
+export interface SpellVfxPhase {
+  frames: number[];
+  duration?: number;
+  fps?: number;
+  speed?: number;
+  minDuration?: number;
+  maxDuration?: number;
+  tStart: number;
+  tEnd: number;
+  yStartOffset?: number;
+  yEndOffset?: number;
+  arcHeight?: number;
+  scaleStart?: number;
+  scaleEnd?: number;
+  orient?: 'none' | 'flip_x' | 'aim' | 'beam';
+  pulseAmp?: number;
+  bobAmp?: number;
+  groundAnchor?: boolean;
+  impactRing?: boolean;
+  fadeOut?: boolean;
+}
 
 export interface SpellVfxDef {
   id: string;
@@ -23,6 +46,8 @@ export interface SpellVfxDef {
   flatOnGround: boolean;
   tintColor: string;
   note: string;
+  flipTowardsTarget?: boolean;
+  phases?: SpellVfxPhase[];
 }
 
 export interface SpellVfxManifest {

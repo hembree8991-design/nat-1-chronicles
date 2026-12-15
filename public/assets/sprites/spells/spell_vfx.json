@@ -13,12 +13,71 @@
       "cellWidth": 256,
       "cellHeight": 256,
       "defaultFps": 14,
-      "placement": "projectile_impact",
-      "worldScale": 8.0,
+      "placement": "phased",
+      "worldScale": 8.2,
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#e879f9",
-      "note": "Prismatic elemental sphere & impact detonation."
+      "note": "Phased sphere: caster hands charge (f1-f4) -> release step (f5) -> long flight (f6 pulse) -> target detonation (f6-f8).",
+      "phases": [
+        {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 13,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.48,
+          "scaleEnd": 0.62,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            4
+          ],
+          "duration": 0.09,
+          "tStart": 0.12,
+          "tEnd": 0.18,
+          "scaleStart": 0.68,
+          "scaleEnd": 0.74,
+          "orient": "aim"
+        },
+        {
+          "frames": [
+            5
+          ],
+          "speed": 34,
+          "minDuration": 0.46,
+          "maxDuration": 0.72,
+          "tStart": 0.18,
+          "tEnd": 1.0,
+          "arcHeight": 0.85,
+          "scaleStart": 0.76,
+          "scaleEnd": 0.84,
+          "orient": "aim",
+          "pulseAmp": 0.09,
+          "bobAmp": 0.16
+        },
+        {
+          "frames": [
+            5,
+            6,
+            7
+          ],
+          "fps": 11,
+          "duration": 0.28,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.94,
+          "scaleEnd": 1.15,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
     },
     {
       "id": "witch_bolt",
@@ -47,12 +106,65 @@
       "cellWidth": 256,
       "cellHeight": 256,
       "defaultFps": 14,
-      "placement": "beam_span",
-      "worldScale": 6.5,
+      "placement": "phased",
+      "worldScale": 6.8,
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#84cc16",
-      "note": "Venomous acid-green toxic ray & splash."
+      "note": "Phased toxic ray: hand charge (f1-f2) -> venomous beam (f3-f6) -> acid splash impact (f7-f8).",
+      "phases": [
+        {
+          "frames": [
+            0
+          ],
+          "duration": 0.11,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.52,
+          "scaleEnd": 0.62,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            1
+          ],
+          "duration": 0.08,
+          "tStart": 0.1,
+          "tEnd": 0.16,
+          "scaleStart": 0.68,
+          "scaleEnd": 0.74,
+          "orient": "aim"
+        },
+        {
+          "frames": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "fps": 13,
+          "duration": 0.34,
+          "tStart": 0.0,
+          "tEnd": 1.0,
+          "orient": "beam"
+        },
+        {
+          "frames": [
+            6,
+            7
+          ],
+          "fps": 10,
+          "duration": 0.24,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 1.05,
+          "scaleEnd": 1.15,
+          "orient": "flip_x",
+          "groundAnchor": true,
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
     },
     {
       "id": "hellish_rebuke",
@@ -86,7 +198,8 @@
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#9333ea",
-      "note": "Dark-violet necrotic claw slash burst."
+      "note": "Dark-violet necrotic claw slash burst.",
+      "flipTowardsTarget": true
     },
     {
       "id": "burning_hands",
@@ -98,12 +211,58 @@
       "cellWidth": 256,
       "cellHeight": 256,
       "defaultFps": 14,
-      "placement": "beam_span",
-      "worldScale": 8.5,
+      "placement": "phased",
+      "worldScale": 9.2,
       "groundAnchor": true,
       "flatOnGround": false,
       "tintColor": "#fb923c",
-      "note": "Sweeping cone of orange-gold flame."
+      "note": "Phased fire sweep: hand spark (f1) -> sweeping flame arc (f2-f4) -> ground eruption (f5-f8).",
+      "phases": [
+        {
+          "frames": [
+            0
+          ],
+          "duration": 0.09,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.48,
+          "scaleEnd": 0.56,
+          "orient": "none"
+        },
+        {
+          "frames": [
+            1,
+            2,
+            3
+          ],
+          "fps": 13,
+          "duration": 0.24,
+          "tStart": 0.16,
+          "tEnd": 0.85,
+          "arcHeight": 0.6,
+          "scaleStart": 0.78,
+          "scaleEnd": 1.0,
+          "orient": "flip_x"
+        },
+        {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 12,
+          "duration": 0.36,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 1.05,
+          "scaleEnd": 1.2,
+          "orient": "none",
+          "groundAnchor": true,
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
     },
     {
       "id": "thunderous_smite",
@@ -132,12 +291,59 @@
       "cellWidth": 256,
       "cellHeight": 256,
       "defaultFps": 13,
-      "placement": "target_center",
-      "worldScale": 7.5,
+      "placement": "phased",
+      "worldScale": 7.8,
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#e11d48",
-      "note": "Crimson arcane Eye of Hex & dark wisps."
+      "note": "Phased curse: crimson eye summon (f1-f3) -> dark curse dart flight (f4) -> target hex lock (f5-f7).",
+      "phases": [
+        {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "fps": 12,
+          "duration": 0.24,
+          "tStart": 0.0,
+          "tEnd": 0.0,
+          "scaleStart": 0.52,
+          "scaleEnd": 0.68,
+          "orient": "flip_x"
+        },
+        {
+          "frames": [
+            3
+          ],
+          "speed": 42,
+          "minDuration": 0.28,
+          "maxDuration": 0.48,
+          "tStart": 0.14,
+          "tEnd": 1.0,
+          "arcHeight": 0.6,
+          "scaleStart": 0.78,
+          "scaleEnd": 0.86,
+          "orient": "aim",
+          "pulseAmp": 0.07
+        },
+        {
+          "frames": [
+            4,
+            5,
+            6
+          ],
+          "fps": 11,
+          "duration": 0.29,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 0.95,
+          "scaleEnd": 1.12,
+          "orient": "none",
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
     },
     {
       "id": "entangle",
@@ -166,12 +372,48 @@
       "cellWidth": 256,
       "cellHeight": 256,
       "defaultFps": 14,
-      "placement": "aoe_grounded",
+      "placement": "phased",
       "worldScale": 11.0,
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#4ade80",
-      "note": "Falling volley of green-tipped thorn darts."
+      "note": "Phased thorn rain: overhead volley descent (f1-f3) -> ground shard burst (f4-f7).",
+      "phases": [
+        {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "fps": 11,
+          "duration": 0.28,
+          "tStart": 0.78,
+          "tEnd": 1.0,
+          "yStartOffset": 11.5,
+          "yEndOffset": 1.2,
+          "scaleStart": 0.9,
+          "scaleEnd": 1.05,
+          "orient": "flip_x"
+        },
+        {
+          "frames": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "fps": 12,
+          "duration": 0.34,
+          "tStart": 1.0,
+          "tEnd": 1.0,
+          "scaleStart": 1.05,
+          "scaleEnd": 1.18,
+          "orient": "none",
+          "groundAnchor": true,
+          "impactRing": true,
+          "fadeOut": true
+        }
+      ]
     },
     {
       "id": "thunderwave",
@@ -183,12 +425,57 @@
       "cellWidth": 256,
       "cellHeight": 256,
       "defaultFps": 14,
-      "placement": "beam_span",
+      "placement": "phased",
       "worldScale": 9.5,
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#7dd3fc",
-      "note": "Concussive cyan-white sonic blast wave."
+      "note": "Phased sonic blast: hand vortex (f1-f2) -> concussive shockwave surge (f3-f6) -> wind ribbons (f7-f8).",
+      "phases": [
+        {
+          "frames": [
+            0,
+            1
+          ],
+          "fps": 13,
+          "duration": 0.16,
+          "tStart": 0.0,
+          "tEnd": 0.08,
+          "scaleStart": 0.58,
+          "scaleEnd": 0.74,
+          "orient": "flip_x"
+        },
+        {
+          "frames": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "fps": 13,
+          "duration": 0.34,
+          "tStart": 0.14,
+          "tEnd": 0.88,
+          "scaleStart": 0.88,
+          "scaleEnd": 1.18,
+          "orient": "aim",
+          "impactRing": true
+        },
+        {
+          "frames": [
+            6,
+            7
+          ],
+          "fps": 12,
+          "duration": 0.18,
+          "tStart": 0.88,
+          "tEnd": 1.0,
+          "scaleStart": 1.05,
+          "scaleEnd": 1.12,
+          "orient": "flip_x",
+          "fadeOut": true
+        }
+      ]
     },
     {
       "id": "arms_of_hadar",
@@ -256,7 +543,8 @@
       "groundAnchor": false,
       "flatOnGround": false,
       "tintColor": "#2dd4bf",
-      "note": "Swift teal wind-stream trail."
+      "note": "Swift teal wind-stream trail.",
+      "flipTowardsTarget": true
     },
     {
       "id": "sanctuary",
@@ -392,7 +680,8 @@
       "groundAnchor": true,
       "flatOnGround": false,
       "tintColor": "#38bdf8",
-      "note": "High-speed cyan wind dash trail & gold sparks."
+      "note": "High-speed cyan wind dash trail & gold sparks.",
+      "flipTowardsTarget": true
     },
     {
       "id": "heroism",

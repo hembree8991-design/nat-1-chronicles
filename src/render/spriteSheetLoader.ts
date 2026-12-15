@@ -87,6 +87,7 @@ export const HERO_SHEET_VISUAL_KINDS = new Set<VisualKind>([
   'ranger',
   'rogue',
   'sorcerer',
+  'warlock',
   'wizard',
 ]);
 
@@ -102,6 +103,7 @@ export const HERO_CLASS_SHEET_MAP: Record<string, ClassDefaultSheets> = {
   ranger: { default: 'ranger_ranged', melee: 'ranger_melee', ranged: 'ranger_ranged' },
   rogue: { default: 'rogue_melee', melee: 'rogue_melee', ranged: 'rogue_ranged' },
   sorcerer: { default: 'sorcerer_staff', melee: 'sorcerer_sword', ranged: 'sorcerer_staff' },
+  warlock: { default: 'warlock_blade', melee: 'warlock_blade', ranged: 'warlock_crossbow' },
   wizard: { default: 'wizard_staff', melee: 'wizard_staff', ranged: 'wizard_crossbow' },
 };
 
@@ -157,6 +159,12 @@ export function resolveHeroSheetId(
         return 'sorcerer_sword';
       }
       return 'sorcerer_staff';
+    }
+    case 'warlock': {
+      if (weaponVisual === 'crossbow' || weaponVisual === 'bow') {
+        return 'warlock_crossbow';
+      }
+      return 'warlock_blade';
     }
     case 'wizard': {
       if (weaponVisual === 'crossbow' || weaponVisual === 'bow') {

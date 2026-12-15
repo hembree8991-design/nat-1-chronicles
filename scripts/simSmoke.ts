@@ -2516,6 +2516,40 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         console.log(
           `Milestone 11.4 PASSED! (All 32 L1 Spells Defined & Assigned, Wizard Staff/Crossbow Visuals, Subclass Spell Lookup, ${totalL1CastEvents} L1 Spell Casts & Grease/Fog Zones)`,
         );
+
+        // === Milestone 11.5: Warlock Sprite Sheets Equip Visuals & Phased VFX Parity ===
+        const lockHero = generateHero(new SeededRng(11501), {
+          level: 5,
+          classId: 'warlock',
+          idPrefix: 'm115_warlock',
+        });
+        if (getHeroVisualEquipState(lockHero).weaponVisual !== 'default') {
+          throw new Error(
+            `Expected default Warlock weaponVisual='default' (warlock_blade), got ${getHeroVisualEquipState(lockHero).weaponVisual}`,
+          );
+        }
+        lockHero.equipment.weapon = ITEMS_BY_ID.duelist_twin_hand_crossbow;
+        if (getHeroVisualEquipState(lockHero).weaponVisual !== 'crossbow') {
+          throw new Error(
+            `Expected swapped Warlock crossbow weaponVisual='crossbow' (warlock_crossbow), got ${getHeroVisualEquipState(lockHero).weaponVisual}`,
+          );
+        }
+        lockHero.preparedSpellIds = Array.from(new Set([...lockHero.preparedSpellIds, 'hex']));
+        setHeroResourceScale(lockHero, 10);
+        const lockUnit = heroToCombatUnit(lockHero, { x: 16, y: 0 }, 0);
+        const lockEng = new CombatEngine('wave1', 11502, [lockUnit], 'normal');
+        lockEng.startCombat();
+        lockEng.drainEvents();
+        for (let t = 0; t < 60; t++) {
+          lockEng.step(0.1);
+        }
+        const lockAfter = lockEng.units.find((u) => u.id === lockUnit.id)!;
+        if (!Number.isFinite(lockAfter.hp) || !Number.isFinite(lockAfter.pos.x) || !Number.isFinite(lockAfter.pos.y)) {
+          throw new Error(`Invalid Warlock combat state in Milestone 11.5: hp=${lockAfter.hp}`);
+        }
+        console.log(
+          'Milestone 11.5 PASSED! (Warlock Pact Blade/Crossbow Visuals, Warlock Combat Smoke)',
+        );
       }
     }
   }

@@ -62,6 +62,11 @@
       "melee": "sorcerer_sword",
       "ranged": "sorcerer_staff"
     },
+    "warlock": {
+      "default": "warlock_blade",
+      "melee": "warlock_blade",
+      "ranged": "warlock_crossbow"
+    },
     "wizard": {
       "default": "wizard_staff",
       "melee": "wizard_staff",
@@ -23942,6 +23947,1612 @@
             "width": 279,
             "height": 95,
             "feetSpan": 69
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "warlock_blade",
+      "classId": "warlock",
+      "variant": "melee",
+      "variantLabel": "Pact Blade",
+      "label": "Warlock (Pact Blade)",
+      "sourceFile": "warlock/Gemini_Generated_Image (14).jpeg",
+      "imageUrl": "./assets/sprites/heroes/warlock_blade.webp",
+      "portraitUrl": "./assets/sprites/heroes/warlock_blade_portrait.png",
+      "referenceHeight": 198,
+      "displayScale": 1.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "4-frame Pact Blade ready stance.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Idle",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            }
+          ]
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "loop",
+          "note": "4-frame Pact Blade stride cycle.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Stride",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "cast",
+          "label": "Cast / Eldritch Blast",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "once",
+          "note": "Row 4 combines Eldritch Blast (0..3) and Hex Wave (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Eldritch Blast (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            },
+            {
+              "id": "wave",
+              "label": "Hex Wave (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            },
+            {
+              "id": "all",
+              "label": "Full Combo (0..7)",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "attack",
+          "label": "Attack (Pact Blade)",
+          "row": 6,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "8-frame Pact Blade attack variants assembled from Warlock rows 2 and 3.",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Thrust Lunge (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            },
+            {
+              "id": "slash",
+              "label": "Overhead Slash (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            },
+            {
+              "id": "all",
+              "label": "Full 8-Frame Combo",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt / Stagger",
+          "row": 7,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "4-frame hit stagger and recovery.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Hurt",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "death",
+          "label": "Death / Downed",
+          "row": 8,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 6,
+          "loop": "once",
+          "note": "4-frame collapse onto the battlefield.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Collapse",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 6
+            }
+          ]
+        },
+        {
+          "id": "jump",
+          "label": "Armor of Agathys",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Eldritch ward barrier cast protecting the warlock.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Eldritch Ward (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "summon_imp",
+          "label": "Pact Familiar",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [0..3]: Kneels and summons a winged pact imp familiar.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Summon Imp (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "dark_aura",
+          "label": "Shadow Curse Aura",
+          "row": 5,
+          "allFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [4..7]: Channels dark eldritch shadow aura.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Dark Aura (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "eldritch_idle",
+          "label": "Eldritch Ready",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "Row 2 holds unarmed Eldritch Ready (0..3) and Hex Gesture (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Eldritch Ready (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            },
+            {
+              "id": "all",
+              "label": "All 8 Poses",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 5
+            }
+          ]
+        }
+      ],
+      "frameMetrics": [
+        [
+          {
+            "width": 195,
+            "height": 198,
+            "feetSpan": 128
+          },
+          {
+            "width": 194,
+            "height": 198,
+            "feetSpan": 127
+          },
+          {
+            "width": 195,
+            "height": 198,
+            "feetSpan": 128
+          },
+          {
+            "width": 194,
+            "height": 197,
+            "feetSpan": 127
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 211,
+            "height": 190,
+            "feetSpan": 41
+          },
+          {
+            "width": 219,
+            "height": 188,
+            "feetSpan": 42
+          },
+          {
+            "width": 212,
+            "height": 189,
+            "feetSpan": 43
+          },
+          {
+            "width": 215,
+            "height": 187,
+            "feetSpan": 110
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 192,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 191,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 191,
+            "height": 198,
+            "feetSpan": 130
+          },
+          {
+            "width": 192,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 182,
+            "height": 199,
+            "feetSpan": 131
+          },
+          {
+            "width": 219,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 245,
+            "height": 192,
+            "feetSpan": 143
+          },
+          {
+            "width": 188,
+            "height": 199,
+            "feetSpan": 130
+          }
+        ],
+        [
+          {
+            "width": 171,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 219,
+            "height": 199,
+            "feetSpan": 131
+          },
+          {
+            "width": 225,
+            "height": 214,
+            "feetSpan": 162
+          },
+          {
+            "width": 188,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 202,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 201,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 246,
+            "height": 190,
+            "feetSpan": 141
+          },
+          {
+            "width": 224,
+            "height": 198,
+            "feetSpan": 130
+          },
+          {
+            "width": 182,
+            "height": 199,
+            "feetSpan": 131
+          },
+          {
+            "width": 219,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 245,
+            "height": 192,
+            "feetSpan": 143
+          },
+          {
+            "width": 188,
+            "height": 199,
+            "feetSpan": 130
+          }
+        ],
+        [
+          {
+            "width": 218,
+            "height": 161,
+            "feetSpan": 164
+          },
+          {
+            "width": 265,
+            "height": 188,
+            "feetSpan": 164
+          },
+          {
+            "width": 239,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 210,
+            "height": 208,
+            "feetSpan": 130
+          },
+          {
+            "width": 226,
+            "height": 166,
+            "feetSpan": 165
+          },
+          {
+            "width": 235,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 223,
+            "height": 226,
+            "feetSpan": 208
+          },
+          {
+            "width": 186,
+            "height": 198,
+            "feetSpan": 130
+          }
+        ],
+        [
+          {
+            "width": 242,
+            "height": 189,
+            "feetSpan": 146
+          },
+          {
+            "width": 332,
+            "height": 182,
+            "feetSpan": 153
+          },
+          {
+            "width": 330,
+            "height": 184,
+            "feetSpan": 149
+          },
+          {
+            "width": 195,
+            "height": 199,
+            "feetSpan": 128
+          },
+          {
+            "width": 185,
+            "height": 223,
+            "feetSpan": 149
+          },
+          {
+            "width": 269,
+            "height": 184,
+            "feetSpan": 146
+          },
+          {
+            "width": 287,
+            "height": 183,
+            "feetSpan": 143
+          },
+          {
+            "width": 195,
+            "height": 199,
+            "feetSpan": 127
+          }
+        ],
+        [
+          {
+            "width": 178,
+            "height": 202,
+            "feetSpan": 102
+          },
+          {
+            "width": 178,
+            "height": 195,
+            "feetSpan": 60
+          },
+          {
+            "width": 189,
+            "height": 197,
+            "feetSpan": 125
+          },
+          {
+            "width": 195,
+            "height": 199,
+            "feetSpan": 128
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 197,
+            "height": 205,
+            "feetSpan": 74
+          },
+          {
+            "width": 259,
+            "height": 159,
+            "feetSpan": 179
+          },
+          {
+            "width": 268,
+            "height": 113,
+            "feetSpan": 133
+          },
+          {
+            "width": 279,
+            "height": 94,
+            "feetSpan": 49
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "warlock_crossbow",
+      "classId": "warlock",
+      "variant": "ranged",
+      "variantLabel": "Crossbow",
+      "label": "Warlock (Crossbow)",
+      "sourceFile": "warlock/Gemini_Generated_Image (13).jpeg",
+      "imageUrl": "./assets/sprites/heroes/warlock_crossbow.webp",
+      "portraitUrl": "./assets/sprites/heroes/warlock_crossbow_portrait.png",
+      "referenceHeight": 198,
+      "displayScale": 1.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "4-frame Crossbow ready stance.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Idle",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            }
+          ]
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "loop",
+          "note": "4-frame Crossbow stride cycle.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Stride",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "cast",
+          "label": "Cast / Eldritch Blast",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 8,
+          "loop": "once",
+          "note": "Row 4 combines Eldritch Blast (0..3) and Hex Wave (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Eldritch Blast (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8
+            },
+            {
+              "id": "wave",
+              "label": "Hex Wave (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            },
+            {
+              "id": "all",
+              "label": "Full Combo (0..7)",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 8
+            }
+          ]
+        },
+        {
+          "id": "attack",
+          "label": "Attack (Crossbow)",
+          "row": 6,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "8-frame Crossbow attack variants assembled from Warlock rows 2 and 3.",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Aim & Shoot (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            },
+            {
+              "id": "reload",
+              "label": "Quick Shot (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            },
+            {
+              "id": "all",
+              "label": "Full 8-Frame Volley",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt / Stagger",
+          "row": 7,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 9,
+          "loop": "once",
+          "note": "4-frame hit stagger and recovery.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Hurt",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 9
+            }
+          ]
+        },
+        {
+          "id": "death",
+          "label": "Death / Downed",
+          "row": 8,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 6,
+          "loop": "once",
+          "note": "4-frame collapse onto the battlefield.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "4-Frame Collapse",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 6
+            }
+          ]
+        },
+        {
+          "id": "jump",
+          "label": "Armor of Agathys",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Eldritch ward barrier cast protecting the warlock.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Eldritch Ward (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "summon_imp",
+          "label": "Pact Familiar",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [0..3]: Kneels and summons a winged pact imp familiar.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Summon Imp (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "dark_aura",
+          "label": "Shadow Curse Aura",
+          "row": 5,
+          "allFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "defaultFps": 7,
+          "loop": "once",
+          "note": "Row 5 cols [4..7]: Channels dark eldritch shadow aura.",
+          "presets": [
+            {
+              "id": "all",
+              "label": "Dark Aura (4..7)",
+              "frames": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 7
+            }
+          ]
+        },
+        {
+          "id": "eldritch_idle",
+          "label": "Eldritch Ready",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 5,
+          "loop": "loop",
+          "note": "Row 2 holds unarmed Eldritch Ready (0..3) and Hex Gesture (4..7).",
+          "presets": [
+            {
+              "id": "recommended",
+              "label": "Eldritch Ready (0..3)",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 5
+            },
+            {
+              "id": "all",
+              "label": "All 8 Poses",
+              "frames": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "fps": 5
+            }
+          ]
+        }
+      ],
+      "frameMetrics": [
+        [
+          {
+            "width": 173,
+            "height": 198,
+            "feetSpan": 115
+          },
+          {
+            "width": 174,
+            "height": 198,
+            "feetSpan": 114
+          },
+          {
+            "width": 174,
+            "height": 198,
+            "feetSpan": 115
+          },
+          {
+            "width": 174,
+            "height": 198,
+            "feetSpan": 114
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 221,
+            "height": 175,
+            "feetSpan": 137
+          },
+          {
+            "width": 220,
+            "height": 176,
+            "feetSpan": 37
+          },
+          {
+            "width": 222,
+            "height": 177,
+            "feetSpan": 141
+          },
+          {
+            "width": 222,
+            "height": 178,
+            "feetSpan": 142
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 192,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 191,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 191,
+            "height": 198,
+            "feetSpan": 130
+          },
+          {
+            "width": 192,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 182,
+            "height": 199,
+            "feetSpan": 131
+          },
+          {
+            "width": 219,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 245,
+            "height": 192,
+            "feetSpan": 143
+          },
+          {
+            "width": 188,
+            "height": 199,
+            "feetSpan": 130
+          }
+        ],
+        [
+          {
+            "width": 171,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 219,
+            "height": 199,
+            "feetSpan": 131
+          },
+          {
+            "width": 225,
+            "height": 214,
+            "feetSpan": 162
+          },
+          {
+            "width": 188,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 202,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 201,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 246,
+            "height": 190,
+            "feetSpan": 141
+          },
+          {
+            "width": 224,
+            "height": 198,
+            "feetSpan": 130
+          },
+          {
+            "width": 182,
+            "height": 199,
+            "feetSpan": 131
+          },
+          {
+            "width": 219,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 245,
+            "height": 192,
+            "feetSpan": 143
+          },
+          {
+            "width": 188,
+            "height": 199,
+            "feetSpan": 130
+          }
+        ],
+        [
+          {
+            "width": 218,
+            "height": 161,
+            "feetSpan": 164
+          },
+          {
+            "width": 265,
+            "height": 188,
+            "feetSpan": 164
+          },
+          {
+            "width": 239,
+            "height": 199,
+            "feetSpan": 130
+          },
+          {
+            "width": 210,
+            "height": 208,
+            "feetSpan": 130
+          },
+          {
+            "width": 226,
+            "height": 166,
+            "feetSpan": 165
+          },
+          {
+            "width": 235,
+            "height": 198,
+            "feetSpan": 131
+          },
+          {
+            "width": 223,
+            "height": 226,
+            "feetSpan": 208
+          },
+          {
+            "width": 186,
+            "height": 198,
+            "feetSpan": 130
+          }
+        ],
+        [
+          {
+            "width": 180,
+            "height": 178,
+            "feetSpan": 106
+          },
+          {
+            "width": 181,
+            "height": 186,
+            "feetSpan": 121
+          },
+          {
+            "width": 190,
+            "height": 191,
+            "feetSpan": 120
+          },
+          {
+            "width": 182,
+            "height": 191,
+            "feetSpan": 120
+          },
+          {
+            "width": 198,
+            "height": 188,
+            "feetSpan": 125
+          },
+          {
+            "width": 197,
+            "height": 188,
+            "feetSpan": 132
+          },
+          {
+            "width": 191,
+            "height": 188,
+            "feetSpan": 126
+          },
+          {
+            "width": 185,
+            "height": 192,
+            "feetSpan": 124
+          }
+        ],
+        [
+          {
+            "width": 167,
+            "height": 186,
+            "feetSpan": 139
+          },
+          {
+            "width": 156,
+            "height": 189,
+            "feetSpan": 146
+          },
+          {
+            "width": 158,
+            "height": 180,
+            "feetSpan": 137
+          },
+          {
+            "width": 184,
+            "height": 178,
+            "feetSpan": 126
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          },
+          {
+            "width": 0,
+            "height": 0,
+            "feetSpan": 0
+          }
+        ],
+        [
+          {
+            "width": 225,
+            "height": 182,
+            "feetSpan": 138
+          },
+          {
+            "width": 229,
+            "height": 149,
+            "feetSpan": 212
+          },
+          {
+            "width": 254,
+            "height": 103,
+            "feetSpan": 76
+          },
+          {
+            "width": 284,
+            "height": 101,
+            "feetSpan": 96
           },
           {
             "width": 0,

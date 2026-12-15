@@ -1091,6 +1091,142 @@ def build_wizard_clips(variant_label: str, is_crossbow: bool) -> list[dict]:
     ]
 
 
+def build_warlock_clips(variant_label: str, is_crossbow: bool) -> list[dict]:
+    atk_label = "Crossbow" if is_crossbow else "Pact Blade"
+    atk_presets = (
+        [
+            {"id": "recommended", "label": "Aim & Shoot (0..3)", "frames": [0, 1, 2, 3], "fps": 9},
+            {"id": "reload", "label": "Quick Shot (4..7)", "frames": [4, 5, 6, 7], "fps": 9},
+            {"id": "all", "label": "Full 8-Frame Volley", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 9},
+        ]
+        if is_crossbow
+        else [
+            {"id": "recommended", "label": "Thrust Lunge (0..3)", "frames": [0, 1, 2, 3], "fps": 9},
+            {"id": "slash", "label": "Overhead Slash (4..7)", "frames": [4, 5, 6, 7], "fps": 9},
+            {"id": "all", "label": "Full 8-Frame Combo", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 9},
+        ]
+    )
+    return [
+        {
+            "id": "idle",
+            "label": "Idle",
+            "row": 0,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 5,
+            "loop": "loop",
+            "note": f"4-frame {variant_label} ready stance.",
+            "presets": [{"id": "all", "label": "4-Frame Idle", "frames": [0, 1, 2, 3], "fps": 5}],
+        },
+        {
+            "id": "walk",
+            "label": "Walk",
+            "row": 1,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 8,
+            "loop": "loop",
+            "note": f"4-frame {variant_label} stride cycle.",
+            "presets": [{"id": "all", "label": "4-Frame Stride", "frames": [0, 1, 2, 3], "fps": 8}],
+        },
+        {
+            "id": "cast",
+            "label": "Cast / Eldritch Blast",
+            "row": 4,
+            "allFrames": [0, 1, 2, 3, 4, 5, 6, 7],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 8,
+            "loop": "once",
+            "note": "Row 4 combines Eldritch Blast (0..3) and Hex Wave (4..7).",
+            "presets": [
+                {"id": "recommended", "label": "Eldritch Blast (0..3)", "frames": [0, 1, 2, 3], "fps": 8},
+                {"id": "wave", "label": "Hex Wave (4..7)", "frames": [4, 5, 6, 7], "fps": 8},
+                {"id": "all", "label": "Full Combo (0..7)", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 8},
+            ],
+        },
+        {
+            "id": "attack",
+            "label": f"Attack ({atk_label})",
+            "row": 6,
+            "allFrames": [0, 1, 2, 3, 4, 5, 6, 7],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 9,
+            "loop": "once",
+            "note": f"8-frame {atk_label} attack variants assembled from Warlock rows 2 and 3.",
+            "presets": atk_presets,
+        },
+        {
+            "id": "hurt",
+            "label": "Hurt / Stagger",
+            "row": 7,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 9,
+            "loop": "once",
+            "note": "4-frame hit stagger and recovery.",
+            "presets": [{"id": "all", "label": "4-Frame Hurt", "frames": [0, 1, 2, 3], "fps": 9}],
+        },
+        {
+            "id": "death",
+            "label": "Death / Downed",
+            "row": 8,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 6,
+            "loop": "once",
+            "note": "4-frame collapse onto the battlefield.",
+            "presets": [{"id": "all", "label": "4-Frame Collapse", "frames": [0, 1, 2, 3], "fps": 6}],
+        },
+        {
+            "id": "jump",
+            "label": "Armor of Agathys",
+            "row": 3,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 7,
+            "loop": "once",
+            "note": "Eldritch ward barrier cast protecting the warlock.",
+            "presets": [{"id": "all", "label": "Eldritch Ward (0..3)", "frames": [0, 1, 2, 3], "fps": 7}],
+        },
+        {
+            "id": "summon_imp",
+            "label": "Pact Familiar",
+            "row": 5,
+            "allFrames": [0, 1, 2, 3],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 7,
+            "loop": "once",
+            "note": "Row 5 cols [0..3]: Kneels and summons a winged pact imp familiar.",
+            "presets": [{"id": "all", "label": "Summon Imp (0..3)", "frames": [0, 1, 2, 3], "fps": 7}],
+        },
+        {
+            "id": "dark_aura",
+            "label": "Shadow Curse Aura",
+            "row": 5,
+            "allFrames": [4, 5, 6, 7],
+            "recommendedFrames": [4, 5, 6, 7],
+            "defaultFps": 7,
+            "loop": "once",
+            "note": "Row 5 cols [4..7]: Channels dark eldritch shadow aura.",
+            "presets": [{"id": "all", "label": "Dark Aura (4..7)", "frames": [4, 5, 6, 7], "fps": 7}],
+        },
+        {
+            "id": "eldritch_idle",
+            "label": "Eldritch Ready",
+            "row": 2,
+            "allFrames": [0, 1, 2, 3, 4, 5, 6, 7],
+            "recommendedFrames": [0, 1, 2, 3],
+            "defaultFps": 5,
+            "loop": "loop",
+            "note": "Row 2 holds unarmed Eldritch Ready (0..3) and Hex Gesture (4..7).",
+            "presets": [
+                {"id": "recommended", "label": "Eldritch Ready (0..3)", "frames": [0, 1, 2, 3], "fps": 5},
+                {"id": "all", "label": "All 8 Poses", "frames": [0, 1, 2, 3, 4, 5, 6, 7], "fps": 5},
+            ],
+        },
+    ]
+
+
 def is_bg_white(r: int, g: int, b: int) -> bool:
     mn = min(r, g, b)
     mx = max(r, g, b)
@@ -1251,21 +1387,22 @@ def extract_4x6_cells(
     return scaled_grid, raw_idle_h
 
 
-def slice_wizard_variant(
+def slice_4x6_whitebg_variant(
     spec: dict,
     cast_grid: list[list[Image.Image]],
+    clips: list[dict],
 ) -> dict:
     src_path = ROOT / spec["source"]
-    assert src_path.exists(), f"Missing Wizard source file: {src_path}"
+    assert src_path.exists(), f"Missing {spec['classId']} source file: {src_path}"
     wep_grid, raw_idle_h = extract_4x6_cells(src_path)
 
     row_sources: list[list[Image.Image | None]] = [
         [*wep_grid[0], None, None, None, None],               # Row 0: Idle (4f)
         [*wep_grid[1], None, None, None, None],               # Row 1: Walk (4f)
-        [*cast_grid[0], *cast_grid[2]],                       # Row 2: Arcane Idle / Gesture (8f)
+        [*cast_grid[0], *cast_grid[2]],                       # Row 2: Class Magic Ready / Gesture (8f)
         [*cast_grid[5], None, None, None, None],              # Row 3: Arcane Shield / Jump (4f)
         [*cast_grid[1], *cast_grid[2]],                       # Row 4: Evocation Cast / Push (8f)
-        [*cast_grid[3], *cast_grid[4]],                       # Row 5: Spellbook & Divination (8f)
+        [*cast_grid[3], *cast_grid[4]],                       # Row 5: Specials (8f)
         [*wep_grid[2], *wep_grid[3]],                         # Row 6: Weapon Attack Variants (8f)
         [*wep_grid[4], None, None, None, None],               # Row 7: Hurt (4f)
         [*wep_grid[5], None, None, None, None],               # Row 8: Death (4f)
@@ -1321,7 +1458,6 @@ def slice_wizard_variant(
     idle_heights = [m["height"] for m in frame_metrics[0] if m["height"] > 0]
     med_idle_h = sorted(idle_heights)[len(idle_heights) // 2]
     display_scale = round(REF_STANDING_HEIGHT / float(med_idle_h), 3)
-    clips = build_wizard_clips(spec["variantLabel"], spec["variant"] == "ranged")
 
     size_kb = atlas_out.stat().st_size / 1024.0
     print(
@@ -1331,7 +1467,7 @@ def slice_wizard_variant(
 
     return {
         "id": spec["id"],
-        "classId": "wizard",
+        "classId": spec["classId"],
         "variant": spec["variant"],
         "variantLabel": spec["variantLabel"],
         "label": spec["label"],
@@ -1555,6 +1691,25 @@ def main() -> None:
         },
     ]
 
+    warlock_specs = [
+        {
+            "id": "warlock_blade",
+            "classId": "warlock",
+            "variant": "melee",
+            "variantLabel": "Pact Blade",
+            "label": "Warlock (Pact Blade)",
+            "source": "warlock/Gemini_Generated_Image (14).jpeg",
+        },
+        {
+            "id": "warlock_crossbow",
+            "classId": "warlock",
+            "variant": "ranged",
+            "variantLabel": "Crossbow",
+            "label": "Warlock (Crossbow)",
+            "source": "warlock/Gemini_Generated_Image (13).jpeg",
+        },
+    ]
+
     class_defaults = {
         "artificer": {"default": "artificer_hammer", "melee": "artificer_hammer", "ranged": "artificer_crossbow"},
         "barbarian": {"default": "barbarian_melee", "melee": "barbarian_melee", "ranged": "barbarian_ranged"},
@@ -1567,6 +1722,7 @@ def main() -> None:
         "ranger": {"default": "ranger_ranged", "melee": "ranger_melee", "ranged": "ranger_ranged"},
         "rogue": {"default": "rogue_melee", "melee": "rogue_melee", "ranged": "rogue_ranged"},
         "sorcerer": {"default": "sorcerer_staff", "melee": "sorcerer_sword", "ranged": "sorcerer_staff"},
+        "warlock": {"default": "warlock_blade", "melee": "warlock_blade", "ranged": "warlock_crossbow"},
         "wizard": {"default": "wizard_staff", "melee": "wizard_staff", "ranged": "wizard_crossbow"},
     }
 
@@ -1574,9 +1730,17 @@ def main() -> None:
 
     # Wizard 4x6 white-background sheets assembled with spellcasting sheet (11)
     wizard_cast_path = ROOT / "wizard" / "Gemini_Generated_Image (11).jpeg"
-    cast_grid, _ = extract_4x6_cells(wizard_cast_path, skip_interior_cells={(5, 2)})
+    wiz_cast_grid, _ = extract_4x6_cells(wizard_cast_path, skip_interior_cells={(5, 2)})
     for ws in wizard_specs:
-        sheets.append(slice_wizard_variant(ws, cast_grid))
+        wiz_clips = build_wizard_clips(ws["variantLabel"], ws["variant"] == "ranged")
+        sheets.append(slice_4x6_whitebg_variant(ws, wiz_cast_grid, wiz_clips))
+
+    # Warlock 4x6 white-background sheets assembled with spellcasting sheet (12)
+    warlock_cast_path = ROOT / "warlock" / "Gemini_Generated_Image (12).jpeg"
+    war_cast_grid, _ = extract_4x6_cells(warlock_cast_path, skip_interior_cells={(5, 1), (5, 2)})
+    for wls in warlock_specs:
+        war_clips = build_warlock_clips(wls["variantLabel"], wls["variant"] == "ranged")
+        sheets.append(slice_4x6_whitebg_variant(wls, war_cast_grid, war_clips))
 
     manifest = {
         "version": 2,

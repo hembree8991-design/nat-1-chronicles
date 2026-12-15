@@ -20,6 +20,7 @@ import {
   ensureSpellVfxLoaded,
   getLoadedSpellVfxImage,
   getSpellVfxDef,
+  type SpellVfxPhase,
 } from './spellVfxLoader.ts';
 import { UnitView } from './unitView.ts';
 
@@ -56,6 +57,28 @@ interface SpriteVfxInstance {
   baseOpacity: number;
 }
 
+interface PhasedSpriteVfxInstance {
+  root: THREE.Group;
+  billboardMesh: THREE.Mesh;
+  beamGroup: THREE.Group | null;
+  tex: THREE.Texture;
+  frameCount: number;
+  defaultFps: number;
+  worldScale: number;
+  tintHex: number;
+  aoeRadius: number;
+  handPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  dx: number;
+  dz: number;
+  phases: SpellVfxPhase[];
+  phaseDurations: number[];
+  totalDuration: number;
+  age: number;
+  lastPhaseIdx: number;
+  baseOpacity: number;
+}
+
 interface TelegraphVfx {
   id: string;
   group: THREE.Group;
@@ -77,6 +100,7 @@ export class VfxManager {
   private readonly projectiles: ProjectileVfx[] = [];
   private readonly bursts: BurstVfx[] = [];
   private readonly spriteVfx: SpriteVfxInstance[] = [];
+  private readonly phasedSpriteVfx: PhasedSpriteVfxInstance[] = [];
 
   private stagingGroup: THREE.Group | null = null;
   private tetherGroup: THREE.Group | null = null;
@@ -378,6 +402,18 @@ export class VfxManager {
         sv.tex.dispose();
         this.scene.remove(sv.root);
         this.spriteVfx.splice(i, 1);
+      }
+    }
+
+    // Phased multi-stage spell strip VFX
+    for (let i = this.phasedSpriteVfx.length - 1; i >= 0; i--) {
+      const pv = this.phasedSpriteVfx[i];
+      pv.age += dt;
+      if (this.applyPhasedVisualState(pv)) {
+        this.disposeObject(pv.root);
+        pv.tex.dispose();
+        this.scene.remove(pv.root);
+        this.phasedSpriteVfx.splice(i, 1);
       }
     }
   }
@@ -904,6 +940,15 @@ export class VfxManager {
       this.spawnRingBurst(groundTo, 2.8, tintHex, 0.4);
     }
 
+    if (
+      def.flipTowardsTarget &&
+      to.x < from.x &&
+      placement !== 'beam_span' &&
+      placement !== 'aoe_ground_flat'
+    ) {
+      root.scale.x = -1;
+    }
+
     this.scene.add(root);
     const fps = Math.max(1, def.defaultFps);
     const duration = Math.max(0.55, def.frameCount / fps);
@@ -918,6 +963,213 @@ export class VfxManager {
     });
   }
 
+  private applyPhasedVisualState(pv: PhasedSpriteVfxInstance): boolean {
+    if (pv.age >= pv.totalDuration || pv.phases.length === 0) return true;
+
+    let accum = 0;
+    let pi = pv.phases.length - 1;
+    let localAge = 0;
+    for (let idx = 0; idx < pv.phases.length; idx++) {
+      const dur = pv.phaseDurations[idx];
+      if (pv.age < accum + dur || idx === pv.phases.length - 1) {
+        pi = idx;
+        localAge = Math.max(0, pv.age - accum);
+        break;
+      }
+      accum += dur;
+    }
+
+    const phase = pv.phases[pi];
+    const dur = Math.max(0.01, pv.phaseDurations[pi]);
+    const localFrac = THREE.MathUtils.clamp(localAge / dur, 0, 1);
+
+    if (pi !== pv.lastPhaseIdx) {
+      pv.lastPhaseIdx = pi;
+      if (phase.impactRing) {
+        this.spawnRingBurst(
+          new THREE.Vector3(pv.targetPos.x, 0.16, pv.targetPos.z),
+          Math.max(2.8, Math.min(8.5, pv.aoeRadius * 0.45)),
+          pv.tintHex,
+          0.38,
+        );
+      }
+    }
+
+    const phaseFrames = phase.frames.length > 0 ? phase.frames : [0];
+    const fIdx = Math.min(phaseFrames.length - 1, Math.floor(localFrac * phaseFrames.length));
+    const frame = THREE.MathUtils.clamp(phaseFrames[fIdx] ?? 0, 0, pv.frameCount - 1);
+    pv.tex.offset.set(frame / Math.max(1, pv.frameCount), 0);
+
+    if (phase.orient === 'beam' && pv.beamGroup) {
+      pv.beamGroup.visible = true;
+      pv.billboardMesh.visible = false;
+    } else {
+      if (pv.beamGroup) pv.beamGroup.visible = false;
+      pv.billboardMesh.visible = true;
+
+      const t = THREE.MathUtils.lerp(phase.tStart, phase.tEnd, localFrac);
+      const basePos = new THREE.Vector3().lerpVectors(pv.handPos, pv.targetPos, t);
+      if (phase.arcHeight) {
+        basePos.y += Math.sin(localFrac * Math.PI) * phase.arcHeight;
+      }
+      if (phase.yStartOffset !== undefined || phase.yEndOffset !== undefined) {
+        basePos.y += THREE.MathUtils.lerp(
+          phase.yStartOffset ?? 0,
+          phase.yEndOffset ?? 0,
+          localFrac,
+        );
+      }
+      if (phase.bobAmp) {
+        basePos.y += Math.sin(localAge * 26) * phase.bobAmp;
+      }
+
+      const sBase = THREE.MathUtils.lerp(phase.scaleStart ?? 1, phase.scaleEnd ?? 1, localFrac);
+      const pulse = phase.pulseAmp ? 1 + Math.sin(localAge * 34) * phase.pulseAmp : 1;
+      const sx = pv.worldScale * sBase * pulse;
+      const sy = pv.worldScale * sBase * pulse;
+
+      if (phase.groundAnchor) {
+        basePos.y = 0.12 + sy * 0.48;
+      }
+      pv.billboardMesh.position.copy(basePos);
+
+      const orient = phase.orient ?? 'none';
+      if (orient === 'flip_x') {
+        pv.billboardMesh.scale.set(pv.dx < 0 ? -sx : sx, sy, 1);
+        pv.billboardMesh.rotation.set(0, 0, 0);
+      } else if (orient === 'aim') {
+        const screenDy = pv.targetPos.y - pv.handPos.y - pv.dz * 0.52;
+        const rawRotZ =
+          pv.dx < 0
+            ? Math.atan2(-screenDy, Math.max(0.5, -pv.dx))
+            : Math.atan2(screenDy, Math.max(0.5, pv.dx));
+        const rotZ = THREE.MathUtils.clamp(rawRotZ, -0.85, 0.85);
+        pv.billboardMesh.scale.set(pv.dx < 0 ? -sx : sx, sy, 1);
+        pv.billboardMesh.rotation.set(0, 0, rotZ);
+      } else {
+        pv.billboardMesh.scale.set(sx, sy, 1);
+        pv.billboardMesh.rotation.set(0, 0, 0);
+      }
+    }
+
+    let opacity = pv.baseOpacity;
+    if (phase.fadeOut && localFrac > 0.35) {
+      opacity *= THREE.MathUtils.clamp((1 - localFrac) / 0.65, 0.08, 1);
+    }
+    pv.root.traverse((child) => {
+      const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+      if (mat && typeof mat.opacity === 'number') {
+        mat.opacity = opacity;
+      }
+    });
+
+    return false;
+  }
+
+  private spawnPhasedSpriteStrip(
+    def: NonNullable<ReturnType<typeof getSpellVfxDef>>,
+    img: HTMLImageElement,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    aoeRadius: number,
+  ): void {
+    const phases = def.phases ?? [];
+    if (phases.length === 0) return;
+
+    const tex = this.createSpriteStripTexture(img, def.frameCount);
+    const tintHex = Number.parseInt(def.tintColor.replace('#', ''), 16) || 0x38bdf8;
+    const baseOpacity = 0.96;
+
+    const makeMat = () =>
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: baseOpacity,
+        alphaTest: 0.06,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const dist2D = Math.hypot(dx, dz);
+    const dirX = dist2D > 0.01 ? dx / dist2D : 1;
+    const dirZ = dist2D > 0.01 ? dz / dist2D : 0;
+    const handOffset = dist2D > 0.5 ? Math.min(1.9, dist2D * 0.3) : 0;
+    const handPos = new THREE.Vector3(
+      from.x + dirX * handOffset,
+      from.y + 0.7,
+      from.z + dirZ * handOffset + 0.35,
+    );
+    const targetPos = new THREE.Vector3(to.x, Math.max(2.6, to.y + 0.8), to.z + 0.55);
+
+    const pathDist = handPos.distanceTo(targetPos);
+    const phaseDurations = phases.map((p) => {
+      if (p.speed) {
+        return THREE.MathUtils.clamp(
+          pathDist / Math.max(1, p.speed),
+          p.minDuration ?? 0.35,
+          p.maxDuration ?? 0.75,
+        );
+      }
+      if (p.duration !== undefined) {
+        return p.duration;
+      }
+      const fLen = Math.max(1, p.frames.length);
+      return fLen / Math.max(1, p.fps ?? def.defaultFps);
+    });
+    const totalDuration = phaseDurations.reduce((acc, v) => acc + v, 0);
+
+    const root = new THREE.Group();
+    const billboardMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), makeMat());
+    root.add(billboardMesh);
+
+    let beamGroup: THREE.Group | null = null;
+    if (phases.some((p) => p.orient === 'beam')) {
+      beamGroup = new THREE.Group();
+      const spanW = THREE.MathUtils.clamp(dist2D, 7.5, 24);
+      const spanH = def.worldScale;
+      const yaw = dist2D > 0.05 ? -Math.atan2(dz, dx) : 0;
+      const planeV = new THREE.Mesh(new THREE.PlaneGeometry(spanW, spanH), makeMat());
+      const planeT = new THREE.Mesh(new THREE.PlaneGeometry(spanW, spanH), makeMat());
+      planeT.rotation.x = -Math.PI * 0.34;
+      beamGroup.add(planeV, planeT);
+      beamGroup.position.set(
+        THREE.MathUtils.lerp(handPos.x, targetPos.x, 0.5),
+        THREE.MathUtils.lerp(handPos.y, targetPos.y, 0.5),
+        THREE.MathUtils.lerp(handPos.z, targetPos.z, 0.5),
+      );
+      beamGroup.rotation.y = yaw;
+      beamGroup.visible = false;
+      root.add(beamGroup);
+    }
+
+    this.scene.add(root);
+    const pv: PhasedSpriteVfxInstance = {
+      root,
+      billboardMesh,
+      beamGroup,
+      tex,
+      frameCount: def.frameCount,
+      defaultFps: def.defaultFps,
+      worldScale: def.worldScale,
+      tintHex,
+      aoeRadius,
+      handPos,
+      targetPos,
+      dx,
+      dz,
+      phases,
+      phaseDurations,
+      totalDuration,
+      age: 0,
+      lastPhaseIdx: -1,
+      baseOpacity,
+    };
+    this.applyPhasedVisualState(pv);
+    this.phasedSpriteVfx.push(pv);
+  }
+
   private spawnSpellSpriteVfx(
     abilityId: string,
     from: THREE.Vector3,
@@ -930,6 +1182,11 @@ export class VfxManager {
     if (!img) {
       void ensureSpellVfxLoaded(abilityId);
       return false;
+    }
+
+    if (def.placement === 'phased' && def.phases && def.phases.length > 0) {
+      this.spawnPhasedSpriteStrip(def, img, from, to, aoeRadius);
+      return true;
     }
 
     if (def.placement === 'projectile_impact') {
@@ -1628,6 +1885,13 @@ export class VfxManager {
       this.scene.remove(sv.root);
     }
     this.spriteVfx.length = 0;
+
+    for (const pv of this.phasedSpriteVfx) {
+      this.disposeObject(pv.root);
+      pv.tex.dispose();
+      this.scene.remove(pv.root);
+    }
+    this.phasedSpriteVfx.length = 0;
   }
 
   private disposeObject(obj: THREE.Object3D): void {

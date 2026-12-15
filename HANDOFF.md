@@ -14,8 +14,8 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 11.4 — Wizard Sprite Sheets (White-BG Stripped) & All 32 Uploaded Level 1 Spells w/ Animated 3D VFX + `#sprites` Spell Tester** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites including Milestone 11.4 passed); `npm run build` (`vite v6.4.6` w/ `49` files in `dist/assets/sprites/heroes/`: 24 `.webp` atlases, 24 `128×128` `_portrait.png` files, & `hero_sheets.json` + `33` files in `dist/assets/sprites/spells/`: 32 `.webp` strips & `spell_vfx.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
+| **Current Milestone** | **Milestone 11.5 — Warlock Sprite Sheets (All 12 Playable Classes + Artificer Complete) & Phased 3D Spell VFX Choreography** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites including Milestone 11.4 & 11.5 passed); `npm run build` (`vite v6.4.6` w/ `53` files in `dist/assets/sprites/heroes/`: 26 `.webp` atlases, 26 `128×128` `_portrait.png` files, & `hero_sheets.json` + `33` files in `dist/assets/sprites/spells/`: 32 `.webp` strips & `spell_vfx.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`) |
 | **Last Updated** | 2026-12-15 |
 
@@ -51,6 +51,15 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-15 — Milestone 11.5: Warlock Sprite Sheets & Phased 3D Spell VFX Choreography (`main`)
+- **Warlock White-BG Removal & Full Game Wiring (`scripts/sliceHeroSheets.py`, `src/render/spriteSheetLoader.ts`, `src/main.ts`, `src/screens/spriteTesterScreen.ts`):**
+  - Generalized 4×6 white-BG assembly into `slice_4x6_whitebg_variant` + `build_warlock_clips`, stripping pure white backgrounds from `warlock/Gemini_Generated_Image (12).jpeg` (Spellcasting, protecting `(5, 1)` sparkle ward and `(5, 2)` Armor of Agathys barrier dome), `(13).jpeg` (Crossbow), and `(14).jpeg` (Pact Blade) to generate `warlock_blade.webp` & `warlock_crossbow.webp` (`2816×2304`, `352×256` cells) + `128×128` portraits into `hero_sheets.json` (`26` sheets across `13` classes, `53` files, `17.58 MB` — all `12` playable classes + `artificer` complete, zero procedural hero fallbacks left).
+  - Wired `'warlock'` into `HERO_SHEET_VISUAL_KINDS`, `HERO_CLASS_SHEET_MAP`, `resolveHeroSheetId`, startup preload (`src/main.ts`), `SpriteTesterScreen` `Full 8×9 Sheet` Warlock row labels, and `scripts/simSmoke.ts` Milestone 11.5 equip/combat verification.
+- **Data-Driven Phased 3D Spell VFX Choreography (`scripts/sliceSpellVfx.py`, `src/render/spellVfxLoader.ts`, `src/render/vfxManager.ts`, `src/screens/spriteTesterScreen.ts`):**
+  - Extended `spell_vfx.json` & `SpellVfxDef` with `'phased'` placement (`SpellVfxPhase[]`) and `flipTowardsTarget`, plus a phase-aware 3D player (`PhasedSpriteVfxInstance`) in `VfxManager` supporting hand-charge anchors, release step-out, speed-scaled flight w/ subtle scale/bob motion, aiming tilt, directional `flip_x`, ground anchoring, impact rings, and phase-end fadeouts.
+  - Choreographed **`chromatic_orb`** (`f1–f4` charge in caster's hands -> `f5` step-out release -> long `f6` pulsing flight across path -> `f6–f8` enemy impact detonation), plus **`ray_of_sickness`** (hand charge -> beam span -> acid splash), **`burning_hands`** (hand spark -> flame arc -> ground eruption), **`hex`** (eye summon -> dart flight -> target ring), **`hail_of_thorns`** (diagonal sky descent -> ground burst), **`thunderwave`** (hand vortex -> sonic surge -> wind trails), and directional mirroring on `inflict_wounds`, `zephyr_strike`, and `longstrider` (keeping **`witch_bolt`** untouched), with phase breakdowns shown in the `#sprites` inspector.
+- **Verification:** `npm run typecheck`, `npm test` (including Milestone 11.4 & 11.5 checks), `npm run build` (`53` hero files in `dist/assets/sprites/heroes/` & `33` spell files in `dist/assets/sprites/spells/`), and `src/sim/` + `src/data/` decoupling check (`0` Three.js/DOM imports) all passed.
 
 ### 2026-12-15 — Milestone 11.4: Wizard Sprite Sheets & All 32 Level 1 Spells w/ Animated 3D VFX (`main`)
 - **Wizard White-BG Removal & Atlas Assembly (`scripts/sliceHeroSheets.py`, `public/assets/sprites/heroes/`):**
@@ -567,10 +576,11 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 11.1 — Ranged Weapon Distance AI (`computeDesiredPoint`), Hand Crossbow Mid-Range Standoff, Oriented 3D Arrow/Bolt Projectiles & Ranger Melee-Rush Fix**
 - [x] **Milestone 11.2 — Artificer Sprite Sheet Slicing (`scripts/sliceArtificerSheets.py` -> `public/assets/sprites/artificer/`) & Interactive 2D/3D Sprite Sheet Tester (`SPRITE_TESTER` / `#sprites`)**
 - [x] **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) + `artificer` (`scripts/sliceHeroSheets.py` -> `public/assets/sprites/heroes/`), 3D `HeroSpriteRig`, `128×128` UI Portraits & All-Classes `#sprites` Tester**
-- [x] **Milestone 11.4 — Wizard Sprite Sheets (`wizard_staff` + `wizard_crossbow` w/ White-BG Removal), All 32 Uploaded Level 1 Spells (`6` existing + `26` newly implemented) w/ Animated 3D Sprite-Strip VFX & `L1 Spells (32)` `#sprites` Tester** (`warlock` remains on procedural fallback for now; newly arrived `warlock/Gemini_Generated_Image (12–14).jpeg` files are ready next)
+- [x] **Milestone 11.4 — Wizard Sprite Sheets (`wizard_staff` + `wizard_crossbow` w/ White-BG Removal), All 32 Uploaded Level 1 Spells (`6` existing + `26` newly implemented) w/ Animated 3D Sprite-Strip VFX & `L1 Spells (32)` `#sprites` Tester**
+- [x] **Milestone 11.5 — Warlock Sprite Sheets (`warlock_blade` + `warlock_crossbow` w/ White-BG Removal, Completing All 12 Playable Classes + Artificer) & Phased 3D Spell VFX Choreography (`chromatic_orb`, `ray_of_sickness`, `burning_hands`, `hex`, `hail_of_thorns`, `thunderwave`, Directional Flips)**
 - [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` DOM/Three.js imports) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 11.4 Wizard sprites, all 32 Level 1 spells/VFX, and `Sprite & Spell VFX Tester` (`Heroes` / `L1 Spells (32)`) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
+- [ ] **User functional testing of Milestone 11.5 Warlock sprites, phased `chromatic_orb` / Level 1 spell VFX choreography, and `Sprite & Spell VFX Tester` (`Heroes` / `L1 Spells (32)`) on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
 
 ---
 
@@ -578,14 +588,15 @@ Full design and UI specifications live in the repository:
 
 ### Immediate Next Steps
 1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`):**
-   - **Wizard Sprite Sheets & Portraits:**
-     - Verify `wizard` renders cleanly with white-background-removed animated `HeroSpriteRig` atlases (`wizard_staff` default / `wizard_crossbow` when equipped) and `128×128` portraits across the Title Courtyard, Tavern Draft, Recruitment, Campfire Waystation, 3D Combat, Bench previews, Dossier, Roster Drawer, Shop hover sheets, and Run Summary (with only `warlock` still on procedural `spriteFactory.ts` fallback).
-   - **All 32 Level 1 Spells & Animated 3D VFX:**
-     - Inspect all 32 uploaded Level 1 spell strips in combat and inside the upgraded **`Sprite & Spell VFX Tester`** (`#sprites` -> **`L1 Spells (32)`** tab): preview 2D frames/FPS, click the 3D arena floor or press `[Space]` to test 3D projectile/impact/buff/zone playback (`grease`, `fog_cloud`, `sleep`, `burning_hands`, `witch_bolt`, `chromatic_orb`, `sanctuary`, `heroism`, etc.), and flag any spell balance/VFX tweaks needed.
+   - **Warlock Sprite Sheets & Portraits (All 12 Playable Classes + Artificer Complete):**
+     - Verify `warlock` renders cleanly with white-background-removed animated `HeroSpriteRig` atlases (`warlock_blade` default / `warlock_crossbow` when equipped, plus `128×128` portraits) across the Title Courtyard, Tavern Draft, Recruitment, Campfire Waystation, 3D Combat, Bench previews, Dossier, Roster Drawer, Shop hover sheets, and Run Summary — zero remaining playable classes on procedural fallback.
+   - **Phased 3D Spell VFX Choreography & Directional Alignment:**
+     - Inspect **`chromatic_orb`** in `#sprites` (`L1 Spells (32)` tab) and combat: confirms `f1–f4` charge in caster's hands -> `f5` step-out release -> extended `f6` pulsing projectile flight -> `f6–f8` enemy impact detonation.
+     - Verify **`ray_of_sickness`**, **`burning_hands`**, **`hex`**, **`hail_of_thorns`**, **`thunderwave`**, **`inflict_wounds`**, **`zephyr_strike`**, **`longstrider`**, and **`witch_bolt`** (preserved beam span) across different target positions on the 3D arena floor, and report any additional L1 spells needing custom phase timing.
    - **Sprite & Spell VFX Tester (`Heroes` Mode):**
-     - Switch across all 12 sprite-sheeted classes / 24 uploaded sheets (`artificer` through `wizard`) using the Class dropdown and Variant buttons, inspect `Full 8×9 Sheet` lightboxes, and fine-tune any frame selections/FPS/offsets if desired.
-2. **Upcoming Asset Additions & Future Polish Backlog (`docs/ROADMAP.md`):**
-   - Slice and wire the newly uploaded `warlock/Gemini_Generated_Image (12–14).jpeg` sprite sheets into `scripts/sliceHeroSheets.py` & `HERO_CLASS_SHEET_MAP`.
+     - Switch across all 13 classes (12 playable + Artificer) / 26 uploaded sheets (`artificer` through `wizard`) using the Class dropdown and Variant buttons, inspect `Full 8×9 Sheet` lightboxes (including Warlock's `R0..R8` row labels), and fine-tune any frame selections/FPS/offsets if desired.
+2. **Future Polish Backlog (`docs/ROADMAP.md`):**
+   - Level 2+ spell animation sprite sheets if uploaded next.
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Weapon-strike frame-synced combat SFX.

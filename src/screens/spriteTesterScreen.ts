@@ -2343,17 +2343,29 @@ export class SpriteTesterScreen implements Screen {
             'R7 Hurt',
             'R8 Death',
           ]
-        : [
-            'R0 Idle',
-            'R1 Walk',
-            'R2 Climb',
-            'R3 Jump',
-            'R4 Cast',
-            'R5 Specials',
-            'R6 Attack',
-            'R7 Hurt',
-            'R8 Death',
-          ];
+        : sheet.classId === 'warlock'
+          ? [
+              'R0 Idle',
+              'R1 Walk',
+              'R2 Eldritch',
+              'R3 Ward',
+              'R4 Cast',
+              'R5 Imp/Aura',
+              'R6 Attack',
+              'R7 Hurt',
+              'R8 Death',
+            ]
+          : [
+              'R0 Idle',
+              'R1 Walk',
+              'R2 Climb',
+              'R3 Jump',
+              'R4 Cast',
+              'R5 Specials',
+              'R6 Attack',
+              'R7 Hurt',
+              'R8 Death',
+            ];
 
     const drawSheetCanvas = () => {
       const ctx = canvas.getContext('2d');
@@ -2671,8 +2683,19 @@ export class SpriteTesterScreen implements Screen {
     }
     if (this.spellNoteEl) {
       const gameDef = SPELLS[def.id];
+      const phaseSummary = def.phases?.length
+        ? `\nPhases (${def.phases.length}): ` +
+          def.phases
+            .map((p) => {
+              const first = p.frames[0] ?? 0;
+              const last = p.frames[p.frames.length - 1] ?? first;
+              const lbl = first === last ? `f${first + 1}` : `f${first + 1}-f${last + 1}`;
+              return `[${lbl}${p.speed ? ' fly' : ''}]`;
+            })
+            .join(' -> ')
+        : '';
       const extra = gameDef ? `\n5e Stats: ${gameDef.description}` : '';
-      this.spellNoteEl.textContent = `${def.name} (${def.sourceFolder}) · placement=${def.placement}, scale=${def.worldScale} · ${def.note}${extra}`;
+      this.spellNoteEl.textContent = `${def.name} (${def.sourceFolder}) · placement=${def.placement}, scale=${def.worldScale} · ${def.note}${phaseSummary}${extra}`;
     }
     this.rebuildSpellFrameStrip(def);
     this.syncSpellTransport(def);
