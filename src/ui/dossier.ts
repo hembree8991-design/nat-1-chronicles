@@ -2,6 +2,7 @@ import { alignmentLabel } from '../data/alignments.ts';
 import { ENEMY_TRAIT_META } from '../data/enemies.ts';
 import { TRAITS } from '../data/traits.ts';
 import { predictInitialTarget, previewActionOdds } from '../sim/ai.ts';
+import { hasHeroSpriteSheet } from '../render/spriteSheetLoader.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
 import { effectiveAc, mod } from '../sim/rules5e.ts';
 import type { Unit } from '../sim/types.ts';
@@ -129,7 +130,7 @@ export class DossierUI {
 
     this.el.innerHTML = `
       <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px;">
-        <img src="${portraitUrl}" width="28" height="28" style="width:28px;height:28px;image-rendering:pixelated;border:1.5px solid #000;border-radius:3px;flex-shrink:0;" alt="" />
+        <img src="${portraitUrl}" width="28" height="28" style="width:28px;height:28px;image-rendering:${hasHeroSpriteSheet(unit.visualKind) ? 'auto' : 'pixelated'};border:1.5px solid #000;border-radius:3px;flex-shrink:0;object-fit:contain;" alt="" />
         <div style="min-width:0;">
           <div class="dossier-title title-font">${escapeHtml(unit.name)} (${escapeHtml(unit.displayTitle)})</div>
           <div class="dossier-sub">${escapeHtml(unit.classOrKind)} · ${unit.archetype.toUpperCase()}</div>

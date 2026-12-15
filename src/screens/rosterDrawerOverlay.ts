@@ -39,6 +39,7 @@ import {
   useConsumable,
   type RunState,
 } from '../sim/economy.ts';
+import { hasHeroSpriteSheet } from '../render/spriteSheetLoader.ts';
 import { mod } from '../sim/rules5e.ts';
 import type { AbilityDef } from '../sim/types.ts';
 import {
@@ -251,7 +252,7 @@ export class RosterDrawerOverlay implements Overlay {
       tab.style.zIndex = String(isActive ? 40 : Math.max(1, 30 - depth));
       const portraitHtml =
         p.kind === 'hero' && p.entry
-          ? `<img class="tab-hero-portrait" src="${getHeroPortraitUrl(p.entry.hero.visualKind)}" width="20" height="20" alt="" />`
+          ? `<img class="tab-hero-portrait ${hasHeroSpriteSheet(p.entry.hero.visualKind) ? 'hd-portrait' : 'pixelated'}" src="${getHeroPortraitUrl(p.entry.hero.visualKind)}" width="20" height="20" alt="" />`
           : '';
       tab.innerHTML = `
         <span class="paper-tab-top">${portraitHtml}<span class="pencil-text paper-tab-title">${escapeHtml(p.tabLabel)}</span></span>
@@ -515,7 +516,7 @@ export class RosterDrawerOverlay implements Overlay {
     sheetEl.innerHTML = `
       <div class="paper-header-grid">
         <div class="paper-name-block paper-name-with-portrait">
-          <img class="paper-sheet-portrait" src="${heroPortraitUrl}" width="44" height="44" alt="" />
+          <img class="paper-sheet-portrait ${hasHeroSpriteSheet(h.visualKind) ? 'hd-portrait' : 'pixelated'}" src="${heroPortraitUrl}" width="44" height="44" alt="" />
           <div style="min-width:0; flex:1;">
             <div class="hero-id-name-row">
               <div class="pencil-text paper-hero-name" data-hero-name="${escapeHtml(h.id)}">${escapeHtml(h.name)}</div>

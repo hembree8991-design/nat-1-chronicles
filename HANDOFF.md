@@ -14,10 +14,10 @@
 | **GitHub Repository** | `https://github.com/hembree8991-design/nat-1-chronicles` *(public repository, strict `main`-only — never create other branches or PRs)* |
 | **GitHub Workflow** | Pre-authenticated cloud `git` & `gh` CLI; **always commit and push directly to `main`** (no feature branches, no PRs); auto-deploys via `.github/workflows/deploy.yml` |
 | **Live Site (GitHub Pages)** | `https://hembree8991-design.github.io/nat-1-chronicles/` *(deployed from `main` via `.github/workflows/deploy.yml`)* |
-| **Current Milestone** | **Milestone 11.2 — Artificer Sprite Sheet Slicing & Interactive 2D/3D Sprite Sheet Tester** *(pushed to `main`)* |
-| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites passed); `npm run build` (clean bundle w/ `dist/assets/sprites/artificer/` atlases, portraits & manifest); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
+| **Current Milestone** | **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes & All-Classes Sprite Sheet Tester** *(pushed to `main`)* |
+| **Build & Test Status** | `npm run typecheck` (`0` errors across `tsconfig.json` & `tsconfig.sim.json`); `npm test` (all smoke suites passed); `npm run build` (`vite v6.4.6` w/ 45 files in `dist/assets/sprites/heroes/`: 22 `.webp` atlases, 22 `128×128` `_portrait.png` files, & `hero_sheets.json`); decoupling check (`0` DOM/Three.js imports in `src/sim/` & `src/data/`) |
 | **Testing Procedures** | **Agent:** automated CLI verification (`typecheck`, `test`, `build`, decoupling) + verify GitHub Actions Pages deploy. **User:** performs **all** functional/browser testing on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`) |
-| **Last Updated** | 2026-12-14 |
+| **Last Updated** | 2026-12-15 |
 
 ---
 
@@ -51,6 +51,20 @@ Full design and UI specifications live in the repository:
 ---
 
 ## 4. Project History & Changelog
+
+### 2026-12-15 — Milestone 11.3: Hero Sprite Sheets Replacement (10 Playable Classes) & All-Classes Sprite Sheet Tester (`main`)
+- **Unified Multi-Class Sprite Sheet Slicer (`scripts/sliceHeroSheets.py`, `public/assets/sprites/heroes/`):**
+  - Replaced `scripts/sliceArtificerSheets.py` and `public/assets/sprites/artificer/` with unified `scripts/sliceHeroSheets.py`, slicing all 22 unique uploaded `2048×2048` sprite sheets (11 classes × 2 weapon variants: `artificer`, `barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`; ignoring duplicate copies of Rogue in `Ranger/`) into `2816×2304` (`352×256` cell, `ANCHOR_X=176`, `ANCHOR_Y=240`) WebP atlases (`quality=94`), `128×128` PNG portraits, and `hero_sheets.json` v2 (`14.82 MB` total, 45 files).
+  - Applied `16×16` corner noise cleanup, valley-aware recursive `9×8` row/column splitting, height calibration (`displayScale = round(198.0 / med_idle_h, 3)`), Row 8 7-column duplication for `barbarian_ranged`, and `5×5`-eroded pure-black interior pocket flood-fill reading an unmodified pixel copy so drawn bowstrings and 1px outlines stay intact.
+- **3D Sprite Rigs, Combat Animations & Dioramas (`src/render/spriteSheetLoader.ts`, `src/render/heroSpriteRig.ts`, `src/render/unitView.ts`, `src/render/vfxManager.ts`, `src/render/dioramas/`):**
+  - Generalized `spriteSheetLoader.ts` to manifest v2 with `HERO_CLASS_SHEET_MAP`, `hasHeroSpriteSheet`, `resolveHeroSheetId`, `getHeroPortraitAssetUrl`, `ensureHeroSheetLoaded`, and `preloadHeroSheetsForVisualKinds` (preserving `loadArtificerManifest` alias).
+  - Built reusable `HeroSpriteRig` (`src/render/heroSpriteRig.ts`) with synchronous `spriteFactory.ts` procedural fallback while atlases load asynchronously, dynamic melee/ranged `setLoadout` swapping, and clean GPU/canvas disposal.
+  - Integrated animated `HeroSpriteRig` (`idle`, `walk`, `cast`, `attack`, `hurt`, `death`, `jump`) across 3D combat (`UnitView`), Main Menu / Campfire / Tavern dioramas (`courtyardDiorama.ts`, `tavernDiorama.ts`, `waystationDiorama.ts`), and Reserve Bench 3D drag-preview (`VfxManager`). `wizard` (omitted by user) and `warlock` (no sheets uploaded yet), plus all enemies/bosses, remain cleanly on procedural sprites.
+- **HD Portraits, Screen Preloading & All-Classes Sprite Sheet Tester (`src/ui/heroIdentity.ts`, UI screens, `src/main.ts`, `src/screens/spriteTesterScreen.ts`, `src/style.css`):**
+  - Updated `heroIdentity.ts` (`getHeroPortraitUrl`, `createHeroPortraitElement`, `hd-portrait` vs `pixelated` class) and wired `128×128` PNG portraits across HUD, Bench Drawer, Recruitment, Tavern Draft, Campfire, Run Summary, Main Menu Class Names modal, Dossier, Overhead Bars, Shop Popover, and Roster Drawer.
+  - Added startup and screen-entry hero sheet preloading across `src/main.ts`, `combatScreen.ts`, `campfireScreen.ts`, `recruitmentScreen.ts`, and `tavernDraftScreen.ts`.
+  - Upgraded `SpriteTesterScreen` (`'nat1.spriteTester.v2'`) with Main Menu button `'Sprite Sheet Tester (All Classes)'`, Class dropdown + dynamic Variant buttons covering all 11 classes / 22 sheets, lazy per-class sheet loading, `352×256` cell sizing, and updated thumbnail/preview CSS.
+- **Verification:** `python3 -u scripts/sliceHeroSheets.py`, `npm run typecheck`, `npm test`, `npm run build` (`45` files copied into `dist/assets/sprites/heroes/`), and `src/sim/` + `src/data/` decoupling check (`0` Three.js/DOM imports) all passed.
 
 ### 2026-12-14 — Milestone 11.2: Artificer Sprite Sheet Slicing & Interactive 2D/3D Sprite Sheet Tester (`main`)
 - **Content-Aware Sprite Sheet Slicing (`scripts/sliceArtificerSheets.py`, `public/assets/sprites/artificer/`):**
@@ -539,23 +553,24 @@ Full design and UI specifications live in the repository:
 - [x] **Milestone 11 — Patron God Divine Intervention `[G]`, Perception Weakness Recognition & AI Exploitation, Save/Load Run (`nat1.run.v2`), Drag Roster Reordering & Inline `✎` Rename Pencil, Portraits/Classes Everywhere, `1–10` Long Rest Resource Scale + Separated AI Bias & Custom Weights Editor (Off-Hand Bubbles Removed), 8 New Starting Blessings (`63` Total), Weapon-Switch Sprite/Range Fix, Conditional Payoffs, Shop Hover Character Sheets w/ Learned Spells, Patch Notes & Credits (`Consulting — Blake Hembree`), Pulsating Next Map Nodes, Shields-as-Offhands + 2H Exclusivity & Upgraded Act 1–3 Bosses**
 - [x] **Milestone 11.1 — Ranged Weapon Distance AI (`computeDesiredPoint`), Hand Crossbow Mid-Range Standoff, Oriented 3D Arrow/Bolt Projectiles & Ranger Melee-Rush Fix**
 - [x] **Milestone 11.2 — Artificer Sprite Sheet Slicing (`scripts/sliceArtificerSheets.py` -> `public/assets/sprites/artificer/`) & Interactive 2D/3D Sprite Sheet Tester (`SPRITE_TESTER` / `#sprites`)**
-- [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` violations) passing (`0` errors)
+- [x] **Milestone 11.3 — Hero Sprite Sheets Replacement Across All 10 Uploaded Playable Classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) + `artificer` (`scripts/sliceHeroSheets.py` -> `public/assets/sprites/heroes/`), 3D `HeroSpriteRig`, `128×128` UI Portraits & All-Classes `#sprites` Tester** (`wizard` and `warlock` remain on procedural fallback until uploaded)
+- [x] `npm run typecheck`, `npm test`, `npm run build`, and decoupling check (`0` DOM/Three.js imports) passing (`0` errors)
 - [x] **Pushed directly to `main`** (`origin/main`) triggering `.github/workflows/deploy.yml`
-- [ ] **User functional testing of Milestone 11.2 Artificer Sprite Sheet Tester on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/#sprites`)**
+- [ ] **User functional testing of Milestone 11.3 hero sprite sheets across campaign/combat/dioramas/UI and All-Classes Sprite Sheet Tester on live GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`)**
 
 ---
 
 ## 6. Plans & Next Steps
 
 ### Immediate Next Steps
-1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/#sprites`):**
-   - **Artificer Sprite Sheet Tester (`Sprite Sheet Tester (Artificer)` on Title Screen or `#sprites`):**
-     - Audit both sliced `8×9` sheets (`Hammer & Shield` and `Crossbow`) via **Full 8×9 Sheet** lightbox with `256px Grid & Anchors` overlay.
-     - Test **Walk Patrol (`P`)** and click anywhere on the 3D arena floor to compare `All 8 Raw` vs `Suggested 6-Frame` and `Crisp 4-Frame` walk cycles; toggle individual frames (`f0`–`f7`), adjust `FPS`, reorder frames (`◀`/`▶`), and nudge offsets (`-X/+X/-Y/+Y`) while comparing against the Reference Fighter (`Ref Fighter`) or side-by-side (`Compare Both`).
-     - Test **Idle** (`f4` dip trim), **Cast** (Hammer `0..4` vs `All 8`), **Attack**, **Hurt**, **Death**, and Row 5 subclass specials (**Flask**, **Turret**, **Punch**, **Wrench**), then click **Copy Trimmed JSON** to export the finalized frame lists for wiring Artificer into combat units next.
-   - **Milestone 11 / 11.1 Combat & Campaign Checks (`https://hembree8991-design.github.io/nat-1-chronicles/`):**
-     - Verify **Load Game**, **Patch Notes**, **`[G]` Divine Intervention**, Perception weakness recognition, ranged weapon standoff (Longbow vs Dual Hand Crossbow vs melee Ranger), and Act 1–3 Boss Phase 2 mechanics.
-2. **Future Polish Backlog (`docs/ROADMAP.md`):**
+1. **User Live Testing on GitHub Pages (`https://hembree8991-design.github.io/nat-1-chronicles/` & `#sprites`):**
+   - **Live Playable Class Sprite Sheets & Portraits:**
+     - Verify the 10 active starter/recruitable classes (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`) render their animated `HeroSpriteRig` sprite sheets and `128×128` portraits across the Title Courtyard, Tavern Draft, Recruitment, Campfire Waystation, 3D Combat, Bench drag previews, Dossier, Roster Drawer, Shop hover sheets, and Run Summary — including live melee/ranged loadout switching when equipping bows, crossbows, staffs, or swords/axes/hammers.
+     - Confirm `wizard` and `warlock` continue rendering cleanly via procedural `spriteFactory.ts` sprites until their sprite sheets are added.
+   - **All-Classes Sprite Sheet Tester (`Sprite Sheet Tester (All Classes)` on Title Screen or `#sprites`):**
+     - Switch across all 11 classes / 22 uploaded sheets (`artificer` through `sorcerer`) using the Class dropdown and Variant buttons, inspect `Full 8×9 Sheet` lightboxes, and fine-tune any frame selections/FPS/offsets if desired.
+2. **Upcoming Asset Additions & Future Polish Backlog (`docs/ROADMAP.md`):**
+   - Slice and wire `wizard` (and `warlock` when provided) into `scripts/sliceHeroSheets.py` & `HERO_CLASS_SHEET_MAP` once those sprite sheets are uploaded.
    - Pre-publish IP/name sanitization pass across newly added D&D-style items and spells when preparing for public release.
    - Display Hero Quirks & Mutating Relic countdown badge directly on the `[I]` Character Sheet & Top Bar if desired.
    - Weapon-strike frame-synced combat SFX.

@@ -6,6 +6,10 @@ import { SaveManager, type SavedRunScreen, type Settings } from './app/saveManag
 import { AppStateMachine } from './app/stateMachine.ts';
 import { WebAudioManager } from './audio/audioManager.ts';
 import { SceneManager } from './render/sceneManager.ts';
+import {
+  loadHeroSpriteManifest,
+  preloadHeroSheetsForVisualKinds,
+} from './render/spriteSheetLoader.ts';
 import { ActMapScreen } from './screens/actMapScreen.ts';
 import { BlessingScreen } from './screens/blessingScreen.ts';
 import { CampfireScreen } from './screens/campfireScreen.ts';
@@ -23,6 +27,7 @@ import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
 import {
   createDefaultSandboxHeroes,
   createStarterLevel3Party,
+  getHeroVisualEquipState,
   setCustomClassNames,
 } from './sim/characterGen.ts';
 import type { CombatEngine } from './sim/combatEngine.ts';
@@ -123,6 +128,27 @@ function selectDifficulty(d: DifficultyId): void {
 
 applySettings(settings);
 
+// Preload hero sprite manifest & Title Courtyard heroes immediately on startup
+void loadHeroSpriteManifest();
+preloadHeroSheetsForVisualKinds([
+  { visualKind: 'fighter' },
+  { visualKind: 'cleric' },
+  { visualKind: 'rogue' },
+]);
+
+function preloadRunHeroSheets(run: RunState): void {
+  preloadHeroSheetsForVisualKinds(
+    [...run.activeParty, ...run.bench].map((h) => {
+      const vis = getHeroVisualEquipState(h);
+      return {
+        visualKind: h.visualKind,
+        weaponVisual: vis.weaponVisual,
+        shieldEquipped: vis.shieldEquipped,
+      };
+    }),
+  );
+}
+
 // Unlock Web Audio lazily on first user gesture
 const unlockOnce = () => {
   audio.unlock();
@@ -134,7 +160,9 @@ function startNewAdventure(): void {
   const seed = Math.floor(10000 + Math.random() * 89999);
   const rng = new SeededRng(seed);
   const starterParty = createStarterLevel3Party(rng);
-  setRunState(createRunFromDraft(seed, starterParty, rng, 'run', settings.gameplay.difficulty));
+  const nextRun = createRunFromDraft(seed, starterParty, rng, 'run', settings.gameplay.difficulty);
+  setRunState(nextRun);
+  preloadRunHeroSheets(nextRun);
   toast.show('Level 3 Starter Party assembled! Claim your Starting Godly Boon.');
   router.goTo('BLESSING_SELECT', { phase: 'start' });
 }
@@ -143,7 +171,9 @@ function startTutorial(): void {
   const seed = 77701;
   const rng = new SeededRng(seed);
   const starterParty = createStarterLevel3Party(rng);
-  setRunState(createTutorialRun(seed, starterParty, rng));
+  const nextRun = createTutorialRun(seed, starterParty, rng);
+  setRunState(nextRun);
+  preloadRunHeroSheets(nextRun);
   toast.show('Guided Tutorial started! Follow the highlighted tips on each screen.');
   router.goTo('BLESSING_SELECT', { phase: 'start' });
 }
@@ -153,6 +183,7 @@ function startFreshEndless(): void {
   const rng = new SeededRng(seed);
   const endlessRun = createEndlessRun(seed, rng, settings.gameplay.difficulty);
   setRunState(endlessRun);
+  preloadRunHeroSheets(endlessRun);
   const meta = getEndlessWaveMeta(1, seed);
   toast.show('Fresh Level 12 Party drafted for Endless Wave Simulator!');
   router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
@@ -163,6 +194,7 @@ function continueRunIntoEndless(): void {
   const rng = new SeededRng(cur.seed + 777);
   const endlessRun = createEndlessRun(cur.seed + 777, rng, settings.gameplay.difficulty, cur);
   setRunState(endlessRun);
+  preloadRunHeroSheets(endlessRun);
   const meta = getEndlessWaveMeta(1, endlessRun.seed);
   toast.show('Your Level 12 champions enter the Endless Wave Simulator!');
   router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
@@ -208,6 +240,7 @@ function loadSavedRun(): void {
     return;
   }
   setRunState(saved.run);
+  preloadRunHeroSheets(saved.run);
   if (settings.gameplay.difficulty !== saved.run.difficulty) {
     selectDifficulty(saved.run.difficulty);
   }

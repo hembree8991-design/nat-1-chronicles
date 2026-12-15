@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { hasStatus } from '../sim/rules5e.ts';
 import type { Unit, VisualKind, WeaponVisualKind } from '../sim/types.ts';
+import { HeroSpriteRig } from './heroSpriteRig.ts';
 import { getSpriteSet, type Pose, type SpriteSet } from './spriteFactory.ts';
+import { hasHeroSpriteSheet } from './spriteSheetLoader.ts';
 
 interface ShardQuad {
   mesh: THREE.Mesh;
@@ -37,7 +39,8 @@ export class UnitView {
   public readonly spriteMesh: THREE.Mesh;
   public readonly height: number;
 
-  private sprites: SpriteSet;
+  private sprites: SpriteSet | null = null;
+  private readonly heroRig: HeroSpriteRig | null = null;
   private currentWeaponVisual: WeaponVisualKind;
   private currentShieldEquipped: boolean | undefined;
   private readonly material: THREE.MeshStandardMaterial;
@@ -53,53 +56,79 @@ export class UnitView {
 
   private facingDir: 'left' | 'right';
   private attackTimer = 0;
+  private attackDuration = 0.58;
+  private hurtTimer = 0;
+  private hurtDuration = 0.42;
   private hitFlash = 0;
   private lunge = 0;
   private deadFade = 0;
   private isTransparent = false;
   private phase = Math.random() * 6;
   private elapsed = 0;
+  private walkElapsed = 0;
+  private castElapsed = 0;
+  private deathElapsed = 0;
   private currentTex: THREE.CanvasTexture | null = null;
 
   constructor(private readonly scene: THREE.Scene, unit: Unit) {
     this.currentWeaponVisual = unit.weaponVisual ?? 'default';
     this.currentShieldEquipped = unit.shieldEquipped;
-    this.sprites = getSpriteSet(unit.visualKind, this.currentWeaponVisual, this.currentShieldEquipped);
     this.facingDir = unit.team === 'hero' ? 'left' : 'right';
 
     const bossScale = unit.isBoss ? 1.15 : 1.0;
-    const worldW = this.sprites.w * 0.3 * bossScale;
-    const worldH = this.sprites.h * 0.3 * bossScale;
-    this.height = worldH;
 
     this.group = new THREE.Group();
     this.group.userData.unitId = unit.id;
 
-    const geo = new THREE.PlaneGeometry(worldW, worldH);
-    geo.translate(0, worldH * 0.5, 0);
+    if (hasHeroSpriteSheet(unit.visualKind)) {
+      this.heroRig = new HeroSpriteRig(
+        unit.visualKind,
+        this.currentWeaponVisual,
+        this.currentShieldEquipped,
+        bossScale,
+      );
+      this.spriteMesh = this.heroRig.mesh;
+      this.material = this.heroRig.material;
+      this.depthMaterial = this.heroRig.depthMaterial;
+      this.height = this.heroRig.standingHeight;
+      this.spriteMesh.userData.unitId = unit.id;
+      this.heroRig.renderClip('idle', 0, {
+        mirror: this.facingDir === 'left',
+        mode: 'loop',
+      });
+      this.group.add(this.spriteMesh);
+    } else {
+      this.sprites = getSpriteSet(unit.visualKind, this.currentWeaponVisual, this.currentShieldEquipped);
+      const worldW = this.sprites.w * 0.3 * bossScale;
+      const worldH = this.sprites.h * 0.3 * bossScale;
+      this.height = worldH;
 
-    const initTex = this.sprites.frames[this.facingDir].idle0;
-    this.currentTex = initTex;
+      const geo = new THREE.PlaneGeometry(worldW, worldH);
+      geo.translate(0, worldH * 0.5, 0);
 
-    this.material = new THREE.MeshStandardMaterial({
-      map: initTex,
-      alphaTest: 0.5,
-      roughness: 0.95,
-      metalness: 0,
-      side: THREE.DoubleSide,
-    });
-    this.depthMaterial = new THREE.MeshDepthMaterial({
-      depthPacking: THREE.RGBADepthPacking,
-      map: initTex,
-      alphaTest: 0.5,
-    });
+      const initTex = this.sprites.frames[this.facingDir].idle0;
+      this.currentTex = initTex;
 
-    this.spriteMesh = new THREE.Mesh(geo, this.material);
-    this.spriteMesh.castShadow = true;
-    this.spriteMesh.receiveShadow = false;
-    this.spriteMesh.customDepthMaterial = this.depthMaterial;
-    this.spriteMesh.userData.unitId = unit.id;
-    this.group.add(this.spriteMesh);
+      this.material = new THREE.MeshStandardMaterial({
+        map: initTex,
+        alphaTest: 0.5,
+        roughness: 0.95,
+        metalness: 0,
+        side: THREE.DoubleSide,
+      });
+      this.depthMaterial = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map: initTex,
+        alphaTest: 0.5,
+      });
+
+      this.spriteMesh = new THREE.Mesh(geo, this.material);
+      this.spriteMesh.castShadow = true;
+      this.spriteMesh.receiveShadow = false;
+      this.spriteMesh.customDepthMaterial = this.depthMaterial;
+      this.spriteMesh.userData.unitId = unit.id;
+      this.group.add(this.spriteMesh);
+    }
 
     // Diegetic ground class/team ring
     this.teamRing = new THREE.Mesh(
@@ -230,12 +259,33 @@ export class UnitView {
   }
 
   public triggerAttack(): void {
-    this.attackTimer = 0.26;
     this.lunge = 1;
+    if (this.heroRig) {
+      const atkClip = this.heroRig.getClip('attack');
+      const frameCount = atkClip
+        ? atkClip.recommendedFrames.length || atkClip.allFrames.length
+        : 7;
+      const fps = atkClip ? Math.max(1, atkClip.defaultFps) : 12;
+      const dur = Math.max(0.32, frameCount / fps);
+      this.attackDuration = dur;
+      this.attackTimer = dur;
+    } else {
+      this.attackTimer = 0.26;
+    }
   }
 
   public triggerHit(): void {
     this.hitFlash = 1;
+    if (this.heroRig) {
+      const hurtClip = this.heroRig.getClip('hurt');
+      const frameCount = hurtClip
+        ? hurtClip.recommendedFrames.length || hurtClip.allFrames.length
+        : 6;
+      const fps = hurtClip ? Math.max(1, hurtClip.defaultFps) : 10;
+      const dur = Math.max(0.3, Math.min(0.6, frameCount / fps));
+      this.hurtDuration = dur;
+      this.hurtTimer = dur;
+    }
   }
 
   public shatterConcentration(): void {
@@ -270,46 +320,103 @@ export class UnitView {
     else if (cosF > 0.1) this.facingDir = 'right';
 
     if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
-
-    // Determine Pose
-    let pose: Pose = 'idle0';
-    if (unit.state === 'downed' || unit.state === 'stable' || unit.state === 'dead') {
-      pose = 'downed';
-    } else if (unit.state === 'casting') {
-      pose = 'cast';
-    } else if (this.attackTimer > 0) {
-      pose = 'attack';
-    } else if (unit.state === 'moving') {
-      pose = Math.floor((this.elapsed + this.phase) / 0.18) % 2 === 0 ? 'idle0' : 'idle1';
-    } else {
-      pose = Math.floor((this.elapsed + this.phase) / 0.5) % 2 === 0 ? 'idle0' : 'idle1';
-    }
+    if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
 
     const nextWeaponVisual = unit.weaponVisual ?? 'default';
     const nextShieldEquipped = unit.shieldEquipped;
-    if (
-      nextWeaponVisual !== this.currentWeaponVisual ||
-      nextShieldEquipped !== this.currentShieldEquipped
-    ) {
-      this.currentWeaponVisual = nextWeaponVisual;
-      this.currentShieldEquipped = nextShieldEquipped;
-      this.sprites = getSpriteSet(unit.visualKind, nextWeaponVisual, nextShieldEquipped);
-    }
 
-    const nextTex = this.sprites.frames[this.facingDir][pose];
-    if (nextTex !== this.currentTex) {
-      this.currentTex = nextTex;
-      this.material.map = nextTex;
-      this.depthMaterial.map = nextTex;
-      this.material.needsUpdate = true;
-    }
-
-    // Bob, celebrate hop, and lunge
     let yOff = 0;
-    if (celebrate && unit.team === 'hero' && unit.state !== 'downed' && unit.state !== 'dead') {
-      yOff = Math.abs(Math.sin(this.elapsed * 7 + this.phase)) * 1.2;
-    } else if (unit.state === 'moving') {
-      yOff = Math.abs(Math.sin((this.elapsed + this.phase) * 14)) * 0.3;
+    if (this.heroRig) {
+      if (
+        nextWeaponVisual !== this.currentWeaponVisual ||
+        nextShieldEquipped !== this.currentShieldEquipped
+      ) {
+        this.currentWeaponVisual = nextWeaponVisual;
+        this.currentShieldEquipped = nextShieldEquipped;
+        this.heroRig.setLoadout(nextWeaponVisual, nextShieldEquipped);
+      }
+
+      const mirror = this.facingDir === 'left';
+      if (unit.state === 'downed' || unit.state === 'stable' || unit.state === 'dead') {
+        this.deathElapsed += dt;
+        this.castElapsed = 0;
+        this.walkElapsed = 0;
+        this.heroRig.renderClip('death', this.deathElapsed, { mirror, mode: 'once' });
+      } else if (unit.state === 'casting') {
+        this.deathElapsed = 0;
+        this.castElapsed += dt;
+        this.walkElapsed = 0;
+        this.heroRig.renderClip('cast', this.castElapsed, { mirror, mode: 'loop' });
+      } else if (this.attackTimer > 0) {
+        this.deathElapsed = 0;
+        this.castElapsed = 0;
+        this.walkElapsed = 0;
+        this.heroRig.renderClip('attack', this.attackDuration - this.attackTimer, {
+          mirror,
+          mode: 'once',
+        });
+      } else if (this.hurtTimer > 0) {
+        this.deathElapsed = 0;
+        this.castElapsed = 0;
+        this.walkElapsed = 0;
+        this.heroRig.renderClip('hurt', this.hurtDuration - this.hurtTimer, {
+          mirror,
+          mode: 'once',
+        });
+      } else if (celebrate && unit.team === 'hero') {
+        this.deathElapsed = 0;
+        this.castElapsed = 0;
+        this.walkElapsed = 0;
+        this.heroRig.renderClip('jump', this.elapsed + this.phase, { mirror, mode: 'loop' });
+      } else if (unit.state === 'moving') {
+        this.deathElapsed = 0;
+        this.castElapsed = 0;
+        this.walkElapsed += dt;
+        this.heroRig.renderClip('walk', this.walkElapsed, { mirror, mode: 'loop' });
+      } else {
+        this.deathElapsed = 0;
+        this.castElapsed = 0;
+        this.walkElapsed = 0;
+        this.heroRig.renderClip('idle', this.elapsed + this.phase, { mirror, mode: 'loop' });
+      }
+    } else if (this.sprites) {
+      // Determine Pose
+      let pose: Pose = 'idle0';
+      if (unit.state === 'downed' || unit.state === 'stable' || unit.state === 'dead') {
+        pose = 'downed';
+      } else if (unit.state === 'casting') {
+        pose = 'cast';
+      } else if (this.attackTimer > 0) {
+        pose = 'attack';
+      } else if (unit.state === 'moving') {
+        pose = Math.floor((this.elapsed + this.phase) / 0.18) % 2 === 0 ? 'idle0' : 'idle1';
+      } else {
+        pose = Math.floor((this.elapsed + this.phase) / 0.5) % 2 === 0 ? 'idle0' : 'idle1';
+      }
+
+      if (
+        nextWeaponVisual !== this.currentWeaponVisual ||
+        nextShieldEquipped !== this.currentShieldEquipped
+      ) {
+        this.currentWeaponVisual = nextWeaponVisual;
+        this.currentShieldEquipped = nextShieldEquipped;
+        this.sprites = getSpriteSet(unit.visualKind, nextWeaponVisual, nextShieldEquipped);
+      }
+
+      const nextTex = this.sprites.frames[this.facingDir][pose];
+      if (nextTex !== this.currentTex) {
+        this.currentTex = nextTex;
+        this.material.map = nextTex;
+        this.depthMaterial.map = nextTex;
+        this.material.needsUpdate = true;
+      }
+
+      // Bob & celebrate hop for procedural sprites
+      if (celebrate && unit.team === 'hero' && unit.state !== 'downed' && unit.state !== 'dead') {
+        yOff = Math.abs(Math.sin(this.elapsed * 7 + this.phase)) * 1.2;
+      } else if (unit.state === 'moving') {
+        yOff = Math.abs(Math.sin((this.elapsed + this.phase) * 14)) * 0.3;
+      }
     }
 
     if (this.lunge > 0) {
@@ -424,6 +531,10 @@ export class UnitView {
 
   public dispose(): void {
     this.scene.remove(this.group);
+    if (this.heroRig) {
+      this.group.remove(this.spriteMesh);
+      this.heroRig.dispose();
+    }
     for (const s of this.shards) {
       s.mesh.geometry.dispose();
       (s.mesh.material as THREE.Material).dispose();
@@ -436,6 +547,8 @@ export class UnitView {
       if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
       else if (m.material) m.material.dispose();
     });
-    this.depthMaterial.dispose();
+    if (!this.heroRig) {
+      this.depthMaterial.dispose();
+    }
   }
 }

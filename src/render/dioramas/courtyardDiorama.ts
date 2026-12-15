@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { HERO_TEMPLATES } from '../../data/classes.ts';
+import { HeroSpriteRig } from '../heroSpriteRig.ts';
 import { AtmosphericParticles } from '../particles.ts';
 import { getSpriteSet } from '../spriteFactory.ts';
+import { hasHeroSpriteSheet } from '../spriteSheetLoader.ts';
 
 export interface CourtyardDiorama {
   group: THREE.Group;
@@ -58,6 +60,7 @@ export function createCourtyardDiorama(): CourtyardDiorama {
   const group = new THREE.Group();
   const background = makeDuskSky();
   const heroSprites: THREE.Mesh[] = [];
+  const heroRigs = new Map<number, HeroSpriteRig>();
   const torches: Array<{ light: THREE.PointLight; flame: THREE.Mesh; phase: number }> = [];
   let elapsed = 0;
 
@@ -145,6 +148,18 @@ export function createCourtyardDiorama(): CourtyardDiorama {
     [35, 3],
   ];
   HERO_TEMPLATES.forEach((h, i) => {
+    const [hx, hz] = heroSpots[i] ?? [20, 0];
+    if (hasHeroSpriteSheet(h.visualKind)) {
+      const rig = new HeroSpriteRig(h.visualKind, 'default', undefined, 0.34 / 0.3);
+      rig.mesh.position.set(hx, 0, hz);
+      rig.mesh.userData.visualKind = h.visualKind;
+      rig.renderClip('idle', 0, { mirror: true, mode: 'loop' });
+      group.add(rig.mesh);
+      heroSprites.push(rig.mesh);
+      heroRigs.set(i, rig);
+      return;
+    }
+
     const set = getSpriteSet(h.visualKind);
     const w = set.w * 0.34;
     const ht = set.h * 0.34;
@@ -164,7 +179,6 @@ export function createCourtyardDiorama(): CourtyardDiorama {
       alphaTest: 0.5,
     });
     mesh.castShadow = true;
-    const [hx, hz] = heroSpots[i] ?? [20, 0];
     mesh.position.set(hx, 0, hz);
     mesh.userData.visualKind = h.visualKind;
     group.add(mesh);
@@ -209,6 +223,11 @@ export function createCourtyardDiorama(): CourtyardDiorama {
         t.flame.scale.set(1, 1 + fl * 0.025, 1);
       }
       HERO_TEMPLATES.forEach((h, i) => {
+        const rig = heroRigs.get(i);
+        if (rig) {
+          rig.renderClip('idle', elapsed + i * 0.35, { mirror: true, mode: 'loop' });
+          return;
+        }
         const mesh = heroSprites[i];
         if (!mesh) return;
         const set = getSpriteSet(h.visualKind);
@@ -222,6 +241,11 @@ export function createCourtyardDiorama(): CourtyardDiorama {
       });
     },
     dispose() {
+      for (const rig of heroRigs.values()) {
+        group.remove(rig.mesh);
+        rig.dispose();
+      }
+      heroRigs.clear();
       particles.dispose();
       background.dispose();
       group.traverse((c) => {

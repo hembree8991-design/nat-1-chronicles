@@ -1,6 +1,6 @@
-import { getSpriteSet } from '../render/spriteFactory.ts';
 import type { HeroCharacter } from '../sim/characterGen.ts';
 import type { RunState } from '../sim/economy.ts';
+import { createHeroPortraitElement } from './heroIdentity.ts';
 
 export interface BenchDragFeedback {
   status: 'swap' | 'deploy' | 'full' | 'outside';
@@ -121,13 +121,7 @@ export class BenchDrawerUI {
 
       const portraitWrap = document.createElement('div');
       portraitWrap.className = 'hero-portrait-wrap bench-portrait';
-      const set = getSpriteSet(hero.visualKind);
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = 32;
-      pCanvas.height = 32;
-      pCanvas.className = 'pixelated';
-      pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
-      portraitWrap.appendChild(pCanvas);
+      portraitWrap.appendChild(createHeroPortraitElement(hero.visualKind));
 
       const info = document.createElement('div');
       info.className = 'bench-card-info';

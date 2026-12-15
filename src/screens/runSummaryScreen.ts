@@ -4,9 +4,9 @@ import type { SaveManager } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { getSpriteSet } from '../render/spriteFactory.ts';
 import { DIFFICULTIES } from '../sim/difficulty.ts';
 import type { RunState } from '../sim/economy.ts';
+import { createHeroPortraitElement } from '../ui/heroIdentity.ts';
 
 export class RunSummaryScreen implements Screen {
   private root: HTMLElement | null = null;
@@ -135,15 +135,7 @@ export class RunSummaryScreen implements Screen {
           ${h.campFeats.length ? `<div style="font-size:9.5px; color:#5c3a14;">Feats: ${h.campFeats.join(', ')}</div>` : ''}
         </div>
       `;
-      const set = getSpriteSet(h.visualKind);
-      const pc = document.createElement('canvas');
-      pc.width = 32;
-      pc.height = 32;
-      pc.className = 'pixelated';
-      pc.style.width = '100%';
-      pc.style.height = '100%';
-      pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
-      card.querySelector('[data-port]')?.appendChild(pc);
+      card.querySelector('[data-port]')?.appendChild(createHeroPortraitElement(h.visualKind));
       rosterGrid.appendChild(card);
     }
 

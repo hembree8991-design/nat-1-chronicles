@@ -5,8 +5,9 @@ import type { Router, Screen } from '../app/router.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { getSpriteSet } from '../render/spriteFactory.ts';
-import { computeBehaviorBar } from '../sim/characterGen.ts';
+import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
+import { getHeroVisualEquipState, computeBehaviorBar } from '../sim/characterGen.ts';
+import { createHeroPortraitElement } from '../ui/heroIdentity.ts';
 import { SeededRng } from '../sim/dice.ts';
 import {
   buyGuildService,
@@ -111,6 +112,16 @@ export class RecruitmentScreen implements Screen {
     this.topBar?.syncRun(run, false, true, `Guild Outpost · Act ${run.act}`);
     const ws = run.waystation;
     if (!ws) return;
+    preloadHeroSheetsForVisualKinds(
+      ws.contracts.map((c) => {
+        const vis = getHeroVisualEquipState(c.hero);
+        return {
+          visualKind: c.hero.visualKind,
+          weaponVisual: vis.weaponVisual,
+          shieldEquipped: vis.shieldEquipped,
+        };
+      }),
+    );
 
     this.root.innerHTML = '';
 
@@ -226,15 +237,7 @@ export class RecruitmentScreen implements Screen {
       `;
 
       const pHost = card.querySelector('.cand-portrait')!;
-      const set = getSpriteSet(h.visualKind);
-      const pc = document.createElement('canvas');
-      pc.width = 32;
-      pc.height = 32;
-      pc.className = 'pixelated';
-      pc.style.width = '100%';
-      pc.style.height = '100%';
-      pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
-      pHost.appendChild(pc);
+      pHost.appendChild(createHeroPortraitElement(h.visualKind));
 
       bindHeroCardHoverSheet(card, h, run.blessings);
 

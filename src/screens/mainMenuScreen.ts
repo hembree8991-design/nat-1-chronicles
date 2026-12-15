@@ -4,7 +4,7 @@ import type { SaveManager, Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { getSpriteSet } from '../render/spriteFactory.ts';
+import { hasHeroSpriteSheet } from '../render/spriteSheetLoader.ts';
 import {
   ALL_CLASS_IDS,
   setCustomClassNames,
@@ -16,6 +16,7 @@ import {
   formatDifficultySummary,
   type DifficultyId,
 } from '../sim/difficulty.ts';
+import { getHeroPortraitUrl } from '../ui/heroIdentity.ts';
 import { applyPaperSurface } from '../ui/paperTheme.ts';
 
 interface MenuItemDef {
@@ -167,8 +168,8 @@ export class MainMenuScreen implements Screen {
       },
       {
         id: 'sprite_tester',
-        label: 'Sprite Sheet Tester (Artificer)',
-        tooltip: 'Preview sliced Artificer Hammer & Crossbow sheets, trim choppy frames, tune FPS & test walking live in the 3D arena.',
+        label: 'Sprite Sheet Tester (All Classes)',
+        tooltip: 'Preview all sliced hero class sprite sheets & weapon variants, trim frames, tune FPS & test walking live in the 3D arena.',
         onSelect: () => this.router.goTo('SPRITE_TESTER'),
       },
       {
@@ -412,9 +413,9 @@ export class MainMenuScreen implements Screen {
       const portraitWrap = document.createElement('div');
       portraitWrap.style.cssText = 'width:32px; height:32px; flex:0 0 32px; display:flex; align-items:center; justify-content:center;';
       const img = document.createElement('img');
-      img.src = getSpriteSet(cid).portrait.toDataURL();
+      img.src = getHeroPortraitUrl(cid);
       img.alt = cid;
-      img.style.cssText = 'width:32px; height:32px; image-rendering:pixelated;';
+      img.style.cssText = `width:32px; height:32px; object-fit:contain; image-rendering:${hasHeroSpriteSheet(cid) ? 'auto' : 'pixelated'};`;
       portraitWrap.appendChild(img);
 
       const label = document.createElement('label');

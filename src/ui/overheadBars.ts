@@ -1,5 +1,6 @@
 import type { SceneManager } from '../render/sceneManager.ts';
 import type { VfxManager } from '../render/vfxManager.ts';
+import { hasHeroSpriteSheet } from '../render/spriteSheetLoader.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
 import type { SpellSlotLevel, Unit } from '../sim/types.ts';
 import { escapeHtml, getHeroPortraitUrl } from './heroIdentity.ts';
@@ -130,7 +131,8 @@ export class OverheadBarsUI {
         refs.lastNameSig = nameSig;
         if (u.team === 'hero') {
           const portraitUrl = getHeroPortraitUrl(u.visualKind);
-          refs.nameEl.innerHTML = `<img class="oh-portrait" src="${portraitUrl}" width="14" height="14" alt="" /><span>${escapeHtml(shortName)}${clsTag ? ` <small class="oh-cls">(${escapeHtml(clsTag)})</small>` : ''}${concMark}</span>`;
+          const pCls = hasHeroSpriteSheet(u.visualKind) ? 'hd-portrait' : 'pixelated';
+          refs.nameEl.innerHTML = `<img class="oh-portrait ${pCls}" src="${portraitUrl}" width="14" height="14" alt="" /><span>${escapeHtml(shortName)}${clsTag ? ` <small class="oh-cls">(${escapeHtml(clsTag)})</small>` : ''}${concMark}</span>`;
         } else {
           refs.nameEl.textContent = `${bossCrown}${shortName}${phaseTag}${concMark}`;
         }

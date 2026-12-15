@@ -9,8 +9,8 @@ import {
 import type { SceneManager } from '../render/sceneManager.ts';
 import { getSpriteSet } from '../render/spriteFactory.ts';
 import {
-  loadArtificerManifest,
-  loadSpriteSheetImage,
+  ensureHeroSheetLoaded,
+  loadHeroSpriteManifest,
   renderSpriteCellToCanvas,
   type FrameNudge,
   type SpriteClipDef,
@@ -32,7 +32,7 @@ interface ClipTrimState {
 }
 
 interface PersistedTesterState {
-  version: 1;
+  version: 2;
   activeSheetId?: string;
   activeClipId?: string;
   arenaTheme?: ArenaThemeId;
@@ -62,9 +62,8 @@ interface Rig3D {
   lastKey: string;
 }
 
-const STORAGE_KEY = 'nat1.spriteTester.v1';
+const STORAGE_KEY = 'nat1.spriteTester.v2';
 const BASE_WORLD_SIZE = 8.6;
-const CELL_SIZE = 256;
 const PATROL_MIN_X = -18;
 const PATROL_MAX_X = 14;
 const WALK_SPEED = 12;
@@ -81,17 +80,9 @@ const ARENA_THEME_LABELS: Record<ArenaThemeId, string> = {
   act3_balls_boss: 'Act 3 · Hellfire Throne Boss',
 };
 
-const QUICK_TRIGGERS: Array<{ id: string; label: string }> = [
-  { id: 'attack', label: 'Attack' },
-  { id: 'cast', label: 'Cast' },
-  { id: 'hurt', label: 'Hurt' },
-  { id: 'jump', label: 'Jump' },
-  { id: 'death', label: 'Death' },
-  { id: 'flask', label: 'Flask' },
-  { id: 'turret', label: 'Turret' },
-  { id: 'punch', label: 'Punch' },
-  { id: 'wrench', label: 'Wrench' },
-];
+function formatClassLabel(classId: string): string {
+  return classId ? classId.charAt(0).toUpperCase() + classId.slice(1) : '';
+}
 
 export class SpriteTesterScreen implements Screen {
   private root: HTMLElement | null = null;
@@ -99,9 +90,10 @@ export class SpriteTesterScreen implements Screen {
   private sheetImages = new Map<string, HTMLImageElement>();
   private clipConfigs: Record<string, Record<string, ClipTrimState>> = {};
 
-  private activeSheetId = 'artificer_hammer';
+  private activeSheetId = 'fighter_melee';
   private activeClipId = 'walk';
   private arenaTheme: ArenaThemeId = 'act1_stone_hard';
+  private loadSeq = 0;
 
   private playing = true;
   private mirror = false;
@@ -134,8 +126,12 @@ export class SpriteTesterScreen implements Screen {
   private refFighterGroup: THREE.Group | null = null;
 
   // Cached DOM references
+  private classSelectEl: HTMLSelectElement | null = null;
+  private variantSwitchEl: HTMLElement | null = null;
   private sheetBtns: Map<string, HTMLButtonElement> = new Map();
+  private clipGridEl: HTMLElement | null = null;
   private clipBtns: Map<string, HTMLButtonElement> = new Map();
+  private quickRowEl: HTMLElement | null = null;
   private previewCanvas: HTMLCanvasElement | null = null;
   private previewCtx: CanvasRenderingContext2D | null = null;
   private previewStageBox: HTMLElement | null = null;
@@ -193,6 +189,7 @@ export class SpriteTesterScreen implements Screen {
 
   public exit(): void {
     this.disposed = true;
+    this.loadSeq += 1;
     this.detachFloorClickHandler();
     this.dispose3DRigs();
     this.hideLightbox();
@@ -200,6 +197,10 @@ export class SpriteTesterScreen implements Screen {
     this.jsonFallbackModal = null;
     this.root?.remove();
     this.root = null;
+    this.classSelectEl = null;
+    this.variantSwitchEl = null;
+    this.clipGridEl = null;
+    this.quickRowEl = null;
     this.sheetBtns.clear();
     this.clipBtns.clear();
     this.frameCardEls.clear();
@@ -295,29 +296,46 @@ export class SpriteTesterScreen implements Screen {
     return false;
   }
 
-  private async initAssets(): Promise<void> {
-    try {
-      const manifest = await loadArtificerManifest();
-      if (this.disposed) return;
+  private async ensureClassSheetsLoaded(classId: string): Promise<void> {
+    if (!this.manifest) return;
+    const classSheets = this.manifest.sheets.filter((s) => s.classId === classId);
+    const results = await Promise.all(
+      classSheets.map(async (s) => {
+        const existing = this.sheetImages.get(s.id);
+        if (existing) return [s.id, existing] as const;
+        const img = await ensureHeroSheetLoaded(s.id);
+        return [s.id, img] as const;
+      }),
+    );
+    if (this.disposed) return;
+    for (const [id, img] of results) {
+      if (img) this.sheetImages.set(id, img);
+    }
+  }
 
-      const loadedImages = await Promise.all(
-        manifest.sheets.map(async (s) => [s.id, await loadSpriteSheetImage(s.imageUrl)] as const),
-      );
-      if (this.disposed) return;
+  private async initAssets(): Promise<void> {
+    const seq = ++this.loadSeq;
+    try {
+      const manifest = await loadHeroSpriteManifest();
+      if (this.disposed || seq !== this.loadSeq) return;
 
       this.manifest = manifest;
       this.sheetImages.clear();
-      for (const [id, img] of loadedImages) {
-        this.sheetImages.set(id, img);
-      }
-
       this.ensureDefaultClipConfigs(manifest);
+
       if (!manifest.sheets.some((s) => s.id === this.activeSheetId)) {
-        this.activeSheetId = manifest.sheets[0].id;
+        this.activeSheetId =
+          manifest.sheets.find((s) => s.id === 'fighter_melee')?.id ?? manifest.sheets[0].id;
       }
       const sheet = this.getActiveSheet();
       if (!sheet.clips.some((c) => c.id === this.activeClipId)) {
         this.activeClipId = sheet.clips[0].id;
+      }
+
+      await this.ensureClassSheetsLoaded(sheet.classId);
+      if (this.disposed || seq !== this.loadSeq) return;
+      if (!this.sheetImages.has(sheet.id)) {
+        throw new Error(`Failed to load sprite sheet image for ${sheet.label}`);
       }
 
       this.root?.remove();
@@ -334,7 +352,7 @@ export class SpriteTesterScreen implements Screen {
         errCard.className = 'parchment st-loading-card';
         applyPaperSurface(errCard);
         errCard.innerHTML = `
-          <h2 class="title-font" style="margin:0 0 8px;">Failed to load Artificer Sheets</h2>
+          <h2 class="title-font" style="margin:0 0 8px;">Failed to load Hero Sprite Sheets</h2>
           <p style="margin:0 0 12px;">${msg}</p>
         `;
         const back = document.createElement('button');
@@ -355,7 +373,7 @@ export class SpriteTesterScreen implements Screen {
     const card = document.createElement('div');
     card.className = 'parchment st-loading-card';
     applyPaperSurface(card);
-    card.textContent = 'Loading Artificer sprite sheets...';
+    card.textContent = 'Loading hero sprite sheets...';
     root.appendChild(card);
     this.uiRoot.appendChild(root);
     this.root = root;
@@ -366,7 +384,7 @@ export class SpriteTesterScreen implements Screen {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as PersistedTesterState;
-      if (parsed.version !== 1) return;
+      if (parsed.version !== 2) return;
       if (parsed.activeSheetId) this.activeSheetId = parsed.activeSheetId;
       if (parsed.activeClipId) this.activeClipId = parsed.activeClipId;
       if (parsed.arenaTheme && ALL_ARENA_THEMES.includes(parsed.arenaTheme)) {
@@ -389,7 +407,7 @@ export class SpriteTesterScreen implements Screen {
   private savePersistedState(): void {
     try {
       const payload: PersistedTesterState = {
-        version: 1,
+        version: 2,
         activeSheetId: this.activeSheetId,
         activeClipId: this.activeClipId,
         arenaTheme: this.arenaTheme,
@@ -460,8 +478,9 @@ export class SpriteTesterScreen implements Screen {
   }
 
   private getOtherSheet(): SpriteSheetDef | null {
+    const active = this.getActiveSheet();
     const sheets = this.manifest!.sheets;
-    return sheets.find((s) => s.id !== this.activeSheetId) ?? null;
+    return sheets.find((s) => s.classId === active.classId && s.id !== active.id) ?? null;
   }
 
   private getActiveClip(sheet: SpriteSheetDef): SpriteClipDef {
@@ -511,25 +530,40 @@ export class SpriteTesterScreen implements Screen {
 
     const titleSpan = document.createElement('span');
     titleSpan.className = 'st-topbar-title title-font';
-    titleSpan.textContent = 'Artificer Sprite Tester';
+    titleSpan.textContent = 'Hero Sprite Sheet Tester';
 
     leftGrp.append(backBtn, titleSpan);
 
     const sheetSwitch = document.createElement('div');
     sheetSwitch.className = 'st-topbar-grp';
-    this.sheetBtns.clear();
+
+    const classSelect = document.createElement('select');
+    classSelect.className = 'retro-select st-arena-select';
+    classSelect.title = 'Select Hero Class';
+    const seenClasses: string[] = [];
     for (const s of manifest.sheets) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'retro-btn';
-      btn.textContent = s.id === 'artificer_hammer' ? 'Hammer & Shield' : 'Crossbow';
-      btn.addEventListener('click', () => {
-        this.audio.play('blip');
-        this.selectSheet(s.id);
-      });
-      sheetSwitch.appendChild(btn);
-      this.sheetBtns.set(s.id, btn);
+      if (!seenClasses.includes(s.classId)) seenClasses.push(s.classId);
     }
+    const activeSheet = this.getActiveSheet();
+    for (const cid of seenClasses) {
+      const opt = document.createElement('option');
+      opt.value = cid;
+      opt.textContent = formatClassLabel(cid);
+      opt.selected = cid === activeSheet.classId;
+      classSelect.appendChild(opt);
+    }
+    classSelect.addEventListener('change', () => {
+      this.audio.play('blip');
+      void this.selectClass(classSelect.value);
+    });
+    this.classSelectEl = classSelect;
+
+    const variantSwitch = document.createElement('div');
+    variantSwitch.className = 'st-topbar-grp';
+    this.variantSwitchEl = variantSwitch;
+    this.rebuildVariantButtons();
+
+    sheetSwitch.append(classSelect, variantSwitch);
 
     const rightGrp = document.createElement('div');
     rightGrp.className = 'st-topbar-grp';
@@ -602,19 +636,8 @@ export class SpriteTesterScreen implements Screen {
     clipHead.textContent = '1. Animation Clip (Rows 0–8)';
     const clipGrid = document.createElement('div');
     clipGrid.className = 'st-clip-grid';
-    this.clipBtns.clear();
-    for (const clip of this.getActiveSheet().clips) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'retro-btn st-clip-btn';
-      b.textContent = clip.label;
-      b.addEventListener('click', () => {
-        this.audio.play('blip');
-        this.selectClip(clip.id);
-      });
-      clipGrid.appendChild(b);
-      this.clipBtns.set(clip.id, b);
-    }
+    this.clipGridEl = clipGrid;
+    this.rebuildClipButtons();
     clipSec.append(clipHead, clipGrid);
     drawer.appendChild(clipSec);
 
@@ -636,8 +659,8 @@ export class SpriteTesterScreen implements Screen {
     stageBox.className = `st-preview-box bg-${this.previewBg}`;
     stageBox.dataset.noPaperBg = '1';
     const previewCanvas = document.createElement('canvas');
-    previewCanvas.width = 220;
-    previewCanvas.height = 220;
+    previewCanvas.width = 275;
+    previewCanvas.height = 200;
     previewCanvas.className = 'st-preview-canvas';
     previewCanvas.dataset.noPaperBg = '1';
     stageBox.appendChild(previewCanvas);
@@ -738,14 +761,8 @@ export class SpriteTesterScreen implements Screen {
     quickHead.textContent = 'Quick One-Shot 3D Triggers:';
     const quickRow = document.createElement('div');
     quickRow.className = 'st-btn-row st-wrap-row';
-    for (const trig of QUICK_TRIGGERS) {
-      const qb = this.makeBtn(trig.label, () => {
-        this.audio.play('blip');
-        this.triggerOneShot3D(trig.id);
-      });
-      qb.classList.add('st-mini-btn');
-      quickRow.appendChild(qb);
-    }
+    this.quickRowEl = quickRow;
+    this.rebuildQuickTriggers();
 
     arenaSec.append(arenaHead, arenaRow1, scaleRow, quickHead, quickRow);
     drawer.appendChild(arenaSec);
@@ -782,6 +799,87 @@ export class SpriteTesterScreen implements Screen {
     this.root = root;
   }
 
+  private rebuildVariantButtons(): void {
+    if (!this.manifest || !this.variantSwitchEl) return;
+    const active = this.getActiveSheet();
+    const classSheets = this.manifest.sheets.filter((s) => s.classId === active.classId);
+
+    this.variantSwitchEl.innerHTML = '';
+    this.sheetBtns.clear();
+    for (const s of classSheets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'retro-btn';
+      btn.textContent = s.variantLabel;
+      btn.classList.toggle('active', s.id === active.id);
+      btn.addEventListener('click', () => {
+        this.audio.play('blip');
+        void this.selectSheet(s.id);
+      });
+      this.variantSwitchEl.appendChild(btn);
+      this.sheetBtns.set(s.id, btn);
+    }
+  }
+
+  private rebuildClipButtons(): void {
+    if (!this.manifest || !this.clipGridEl) return;
+    const active = this.getActiveSheet();
+    const activeClip = this.getActiveClip(active);
+
+    this.clipGridEl.innerHTML = '';
+    this.clipBtns.clear();
+    for (const clip of active.clips) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'retro-btn st-clip-btn';
+      b.textContent = clip.label;
+      b.classList.toggle('active', clip.id === activeClip.id);
+      b.addEventListener('click', () => {
+        this.audio.play('blip');
+        this.selectClip(clip.id);
+      });
+      this.clipGridEl.appendChild(b);
+      this.clipBtns.set(clip.id, b);
+    }
+  }
+
+  private rebuildQuickTriggers(): void {
+    if (!this.manifest || !this.quickRowEl) return;
+    const active = this.getActiveSheet();
+    this.quickRowEl.innerHTML = '';
+
+    const coreIds = ['attack', 'cast', 'hurt', 'jump', 'death'];
+    const ordered: SpriteClipDef[] = [];
+    for (const id of coreIds) {
+      const found = active.clips.find((c) => c.id === id);
+      if (found) ordered.push(found);
+    }
+    for (const c of active.clips) {
+      if (c.row === 5 && c.id !== 'row5_all' && !ordered.includes(c)) {
+        ordered.push(c);
+      }
+    }
+
+    const coreLabelMap: Record<string, string> = {
+      attack: 'Attack',
+      cast: 'Cast',
+      hurt: 'Hurt',
+      jump: 'Jump',
+      death: 'Death',
+    };
+
+    for (const clip of ordered) {
+      const shortLabel =
+        coreLabelMap[clip.id] ?? clip.label.replace(/\s*\(.*\)/, '').trim();
+      const qb = this.makeBtn(shortLabel, () => {
+        this.audio.play('blip');
+        this.triggerOneShot3D(clip.id);
+      });
+      qb.classList.add('st-mini-btn');
+      this.quickRowEl.appendChild(qb);
+    }
+  }
+
   private makeBtn(label: string, onClick: () => void, title?: string): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';
@@ -795,9 +893,30 @@ export class SpriteTesterScreen implements Screen {
     return b;
   }
 
-  private selectSheet(sheetId: string): void {
-    if (this.activeSheetId === sheetId) return;
+  private async selectClass(classId: string): Promise<void> {
+    if (!this.manifest) return;
+    const cur = this.getActiveSheet();
+    if (cur.classId === classId) return;
+    const defId = this.manifest.classDefaults?.[classId]?.default;
+    const next =
+      this.manifest.sheets.find((s) => s.id === defId) ??
+      this.manifest.sheets.find((s) => s.classId === classId);
+    if (!next) return;
+    await this.selectSheet(next.id);
+  }
+
+  private async selectSheet(sheetId: string): Promise<void> {
+    if (!this.manifest) return;
+    const target = this.manifest.sheets.find((s) => s.id === sheetId);
+    if (!target) return;
+    if (this.activeSheetId === sheetId && this.sheetImages.has(sheetId)) return;
+
+    const seq = ++this.loadSeq;
     this.activeSheetId = sheetId;
+    if (!target.clips.some((c) => c.id === this.activeClipId)) {
+      this.activeClipId =
+        target.clips.find((c) => c.id === 'walk')?.id ?? target.clips[0]?.id ?? 'idle';
+    }
     this.playPos = 0;
     this.pingDir = 1;
     this.playAcc = 0;
@@ -805,6 +924,14 @@ export class SpriteTesterScreen implements Screen {
     this.oneShot = null;
     this.holdIdle3D = false;
     this.savePersistedState();
+
+    if (this.statusLineEl) {
+      this.statusLineEl.textContent = `Loading ${formatClassLabel(target.classId)}...`;
+    }
+
+    await this.ensureClassSheetsLoaded(target.classId);
+    if (this.disposed || seq !== this.loadSeq) return;
+
     this.apply3DScale();
     if (this.primaryRig) this.primaryRig.lastKey = '';
     if (this.compareRig) this.compareRig.lastKey = '';
@@ -960,12 +1087,12 @@ export class SpriteTesterScreen implements Screen {
     const clip = this.getActiveClip(sheet);
     const cfg = this.getClipConfig(sheet.id, clip);
 
-    for (const [id, btn] of this.sheetBtns) {
-      btn.classList.toggle('active', id === sheet.id);
+    if (this.classSelectEl && this.classSelectEl.value !== sheet.classId) {
+      this.classSelectEl.value = sheet.classId;
     }
-    for (const [id, btn] of this.clipBtns) {
-      btn.classList.toggle('active', id === clip.id);
-    }
+    this.rebuildVariantButtons();
+    this.rebuildClipButtons();
+    this.rebuildQuickTriggers();
 
     if (this.noteEl) {
       this.noteEl.textContent = `${sheet.label} · ${clip.label} (Row ${clip.row}): ${clip.note}`;
@@ -1194,7 +1321,7 @@ export class SpriteTesterScreen implements Screen {
         : `Click to re-enable f${col}`;
 
       const thumbCanvas = document.createElement('canvas');
-      thumbCanvas.width = 76;
+      thumbCanvas.width = 104;
       thumbCanvas.height = 76;
       thumbCanvas.className = 'st-thumb-canvas';
       thumbCanvas.dataset.noPaperBg = '1';
@@ -1218,7 +1345,9 @@ export class SpriteTesterScreen implements Screen {
       // Dimensions + Nudge Steppers
       const meta = document.createElement('div');
       meta.className = 'st-fc-meta';
-      meta.textContent = metrics ? `${metrics.width}×${metrics.height}` : `${CELL_SIZE}×${CELL_SIZE}`;
+      meta.textContent = metrics
+        ? `${metrics.width}×${metrics.height}`
+        : `${this.manifest!.cellWidth}×${this.manifest!.cellHeight}`;
 
       const nudgeRow = document.createElement('div');
       nudgeRow.className = 'st-fc-nudges';
@@ -1339,7 +1468,7 @@ export class SpriteTesterScreen implements Screen {
     if (this.compareRig) this.compareRig.lastKey = '';
     this.savePersistedState();
     this.refreshInspector();
-    this.toast.show('Reset all Artificer clip trims, nudges & scale to suggested defaults.');
+    this.toast.show('Reset all hero clip trims, nudges & scale to suggested defaults.');
   }
 
   private advancePlayPos(count: number): void {
@@ -1476,9 +1605,13 @@ export class SpriteTesterScreen implements Screen {
   // === 3D Arena Stage ===
 
   private createRig3D(ringColorHex: number): Rig3D {
+    const cellW = this.manifest?.cellWidth ?? 352;
+    const cellH = this.manifest?.cellHeight ?? 256;
+    const anchorY = this.manifest?.anchorY ?? 240;
+
     const canvas = document.createElement('canvas');
-    canvas.width = CELL_SIZE;
-    canvas.height = CELL_SIZE;
+    canvas.width = cellW;
+    canvas.height = cellH;
     const ctx = canvas.getContext('2d')!;
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -1488,8 +1621,10 @@ export class SpriteTesterScreen implements Screen {
     texture.minFilter = this.smoothFilter ? THREE.LinearFilter : THREE.NearestFilter;
     texture.needsUpdate = true;
 
-    const geo = new THREE.PlaneGeometry(BASE_WORLD_SIZE, BASE_WORLD_SIZE);
-    geo.translate(0, BASE_WORLD_SIZE * (240 / 256 - 0.5) + 0.08, 0);
+    const worldH = BASE_WORLD_SIZE;
+    const worldW = BASE_WORLD_SIZE * (cellW / cellH);
+    const geo = new THREE.PlaneGeometry(worldW, worldH);
+    geo.translate(0, worldH * (anchorY / cellH - 0.5) + 0.08, 0);
 
     const material = new THREE.MeshStandardMaterial({
       map: texture,
@@ -1869,11 +2004,13 @@ export class SpriteTesterScreen implements Screen {
     const controls = document.createElement('div');
     controls.className = 'st-topbar-grp';
 
+    const cellW = this.manifest.cellWidth;
+    const cellH = this.manifest.cellHeight;
     const gridToggle = this.makeBtn(
-      `256px Grid & Anchors: ${this.lightboxShowGrid ? 'ON' : 'OFF'}`,
+      `${cellW}×${cellH} Grid & Anchors: ${this.lightboxShowGrid ? 'ON' : 'OFF'}`,
       () => {
         this.lightboxShowGrid = !this.lightboxShowGrid;
-        gridToggle.textContent = `256px Grid & Anchors: ${this.lightboxShowGrid ? 'ON' : 'OFF'}`;
+        gridToggle.textContent = `${cellW}×${cellH} Grid & Anchors: ${this.lightboxShowGrid ? 'ON' : 'OFF'}`;
         drawSheetCanvas();
       },
     );
@@ -1888,8 +2025,8 @@ export class SpriteTesterScreen implements Screen {
     wrap.dataset.noPaperBg = '1';
 
     const canvas = document.createElement('canvas');
-    // Half-res crisp canvas (1024x1152) for crisp full-sheet inspection
-    canvas.width = 1024;
+    // Half-res crisp canvas (1408x1152) for full 8x9 atlas inspection
+    canvas.width = 1408;
     canvas.height = 1152;
     canvas.className = 'st-lightbox-canvas';
     canvas.dataset.noPaperBg = '1';
@@ -2003,7 +2140,7 @@ export class SpriteTesterScreen implements Screen {
 
     try {
       await navigator.clipboard.writeText(json);
-      this.toast.show('Copied trimmed Artificer JSON to clipboard!');
+      this.toast.show('Copied trimmed Hero Sheets JSON to clipboard!');
       return;
     } catch {
       // Fallback textarea copy + modal preview
@@ -2017,7 +2154,7 @@ export class SpriteTesterScreen implements Screen {
         const ok = document.execCommand('copy');
         ta.remove();
         if (ok) {
-          this.toast.show('Copied trimmed Artificer JSON to clipboard!');
+          this.toast.show('Copied trimmed Hero Sheets JSON to clipboard!');
           return;
         }
       } catch {
@@ -2032,7 +2169,7 @@ export class SpriteTesterScreen implements Screen {
     const card = document.createElement('div');
     card.className = 'parchment st-json-modal';
     applyPaperSurface(card);
-    card.innerHTML = `<h3 class="title-font" style="margin:0 0 8px;">Trimmed Artificer JSON</h3>`;
+    card.innerHTML = `<h3 class="title-font" style="margin:0 0 8px;">Trimmed Hero Sheets JSON</h3>`;
     const ta = document.createElement('textarea');
     ta.className = 'st-json-textarea';
     ta.readOnly = true;

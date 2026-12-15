@@ -954,10 +954,12 @@ body.bench-dragging * {
   flex-shrink: 0;
 }
 
-.hero-portrait-wrap canvas {
+.hero-portrait-wrap canvas,
+.hero-portrait-wrap img {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: contain;
 }
 
 .hero-hotkey-badge {
@@ -1578,6 +1580,13 @@ body.bench-dragging * {
   border: 2px solid #5a3c24;
   background: #26180f;
   flex-shrink: 0;
+}
+
+.cand-portrait img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
 }
 
 .tavern-bottom-dock,
@@ -5388,12 +5397,20 @@ body {
 #ui .tab-hero-portrait,
 #ui .paper-sheet-portrait,
 #ui .oh-portrait {
-  image-rendering: pixelated;
+  image-rendering: auto;
   border: 1.5px solid #000000;
   border-radius: 3px;
   background: rgba(255, 250, 238, 0.9);
   flex-shrink: 0;
   object-fit: contain;
+}
+
+#ui .hero-id-portrait.pixelated,
+#ui .tab-hero-portrait.pixelated,
+#ui .paper-sheet-portrait.pixelated,
+#ui .oh-portrait.pixelated,
+#ui .shs-portrait.pixelated {
+  image-rendering: pixelated;
 }
 
 #ui .oh-portrait {
@@ -5603,7 +5620,8 @@ body {
 }
 
 .shs-portrait {
-  image-rendering: pixelated;
+  image-rendering: auto;
+  object-fit: contain;
   border: 1.5px solid #000000;
   border-radius: 4px;
   background: #fffdf7;
@@ -5960,9 +5978,9 @@ body {
 }
 
 #ui .st-preview-box {
-  width: 184px;
-  height: 184px;
-  flex: 0 0 184px;
+  width: 220px;
+  height: 160px;
+  flex: 0 0 220px;
   border: 2px solid #000000;
   display: flex;
   align-items: center;
@@ -6134,7 +6152,7 @@ body {
   margin: 0;
   cursor: pointer;
   width: 100%;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 352 / 256;
   background-color: #d8d4cc;
   background-image:
     linear-gradient(45deg, #b8b2a6 25%, transparent 25%),

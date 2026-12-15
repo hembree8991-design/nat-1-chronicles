@@ -1,6 +1,6 @@
 import { alignmentLabel } from '../data/alignments.ts';
 import { TRAITS } from '../data/traits.ts';
-import { getSpriteSet } from '../render/spriteFactory.ts';
+import { createHeroPortraitElement } from './heroIdentity.ts';
 import type { CombatEngine } from '../sim/combatEngine.ts';
 import { effectiveAc } from '../sim/rules5e.ts';
 import type { StatusKind, Unit } from '../sim/types.ts';
@@ -78,17 +78,12 @@ export class HudUI {
 
       const portraitWrap = document.createElement('div');
       portraitWrap.className = 'hero-portrait-wrap';
-      const set = getSpriteSet(h.visualKind);
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = 32;
-      pCanvas.height = 32;
-      pCanvas.className = 'pixelated';
-      pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
+      const pImg = createHeroPortraitElement(h.visualKind);
 
       const hk = document.createElement('span');
       hk.className = 'hero-hotkey-badge';
       hk.textContent = `${idx + 1}`;
-      portraitWrap.append(pCanvas, hk);
+      portraitWrap.append(pImg, hk);
 
       const titleCol = document.createElement('div');
       titleCol.className = 'hero-title-col';

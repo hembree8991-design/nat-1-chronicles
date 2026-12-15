@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import type { HeroCharacter } from '../../sim/characterGen.ts';
+import { getHeroVisualEquipState, type HeroCharacter } from '../../sim/characterGen.ts';
+import { HeroSpriteRig } from '../heroSpriteRig.ts';
 import { AtmosphericParticles } from '../particles.ts';
 import { getSpriteSet } from '../spriteFactory.ts';
+import { hasHeroSpriteSheet } from '../spriteSheetLoader.ts';
 
 interface CandidateSpriteSlot {
   group: THREE.Group;
@@ -9,6 +11,7 @@ interface CandidateSpriteSlot {
   ring: THREE.Mesh;
   hero: HeroCharacter;
   flourishTimer: number;
+  rig: HeroSpriteRig | null;
 }
 
 export interface TavernDiorama {
@@ -104,18 +107,10 @@ export function createTavernDiorama(): TavernDiorama {
   group.add(barCounter);
 
   // Bartender sprite behind bar
-  const keeperSet = getSpriteSet('cleric');
-  const keeperMat = new THREE.MeshStandardMaterial({
-    map: keeperSet.frames.left.idle0,
-    alphaTest: 0.5,
-    roughness: 0.95,
-    side: THREE.DoubleSide,
-  });
-  const keeperGeo = new THREE.PlaneGeometry(keeperSet.w * 0.34, keeperSet.h * 0.34);
-  keeperGeo.translate(0, keeperSet.h * 0.17, 0);
-  const keeper = new THREE.Mesh(keeperGeo, keeperMat);
-  keeper.position.set(24, 0, -24.5);
-  group.add(keeper);
+  const keeperRig = new HeroSpriteRig('cleric', 'default', undefined, 0.34 / 0.3);
+  keeperRig.mesh.position.set(24, 0, -24.5);
+  keeperRig.renderClip('idle', 0, { mirror: true, mode: 'loop' });
+  group.add(keeperRig.mesh);
 
   // 4 Wooden Tavern Tables
   const tablePositions: Array<[number, number]> = [
@@ -155,6 +150,10 @@ export function createTavernDiorama(): TavernDiorama {
 
   function clearSlots(): void {
     for (const s of slots) {
+      if (s.rig) {
+        s.group.remove(s.rig.mesh);
+        s.rig.dispose();
+      }
       s.group.traverse((c) => {
         const m = c as THREE.Mesh;
         if (m.geometry) m.geometry.dispose();
@@ -171,32 +170,43 @@ export function createTavernDiorama(): TavernDiorama {
     setCandidates(heroes: HeroCharacter[]) {
       clearSlots();
       heroes.slice(0, 6).forEach((hero, i) => {
-        const set = getSpriteSet(hero.visualKind);
         const g = new THREE.Group();
         const [cx, cz] = candidateCoords[i] ?? [0, 8];
         g.position.set(cx, 0, cz);
-
-        const w = set.w * 0.36;
-        const h = set.h * 0.36;
-        const geo = new THREE.PlaneGeometry(w, h);
-        geo.translate(0, h * 0.5, 0);
         const dir = cx >= 0 ? 'left' : 'right';
-        const tex = set.frames[dir].idle0;
 
-        const mat = new THREE.MeshStandardMaterial({
-          map: tex,
-          alphaTest: 0.5,
-          roughness: 0.9,
-          side: THREE.DoubleSide,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
-          depthPacking: THREE.RGBADepthPacking,
-          map: tex,
-          alphaTest: 0.5,
-        });
-        mesh.castShadow = true;
-        g.add(mesh);
+        let mesh: THREE.Mesh;
+        let rig: HeroSpriteRig | null = null;
+
+        if (hasHeroSpriteSheet(hero.visualKind)) {
+          const vis = getHeroVisualEquipState(hero);
+          rig = new HeroSpriteRig(hero.visualKind, vis.weaponVisual, vis.shieldEquipped, 0.36 / 0.3);
+          rig.renderClip('idle', 0, { mirror: dir === 'left', mode: 'loop' });
+          mesh = rig.mesh;
+          g.add(mesh);
+        } else {
+          const set = getSpriteSet(hero.visualKind);
+          const w = set.w * 0.36;
+          const h = set.h * 0.36;
+          const geo = new THREE.PlaneGeometry(w, h);
+          geo.translate(0, h * 0.5, 0);
+          const tex = set.frames[dir].idle0;
+
+          const mat = new THREE.MeshStandardMaterial({
+            map: tex,
+            alphaTest: 0.5,
+            roughness: 0.9,
+            side: THREE.DoubleSide,
+          });
+          mesh = new THREE.Mesh(geo, mat);
+          mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
+            depthPacking: THREE.RGBADepthPacking,
+            map: tex,
+            alphaTest: 0.5,
+          });
+          mesh.castShadow = true;
+          g.add(mesh);
+        }
 
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(2.6, 3.4, 24),
@@ -213,12 +223,12 @@ export function createTavernDiorama(): TavernDiorama {
         g.add(ring);
 
         candidateContainer.add(g);
-        slots.push({ group: g, mesh, ring, hero, flourishTimer: 0 });
+        slots.push({ group: g, mesh, ring, hero, flourishTimer: 0, rig });
       });
     },
     highlightCandidate(index: number | null) {
       if (index !== null && index !== highlightedIdx && slots[index]) {
-        slots[index].flourishTimer = 0.45;
+        slots[index].flourishTimer = 0.55;
       }
       highlightedIdx = index;
       slots.forEach((s, i) => {
@@ -232,15 +242,34 @@ export function createTavernDiorama(): TavernDiorama {
       fireLight.intensity = 56 + fl;
       fireFlame.scale.set(1, 1 + fl * 0.02, 1);
 
+      keeperRig.renderClip('idle', elapsed, { mirror: true, mode: 'loop' });
+
       slots.forEach((s, i) => {
-        const set = getSpriteSet(s.hero.visualKind);
         const dir = s.group.position.x >= 0 ? 'left' : 'right';
+        if (s.rig) {
+          if (s.flourishTimer > 0) {
+            s.flourishTimer = Math.max(0, s.flourishTimer - dt);
+            s.rig.renderClip('attack', 0.55 - s.flourishTimer, {
+              mirror: dir === 'left',
+              mode: 'once',
+            });
+          } else {
+            s.rig.renderClip('idle', elapsed + i * 0.4, {
+              mirror: dir === 'left',
+              mode: 'loop',
+            });
+          }
+          s.mesh.position.y = 0;
+          return;
+        }
+
+        const set = getSpriteSet(s.hero.visualKind);
         let pose: 'idle0' | 'idle1' | 'attack' =
           Math.floor((elapsed + i * 0.4) / 0.5) % 2 === 0 ? 'idle0' : 'idle1';
         if (s.flourishTimer > 0) {
           s.flourishTimer = Math.max(0, s.flourishTimer - dt);
           pose = 'attack';
-          s.mesh.position.y = Math.sin((s.flourishTimer / 0.45) * Math.PI) * 1.4;
+          s.mesh.position.y = Math.sin((s.flourishTimer / 0.55) * Math.PI) * 1.4;
         } else {
           s.mesh.position.y = 0;
         }
@@ -254,6 +283,8 @@ export function createTavernDiorama(): TavernDiorama {
     },
     dispose() {
       clearSlots();
+      group.remove(keeperRig.mesh);
+      keeperRig.dispose();
       particles.dispose();
       group.traverse((c) => {
         const m = c as THREE.Mesh;

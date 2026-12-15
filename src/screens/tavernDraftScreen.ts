@@ -6,15 +6,17 @@ import type { Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { getSpriteSet } from '../render/spriteFactory.ts';
+import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
 import { previewActionOdds } from '../sim/ai.ts';
 import {
   computeBehaviorBar,
   generateHero,
+  getHeroVisualEquipState,
   heroToCombatUnit,
   type CoreClassId,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
+import { createHeroPortraitElement } from '../ui/heroIdentity.ts';
 import { SeededRng } from '../sim/dice.ts';
 import {
   DEFAULT_DIFFICULTY,
@@ -142,6 +144,16 @@ export class TavernDraftScreen implements Screen {
   private render(): void {
     hideShopHeroSheetPopover();
     if (!this.root) return;
+    preloadHeroSheetsForVisualKinds(
+      this.candidates.map((c) => {
+        const vis = getHeroVisualEquipState(c.hero);
+        return {
+          visualKind: c.hero.visualKind,
+          weaponVisual: vis.weaponVisual,
+          shieldEquipped: vis.shieldEquipped,
+        };
+      }),
+    );
     const draftedHeroes = this.draftedIds
       .map((id) => this.candidates.find((c) => c.hero.id === id)?.hero)
       .filter((h): h is HeroCharacter => Boolean(h));
@@ -268,15 +280,7 @@ export class TavernDraftScreen implements Screen {
       `;
 
       const pHost = card.querySelector('.cand-portrait')!;
-      const set = getSpriteSet(h.visualKind);
-      const pc = document.createElement('canvas');
-      pc.width = 32;
-      pc.height = 32;
-      pc.className = 'pixelated';
-      pc.style.width = '100%';
-      pc.style.height = '100%';
-      pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
-      pHost.appendChild(pc);
+      pHost.appendChild(createHeroPortraitElement(h.visualKind));
 
       bindHeroCardHoverSheet(card, h, []);
 

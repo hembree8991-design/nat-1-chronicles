@@ -8,7 +8,7 @@ import type { Settings } from '../app/saveManager.ts';
 import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
-import { getSpriteSet } from '../render/spriteFactory.ts';
+import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
 import {
   ALL_CLASS_IDS,
   applyInteractiveLevelUp,
@@ -22,6 +22,7 @@ import {
   getDefaultActionWeightsForBias,
   getHeroClassSummary,
   getHeroSubclassLabel,
+  getHeroVisualEquipState,
   getNextLevelXp,
   getPendingLevelUps,
   getSubclassTooltip,
@@ -65,6 +66,7 @@ import {
 import { ACT_BACKDROPS } from '../sim/mapGen.ts';
 import type { AbilityScore, AiBias, CustomActionWeights } from '../sim/types.ts';
 import {
+  createHeroPortraitElement,
   formatHeroClassLabel,
   renderHeroBadgeHtml,
   wireInlineRenamePencils,
@@ -187,6 +189,21 @@ export class CampfireScreen implements Screen {
     hideShopHeroSheetPopover();
     if (!this.root) return;
     const run = this.getRunState();
+    const preloadHeroes = [
+      ...run.activeParty,
+      ...run.bench,
+      ...(run.waystation?.contracts.map((c) => c.hero) ?? []),
+    ];
+    preloadHeroSheetsForVisualKinds(
+      preloadHeroes.map((h) => {
+        const vis = getHeroVisualEquipState(h);
+        return {
+          visualKind: h.visualKind,
+          weaponVisual: vis.weaponVisual,
+          shieldEquipped: vis.shieldEquipped,
+        };
+      }),
+    );
     this.topBar?.syncRun(
       run,
       false,
@@ -562,15 +579,7 @@ export class CampfireScreen implements Screen {
         });
       }
 
-      const set = getSpriteSet(h.visualKind);
-      const pc = document.createElement('canvas');
-      pc.width = 32;
-      pc.height = 32;
-      pc.className = 'pixelated';
-      pc.style.width = '100%';
-      pc.style.height = '100%';
-      pc.getContext('2d')!.drawImage(set.portrait, 0, 0);
-      card.querySelector('[data-p]')?.appendChild(pc);
+      card.querySelector('[data-p]')?.appendChild(createHeroPortraitElement(h.visualKind));
 
       card.querySelector('[data-lvlup]')?.addEventListener('click', () => {
         this.lastLevelSummary = null;
@@ -1112,15 +1121,7 @@ export class CampfireScreen implements Screen {
           <button type="button" class="retro-btn primary" data-hire style="flex:2;" ${run.gold < c.costGold ? 'disabled' : ''}>Hire (${c.costGold}G)</button>
         </div>
       `;
-      const set = getSpriteSet(h.visualKind);
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = 32;
-      pCanvas.height = 32;
-      pCanvas.className = 'pixelated';
-      pCanvas.style.width = '100%';
-      pCanvas.style.height = '100%';
-      pCanvas.getContext('2d')!.drawImage(set.portrait, 0, 0);
-      card.querySelector('.cand-portrait')?.appendChild(pCanvas);
+      card.querySelector('.cand-portrait')?.appendChild(createHeroPortraitElement(h.visualKind));
 
       bindHeroCardHoverSheet(card, h, run.blessings);
 

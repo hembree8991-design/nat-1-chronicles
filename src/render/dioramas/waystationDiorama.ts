@@ -1,13 +1,16 @@
 import * as THREE from 'three';
-import type { HeroCharacter } from '../../sim/characterGen.ts';
+import { getHeroVisualEquipState, type HeroCharacter } from '../../sim/characterGen.ts';
+import { HeroSpriteRig } from '../heroSpriteRig.ts';
 import { AtmosphericParticles } from '../particles.ts';
 import { getSpriteSet } from '../spriteFactory.ts';
+import { hasHeroSpriteSheet } from '../spriteSheetLoader.ts';
 
 interface MercSlot {
   group: THREE.Group;
   mesh: THREE.Mesh;
   ring: THREE.Mesh;
   hero: HeroCharacter;
+  rig: HeroSpriteRig | null;
 }
 
 export interface WaystationDiorama {
@@ -101,6 +104,10 @@ export function createWaystationDiorama(): WaystationDiorama {
 
   function clearSlots(): void {
     for (const s of slots) {
+      if (s.rig) {
+        s.group.remove(s.rig.mesh);
+        s.rig.dispose();
+      }
       s.group.traverse((c) => {
         const m = c as THREE.Mesh;
         if (m.geometry) m.geometry.dispose();
@@ -117,31 +124,43 @@ export function createWaystationDiorama(): WaystationDiorama {
     setMercenaries(heroes: HeroCharacter[]) {
       clearSlots();
       heroes.slice(0, 5).forEach((hero, i) => {
-        const set = getSpriteSet(hero.visualKind);
         const g = new THREE.Group();
         const [mx, mz] = mercCoords[i] ?? [0, 8];
         g.position.set(mx, 0, mz);
+        const dir = mx >= 0 ? 'left' : 'right';
 
-        const w = set.w * 0.35;
-        const h = set.h * 0.35;
-        const geo = new THREE.PlaneGeometry(w, h);
-        geo.translate(0, h * 0.5, 0);
-        const tex = set.frames[mx >= 0 ? 'left' : 'right'].idle0;
+        let mesh: THREE.Mesh;
+        let rig: HeroSpriteRig | null = null;
 
-        const mat = new THREE.MeshStandardMaterial({
-          map: tex,
-          alphaTest: 0.5,
-          roughness: 0.9,
-          side: THREE.DoubleSide,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
-          depthPacking: THREE.RGBADepthPacking,
-          map: tex,
-          alphaTest: 0.5,
-        });
-        mesh.castShadow = true;
-        g.add(mesh);
+        if (hasHeroSpriteSheet(hero.visualKind)) {
+          const vis = getHeroVisualEquipState(hero);
+          rig = new HeroSpriteRig(hero.visualKind, vis.weaponVisual, vis.shieldEquipped, 0.35 / 0.3);
+          rig.renderClip('idle', 0, { mirror: dir === 'left', mode: 'loop' });
+          mesh = rig.mesh;
+          g.add(mesh);
+        } else {
+          const set = getSpriteSet(hero.visualKind);
+          const w = set.w * 0.35;
+          const h = set.h * 0.35;
+          const geo = new THREE.PlaneGeometry(w, h);
+          geo.translate(0, h * 0.5, 0);
+          const tex = set.frames[dir].idle0;
+
+          const mat = new THREE.MeshStandardMaterial({
+            map: tex,
+            alphaTest: 0.5,
+            roughness: 0.9,
+            side: THREE.DoubleSide,
+          });
+          mesh = new THREE.Mesh(geo, mat);
+          mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
+            depthPacking: THREE.RGBADepthPacking,
+            map: tex,
+            alphaTest: 0.5,
+          });
+          mesh.castShadow = true;
+          g.add(mesh);
+        }
 
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(2.5, 3.2, 24),
@@ -158,7 +177,7 @@ export function createWaystationDiorama(): WaystationDiorama {
         g.add(ring);
 
         mercContainer.add(g);
-        slots.push({ group: g, mesh, ring, hero });
+        slots.push({ group: g, mesh, ring, hero, rig });
       });
     },
     highlightMercenary(index: number | null) {
@@ -174,8 +193,15 @@ export function createWaystationDiorama(): WaystationDiorama {
       flame.scale.set(1, 1 + fl * 0.02, 1);
 
       slots.forEach((s, i) => {
-        const set = getSpriteSet(s.hero.visualKind);
         const dir = s.group.position.x >= 0 ? 'left' : 'right';
+        if (s.rig) {
+          s.rig.renderClip('idle', elapsed + i * 0.35, {
+            mirror: dir === 'left',
+            mode: 'loop',
+          });
+          return;
+        }
+        const set = getSpriteSet(s.hero.visualKind);
         const pose = Math.floor((elapsed + i * 0.35) / 0.5) % 2 === 0 ? 'idle0' : 'idle1';
         const tex = set.frames[dir][pose];
         const mat = s.mesh.material as THREE.MeshStandardMaterial;

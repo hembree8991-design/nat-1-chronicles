@@ -11,6 +11,7 @@ import {
   getHeroSubclassLabel,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
+import { hasHeroSpriteSheet } from '../render/spriteSheetLoader.ts';
 import { mod } from '../sim/rules5e.ts';
 import type { AbilityScore } from '../sim/types.ts';
 import { escapeHtml, formatHeroClassLabel, getHeroPortraitUrl } from './heroIdentity.ts';
@@ -172,7 +173,7 @@ export function renderFullHeroSheetHtml(
 
   return `
     <div class="shs-header">
-      <img class="shs-portrait" src="${portraitUrl}" width="40" height="40" alt="" />
+      <img class="shs-portrait ${hasHeroSpriteSheet(hero.visualKind) ? 'hd-portrait' : 'pixelated'}" src="${portraitUrl}" width="40" height="40" alt="" />
       <div class="shs-title-wrap">
         <div class="shs-name-row">
           <strong class="shs-name">${escapeHtml(hero.name)}</strong>

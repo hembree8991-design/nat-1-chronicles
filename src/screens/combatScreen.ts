@@ -6,6 +6,7 @@ import type { ScreenId } from '../app/stateMachine.ts';
 import type { IAudioManager } from '../audio/audioManager.ts';
 import { pickArenaThemeForEncounter } from '../render/dioramas/arenaDiorama.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
+import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
 import { VfxManager } from '../render/vfxManager.ts';
 import { BattleStatsTracker } from '../sim/battleStats.ts';
 import {
@@ -194,6 +195,16 @@ export class CombatScreen implements Screen {
     }
 
     const enterRun = this.getRunState();
+    preloadHeroSheetsForVisualKinds(
+      [...enterRun.activeParty, ...enterRun.bench].map((h) => {
+        const vis = getHeroVisualEquipState(h);
+        return {
+          visualKind: h.visualKind,
+          weaponVisual: vis.weaponVisual,
+          shieldEquipped: vis.shieldEquipped,
+        };
+      }),
+    );
     const enterArenaTheme = pickArenaThemeForEncounter(
       this.currentEncounter,
       enterRun.act,

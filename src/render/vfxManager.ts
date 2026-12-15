@@ -1,7 +1,21 @@
 import * as THREE from 'three';
 import type { CombatEngine } from '../sim/combatEngine.ts';
 import type { SimEvent, Unit, VisualKind } from '../sim/types.ts';
+import {
+  BASE_HERO_WORLD_H,
+  HERO_SHEET_ANCHOR_Y,
+  HERO_SHEET_CELL_H,
+  HERO_SHEET_CELL_W,
+} from './heroSpriteRig.ts';
 import { getSpriteSet } from './spriteFactory.ts';
+import {
+  getLoadedHeroManifest,
+  getLoadedSheetImage,
+  getSheetDefById,
+  hasHeroSpriteSheet,
+  renderSpriteCellToCanvas,
+  resolveHeroSheetId,
+} from './spriteSheetLoader.ts';
 import { UnitView } from './unitView.ts';
 
 interface ProjectileVfx {
@@ -53,6 +67,7 @@ export class VfxManager {
   private benchDragSpriteMat: THREE.MeshBasicMaterial | null = null;
   private benchDragRingMat: THREE.MeshBasicMaterial | null = null;
   private benchDragTargetRing: THREE.Mesh | null = null;
+  private benchDragTexture: THREE.CanvasTexture | null = null;
   private benchDragVisualKind: VisualKind | null = null;
   private celebrate = false;
   private elapsed = 0;
@@ -1052,18 +1067,58 @@ export class VfxManager {
       return;
     }
 
-    if (!this.benchDragGroup || this.benchDragVisualKind !== visualKind) {
-      this.clearBenchDragPreview();
-      const set = getSpriteSet(visualKind);
-      const worldW = set.w * 0.32;
-      const worldH = set.h * 0.32;
+    const sheetId = hasHeroSpriteSheet(visualKind) ? resolveHeroSheetId(visualKind) : null;
+    const manifest = sheetId ? getLoadedHeroManifest() : null;
+    const sheetDef = sheetId ? getSheetDefById(sheetId) : null;
+    const sheetImg = sheetId ? getLoadedSheetImage(sheetId) : null;
+    const canUseSheet = Boolean(manifest && sheetDef && sheetImg);
 
+    if (
+      !this.benchDragGroup ||
+      this.benchDragVisualKind !== visualKind ||
+      (canUseSheet && !this.benchDragTexture)
+    ) {
+      this.clearBenchDragPreview();
       const g = new THREE.Group();
-      const geo = new THREE.PlaneGeometry(worldW, worldH);
-      geo.translate(0, worldH * 0.5, 0);
+      let geo: THREE.PlaneGeometry;
+      let tex: THREE.CanvasTexture;
+
+      if (manifest && sheetDef && sheetImg) {
+        const canvas = document.createElement('canvas');
+        canvas.width = HERO_SHEET_CELL_W;
+        canvas.height = HERO_SHEET_CELL_H;
+        const ctx = canvas.getContext('2d')!;
+        renderSpriteCellToCanvas(
+          ctx,
+          sheetImg,
+          manifest.cellWidth,
+          manifest.cellHeight,
+          0,
+          0,
+          { mirror: true },
+        );
+        tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.generateMipmaps = false;
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearFilter;
+        this.benchDragTexture = tex;
+
+        const worldH = BASE_HERO_WORLD_H * (0.32 / 0.3) * sheetDef.displayScale;
+        const worldW = worldH * (HERO_SHEET_CELL_W / HERO_SHEET_CELL_H);
+        geo = new THREE.PlaneGeometry(worldW, worldH);
+        geo.translate(0, worldH * (HERO_SHEET_ANCHOR_Y / HERO_SHEET_CELL_H - 0.5) + 0.08, 0);
+      } else {
+        const set = getSpriteSet(visualKind);
+        const worldW = set.w * 0.32;
+        const worldH = set.h * 0.32;
+        geo = new THREE.PlaneGeometry(worldW, worldH);
+        geo.translate(0, worldH * 0.5, 0);
+        tex = set.frames.left.idle0;
+      }
 
       const spriteMat = new THREE.MeshBasicMaterial({
-        map: set.frames.left.idle0,
+        map: tex,
         color: valid ? 0x4ade80 : 0xff4d4d,
         transparent: true,
         opacity: 0.9,
@@ -1150,6 +1205,10 @@ export class VfxManager {
       this.benchDragSpriteMat = null;
       this.benchDragRingMat = null;
       this.benchDragVisualKind = null;
+    }
+    if (this.benchDragTexture) {
+      this.benchDragTexture.dispose();
+      this.benchDragTexture = null;
     }
     if (this.benchDragTargetRing) {
       this.disposeObject(this.benchDragTargetRing);
