@@ -90,7 +90,7 @@ export class UnitView {
     this.prevPosX = unit.pos.x;
     this.prevPosY = unit.pos.y;
 
-    const bossScale = unit.isBoss ? 1.15 : 1.0;
+    const bossScale = unit.isBoss ? (hasHeroSpriteSheet(unit.visualKind) ? 1.45 : 1.15) : 1.0;
 
     this.group = new THREE.Group();
     this.group.userData.unitId = unit.id;
@@ -179,13 +179,21 @@ export class UnitView {
           ? 0x34d399
           : unit.bossKind === 'archwarlord'
             ? 0xf97316
-            : 0xf59e0b;
+            : unit.bossKind === 'mummy_lord'
+              ? 0x38bdf8
+              : unit.bossKind === 'rat_king'
+                ? 0x84cc16
+                : 0xd6b57c;
       const bossTrim =
         unit.bossKind === 'dreadlord'
           ? 0x7c3aed
           : unit.bossKind === 'archwarlord'
             ? 0xdc2626
-            : 0xb91c1c;
+            : unit.bossKind === 'mummy_lord'
+              ? 0xd97706
+              : unit.bossKind === 'rat_king'
+                ? 0x4d7c0f
+                : 0x78716c;
       const sigil = new THREE.Group();
       sigil.position.y = 0.07;
 

@@ -13,6 +13,9 @@ export type ArenaThemeId =
   | 'act1_classic'
   | 'act1_stone_hard'
   | 'act1_lava_boss'
+  | 'act1_mummy_boss'
+  | 'act1_rat_boss'
+  | 'act1_stone_dragon_boss'
   | 'act2_jungle_easy'
   | 'act2_magic_hard'
   | 'act2_ice_boss'
@@ -24,6 +27,9 @@ export const ALL_ARENA_THEMES: ArenaThemeId[] = [
   'act1_classic',
   'act1_stone_hard',
   'act1_lava_boss',
+  'act1_mummy_boss',
+  'act1_rat_boss',
+  'act1_stone_dragon_boss',
   'act2_jungle_easy',
   'act2_magic_hard',
   'act2_ice_boss',
@@ -62,6 +68,36 @@ export const ILLUSTRATED_ARENA_SPECS: Record<Exclude<ArenaThemeId, 'act1_classic
     emberColor: 0xff5a18,
     dustColor: 0xffb380,
     floorShiftUp: 15.5,
+    planeWidthAtBg: 218,
+  },
+  act1_mummy_boss: {
+    imagePath: './assets/sprites/arenas/act_1_mummy_boss.png',
+    aspect: 960 / 545,
+    bgColor: 0x000000,
+    lightColor: 0xffcf70,
+    emberColor: 0x38bdf8,
+    dustColor: 0xf4e3bd,
+    floorShiftUp: 15.0,
+    planeWidthAtBg: 218,
+  },
+  act1_rat_boss: {
+    imagePath: './assets/sprites/arenas/act_1_rat_boss.png',
+    aspect: 960 / 546,
+    bgColor: 0x000000,
+    lightColor: 0x9fe066,
+    emberColor: 0x84cc16,
+    dustColor: 0xd8edc4,
+    floorShiftUp: 15.0,
+    planeWidthAtBg: 218,
+  },
+  act1_stone_dragon_boss: {
+    imagePath: './assets/sprites/arenas/act_1_stone_dragon_boss.png',
+    aspect: 960 / 545,
+    bgColor: 0x000000,
+    lightColor: 0xf3d19c,
+    emberColor: 0xd6b57c,
+    dustColor: 0xf2e4cc,
+    floorShiftUp: 14.5,
     planeWidthAtBg: 218,
   },
   act2_jungle_easy: {
@@ -140,7 +176,7 @@ const ACT1_CLASSIC_OPENERS = new Set<EncounterId>([
  * Selects the arena diorama theme matching the current Act, encounter tier
  * (Easy/Standard, Hard/Elite, Boss), or Endless Wave rotation.
  * Keeps the existing procedural 3D dungeon for Act 1 easy/opener battles,
- * and loads the 8 custom illustrated arenas across Acts 1–3!
+ * and loads the custom illustrated arenas across Acts 1–3!
  */
 export function pickArenaThemeForEncounter(
   encounterId: EncounterId,
@@ -150,7 +186,9 @@ export function pickArenaThemeForEncounter(
   if (endlessWave > 0) {
     return ALL_ARENA_THEMES[(endlessWave - 1) % ALL_ARENA_THEMES.length];
   }
-  if (encounterId === 'miniboss') return 'act1_lava_boss';
+  if (encounterId === 'act1_boss_mummy' || encounterId === 'miniboss') return 'act1_mummy_boss';
+  if (encounterId === 'act1_boss_rat_king') return 'act1_rat_boss';
+  if (encounterId === 'act1_boss_stone_dragon') return 'act1_stone_dragon_boss';
   if (encounterId === 'act2_boss') return 'act2_ice_boss';
   if (encounterId === 'act3_boss') return 'act3_balls_boss';
 

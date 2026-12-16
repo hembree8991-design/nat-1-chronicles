@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { HERO_TEMPLATES } from '../../data/classes.ts';
+import { preloadEnemySheetsForVisualKinds } from '../enemySpriteLoader.ts';
+import { EnemySpriteRig } from '../enemySpriteRig.ts';
 import { HeroSpriteRig } from '../heroSpriteRig.ts';
 import { AtmosphericParticles } from '../particles.ts';
 import { getSpriteSet } from '../spriteFactory.ts';
@@ -61,8 +63,11 @@ export function createCourtyardDiorama(): CourtyardDiorama {
   const background = makeDuskSky();
   const heroSprites: THREE.Mesh[] = [];
   const heroRigs = new Map<number, HeroSpriteRig>();
+  const enemyRigs: Array<{ rig: EnemySpriteRig; phase: number }> = [];
   const torches: Array<{ light: THREE.PointLight; flame: THREE.Mesh; phase: number }> = [];
   let elapsed = 0;
+
+  void preloadEnemySheetsForVisualKinds(['goblin_archer', 'undead_knight', 'gargoyle_sentinel']);
 
   // Cobblestone floor
   const floor = new THREE.Mesh(
@@ -186,28 +191,24 @@ export function createCourtyardDiorama(): CourtyardDiorama {
   });
 
   // 3 dark-tinted enemy silhouettes far left/back
-  const foeKinds: Array<{ kind: 'goblin_bruiser' | 'hobgoblin_captain' | 'dire_wolf'; x: number; z: number }> = [
-    { kind: 'hobgoblin_captain', x: -34, z: -12 },
-    { kind: 'goblin_bruiser', x: -42, z: -4 },
-    { kind: 'dire_wolf', x: -30, z: 8 },
+  const foeKinds: Array<{
+    kind: 'goblin_archer' | 'undead_knight' | 'gargoyle_sentinel';
+    x: number;
+    z: number;
+    scale: number;
+    phase: number;
+  }> = [
+    { kind: 'undead_knight', x: -34, z: -12, scale: 0.92, phase: 0.1 },
+    { kind: 'goblin_archer', x: -42, z: -4, scale: 0.85, phase: 0.7 },
+    { kind: 'gargoyle_sentinel', x: -30, z: 8, scale: 0.95, phase: 1.3 },
   ];
   foeKinds.forEach((f) => {
-    const set = getSpriteSet(f.kind);
-    const w = set.w * 0.32;
-    const ht = set.h * 0.32;
-    const geo = new THREE.PlaneGeometry(w, ht);
-    geo.translate(0, ht * 0.5, 0);
-    const tex = set.frames.right.idle0;
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex,
-      color: 0x1a1424,
-      alphaTest: 0.5,
-      roughness: 1,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(f.x, 0, f.z);
-    group.add(mesh);
+    const rig = new EnemySpriteRig(f.kind, f.scale);
+    rig.material.color.setHex(0x282038);
+    rig.mesh.position.set(f.x, 0, f.z);
+    rig.renderClip('idle', f.phase, { mirror: false, mode: 'loop' });
+    group.add(rig.mesh);
+    enemyRigs.push({ rig, phase: f.phase });
   });
 
   return {
@@ -221,6 +222,9 @@ export function createCourtyardDiorama(): CourtyardDiorama {
         const fl = Math.sin(elapsed * 8.5 + t.phase) * 4 + Math.cos(elapsed * 14 + t.phase) * 2.5;
         t.light.intensity = 44 + fl;
         t.flame.scale.set(1, 1 + fl * 0.025, 1);
+      }
+      for (const entry of enemyRigs) {
+        entry.rig.renderClip('idle', elapsed + entry.phase, { mirror: false, mode: 'loop' });
       }
       HERO_TEMPLATES.forEach((h, i) => {
         const rig = heroRigs.get(i);
@@ -246,6 +250,11 @@ export function createCourtyardDiorama(): CourtyardDiorama {
         rig.dispose();
       }
       heroRigs.clear();
+      for (const entry of enemyRigs) {
+        group.remove(entry.rig.mesh);
+        entry.rig.dispose();
+      }
+      enemyRigs.length = 0;
       particles.dispose();
       background.dispose();
       group.traverse((c) => {

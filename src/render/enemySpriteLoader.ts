@@ -54,6 +54,11 @@ export const ENEMY_SHEET_VISUAL_KINDS: ReadonlySet<VisualKind> = new Set<VisualK
   'tomb_crab',
   'blight_beetle',
   'candle_moth',
+  'boss_mummy_lord',
+  'mummy_guard',
+  'boss_rat_king',
+  'sewer_rat',
+  'boss_stone_dragon',
 ]);
 
 let manifestPromise: Promise<EnemySheetManifest> | null = null;

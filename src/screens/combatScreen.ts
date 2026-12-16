@@ -1,4 +1,5 @@
 import { getPatronDivineMiracle } from '../data/blessings.ts';
+import { isBossEncounterId } from '../data/encounters.ts';
 import { FORMATIONS, type FormationId } from '../data/formations.ts';
 import type { Router, Screen } from '../app/router.ts';
 import type { SaveManager, Settings } from '../app/saveManager.ts';
@@ -7,24 +8,20 @@ import type { IAudioManager } from '../audio/audioManager.ts';
 import { pickArenaThemeForEncounter } from '../render/dioramas/arenaDiorama.ts';
 import type { SceneManager } from '../render/sceneManager.ts';
 import { preloadEnemySheetsForVisualKinds } from '../render/enemySpriteLoader.ts';
-import { preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
+import { hasHeroSpriteSheet, preloadHeroSheetsForVisualKinds } from '../render/spriteSheetLoader.ts';
 import { preloadSpellVfxForIds } from '../render/spellVfxLoader.ts';
 import { VfxManager } from '../render/vfxManager.ts';
 import { BattleStatsTracker } from '../sim/battleStats.ts';
 import {
-  createDefaultSandboxHeroes,
   getHeroVisualEquipState,
   heroToCombatUnit,
   type HeroCharacter,
 } from '../sim/characterGen.ts';
 import { CombatEngine } from '../sim/combatEngine.ts';
-import { SeededRng } from '../sim/dice.ts';
 import {
   applyPostCombatSync,
-  createRunFromDraft,
   deployFromBench,
   equipSpoilItemToHero,
-  getEndlessWaveMeta,
   getPartyBackgroundFlags,
   optimizePartyForEncounter,
   swapActiveBench,
@@ -91,7 +88,7 @@ export class CombatScreen implements Screen {
     private readonly toast: ToastUI,
     private readonly getSettings: () => Settings,
     private readonly getRunState: () => RunState,
-    private readonly setRunState: (run: RunState) => void,
+    _setRunState: (run: RunState) => void,
   ) {
     const initialRun = this.getRunState();
     this.engine = new CombatEngine(
@@ -192,19 +189,7 @@ export class CombatScreen implements Screen {
   }
 
   public enter(id: ScreenId, params?: Record<string, unknown>): void {
-    if (params?.sandbox === true) {
-      this.currentEncounter = 'skirmish';
-      const rng = new SeededRng(this.currentSeed);
-      this.setRunState(
-        createRunFromDraft(
-          this.currentSeed,
-          createDefaultSandboxHeroes(),
-          rng,
-          'sandbox',
-          this.getSettings().gameplay.difficulty,
-        ),
-      );
-    } else if (typeof params?.encounterId === 'string') {
+    if (typeof params?.encounterId === 'string') {
       this.currentEncounter = params.encounterId as EncounterId;
     } else if (params?.newRun === true) {
       this.currentEncounter = 'wave1';
@@ -328,43 +313,8 @@ export class CombatScreen implements Screen {
       onRetrySeed: () => this.retry(),
       onReturnMap: () => this.router.goTo('ACT_MAP'),
       onClaimBossBlessing: () => this.router.goTo('BLESSING_SELECT', { phase: 'post_act' }),
-      onNextEndlessWave: () => {
-        const run = this.getRunState();
-        if (run.endless) {
-          run.endless.wave += 1;
-          const meta = getEndlessWaveMeta(run.endless.wave, run.seed);
-          run.endless.hazardName = meta.hazardName;
-          run.endless.hazardDesc = meta.hazardDesc;
-          this.currentEncounter = meta.encounterId;
-          this.toast.show(
-            meta.isBoss
-              ? `ENDLESS WAVE ${run.endless.wave} BOSS! Hazard: ${meta.hazardName}`
-              : meta.isElite
-                ? `ENDLESS WAVE ${run.endless.wave} ELITE!`
-                : `ENDLESS WAVE ${run.endless.wave}!`,
-          );
-          if (run.autoSwapBench && run.bench.some((b) => b.alive)) {
-            const opt = optimizePartyForEncounter(run, this.currentEncounter);
-            if (opt.swapped) {
-              const desc = opt.swaps
-                .map((s) => (s.outHeroName ? `${s.inHeroName} ↔ ${s.outHeroName} (${s.reason})` : `${s.inHeroName} deployed`))
-                .join(' · ');
-              this.toast.show(`⚡ Auto-Matchup Bench: ${desc}`);
-            }
-          }
-          this.reset();
-        }
-      },
-      onEndlessPitStop: () => {
-        const run = this.getRunState();
-        if (run.endless) {
-          run.endless.wave += 1;
-          run.endless.pitStopReady = true;
-        }
-        this.router.goTo('CAMPFIRE', { endlessPit: true });
-      },
-      onRunSummary: () => this.router.goTo('RUN_SUMMARY', { victory: false }),
-      onWaystation: () => this.router.goTo('RECRUITMENT'),
+      onRunSummary: () =>
+        this.router.goTo('RUN_SUMMARY', { victory: this.engine.phase === 'victory' }),
       onMainMenu: () => this.router.goTo('MAIN_MENU'),
       onEquipSpoil: (itemId, heroId, prevEquippedHeroId, attuneIdx, targetSlot) => {
         const run = this.getRunState();
@@ -411,18 +361,7 @@ export class CombatScreen implements Screen {
     if (id === 'POST_COMBAT') {
       const res = this.engine.phase === 'victory' ? 'victory' : 'defeat';
       const run = this.getRunState();
-      const isBossEnc =
-        this.engine.encounterId === 'miniboss' ||
-        this.engine.encounterId === 'act2_boss' ||
-        this.engine.encounterId === 'act3_boss';
-      const endlessWave = run.endless?.wave ?? 1;
-      const endlessPitStop = run.mode === 'endless' && res === 'victory' && endlessWave % 3 === 0;
-
-      if (run.mode === 'endless' && res === 'victory') {
-        const meta = this.saveManager.loadMeta();
-        meta.highestEndlessWave = Math.max(meta.highestEndlessWave ?? 0, endlessWave);
-        this.saveManager.saveMeta(meta);
-      }
+      const isBossEnc = isBossEncounterId(this.engine.encounterId);
 
       this.vfx?.setCelebrate(res === 'victory');
       this.audio.playMusic(res === 'victory' ? 'music:victory' : 'music:defeat');
@@ -436,8 +375,6 @@ export class CombatScreen implements Screen {
           mode: run.mode,
           bossCleared: isBossEnc,
           act: run.act,
-          endlessWave,
-          endlessPitStop,
           run,
         },
       );
@@ -923,7 +860,18 @@ export class CombatScreen implements Screen {
       }),
     );
     preloadEnemySheetsForVisualKinds(
-      this.engine.units.filter((u) => u.team === 'enemy').map((u) => u.visualKind),
+      this.engine.units
+        .filter((u) => u.team === 'enemy' && !hasHeroSpriteSheet(u.visualKind))
+        .map((u) => u.visualKind),
+    );
+    preloadHeroSheetsForVisualKinds(
+      this.engine.units
+        .filter((u) => u.team === 'enemy' && hasHeroSpriteSheet(u.visualKind))
+        .map((u) => ({
+          visualKind: u.visualKind,
+          weaponVisual: u.weaponVisual,
+          shieldEquipped: u.shieldEquipped,
+        })),
     );
     this.engine.inspiration = { ...run.inspiration };
     this.stats = new BattleStatsTracker();
@@ -957,17 +905,17 @@ export class CombatScreen implements Screen {
   }
 
   private getEncounterMusic(): 'music:boss' | 'music:elite' | 'music:combat' {
-    if (
-      this.currentEncounter === 'miniboss' ||
-      this.currentEncounter === 'act2_boss' ||
-      this.currentEncounter === 'act3_boss'
-    ) {
+    if (isBossEncounterId(this.currentEncounter)) {
       return 'music:boss';
     }
     if (
       this.currentEncounter === 'elite_pack' ||
+      this.currentEncounter === 'act1_elite_ogre' ||
+      this.currentEncounter === 'act1_elite_gnoll_pack' ||
       this.currentEncounter === 'act2_elite' ||
-      this.currentEncounter === 'act3_elite'
+      this.currentEncounter === 'act2_elite_golem' ||
+      this.currentEncounter === 'act3_elite' ||
+      this.currentEncounter === 'act3_elite_titans'
     ) {
       return 'music:elite';
     }
@@ -1226,12 +1174,11 @@ export class CombatScreen implements Screen {
     const meta = this.saveManager.loadMeta();
     for (const u of this.engine.units) {
       if (u.team !== 'enemy') continue;
-      // enemy id format: enemy_${idx}_${templateId}
-      const parts = u.id.split('_');
-      const tplId = parts.slice(2).join('_');
+      const tplId = u.templateId ?? u.id.split('_').slice(2).join('_');
       if (!tplId) continue;
       const cur = meta.bestiary[tplId] ?? { seen: false, kills: 0, name: u.name };
       cur.seen = true;
+      cur.name = cur.name || u.name;
       if (u.state === 'dead') cur.kills += 1;
       meta.bestiary[tplId] = cur;
     }

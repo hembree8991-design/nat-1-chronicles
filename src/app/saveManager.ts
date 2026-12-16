@@ -40,7 +40,6 @@ export type SavedRunScreen =
   | 'CAMPFIRE'
   | 'EVENT'
   | 'BLESSING_SELECT'
-  | 'TAVERN_DRAFT'
   | 'RECRUITMENT'
   | 'STAGING';
 

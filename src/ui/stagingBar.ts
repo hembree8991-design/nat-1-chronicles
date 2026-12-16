@@ -160,12 +160,12 @@ export class StagingBarUI {
     this.topEl.style.display = visible ? 'flex' : 'none';
     this.ctaBtn.style.display = visible ? 'block' : 'none';
     this.selectEl.value = encounterId;
-    this.selectEl.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
-    this.resetBtn.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
-    this.shopBtn.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
-    this.runTitleEl.style.display = mode === 'run' ? 'inline-flex' : 'none';
+    this.selectEl.style.display = 'none';
+    this.resetBtn.style.display = 'none';
+    this.shopBtn.style.display = 'none';
+    this.runTitleEl.style.display = 'inline-flex';
     this.runTitleEl.textContent = ENCOUNTERS[encounterId].name;
-    this.mapBtn.style.display = mode === 'run' ? 'inline-block' : 'none';
+    this.mapBtn.style.display = mode === 'sandbox' ? 'none' : 'inline-block';
     this.mapBtn.textContent = `Act ${act} Map`;
     this.hintEl.style.display = showHint ? 'inline' : 'none';
     for (const [id, btn] of this.stanceBtns.entries()) {

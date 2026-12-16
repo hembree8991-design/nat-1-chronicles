@@ -80,7 +80,7 @@ export function generateTutorialMap(seed: number): ActMapState {
       rank: 4,
       lane: 1,
       type: 'elite',
-      label: 'Goblin Raider Pack',
+      label: 'Crypt Wardens',
       subtitle: 'Tutorial 4/5 · Elite Battle — High-Threat Enemies & Rare Loot Pity',
       nextIds: ['tut_r5_boss'],
       encounterId: 'elite_pack',
@@ -91,10 +91,10 @@ export function generateTutorialMap(seed: number): ActMapState {
       rank: 5,
       lane: 1,
       type: 'boss',
-      label: 'Bugbear War-Chief',
-      subtitle: 'Tutorial 5/5 · Act Boss — Telegraphed Attacks, Enrage & Patron Ascension',
+      label: 'Khepri-Ra, Tomb Pharaoh',
+      subtitle: 'Tutorial 5/5 · Act Boss — Telegraphed Attacks, Enrage & Patron Boons',
       nextIds: [],
-      encounterId: 'miniboss',
+      encounterId: 'act1_boss_mummy',
     },
   ];
   return {
@@ -120,10 +120,16 @@ export const ACT_BACKDROPS: Record<1 | 2 | 3, string> = {
   3: './assets/art/acts/act3_backdrop.png',
 };
 
+const ACT1_BOSS_OPTIONS: ReadonlyArray<{ label: string; subtitle: string; enc: EncounterId }> = [
+  { label: 'Khepri-Ra, Tomb Pharaoh', subtitle: 'Act 1 Boss · Sunken Necropolis', enc: 'act1_boss_mummy' },
+  { label: 'Gnash-Maw, the Rat-King', subtitle: 'Act 1 Boss · Plague Cistern', enc: 'act1_boss_rat_king' },
+  { label: 'Granithax, Stone-Dragon', subtitle: 'Act 1 Boss · Basalt Quarry', enc: 'act1_boss_stone_dragon' },
+];
+
 const ACT_BOSS_META: Record<1 | 2 | 3, { label: string; subtitle: string; enc: EncounterId }> = {
-  1: { label: 'Bugbear War-Chief', subtitle: 'Act 1 Boss · Shattered Citadel', enc: 'miniboss' },
+  1: ACT1_BOSS_OPTIONS[0],
   2: { label: 'Ossuary Dread-Lord', subtitle: 'Act 2 Boss · Sunken & Ashen Marches', enc: 'act2_boss' },
-  3: { label: 'Obsidian Arch-Warlord', subtitle: 'Act 3 Final Boss · Abyssal Spire (Unlocks Endless)', enc: 'act3_boss' },
+  3: { label: 'Obsidian Arch-Warlord', subtitle: 'Act 3 Final Boss · Abyssal Spire', enc: 'act3_boss' },
 };
 
 const ACT_ENCOUNTER_POOLS: Record<
@@ -158,33 +164,33 @@ const ACT_ENCOUNTER_POOLS: Record<
 };
 
 const ENCOUNTER_NODE_LABELS: Partial<Record<EncounterId, string>> = {
-  wave1: 'Borderland Scouts',
-  wave2: 'Roadside Raiders',
-  act1_opener_kobolds: 'Kobold Warren Scouts',
-  act1_opener_bandits: 'Red-Mask Outriders',
-  act1_opener_spiders: 'Webbed Hollow',
-  act1_opener_undead: 'Roadside Barrow',
-  act1_opener_gnolls: 'Hyena Ridge Pack',
-  goblin_patrol: 'Borderland Patrol',
-  skirmish: 'Goblin Warband',
-  act1_orc_raiders: 'Bloodtusk Orcs',
-  act1_bandit_company: 'Red-Mask Brigands',
-  act1_spider_brood: 'Venomfang Brood',
-  act1_barrow_undead: 'Barrow-Crypt Watch',
-  elite_pack: 'Ironfang Elite',
-  act1_elite_ogre: 'Ogre Toll-Crusher',
-  act1_elite_gnoll_pack: 'Fang of Yeenoghu',
-  act2_skirmish: 'Crypt Vanguard',
-  act2_cult_coven: 'Ashen Cult Coven',
-  act2_mire_stalkers: 'Sunken Mire Predators',
-  act2_orc_reavers: 'Ashen War-Reavers',
-  act2_elite: 'Sepulcher Wardens',
-  act2_elite_golem: 'Reliquary Guardians',
-  act3_skirmish: 'Spire Garrison',
-  act3_infernal_vanguard: 'Infernal Vanguard',
-  act3_astral_raiders: 'Astral Skiff Raiders',
-  act3_elite: 'Crownbreaker Guard',
-  act3_elite_titans: 'Obsidian Titans',
+  wave1: 'Outer Sewers Ambush',
+  wave2: 'Mercenary Outriders',
+  act1_opener_kobolds: 'Cutthroat Tunnelers',
+  act1_opener_bandits: 'Roadside Bounty Crew',
+  act1_opener_spiders: 'Marsh-Edge Amphibia',
+  act1_opener_undead: 'Outer Barrow Watchers',
+  act1_opener_gnolls: 'Carapace & Quiver',
+  goblin_patrol: 'Crossfire Ambush',
+  skirmish: 'Sunken Gate Vanguard',
+  act1_orc_raiders: 'Armored Raiders',
+  act1_bandit_company: 'Oathbreaker Company',
+  act1_spider_brood: 'Blight & Toad Mire',
+  act1_barrow_undead: 'Cursed Tomb Garrison',
+  elite_pack: 'Crypt Wardens',
+  act1_elite_ogre: 'Basalt Shell Bastion',
+  act1_elite_gnoll_pack: 'Marsh Stalker Pack',
+  act2_skirmish: 'Stone & Candle Vanguard',
+  act2_cult_coven: 'Ashen Choir Coven',
+  act2_mire_stalkers: 'Sunken Mire Terrors',
+  act2_orc_reavers: 'Ashen Syndicate Warband',
+  act2_elite: 'Grave-Warden Phalanx',
+  act2_elite_golem: 'Fell-Grove Monoliths',
+  act3_skirmish: 'Spire Bastion Watch',
+  act3_infernal_vanguard: 'Infernal Furnace Guard',
+  act3_astral_raiders: 'Spire Cabal Duelists',
+  act3_elite: 'Obsidian Sanctum Vanguard',
+  act3_elite_titans: 'Crimson Crown Guard',
 };
 
 /**
@@ -404,7 +410,10 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
   }
 
   // Rank 13: Act Boss
-  const bMeta = ACT_BOSS_META[act];
+  const bMeta =
+    act === 1
+      ? ACT1_BOSS_OPTIONS[Math.floor(rng.chance() * ACT1_BOSS_OPTIONS.length)]
+      : ACT_BOSS_META[act];
   pushNode({
     id: bossId,
     act,

@@ -1,8 +1,9 @@
 import { getPatronDivineMiracle, type BlessingId, type PatronId } from '../data/blessings.ts';
 import { HERO_TEMPLATES } from '../data/classes.ts';
-import { ENCOUNTERS } from '../data/encounters.ts';
-import { ENEMY_TEMPLATES } from '../data/enemies.ts';
+import { ENCOUNTERS, isBossEncounterId } from '../data/encounters.ts';
+import { ENEMY_TEMPLATES, RIVAL_TEMPLATE_BY_CLASS } from '../data/enemies.ts';
 import { getSubclassDef } from '../data/subclasses.ts';
+import type { AnyClassId } from './characterGen.ts';
 import { chooseAction, computeDesiredPoint, type CandidateAction } from './ai.ts';
 import { SeededRng } from './dice.ts';
 import {
@@ -260,9 +261,7 @@ export class CombatEngine {
 
   private isHardBossOrHell(): boolean {
     const isBossEnc =
-      this.encounterId === 'miniboss' ||
-      this.encounterId === 'act2_boss' ||
-      this.encounterId === 'act3_boss' ||
+      isBossEncounterId(this.encounterId) ||
       this.units.some((u) => u.isBoss);
     return this.difficulty === 'hell' || (this.difficulty === 'hard' && isBossEnc);
   }
@@ -432,25 +431,61 @@ export class CombatEngine {
             ? 2
             : 0;
 
+    const heroClasses = this.units
+      .filter((u) => u.team === 'hero' && !u.isShadowDecoy && u.visualKind in RIVAL_TEMPLATE_BY_CLASS)
+      .map((u) => u.visualKind as AnyClassId);
+    let mirrorCursor =
+      heroClasses.length > 0 ? Math.floor(this.rng.chance() * heroClasses.length) : 0;
+
     const enc = ENCOUNTERS[this.encounterId];
     enc.enemies.forEach((spawn, idx) => {
-      const tpl = ENEMY_TEMPLATES[spawn.templateId];
+      let resolvedId = spawn.templateId;
+      if (spawn.mirrorPlayerClass && heroClasses.length > 0) {
+        const cls = heroClasses[mirrorCursor++ % heroClasses.length];
+        resolvedId = RIVAL_TEMPLATE_BY_CLASS[cls] ?? spawn.templateId;
+      }
+      const tpl = ENEMY_TEMPLATES[resolvedId] ?? ENEMY_TEMPLATES[spawn.templateId];
       const dexMod = mod(tpl.stats.dex);
       const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6) * dc.enemyTimerPeriodMult;
-      const scaledMaxHp = Math.max(1, Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult));
+      const mirrorScale =
+        tpl.isRivalClass && this.actNumber !== tpl.actPool
+          ? this.actNumber < tpl.actPool
+            ? this.actNumber === 1
+              ? tpl.actPool === 3
+                ? 0.58
+                : 0.72
+              : 0.82
+            : this.actNumber === 3
+              ? tpl.actPool === 1
+                ? 1.65
+                : 1.25
+              : 1.32
+          : 1;
+      const mirrorAtkDelta = tpl.isRivalClass ? this.actNumber - tpl.actPool : 0;
+      const scaledMaxHp = Math.max(
+        1,
+        Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult * mirrorScale),
+      );
       const scaledAbilities = tpl.abilities.map((a) => ({
         ...a,
         attackBonus:
-          a.attackBonus !== undefined ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod : undefined,
+          a.attackBonus !== undefined
+            ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta
+            : undefined,
         saveDc:
-          a.saveDc !== undefined ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod) : undefined,
+          a.saveDc !== undefined
+            ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta)
+            : undefined,
       }));
       this.units.push({
         id: `enemy_${idx}_${tpl.templateId}`,
+        templateId: tpl.templateId,
         name: spawn.label ?? tpl.name,
         displayTitle: tpl.displayTitle,
         classOrKind: tpl.classOrKind,
         visualKind: tpl.visualKind,
+        weaponVisual: tpl.weaponVisual,
+        shieldEquipped: tpl.shieldEquipped,
         team: 'enemy',
         archetype: tpl.archetype,
         stats: { ...tpl.stats },
@@ -505,11 +540,11 @@ export class CombatEngine {
         initRoll: null,
         spellAttackBonus:
           tpl.spellAttackBonus !== undefined
-            ? tpl.spellAttackBonus + dc.enemyAttackDcMod
+            ? tpl.spellAttackBonus + dc.enemyAttackDcMod + mirrorAtkDelta
             : undefined,
         spellSaveDc:
           tpl.spellSaveDc !== undefined
-            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod)
+            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod + mirrorAtkDelta)
             : undefined,
         arcaneBacklashAura:
           tpl.arcaneBacklashAura ||
@@ -758,7 +793,7 @@ export class CombatEngine {
         name: 'Clockwork Construct',
         displayTitle: 'CONSTRUCT',
         classOrKind: "Gond's Automaton",
-        visualKind: 'stone_golem',
+        visualKind: 'gargoyle_sentinel',
         team: 'hero',
         archetype: 'frontliner',
         stats: { str: 14, dex: 12, con: 14, int: 8, wis: 10, cha: 6 },
@@ -839,7 +874,7 @@ export class CombatEngine {
         name: 'Silverback Wolf',
         displayTitle: 'COMPANION',
         classOrKind: "Mielikki's Pack",
-        visualKind: 'dire_wolf',
+        visualKind: 'sewer_rat',
         team: 'hero',
         archetype: 'skirmisher',
         stats: { str: 15, dex: 15, con: 14, int: 4, wis: 12, cha: 7 },
@@ -924,10 +959,10 @@ export class CombatEngine {
         const compHp = Math.max(12, Math.round(h.maxHp * 0.35));
         const labelMap: Record<typeof tag, { name: string; vis: Unit['visualKind']; dmgType: DamageType }> = {
           echo: { name: `${h.name}'s Echo`, vis: h.visualKind, dmgType: 'force' },
-          beast: { name: 'Primal Wolf', vis: 'dire_wolf', dmgType: 'piercing' },
-          wildfire: { name: 'Wildfire Spirit', vis: 'fiend_warden', dmgType: 'fire' },
-          drake: { name: 'Drake Companion', vis: 'fiend_warden', dmgType: 'fire' },
-          undead: { name: 'Risen Thrall', vis: 'skeleton_warrior', dmgType: 'necrotic' },
+          beast: { name: 'Feral Companion', vis: 'sewer_rat', dmgType: 'piercing' },
+          wildfire: { name: 'Wildfire Spirit', vis: 'hellfire_lantern', dmgType: 'fire' },
+          drake: { name: 'Drake Companion', vis: 'hellfire_lantern', dmgType: 'fire' },
+          undead: { name: 'Risen Thrall', vis: 'mummy_guard', dmgType: 'necrotic' },
         };
         const meta = labelMap[tag];
         const sy = (summonOffsetIdx % 2 === 0 ? 1 : -1) * (4 + summonOffsetIdx * 3);
@@ -1389,7 +1424,8 @@ export class CombatEngine {
           (hero.skills?.includes('perception') ? hero.prof : 0) +
           (hero.expertise?.includes('perception') ? hero.prof : 0) +
           (this.hasBlessing('solonor_hunters_quarry') ? 3 : 0) +
-          (this.hasBlessing('finder_weakness_anthem') ? 2 : 0);
+          (this.hasBlessing('finder_weakness_anthem') ? 2 : 0) +
+          (this.hasBlessing('starter_keen_watch') ? 2 : 0);
         const passiveTotal = 10 + percBonus;
         const activeTotal = this.rng.d(20) + percBonus;
         const perceptionTotal = passiveTotal >= dc ? passiveTotal : activeTotal;
@@ -3318,11 +3354,21 @@ export class CombatEngine {
         const baneAtk = unit.team === 'hero' && this.hasBlessing('bane_iron_tyranny') ? (unit.baneKillStacks ?? 0) * 2 : 0;
         let spellCritMin = sharAmbush ? 18 : 20;
         if (unit.team === 'enemy' && this.hasBlessing('tharizdun_entropic_rift')) spellCritMin = Math.min(spellCritMin, 19);
+        const whetstoneAtk =
+          unit.team === 'hero' && this.hasBlessing('starter_whetstone_oil') && this.time <= 10 ? 1 : 0;
+        const ironBucklesPen =
+          tgt.team === 'hero' && this.hasBlessing('starter_iron_buckles') && this.time <= 8 ? -1 : 0;
         const atk = rollAttack(
           this.rng,
           unit,
           tgt,
-          (ab.attackBonus ?? unit.spellAttackBonus ?? 5) + agonyBonus + suneAtk + suneDefPenalty + baneAtk,
+          (ab.attackBonus ?? unit.spellAttackBonus ?? 5) +
+            agonyBonus +
+            suneAtk +
+            suneDefPenalty +
+            baneAtk +
+            whetstoneAtk +
+            ironBucklesPen,
           ab.isRanged,
           spellCritMin,
           this.units,
@@ -4106,11 +4152,21 @@ export class CombatEngine {
           unit.team === 'hero' && this.hasBlessing('bane_iron_tyranny')
             ? (unit.baneKillStacks ?? 0) * 2
             : 0;
+        const whetstoneAtk =
+          unit.team === 'hero' && this.hasBlessing('starter_whetstone_oil') && this.time <= 10 ? 1 : 0;
+        const ironBucklesPen =
+          tgt.team === 'hero' && this.hasBlessing('starter_iron_buckles') && this.time <= 8 ? -1 : 0;
         const atk = rollAttack(
           this.rng,
           unit,
           tgt,
-          (ab.attackBonus ?? unit.spellAttackBonus ?? 5) + agonyBonus + suneAtk + suneDefPenalty + baneAtk,
+          (ab.attackBonus ?? unit.spellAttackBonus ?? 5) +
+            agonyBonus +
+            suneAtk +
+            suneDefPenalty +
+            baneAtk +
+            whetstoneAtk +
+            ironBucklesPen,
           ab.isRanged,
           sharAmbush ? 18 : 20,
           this.units,
@@ -4420,6 +4476,10 @@ export class CombatEngine {
       }
     }
 
+    const whetstoneAtkBonus =
+      attacker.team === 'hero' && this.hasBlessing('starter_whetstone_oil') && this.time <= 10 ? 1 : 0;
+    const ironBucklesDefPenalty =
+      target.team === 'hero' && this.hasBlessing('starter_iron_buckles') && this.time <= 8 ? -1 : 0;
     const psychicPenalty = attacker.team === 'enemy' ? -(attacker.psychicFractureStacks ?? 0) : 0;
     const totalAtkBonus =
       (ab.attackBonus ?? 4) +
@@ -4428,6 +4488,8 @@ export class CombatEngine {
       ascWrathAtk +
       ascOverloadAtk +
       agonyBonus +
+      whetstoneAtkBonus +
+      ironBucklesDefPenalty +
       quickDrawPenalty +
       psychicPenalty;
 
@@ -4718,30 +4780,15 @@ export class CombatEngine {
         });
       }
 
-      // Martial Advantage (Hobgoblin Captain)
+      // Martial Advantage (Commander Undead Captains)
       if (
-        attacker.visualKind === 'hobgoblin_captain' &&
+        (attacker.templateId === 'wight_captain' || attacker.templateId === 'death_knight_vanguard') &&
         !attacker.martialAdvantageUsedThisTurn &&
         hasAllyWithinEdgeOf(attacker, target, this.units, 5)
       ) {
         attacker.martialAdvantageUsedThisTurn = true;
         dmg += this.rng.roll('2d6', isCrit).total;
         extraNote = 'Martial Advantage';
-      }
-
-      // Surprise Attack (Bugbear War-Chief)
-      if ((attacker.visualKind === 'bugbear_warchief' || attacker.bossKind === 'warchief') && !attacker.surpriseUsed) {
-        attacker.surpriseUsed = true;
-        dmg += this.rng.roll('2d6', isCrit).total;
-        extraNote = 'Surprise Attack!';
-        this.events.push({
-          t: this.time,
-          type: 'CALLOUT',
-          unitId: attacker.id,
-          team: attacker.team,
-          text: 'SURPRISE ATTACK!',
-          style: 'danger',
-        });
       }
 
       // Uncanny Dodge Reaction (Rogue)
@@ -6135,7 +6182,7 @@ export class CombatEngine {
       }
 
       let phaseLabel = target.bossPhase2Name ?? 'Phase 2: Enraged';
-      let bannerText = 'WAR-CHIEF ENTERS BLOOD-FRENZY!';
+      let bannerText = 'BOSS ENRAGES!';
       if (target.bossKind === 'dreadlord') {
         bannerText = 'PHYLACTERY UNBOUND!';
         this.grantTempHp(target, 45, true);
@@ -6151,7 +6198,7 @@ export class CombatEngine {
         ).length;
         if (minionsAlive < 3) {
           this.spawnBossMinion(
-            'skeleton_guard',
+            'mummy_guard',
             {
               x: clamp(target.pos.x + 6, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
               y: clamp(target.pos.y + 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
@@ -6177,35 +6224,85 @@ export class CombatEngine {
         ).length;
         if (minionsAlive < 3) {
           this.spawnBossMinion(
-            'hellhound_alpha',
+            'flameskull',
             {
               x: clamp(target.pos.x - 6, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
               y: clamp(target.pos.y - 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
             },
-            'Cataclysm Hound',
+            'Cataclysm Flameskull',
           );
         }
-      } else {
-        // Act 1 Bugbear War-Chief: +30 Temp HP, surges all alive enemies (+25%), & summons flanking wolves up to 2!
+      } else if (target.bossKind === 'mummy_lord') {
+        bannerText = 'UNBOUND CANOPIC WRATH!';
         this.grantTempHp(target, 30, true);
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h)) {
+            const save = rollSave(this.rng, h, 'wis', 14);
+            if (!save.success) this.addStatus(h, 'frightened', target.id, 4);
+          }
+        }
+        const minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        for (let m = minionsAlive; m < 2; m++) {
+          this.spawnBossMinion(
+            'mummy_guard',
+            {
+              x: clamp(target.pos.x + 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + (m === 0 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Canopic Spear-Guard',
+          );
+        }
+      } else if (target.bossKind === 'rat_king') {
+        bannerText = 'RABID SWARM FRENZY!';
+        this.grantTempHp(target, 28, true);
         for (const e of this.units) {
           if (e.team === 'enemy' && e.id !== target.id && isConscious(e)) {
             e.timer = Math.min(0.98, e.timer + 0.25);
           }
         }
-        const wolvesAlive = this.units.filter(
-          (u) => u.team === 'enemy' && u.visualKind === 'dire_wolf' && isConscious(u),
+        const ratsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && u.visualKind === 'sewer_rat' && isConscious(u),
         ).length;
-        for (let w = wolvesAlive; w < 2; w++) {
+        for (let r = ratsAlive; r < 2; r++) {
           this.spawnBossMinion(
-            'dire_wolf',
+            'sewer_rat',
             {
-              x: clamp(target.pos.x - 4, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
-              y: clamp(target.pos.y + (w === 0 ? 10 : -10), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+              x: clamp(target.pos.x + 4, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + (r === 0 ? 10 : -10), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
             },
-            'Blood-Frenzy Wolf',
+            'Plague Rat',
           );
         }
+      } else if (target.bossKind === 'stone_dragon') {
+        bannerText = 'SHATTERCORE ERUPTION!';
+        this.grantTempHp(target, 40, true);
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h) && dist(target.pos, h.pos) <= 16) {
+            const raw = this.rng.roll('2d6+2').total;
+            const save = rollSave(this.rng, h, 'str', 14);
+            this.applyDamage(target, h, save.success ? Math.floor(raw / 2) : raw, 'bludgeoning', false, 'Shattercore Tremor');
+            if (!save.success && isConscious(h) && !h.immuneProneRestrained) {
+              this.addStatus(h, 'prone', target.id, 4);
+            }
+          }
+        }
+        const minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        if (minionsAlive < 2) {
+          this.spawnBossMinion(
+            'blight_beetle',
+            {
+              x: clamp(target.pos.x + 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Quarry Shard-Beetle',
+          );
+        }
+      } else {
+        this.grantTempHp(target, 30, true);
       }
 
       this.events.push({
@@ -6477,10 +6574,7 @@ export class CombatEngine {
     }
 
     // Hard/Hell Reinforcement Waves on Elite & Boss encounters once enemies drop to <=50% count or HP
-    const isBossEnc =
-      this.encounterId === 'miniboss' ||
-      this.encounterId === 'act2_boss' ||
-      this.encounterId === 'act3_boss';
+    const isBossEnc = isBossEncounterId(this.encounterId);
     const isEliteEnc =
       this.encounterId === 'elite_pack' ||
       this.encounterId === 'act1_elite_ogre' ||
@@ -6528,30 +6622,30 @@ export class CombatEngine {
         ? isBossEnc
           ? [
               { tplId: 'abyssal_warlock', y: -14 },
-              { tplId: 'hellhound_alpha', y: 14 },
+              { tplId: 'flameskull', y: 14 },
             ]
           : [
-              { tplId: 'cambion_lancer', y: -14 },
-              { tplId: 'hellhound_alpha', y: 14 },
+              { tplId: 'death_knight_vanguard', y: -14 },
+              { tplId: 'hellfire_lantern', y: 14 },
             ]
         : this.actNumber === 2
           ? isBossEnc
             ? [
-                { tplId: 'cult_fanatic', y: -14 },
-                { tplId: 'skeleton_guard', y: 14 },
+                { tplId: 'cultist_mage', y: -14 },
+                { tplId: 'wight_captain', y: 14 },
               ]
             : [
-                { tplId: 'skeleton_marksman', y: -14 },
-                { tplId: 'skeleton_guard', y: 14 },
+                { tplId: 'candle_moth', y: -14 },
+                { tplId: 'gargoyle_sentinel', y: 14 },
               ]
           : isBossEnc
             ? [
-                { tplId: 'goblin_shaman', y: -14 },
-                { tplId: 'orc_raider', y: 14 },
+                { tplId: 'goblin_archer', y: -14 },
+                { tplId: 'mummy_guard', y: 14 },
               ]
             : [
-                { tplId: 'bandit_crossbowman', y: -14 },
-                { tplId: 'kobold_skirmisher', y: 14 },
+                { tplId: 'sewer_rat', y: -14 },
+                { tplId: 'blight_beetle', y: 14 },
               ];
 
     const spawned: Unit[] = [];
@@ -6569,10 +6663,13 @@ export class CombatEngine {
       }));
       const reinfUnit: Unit = {
         id: uid(`reinf_${tpl.templateId}`),
+        templateId: tpl.templateId,
         name: `${tpl.name} (Reinforcement)`,
         displayTitle: tpl.displayTitle,
         classOrKind: tpl.classOrKind,
         visualKind: tpl.visualKind,
+        weaponVisual: tpl.weaponVisual,
+        shieldEquipped: tpl.shieldEquipped,
         team: 'enemy',
         archetype: tpl.archetype,
         stats: { ...tpl.stats },
@@ -6874,10 +6971,13 @@ export class CombatEngine {
     const idx = this.units.length;
     const minion: Unit = {
       id: `enemy_${idx}_${tpl.templateId}_summon`,
+      templateId: tpl.templateId,
       name: label,
       displayTitle: tpl.displayTitle,
       classOrKind: tpl.classOrKind,
       visualKind: tpl.visualKind,
+      weaponVisual: tpl.weaponVisual,
+      shieldEquipped: tpl.shieldEquipped,
       team: 'enemy',
       archetype: tpl.archetype,
       stats: { ...tpl.stats },
@@ -6917,6 +7017,10 @@ export class CombatEngine {
       isBoss: false,
       initBonus: 0,
       initRoll: 10,
+      spellAttackBonus:
+        tpl.spellAttackBonus !== undefined ? tpl.spellAttackBonus + dc.enemyAttackDcMod : undefined,
+      spellSaveDc:
+        tpl.spellSaveDc !== undefined ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod) : undefined,
       resistances: tpl.resistances ? [...tpl.resistances] : undefined,
       immunities: tpl.immunities ? [...tpl.immunities] : undefined,
       vulnerabilities: tpl.vulnerabilities ? [...tpl.vulnerabilities] : undefined,
@@ -6931,14 +7035,14 @@ export class CombatEngine {
     const heroes = this.units.filter((u) => u.team === 'hero' && isConscious(u));
 
     if (boss.bossKind === 'dreadlord') {
-      // Act 2 Boss (Malakor): Raise a Barrow Skeleton if <2 non-boss enemies alive, else Soul Drain lowest-HP hero!
+      // Act 2 Boss (Malakor): Raise a Tomb Guard if <2 non-boss enemies alive, else Soul Drain lowest-HP hero!
       const minionsAlive = this.units.filter(
         (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
       ).length;
       if (minionsAlive < 2) {
         this.faceTowardTarget(boss);
         this.spawnBossMinion(
-          'skeleton_guard',
+          'mummy_guard',
           { x: boss.pos.x + 6, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
           'Risen Ossuary Guard',
         );
@@ -7036,12 +7140,148 @@ export class CombatEngine {
       return;
     }
 
-    // Act 1 Boss (Krag-Maw, Bugbear War-Chief): War Howl — Wolves surge (+45%), War-Chief advances 10 ft & gains +8 Temp HP!
-    const wolves = this.units.filter(
-      (u) => u.team === boss.team && u.visualKind === 'dire_wolf' && isConscious(u),
+    if (boss.bossKind === 'mummy_lord') {
+      const minionsAlive = this.units.filter(
+        (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+      ).length;
+      if (minionsAlive < 2) {
+        this.faceTowardTarget(boss);
+        this.spawnBossMinion(
+          'mummy_guard',
+          { x: boss.pos.x + 5, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
+          'Canopic Tomb-Guard',
+        );
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Canopic Guard',
+          detail: 'Awakened a Canopic Tomb-Guard from the sands!',
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: boss.id,
+          team: boss.team,
+          text: 'LEGENDARY: CANOPIC GUARD!',
+          style: 'gold',
+          isBanner: true,
+        });
+      } else if (heroes.length > 0) {
+        const prey = [...heroes].sort((a, b) => a.hp - b.hp)[0];
+        this.faceTowardTarget(boss, prey.id);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'mummy_scarab_orb',
+          abilityName: 'Scarab Curse',
+          slotLevel: 0,
+          point: { ...prey.pos },
+        });
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...boss.pos },
+          to: { ...prey.pos },
+          kind: 'sacred_flame',
+          targetId: prey.id,
+        });
+        const dmg = this.rng.roll('2d6+1').total;
+        this.applyDamage(boss, prey, dmg, 'necrotic', false, 'Scarab Curse');
+        const save = rollSave(this.rng, prey, 'wis', 13);
+        if (!save.success && isConscious(prey)) {
+          this.addStatus(prey, 'frightened', boss.id, 4);
+        }
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Scarab Curse',
+          detail: `Cursed ${prey.name} for ${dmg} Necrotic damage!`,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: boss.id,
+          team: boss.team,
+          text: 'LEGENDARY: SCARAB CURSE!',
+          style: 'gold',
+          isBanner: true,
+        });
+      }
+      return;
+    }
+
+    if (boss.bossKind === 'stone_dragon') {
+      this.grantTempHp(boss, 12);
+      if (heroes.length > 0) {
+        const farthest = [...heroes].sort((a, b) => edgeDistance(boss, b) - edgeDistance(boss, a))[0];
+        this.faceTowardTarget(boss, farthest.id);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'stone_dragon_boulder',
+          abilityName: 'Boulder Volley',
+          slotLevel: 0,
+          point: { ...farthest.pos },
+        });
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...boss.pos },
+          to: { ...farthest.pos },
+          kind: 'bolt',
+          targetId: farthest.id,
+        });
+        const dmg = this.rng.roll('2d6+2').total;
+        this.applyDamage(boss, farthest, dmg, 'bludgeoning', false, 'Hurled Quarry Boulder');
+        const save = rollSave(this.rng, farthest, 'str', 14);
+        if (!save.success && isConscious(farthest) && !farthest.immuneProneRestrained) {
+          this.addStatus(farthest, 'prone', boss.id, 4);
+        }
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Boulder Volley',
+          detail: `Hurled quarry boulder at ${farthest.name} (${dmg} bludgeoning) & +12 Temp HP!`,
+        });
+      }
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: boss.id,
+        team: boss.team,
+        text: 'LEGENDARY: BOULDER VOLLEY!',
+        style: 'gold',
+        isBanner: true,
+      });
+      return;
+    }
+
+    // Act 1 Boss (Rat-King & fallback): Call the Plague Horde — Rats surge (+45%), summon Rat if <3 minions, advance & +8 Temp HP!
+    const rats = this.units.filter(
+      (u) => u.team === boss.team && u.visualKind === 'sewer_rat' && isConscious(u),
     );
-    for (const w of wolves) {
-      w.timer = Math.min(0.98, w.timer + 0.45);
+    for (const r of rats) {
+      r.timer = Math.min(0.98, r.timer + 0.45);
+    }
+    const minionsAlive = this.units.filter(
+      (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+    ).length;
+    if (minionsAlive < 3) {
+      this.spawnBossMinion(
+        'sewer_rat',
+        { x: boss.pos.x + 5, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 8 : -8), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
+        'Plague Rat',
+      );
     }
     this.grantTempHp(boss, 8);
 
@@ -7051,7 +7291,7 @@ export class CombatEngine {
       const dx = nearest.pos.x - boss.pos.x;
       const dy = nearest.pos.y - boss.pos.y;
       const d = Math.hypot(dx, dy) || 1;
-      const stepDist = Math.min(10, Math.max(0, d - boss.radius - nearest.radius - 2));
+      const stepDist = Math.min(8, Math.max(0, d - boss.radius - nearest.radius - 2));
       boss.pos.x = clamp(boss.pos.x + (dx / d) * stepDist, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
       boss.pos.y = clamp(boss.pos.y + (dy / d) * stepDist, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
       this.faceTowardTarget(boss, nearest.id);
@@ -7062,15 +7302,15 @@ export class CombatEngine {
       type: 'LEGENDARY_ACTION',
       unitId: boss.id,
       unitName: boss.name,
-      actionName: 'War Howl',
-      detail: 'Wolves surge (+45% timer), War-Chief charges 10 ft & gains +8 Temp HP!',
+      actionName: 'Call the Plague Horde',
+      detail: 'Sewer Rats surge (+45% timer), Rat-King advances & gains +8 Temp HP!',
     });
     this.events.push({
       t: this.time,
       type: 'CALLOUT',
       unitId: boss.id,
       team: boss.team,
-      text: 'LEGENDARY ACTION: WAR HOWL!',
+      text: 'LEGENDARY: PLAGUE HORDE!',
       style: 'gold',
       isBanner: true,
     });

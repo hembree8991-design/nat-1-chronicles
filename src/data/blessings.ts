@@ -153,7 +153,18 @@ export type BlessingId =
   | 'blessing_war'
   | 'blessing_arcane'
   | 'blessing_bulwark'
-  | 'blessing_fortune';
+  | 'blessing_fortune'
+  // Modest Act 1 Starting Provisions
+  | 'starter_travelers_purse'
+  | 'starter_whetstone_oil'
+  | 'starter_sturdy_packs'
+  | 'starter_keen_watch'
+  | 'starter_iron_buckles'
+  | 'starter_field_poultices'
+  | 'starter_scout_boots'
+  | 'starter_scholars_notes'
+  | 'starter_lucky_charm'
+  | 'starter_armorer_rivets';
 
 export interface BlessingDef {
   id: BlessingId;
@@ -165,6 +176,7 @@ export interface BlessingDef {
   accent: string;
   sacrificial: boolean;
   isAscension?: boolean;
+  isStarterBoon?: boolean;
   /** Optional primary D&D damage type anchored by this synergy-engine starting boon */
   damageType?: DamageType;
   /** True for dedicated damage-type synergy engine / combo starter boons */
@@ -2404,6 +2416,146 @@ export const BLESSINGS: Record<BlessingId, BlessingDef> = {
     summary: '+25% combat XP & +1d8 Force + 2G whenever breaking enemy Actions or hitting Stunned/Prone foes.',
     lore: 'Disrupt their hypothesis mid-swing and pocket the empirical dividend.',
   },
+  starter_travelers_purse: {
+    id: 'starter_travelers_purse',
+    patronId: 'tymora',
+    name: "Traveler's Purse",
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '🪙',
+    accent: '#d97706',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Begin the expedition with +25 extra Gold and earn +10% bonus Gold from all battles.',
+    summary: '+25 starting Gold & +10% Gold earned from combat victories.',
+    lore: 'Weighted coin buys sharp steel and warm beds before the deep roads claim their toll.',
+  },
+  starter_whetstone_oil: {
+    id: 'starter_whetstone_oil',
+    patronId: 'tymora',
+    name: 'Whetstone & Pitch',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '⚔️',
+    accent: '#b45309',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Every party member gains +1 to Weapon and Spell attack rolls during the first 10 seconds of combat.',
+    summary: '+1 attack bonus on weapon and spell attacks during the opening 10s of battle.',
+    lore: 'Freshly honed edges and oiled focus crystals strike truest in the opening clash.',
+  },
+  starter_sturdy_packs: {
+    id: 'starter_sturdy_packs',
+    patronId: 'tymora',
+    name: 'Sturdy Rations',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '🍖',
+    accent: '#15803d',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Every hero on your active roster and reserve bench gains +4 Maximum HP permanently.',
+    summary: '+4 Maximum HP across the entire warband.',
+    lore: 'Hearty salt pork and hardtack keep weary sellswords standing one blow longer.',
+  },
+  starter_keen_watch: {
+    id: 'starter_keen_watch',
+    patronId: 'tymora',
+    name: 'Keen Watch',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '👁️',
+    accent: '#0284c7',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Party gains +2 to Initiative rolls and +2 Perception to spot enemy elemental weaknesses.',
+    summary: '+2 Initiative & +2 Perception for Weakness Spotting.',
+    lore: 'An unblinking lookout catches an ambush before the first arrow flies.',
+  },
+  starter_iron_buckles: {
+    id: 'starter_iron_buckles',
+    patronId: 'tymora',
+    name: 'Reinforced Straps',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '🛡️',
+    accent: '#475569',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Party gains an effective +1 AC ward against incoming attacks during the first 8 seconds of combat.',
+    summary: '+1 effective AC during the opening 8s of each battle.',
+    lore: 'Riveted leather pauldrons turn aside wild opening blows.',
+  },
+  starter_field_poultices: {
+    id: 'starter_field_poultices',
+    patronId: 'tymora',
+    name: 'Field Poultices',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '🧪',
+    accent: '#dc2626',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Start with 2 Minor Healing Potions auto-equipped and heal every living hero +3 HP after each victory.',
+    summary: '2 Minor Healing Potions & +3 HP recovered after every fight.',
+    lore: 'Clean linen and comfrey salve stitch shallow wounds between skirmishes.',
+  },
+  starter_scout_boots: {
+    id: 'starter_scout_boots',
+    patronId: 'tymora',
+    name: 'Worn Scout Boots',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '👢',
+    accent: '#0f766e',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Every party member gains +5 ft Movement Speed to flank or kite faster in battle.',
+    summary: '+5 ft Movement Speed across all heroes.',
+    lore: 'Supple mud-tanned soles beat half the borderland to the high ground.',
+  },
+  starter_scholars_notes: {
+    id: 'starter_scholars_notes',
+    patronId: 'tymora',
+    name: 'Field Journal',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '📓',
+    accent: '#7c3aed',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Your warband earns +12% Bonus Experience (XP) from every combat encounter.',
+    summary: '+12% XP earned across all combat victories.',
+    lore: 'Sketching fallen beasts sharpens every veteran’s craft.',
+  },
+  starter_lucky_charm: {
+    id: 'starter_lucky_charm',
+    patronId: 'tymora',
+    name: 'Tarnished Coin',
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '🎲',
+    accent: '#ca8a04',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Start with +1 Maximum & Current DM Inspiration charge to force rerolls when fate turns grim.',
+    summary: '+1 Max & Starting DM Inspiration charge.',
+    lore: 'Heads for steel, tails for luck—best keep the thumb ready.',
+  },
+  starter_armorer_rivets: {
+    id: 'starter_armorer_rivets',
+    patronId: 'tymora',
+    name: "Tinker's Rivets",
+    patron: 'Expedition Quartermaster',
+    domain: 'PROVISION',
+    sigil: '🔩',
+    accent: '#64748b',
+    sacrificial: false,
+    isStarterBoon: true,
+    boonText: 'Every party member enters combat cushioned by +4 Temporary HP.',
+    summary: '+4 Starting Temporary HP in every fight.',
+    lore: 'Brass plates tucked beneath mail soften the first bruised ribs.',
+  },
 };
 
 const ACTIVE_STANDARD_IDS: BlessingId[] = [
@@ -2549,6 +2701,30 @@ export function pickBlessingChoices(
   return shuffleWithRng(chosen, rng);
 }
 
+export const STARTER_BOON_IDS: BlessingId[] = [
+  'starter_travelers_purse',
+  'starter_whetstone_oil',
+  'starter_sturdy_packs',
+  'starter_keen_watch',
+  'starter_iron_buckles',
+  'starter_field_poultices',
+  'starter_scout_boots',
+  'starter_scholars_notes',
+  'starter_lucky_charm',
+  'starter_armorer_rivets',
+];
+
+export const STARTER_BOON_LIST: BlessingDef[] = STARTER_BOON_IDS.map((id) => BLESSINGS[id]);
+
+export function pickStarterBoonChoices(
+  rng: RngLike,
+  owned: BlessingId[],
+  count = 3,
+): BlessingDef[] {
+  const pool = STARTER_BOON_LIST.filter((b) => !owned.includes(b.id));
+  return shuffleWithRng(pool.length > 0 ? pool : STARTER_BOON_LIST, rng).slice(0, count);
+}
+
 /**
  * Post-Boss Patron Continuity: returns 3 Patron Ascension Blessings exclusively from the
  * player's chosen Patron (thematic escalations of their God's domain or Dark-God Sacrificial Pact).
@@ -2692,9 +2868,26 @@ export function getPatronDivineMiracle(
   patronId: PatronId | null | undefined,
   blessings: BlessingId[] = [],
 ): DivineMiracleSpec {
-  const starterId = blessings.find((id) => BLESSINGS[id] && !BLESSINGS[id].isAscension);
+  const patronBoonId = blessings.find(
+    (id) => BLESSINGS[id] && !BLESSINGS[id].isAscension && !BLESSINGS[id].isStarterBoon,
+  );
+  if (!patronId && !patronBoonId) {
+    return {
+      patronId: 'tymora',
+      patronName: 'Unpledged Warband',
+      sigil: '⚑',
+      miracleName: 'Expedition Rally',
+      damageType: 'bludgeoning',
+      enemyStatus: 'prone',
+      enemyStatusSec: 2.5,
+      refundsSlotAndCharge: false,
+      bonusGold: 0,
+      summary:
+        'Rallies the warband: breaks enemy Action windups, knocks enemies back, heals living allies 30% Max HP + 12 Temp HP & surges Action Timers +65%. (Full Patron Divine Miracles unlock in Act 2!)',
+    };
+  }
   const resolvedPatronId: PatronId =
-    patronId ?? (starterId ? BLESSINGS[starterId].patronId : 'tymora');
+    patronId ?? (patronBoonId ? BLESSINGS[patronBoonId].patronId : 'tymora');
   const profile = PATRON_PROFILES[resolvedPatronId] ?? PATRON_PROFILES.tymora;
   const starterDef = BLESSINGS[profile.startingBoonId];
 

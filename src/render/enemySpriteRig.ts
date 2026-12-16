@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { VisualKind } from '../sim/types.ts';
-import { getSpriteSet, type Pose } from './spriteFactory.ts';
 import { renderSpriteCellToCanvas } from './spriteSheetLoader.ts';
 import {
   ensureEnemySheetLoaded,
@@ -142,32 +141,11 @@ export class EnemySpriteRig {
   }
 
   private drawFallback(clipId: string, mirror: boolean): void {
-    let pose: Pose = 'idle0';
-    if (clipId === 'attack') pose = 'attack';
-    else if (clipId === 'cast') pose = 'cast';
-    else if (clipId === 'death') pose = 'downed';
-
-    const fbKey = `efb|${this.visualKind}|${pose}|${mirror ? 1 : 0}`;
+    const fbKey = `efb|${this.visualKind}|${clipId}|${mirror ? 1 : 0}`;
     if (fbKey === this.lastFrameKey) return;
     this.lastFrameKey = fbKey;
 
-    const set = getSpriteSet(this.visualKind);
-    const tex = set.frames[mirror ? 'left' : 'right'][pose];
-    const src = tex.image as HTMLCanvasElement | undefined;
-    if (!src) return;
-
     this.ctx.clearRect(0, 0, ENEMY_SHEET_CELL_W, ENEMY_SHEET_CELL_H);
-    this.ctx.save();
-    this.ctx.imageSmoothingEnabled = false;
-    const drawSize = 210;
-    this.ctx.drawImage(
-      src,
-      Math.round(ENEMY_SHEET_ANCHOR_X - drawSize * 0.5),
-      ENEMY_SHEET_ANCHOR_Y - drawSize,
-      drawSize,
-      drawSize,
-    );
-    this.ctx.restore();
     this.texture.needsUpdate = true;
   }
 

@@ -122,9 +122,6 @@ export function computeAttackAdvantage(
     if (!isRanged) adv = true;
     else dis = true;
   }
-  if (attacker.visualKind === 'dire_wolf' && hasAllyWithinEdgeOf(attacker, target, units, 5)) {
-    adv = true; // Pack Tactics
-  }
   if (
     !isRanged &&
     attacker.enemyTraits?.includes('pack_frenzy') &&

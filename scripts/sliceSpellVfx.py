@@ -13,8 +13,10 @@ Pure Python 3 + Pillow (no numpy dependency).
 
 from __future__ import annotations
 
+from collections import deque
 import json
 from pathlib import Path
+from statistics import median
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -3302,6 +3304,131 @@ SPELL_VFX_SPECS = [
         "tintColor": "#e879f9",
         "note": "Twilight Summer/Unseelie ring summoning an archfey champion.",
     },
+    # === 8 NEW ACT 1 BOSS SPELL VFX STRIPS (Mummy Lord & Stone Dragon) ===
+    {
+        "id": "mummy_scarab_swarm",
+        "name": "Scarab Swarm",
+        "sourceImage": "mummy/Gemini_Generated_Image_88378e09ddc956da (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 0,
+        "placement": "beam_span",
+        "worldScale": 7.6,
+        "defaultFps": 12,
+        "groundAnchor": False,
+        "flatOnGround": False,
+        "tintColor": "#38bdf8",
+        "flipTowardsTarget": True,
+        "note": "Canopic staff unleashing a swirling sand & scarab torrent.",
+    },
+    {
+        "id": "mummy_khopesh_slash",
+        "name": "Cursed Khopesh Slash",
+        "sourceImage": "mummy/Gemini_Generated_Image_88378e09ddc956da (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 1,
+        "placement": "target_center",
+        "worldScale": 6.4,
+        "defaultFps": 14,
+        "groundAnchor": False,
+        "flatOnGround": False,
+        "tintColor": "#7dd3fc",
+        "flipTowardsTarget": True,
+        "note": "Rune-etched khopesh crescent arc slicing across the target.",
+    },
+    {
+        "id": "mummy_scarab_orb",
+        "name": "Canopic Scarab Orb",
+        "sourceImage": "mummy/Gemini_Generated_Image_88378e09ddc956da (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 2,
+        "placement": "projectile_impact",
+        "worldScale": 6.0,
+        "defaultFps": 13,
+        "groundAnchor": False,
+        "flatOnGround": False,
+        "tintColor": "#60a5fa",
+        "note": "Bandage-bound orb of buzzing tomb scarabs hurtling toward prey.",
+    },
+    {
+        "id": "mummy_tomb_burst",
+        "name": "Canopic Tomb Burst",
+        "sourceImage": "mummy/Gemini_Generated_Image_88378e09ddc956da (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 3,
+        "placement": "aoe_grounded",
+        "worldScale": 9.0,
+        "defaultFps": 12,
+        "groundAnchor": True,
+        "flatOnGround": False,
+        "tintColor": "#38bdf8",
+        "note": "Explosive sandstone & scarab shockwave erupting beneath heroes.",
+    },
+    {
+        "id": "stone_dragon_eruption",
+        "name": "Quarry Spike Eruption",
+        "sourceImage": "stonedragon/Gemini_Generated_Image_b9db7709eca7261e (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 0,
+        "placement": "aoe_grounded",
+        "worldScale": 8.6,
+        "defaultFps": 12,
+        "groundAnchor": True,
+        "flatOnGround": False,
+        "tintColor": "#a3b18a",
+        "note": "Jagged limestone spikes bursting upward in swirling quarry dust.",
+    },
+    {
+        "id": "stone_dragon_boulder",
+        "name": "Crag Boulder Spit",
+        "sourceImage": "stonedragon/Gemini_Generated_Image_b9db7709eca7261e (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 1,
+        "flipH": True,
+        "placement": "projectile_impact",
+        "worldScale": 6.2,
+        "defaultFps": 13,
+        "groundAnchor": False,
+        "flatOnGround": False,
+        "tintColor": "#a8a29e",
+        "note": "Spinning quarry boulder wreathed in wind & gravel.",
+    },
+    {
+        "id": "stone_dragon_lance",
+        "name": "Petrifying Stone Lance",
+        "sourceImage": "stonedragon/Gemini_Generated_Image_b9db7709eca7261e (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 2,
+        "placement": "projectile_impact",
+        "worldScale": 6.8,
+        "defaultFps": 14,
+        "groundAnchor": False,
+        "flatOnGround": False,
+        "tintColor": "#cbd5e1",
+        "flipTowardsTarget": True,
+        "note": "Spiral stone spire lance piercing down toward a target.",
+    },
+    {
+        "id": "stone_dragon_shatter",
+        "name": "Monolith Shatter",
+        "sourceImage": "stonedragon/Gemini_Generated_Image_b9db7709eca7261e (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "sourceRow": 3,
+        "placement": "aoe_center",
+        "worldScale": 8.8,
+        "defaultFps": 12,
+        "groundAnchor": False,
+        "flatOnGround": False,
+        "tintColor": "#94a3b8",
+        "note": "Radial explosion of shattered quarry rock and petrifying mist.",
+    },
 ]
 
 # Existing spell ids that should reuse another spell's VFX strip at runtime.
@@ -3463,7 +3590,199 @@ def clean_spell_frame(im: Image.Image) -> Image.Image:
     return rgba
 
 
+_GRAY_VFX_CACHE: dict[str, tuple[list[list[Image.Image]], tuple[int, int, int]]] = {}
+
+
+def _is_vfx_bg_gray(r: int, g: int, b: int, bg: tuple[int, int, int]) -> bool:
+    return (
+        max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2])) <= 15
+        and (max(r, g, b) - min(r, g, b)) <= 10
+    )
+
+
+def _remove_gray_vfx_bg(crop_rgb: Image.Image, bg: tuple[int, int, int]) -> Image.Image:
+    cw, ch = crop_rgb.size
+    pw, ph = cw + 8, ch + 8
+    padded = Image.new("RGB", (pw, ph), bg)
+    padded.paste(crop_rgb, (4, 4))
+    px = padded.load()
+
+    bg_mask = bytearray(pw * ph)
+    q: deque[tuple[int, int]] = deque()
+    for x in range(pw):
+        for y in (0, ph - 1):
+            idx = y * pw + x
+            if not bg_mask[idx] and _is_vfx_bg_gray(*px[x, y], bg):
+                bg_mask[idx] = 1
+                q.append((x, y))
+    for y in range(ph):
+        for x in (0, pw - 1):
+            idx = y * pw + x
+            if not bg_mask[idx] and _is_vfx_bg_gray(*px[x, y], bg):
+                bg_mask[idx] = 1
+                q.append((x, y))
+
+    while q:
+        cx, cy = q.popleft()
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 0 <= nx < pw and 0 <= ny < ph:
+                nidx = ny * pw + nx
+                if not bg_mask[nidx] and _is_vfx_bg_gray(*px[nx, ny], bg):
+                    bg_mask[nidx] = 1
+                    q.append((nx, ny))
+
+    out = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    opx = out.load()
+    for y in range(ph):
+        ro = y * pw
+        for x in range(pw):
+            if bg_mask[ro + x]:
+                continue
+            r, g, b = px[x, y]
+            diff = max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2]))
+            chroma = max(r, g, b) - min(r, g, b)
+            if diff <= 14 and chroma <= 10:
+                continue
+            if diff <= 36 and chroma <= 18:
+                strength = max((diff - 10.0) / 26.0, (chroma - 6.0) / 14.0)
+                alpha_f = max(0.0, min(1.0, strength))
+                if alpha_f <= 0.08:
+                    continue
+                nr = max(0, min(255, round((r - bg[0] * (1.0 - alpha_f)) / alpha_f)))
+                ng = max(0, min(255, round((g - bg[1] * (1.0 - alpha_f)) / alpha_f)))
+                nb = max(0, min(255, round((b - bg[2] * (1.0 - alpha_f)) / alpha_f)))
+                opx[x, y] = (nr, ng, nb, round(alpha_f * 255))
+            else:
+                opx[x, y] = (r, g, b, 255)
+
+    unpadded = out.crop((4, 4, pw - 4, ph - 4))
+    bb = unpadded.getchannel("A").point(lambda v: 255 if v > 12 else 0).getbbox()
+    return unpadded.crop(bb) if bb else unpadded
+
+
+def _extract_gray_vfx_grid(src_path: Path, grid_rows: int, grid_cols: int) -> list[list[Image.Image]]:
+    key = f"{src_path}:{grid_rows}x{grid_cols}"
+    if key in _GRAY_VFX_CACHE:
+        return _GRAY_VFX_CACHE[key][0]
+
+    img = Image.open(src_path).convert("RGB")
+    w, h = img.size
+    px = img.load()
+    corners = [px[x, y] for x in (4, w - 5) for y in (4, h - 5)]
+    bg = (
+        int(median(c[0] for c in corners)),
+        int(median(c[1] for c in corners)),
+        int(median(c[2] for c in corners)),
+    )
+
+    row_cnt = [0] * h
+    for y in range(h):
+        c = 0
+        for x in range(0, w, 2):
+            if not _is_vfx_bg_gray(*px[x, y], bg):
+                c += 1
+        row_cnt[y] = c
+    rcuts = [0]
+    for r in range(1, grid_rows):
+        ideal = int(round(r * h / grid_rows))
+        lo = max(rcuts[-1] + 20, ideal - int(h * 0.05))
+        hi = min(h - 20, ideal + int(h * 0.05))
+        rcuts.append(min(range(lo, hi), key=lambda y: row_cnt[y]))
+    rcuts.append(h)
+
+    grid: list[list[Image.Image]] = []
+    for r in range(grid_rows):
+        y0, y1 = rcuts[r], rcuts[r + 1]
+        col_cnt = [0] * w
+        for x in range(w):
+            c = 0
+            for y in range(y0, y1, 2):
+                if not _is_vfx_bg_gray(*px[x, y], bg):
+                    c += 1
+            col_cnt[x] = c
+        ccuts = [0]
+        for ci in range(1, grid_cols):
+            ideal = int(round(ci * w / grid_cols))
+            lo = max(ccuts[-1] + 20, ideal - int(w * 0.05))
+            hi = min(w - 20, ideal + int(w * 0.05))
+            ccuts.append(min(range(lo, hi), key=lambda x: col_cnt[x]))
+        ccuts.append(w)
+
+        row_cells: list[Image.Image] = []
+        for ci in range(grid_cols):
+            crop = img.crop((ccuts[ci], y0, ccuts[ci + 1], y1))
+            row_cells.append(_remove_gray_vfx_bg(crop, bg))
+        grid.append(row_cells)
+
+    _GRAY_VFX_CACHE[key] = (grid, bg)
+    return grid
+
+
+def build_grid_spell_strip(spec: dict) -> dict:
+    src_path = resolve_raw_path(spec["sourceImage"])
+    assert src_path.exists(), f"Missing spell sheet image: {src_path}"
+    grid = _extract_gray_vfx_grid(src_path, int(spec["gridRows"]), int(spec["gridCols"]))
+    frames = list(grid[int(spec["sourceRow"])])
+    if spec.get("flipH"):
+        frames = [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in frames]
+
+    max_w = max(f.size[0] for f in frames)
+    max_h = max(f.size[1] for f in frames)
+    scale = min(1.0, float(MAX_ART_DIM) / float(max(max_w, max_h, 1)))
+    scaled_frames: list[Image.Image] = []
+    for f in frames:
+        if scale < 0.999:
+            sw = max(1, round(f.size[0] * scale))
+            sh = max(1, round(f.size[1] * scale))
+            scaled_frames.append(f.resize((sw, sh), Image.Resampling.LANCZOS))
+        else:
+            scaled_frames.append(f)
+
+    n = len(scaled_frames)
+    strip = Image.new("RGBA", (CELL_SIZE * n, CELL_SIZE), (0, 0, 0, 0))
+    for i, frame in enumerate(scaled_frames):
+        fw, fh = frame.size
+        dx = i * CELL_SIZE + (CELL_SIZE - fw) // 2
+        dy = max(4, 244 - fh) if spec["groundAnchor"] else (CELL_SIZE - fh) // 2
+        strip.paste(frame, (dx, dy), frame)
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_name = f"{spec['id']}.webp"
+    out_path = OUT_DIR / out_name
+    strip.save(out_path, format="WEBP", quality=int(spec.get("webpQuality", 92)), method=4)
+    size_kb = out_path.stat().st_size / 1024.0
+    print(
+        f"Packed {spec['id']:24s} <- {spec['sourceImage']:42s} | "
+        f"frames={n:2d}/{n:2d} scale={scale:.2f} ({size_kb:5.1f} KB)"
+    )
+
+    entry = {
+        "id": spec["id"],
+        "name": spec["name"],
+        "sourceFolder": f"{spec['sourceImage']}#row_{int(spec['sourceRow']):02d}",
+        "imageUrl": f"./assets/sprites/spells/{out_name}",
+        "frameCount": n,
+        "totalRawFrames": n,
+        "cellWidth": CELL_SIZE,
+        "cellHeight": CELL_SIZE,
+        "defaultFps": spec["defaultFps"],
+        "placement": spec["placement"],
+        "worldScale": spec["worldScale"],
+        "groundAnchor": spec["groundAnchor"],
+        "flatOnGround": spec["flatOnGround"],
+        "tintColor": spec["tintColor"],
+        "note": spec["note"],
+    }
+    if spec.get("flipTowardsTarget"):
+        entry["flipTowardsTarget"] = True
+    if spec.get("phases"):
+        entry["phases"] = spec["phases"]
+    return entry
+
+
 def build_spell_strip(spec: dict) -> dict:
+    if "sourceImage" in spec:
+        return build_grid_spell_strip(spec)
     folder = resolve_raw_path(spec["sourceFolder"])
     assert folder.exists(), f"Missing spell folder: {folder}"
     all_files = sorted(folder.glob("frame_*.png"))

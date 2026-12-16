@@ -48,7 +48,6 @@ export class MainMenuScreen implements Screen {
     private readonly applySettings: (s: Settings) => void,
     private readonly onSelectDifficulty?: (d: DifficultyId) => void,
     private readonly onStartAdventure?: () => void,
-    private readonly onStartEndless?: () => void,
     private readonly onStartTutorial?: () => void,
     private readonly onLoadGame?: () => void,
   ) {}
@@ -62,8 +61,6 @@ export class MainMenuScreen implements Screen {
     root.className = 'main-menu-wrap main-menu-paper-page paper-surface';
     applyPaperSurface(root);
 
-    const meta = this.saveManager.loadMeta();
-    const bestWave = meta.highestEndlessWave ?? 0;
     const saveSummary = this.saveManager.getRunSaveSummary();
 
     const sheetCol = document.createElement('div');
@@ -114,16 +111,16 @@ export class MainMenuScreen implements Screen {
         ? [
             {
               id: 'load_run',
-              label: `Load Game (${saveSummary.mode} · ${saveSummary.gold}G · ${saveSummary.partyCount} Heroes)`,
-              tooltip: `Resume your saved expedition under ${saveSummary.patronName}.`,
+              label: `Continue Expedition (${saveSummary.gold}G · ${saveSummary.partyCount} Heroes)`,
+              tooltip: `Resume your saved Act ${saveSummary.act} expedition.`,
               onSelect: () => this.onLoadGame?.(),
             } satisfies MenuItemDef,
           ]
         : []),
       {
         id: 'new_run',
-        label: 'Start Adventure (Lvl 3 → 12)',
-        tooltip: 'Spawn your procedural Level 3 Starter Party, claim a Starting Godly Boon, and embark across Acts 1–3!',
+        label: 'New Adventure (Lvl 3 → 12)',
+        tooltip: 'Assemble your Level 3 Starter Party, choose a modest Starting Provision, and embark across Acts 1–3!',
         onSelect: () => {
           if (this.onStartAdventure) {
             this.onStartAdventure();
@@ -134,8 +131,8 @@ export class MainMenuScreen implements Screen {
       },
       {
         id: 'tutorial',
-        label: 'Tutorial (Guided Run · 1 of Every Node)',
-        tooltip: 'Play a short 5-node guided expedition (Skirmish, ? Event, Town Hub, Elite & Act Boss) with highlighted mechanics tips on every screen!',
+        label: 'Interactive Tutorial (5-Node Guide)',
+        tooltip: 'Play a short 5-node guided expedition with live tips covering map navigation, ? events, Town waystation, and combat!',
         onSelect: () => {
           if (this.onStartTutorial) {
             this.onStartTutorial();
@@ -145,54 +142,10 @@ export class MainMenuScreen implements Screen {
         },
       },
       {
-        id: 'endless',
-        label: `Endless Wave Simulator (Lvl 12)${bestWave > 0 ? ` · Best W${bestWave}` : ''}`,
-        tooltip: 'Draft a fresh Level 12 party and fight endlessly escalating waves (+12% HP / +8% Dmg per wave)!',
-        onSelect: () => {
-          if (this.onStartEndless) {
-            this.onStartEndless();
-          } else {
-            this.router.goTo('STAGING', { endless: true });
-          }
-        },
-      },
-      {
-        id: 'tavern_draft',
-        label: 'Custom Tavern Draft',
-        onSelect: () => this.router.goTo('TAVERN_DRAFT'),
-      },
-      {
-        id: 'sandbox',
-        label: 'Combat Sandbox',
-        onSelect: () => this.router.goTo('STAGING', { sandbox: true }),
-      },
-      {
-        id: 'sprite_tester',
-        label: 'Sprite & Spell VFX Tester',
-        tooltip: 'Preview all sliced hero class sprite sheets (including Wizard) and all 32 Level 1 spell animations live in 2D and the 3D arena.',
-        onSelect: () => this.router.goTo('SPRITE_TESTER'),
-      },
-      {
-        id: 'class_names',
-        label: 'Class Names (Saveable Hero Names)',
-        tooltip: 'Customize and save a default name for each of the 12 D&D classes so you never have to keep renaming them!',
-        onSelect: () => this.showClassNamesModal(),
-      },
-      {
-        id: 'patch_notes',
-        label: 'Patch Notes',
-        tooltip: 'Review recent gameplay updates, Patron Divine Intervention details, and balance changes.',
-        onSelect: () => this.showPatchNotes(),
-      },
-      {
-        id: 'settings',
-        label: 'Settings',
-        onSelect: () => this.router.openOverlay('SETTINGS_MODAL'),
-      },
-      {
-        id: 'credits',
-        label: 'Credits',
-        onSelect: () => this.showCredits(),
+        id: 'compendium',
+        label: 'Compendium Folder (Bestiary & Items) [B]',
+        tooltip: 'Open the field folio folder to inspect all animated enemies, Act 1–3 Bosses, Rival Classes, and every item & potion.',
+        onSelect: () => this.router.goTo('BESTIARY'),
       },
     ];
     this.selectedIndex = 0;
@@ -234,6 +187,45 @@ export class MainMenuScreen implements Screen {
       this.itemBtns.push(btn);
     });
     sheetCol.appendChild(menuBox);
+
+    const utilityRow = document.createElement('div');
+    utilityRow.className = 'menu-utility-row';
+    const utilDefs: Array<{ label: string; tip: string; onClick: () => void }> = [
+      {
+        label: 'Class Names',
+        tip: 'Customize saved default names for all 12 hero classes.',
+        onClick: () => this.showClassNamesModal(),
+      },
+      {
+        label: 'Patch Notes',
+        tip: 'Review Milestone updates and balance changes.',
+        onClick: () => this.showPatchNotes(),
+      },
+      {
+        label: 'Settings',
+        tip: 'Adjust audio, speed, and display settings.',
+        onClick: () => this.router.openOverlay('SETTINGS_MODAL'),
+      },
+      {
+        label: 'Credits',
+        tip: 'Chronicle credits and rules attribution.',
+        onClick: () => this.showCredits(),
+      },
+    ];
+    for (const u of utilDefs) {
+      const ub = document.createElement('button');
+      ub.type = 'button';
+      ub.className = 'paper-action-link menu-util-btn';
+      ub.textContent = u.label;
+      ub.dataset.tip = u.tip;
+      ub.addEventListener('click', () => {
+        ub.blur();
+        this.audio.play('confirm');
+        u.onClick();
+      });
+      utilityRow.appendChild(ub);
+    }
+    sheetCol.appendChild(utilityRow);
     root.appendChild(sheetCol);
 
     const footer = document.createElement('div');
@@ -331,20 +323,22 @@ export class MainMenuScreen implements Screen {
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
         <h2 class="title-font" style="margin:0;">Chronicle Patch Notes</h2>
-        <span class="pencil-meta-note">v${GAME_VERSION} — Patron Miracles &amp; Tactics Update</span>
+        <span class="pencil-meta-note">v${GAME_VERSION} — Act 1 Bosses, Compendium &amp; Provision Overhaul</span>
       </div>
       <div class="patch-notes-scroll">
         <div class="pn-entry">
-          <h3 class="title-font pn-ver">Latest Chronicle Update</h3>
+          <h3 class="title-font pn-ver">Milestone 12 · Animated Bestiary, Bosses &amp; Compendium</h3>
           <ul class="pn-list">
-            <li><strong>Patron God Divine Intervention ([G]):</strong> You are the Patron God guiding the party! Trigger a free-action Miracle once per Act in auto-combat to shatter enemy windups, unleash patron-themed devastation, and heal/surge your heroes.</li>
-            <li><strong>8 New Starting God Blessings (63 Total):</strong> Added <em>Torm</em> (+1 Max HP per victory), <em>Labelas Enoreth</em> (2 Divine Miracles/Act + slot refund), <em>Finder Wyvernspur</em> (weakness branding &amp; timer surge), <em>Shaundakul</em> (flanking/solo Advantage +5 ft speed), <em>Vergadain</em> (+20G, 20% Bank Interest &amp; 15% shop discount), <em>Solonor</em> (Perception &amp; Quarry Advantage), <em>Berronar</em> (adaptive resistance &amp; Elite HP), and <em>Dugmaren</em> (+25% XP &amp; Stun/Break bonus damage).</li>
-            <li><strong>Perception Weakness Recognition &amp; Spam:</strong> Characters check Perception vs enemy DCs at combat start to spot vulnerabilities and elemental traits, automatically spamming matching damage attacks and spells.</li>
-            <li><strong>1–10 Long Rest Resource Behavior &amp; Pencil Action Weights:</strong> Tune each hero from 1 (cantrips &amp; steel) to 10 (burn slots &amp; skills), keep Aggressive/Balanced/Protective quick-picks separate, or click the <code>✎</code> pencil to customize exact action weights. Removed redundant off-hand frequency bubbles.</li>
-            <li><strong>Live Main-Hand Weapon Switching &amp; Shield Off-Hands:</strong> Equipping a bow, crossbow, polearm, or heavy weapon now updates your sprite art, attack range, and AI standoff positioning (fixed Arcane Archer melee-charging with Longbows!). Shields now equip in the Off-Hand slot cleanly alongside 1H weapons.</li>
-            <li><strong>Conditional Act-Break &amp; Kill-Trigger Payoffs:</strong> Added 18 conditional-payoff weapons, shields &amp; relics triggered by interrupting enemy windups (<code>ACT BROKEN</code>), hitting weaknesses, or scoring elemental kills (such as double-hitting after a Lightning kill).</li>
-            <li><strong>Save Run &amp; Load Game:</strong> Automatic checkpoints plus manual Save buttons in the Top Bar and Pause Menu let you resume expeditions directly from the Title Screen.</li>
-            <li><strong>Shop Hover Full Character Sheets &amp; Identity Polish:</strong> Hover hero cards in Tavern, Outfitter, Draft &amp; Recruitment to inspect full stats and learned spells; drag character tabs/cards to reorder; rename anytime via the <code>✎</code> pencil; pixel portraits and classes now appear everywhere; reachable map nodes pulse visually; Act 1–3 Bosses reinforced for Phase 2!</li>
+            <li><strong>3 Act 1 Bosses &amp; Illustrated Arenas:</strong> Face <em>Khepri-Ra, Tomb Pharaoh</em> (with Mummy Spear-Guards &amp; Scarab VFX), <em>Gnash-Maw, the Rat-King</em> (with Giant Sewer Rats), or <em>Granithax, Crag Stone-Dragon</em> (with Shattercore &amp; Boulder VFX), each in its own dedicated arena.</li>
+            <li><strong>100% Animated Enemies &amp; Opposing Rival Classes:</strong> Retired all old procedural enemy cutouts in favor of animated sprite sheets organized into Act 1–3 pools and mixed with opposing Adventurer Rival classes mirroring your party.</li>
+            <li><strong>Starting Provisions &amp; Act 2/3 Godly Boons:</strong> Start Act 1 with 10 balanced Expedition Provisions instead of overwhelming starting power; unlock all 63 Pantheon Godly Boons, Synergy Engines &amp; Dark Pacts (with 1 reroll) upon entering Act 2 &amp; Act 3.</li>
+            <li><strong>Compendium Folder ([B]) &amp; Cleaner Title Menu:</strong> Browse every foe, boss, rival class, weakness, weapon, shield, armor, trinket, and consumable inside the new two-tab Compendium Folder.</li>
+          </ul>
+          <h3 class="title-font pn-ver">Earlier Highlights</h3>
+          <ul class="pn-list">
+            <li><strong>Patron God Divine Intervention ([G]):</strong> Trigger a free-action Miracle once per Act in combat to shatter enemy windups, unleash patron devastation, and heal/surge your heroes.</li>
+            <li><strong>Perception Weakness Recognition &amp; 1–10 Resource AI:</strong> Heroes check Perception at battle start to expose vulnerabilities and respect exact spell-slot conservation vs burst settings.</li>
+            <li><strong>Conditional Payoff Weapons &amp; Save/Load:</strong> 18 Act-Break &amp; Elemental Kill payoff items plus automatic checkpoints and manual Save/Continue buttons.</li>
           </ul>
         </div>
       </div>

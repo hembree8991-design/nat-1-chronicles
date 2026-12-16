@@ -174,8 +174,7 @@ export class TopBarUI {
       this.locEl.textContent = customLocText ?? `Act ${run.act} · Shattered Borderlands`;
     }
     const diffCfg = DIFFICULTIES[run.difficulty];
-    this.tierBadge.textContent =
-      run.mode === 'sandbox' ? `${diffCfg.shortLabel} · Sandbox` : diffCfg.shortLabel;
+    this.tierBadge.textContent = diffCfg.shortLabel;
     this.tierBadge.className = `badge-pill diff-pill diff-${run.difficulty}`;
     this.tierBadge.dataset.tip = `${diffCfg.label} Mode: ${formatDifficultySummary(run.difficulty)}`;
     this.goldBadge.textContent = `${run.gold} G`;

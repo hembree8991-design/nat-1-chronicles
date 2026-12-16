@@ -2468,6 +2468,740 @@
           "loop": "once"
         }
       ]
+    },
+    {
+      "id": "boss_mummy_lord",
+      "visualKind": "boss_mummy_lord",
+      "name": "Khem-Ra, Cursed Pharaoh",
+      "sourceFolder": "mummy/Gemini_Generated_Image_88378e09ddc956da.jpeg",
+      "imageUrl": "./assets/sprites/enemies/boss_mummy_lord.webp",
+      "portraitUrl": "./assets/sprites/enemies/boss_mummy_lord_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 1.456,
+      "standingHeight": 15.4,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "mummy_guard",
+      "visualKind": "mummy_guard",
+      "name": "Canopic Spear-Guard",
+      "sourceFolder": "mummy/Gemini_Generated_Image_bf8b7fb42fb80bf3.jpeg",
+      "imageUrl": "./assets/sprites/enemies/mummy_guard.webp",
+      "portraitUrl": "./assets/sprites/enemies/mummy_guard_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 1.125,
+      "standingHeight": 10.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "boss_rat_king",
+      "visualKind": "boss_rat_king",
+      "name": "Skritch, The Sewer Rat-King",
+      "sourceFolder": "rat/Gemini_Generated_Image_fb899f6f236043ae.jpeg",
+      "imageUrl": "./assets/sprites/enemies/boss_rat_king.webp",
+      "portraitUrl": "./assets/sprites/enemies/boss_rat_king_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 1.312,
+      "standingHeight": 14.4,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "sewer_rat",
+      "visualKind": "sewer_rat",
+      "name": "Plague Sewer Rat",
+      "sourceFolder": "rat/Gemini_Generated_Image_fb899f6f236043ae (1).jpeg",
+      "imageUrl": "./assets/sprites/enemies/sewer_rat.webp",
+      "portraitUrl": "./assets/sprites/enemies/sewer_rat_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.113,
+      "standingHeight": 6.2,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 13,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 13,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "boss_stone_dragon",
+      "visualKind": "boss_stone_dragon",
+      "name": "Gorgoroth, Quarry Stone Dragon",
+      "sourceFolder": "stonedragon/Gemini_Generated_Image_b9db7709eca7261e.jpeg",
+      "imageUrl": "./assets/sprites/enemies/boss_stone_dragon.webp",
+      "portraitUrl": "./assets/sprites/enemies/boss_stone_dragon_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 2.06,
+      "standingHeight": 14.8,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        }
+      ]
     }
   ]
 }

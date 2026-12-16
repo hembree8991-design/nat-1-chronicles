@@ -6276,3 +6276,281 @@ body {
   padding: 6px 8px;
   background: rgba(255, 255, 255, 0.55);
 }
+
+/* =========================================================================
+   COMPENDIUM FOLDER & MAIN MENU UTILITY ROW (Milestone 12)
+   ========================================================================= */
+
+#ui .menu-utility-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  margin-top: 4px;
+  pointer-events: auto;
+}
+
+#ui .menu-util-btn {
+  font-size: 17px !important;
+  padding: 4px 12px !important;
+  border: 1px solid #000000 !important;
+  border-radius: 999px !important;
+  background: rgba(255, 252, 246, 0.85) !important;
+  cursor: pointer;
+}
+
+#ui .menu-util-btn:hover {
+  background: rgba(0, 0, 0, 0.12) !important;
+}
+
+#ui .compendium-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow-y: auto;
+  padding: 20px 24px 36px;
+  background-color: #f9efe7;
+  pointer-events: auto;
+}
+
+#ui .compendium-shell {
+  max-width: 1260px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+#ui .compendium-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 18px;
+  border: 2px solid #000000;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+#ui .compendium-folder-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-left: 16px;
+  position: relative;
+  z-index: 2;
+}
+
+#ui .compendium-folder-tab {
+  appearance: none;
+  padding: 8px 20px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #000000;
+  background: #e9dcc9;
+  border: 2px solid #000000;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(2px);
+}
+
+#ui .compendium-folder-tab.active {
+  background: #fdf6eb;
+  padding-bottom: 11px;
+  transform: translateY(0);
+}
+
+#ui .compendium-folder-body {
+  border: 2px solid #000000;
+  border-radius: 0 12px 12px 12px;
+  padding: 16px 18px 22px;
+  background: #fdf6eb;
+  min-height: 62vh;
+}
+
+#ui .compendium-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1.5px dashed #000000;
+}
+
+#ui .compendium-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#ui .compendium-pill {
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #000000;
+  background: #f3e8d6;
+  border: 1.5px solid #000000;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#ui .compendium-pill.active {
+  background: #d9c29c;
+  box-shadow: inset 0 0 0 1px #000000;
+}
+
+#ui .compendium-search {
+  min-width: 240px;
+  flex: 0 1 300px;
+  padding: 6px 12px;
+  font-size: 15px;
+  color: #000000;
+  background: #fffdf9;
+  border: 1.5px solid #000000;
+  border-radius: 8px;
+}
+
+#ui .compendium-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
+}
+
+#ui .compendium-card {
+  border: 1.5px solid #000000;
+  border-radius: 10px;
+  background: rgba(255, 252, 246, 0.92);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#ui .compendium-card.is-boss {
+  border-width: 2px;
+  background: rgba(254, 243, 226, 0.96);
+}
+
+#ui .compendium-card.is-rival {
+  background: rgba(242, 245, 252, 0.92);
+}
+
+#ui .comp-card-top {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+#ui .comp-portrait {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1.5px solid #000000;
+  border-radius: 8px;
+  background: #e6dac6;
+  flex-shrink: 0;
+}
+
+#ui .comp-card-title {
+  margin: 3px 0 0;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+#ui .comp-card-sub {
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
+#ui .comp-badges-row,
+#ui .comp-tags-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#ui .comp-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border: 1px solid #000000;
+  border-radius: 999px;
+  background: #efe4d2;
+}
+
+#ui .comp-tag.tier-boss {
+  background: #f5c67a;
+}
+
+#ui .comp-tag.rival {
+  background: #dbe6f8;
+}
+
+#ui .comp-tag.weak {
+  background: #fde0dc;
+}
+
+#ui .comp-tag.res {
+  background: #e2ecf7;
+}
+
+#ui .comp-tag.imm {
+  background: #e7e1f5;
+}
+
+#ui .comp-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  padding: 4px 8px;
+  border: 1px dashed #000000;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+#ui .comp-abilities-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+#ui .comp-item-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.38;
+}
+
+#ui .comp-tactical-note {
+  font-size: 12px;
+  font-style: italic;
+  border-top: 1px dashed #000000;
+  padding-top: 5px;
+  margin-top: auto;
+}
+
+#ui .comp-gold-tag {
+  font-weight: 700;
+  font-size: 14px;
+  padding: 2px 8px;
+  border: 1px solid #000000;
+  border-radius: 8px;
+  background: #f9e6b3;
+  white-space: nowrap;
+}
+
+#ui .compendium-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 36px 16px;
+  font-size: 18px;
+  border: 1.5px dashed #000000;
+  border-radius: 10px;
+}

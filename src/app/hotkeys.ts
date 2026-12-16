@@ -64,7 +64,7 @@ export function installGlobalHotkeys(router: Router, toast: ToastUI): () => void
       ) {
         router.openOverlay('ROSTER_DRAWER');
       } else {
-        toast.show('Open a Run or Combat Sandbox to view Party Roster');
+        toast.show('Start a Run to view Party Roster');
       }
     } else if (k === 'm') {
       if (cur === 'ACT_MAP') {
@@ -77,7 +77,11 @@ export function installGlobalHotkeys(router: Router, toast: ToastUI): () => void
         toast.show('Start an Act 1 Run to view the Act Map');
       }
     } else if (k === 'b') {
-      toast.show('Bestiary — Viewable from Main Menu');
+      if (cur === 'COMBAT') {
+        toast.show('Finish or pause active combat before opening the Compendium');
+      } else {
+        router.goTo('BESTIARY');
+      }
     }
   };
 

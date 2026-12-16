@@ -12,8 +12,10 @@ Pure Python 3 + Pillow (no numpy dependency).
 
 from __future__ import annotations
 
+from collections import deque
 import json
 from pathlib import Path
+from statistics import median
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,6 +163,108 @@ ENEMY_SPECS = [
         "targetWorldH": 8.2,
         "fps": [9, 11, 12, 11, 10],
     },
+    # === 5 NEW ACT 1 BOSS & MINION SHEETS (Neutral-Gray 2048x2048 Grids) ===
+    {
+        "id": "boss_mummy_lord",
+        "visualKind": "boss_mummy_lord",
+        "name": "Khem-Ra, Cursed Pharaoh",
+        "sourceImage": "mummy/Gemini_Generated_Image_88378e09ddc956da.jpeg",
+        "gridRows": 6,
+        "gridCols": 6,
+        "flipRows": [],
+        "punchInterior": True,
+        "anchorYRows": [240, 240, 240, 240, 240, 240],
+        "targetWorldH": 14.8,
+        "clipMapping": [
+            {"id": "idle", "label": "Idle", "srcRow": 0, "cols": [0, 1, 2, 3, 4, 5], "fps": 8, "loop": "loop"},
+            {"id": "walk", "label": "Walk", "srcRow": 1, "cols": [0, 1, 2, 3, 4, 5], "fps": 10, "loop": "loop"},
+            {"id": "attack", "label": "Attack", "srcRow": 3, "cols": [0, 1, 2, 3, 4, 5], "fps": 12, "loop": "once"},
+            {"id": "hurt", "label": "Hurt", "srcRow": 5, "cols": [0, 1, 2], "fps": 10, "loop": "once"},
+            {"id": "death", "label": "Death", "srcRow": 5, "cols": [0, 1, 2, 3, 4, 5], "fps": 9, "loop": "once"},
+            {"id": "cast", "label": "Cast", "srcRow": 2, "cols": [0, 1, 2, 3, 4, 5], "fps": 11, "loop": "once"},
+        ],
+    },
+    {
+        "id": "mummy_guard",
+        "visualKind": "mummy_guard",
+        "name": "Canopic Spear-Guard",
+        "sourceImage": "mummy/Gemini_Generated_Image_bf8b7fb42fb80bf3.jpeg",
+        "gridRows": 6,
+        "gridCols": 6,
+        "flipRows": [],
+        "punchInterior": True,
+        "anchorYRows": [240, 240, 240, 240, 240, 240],
+        "targetWorldH": 9.4,
+        "clipMapping": [
+            {"id": "idle", "label": "Idle", "srcRow": 0, "cols": [0, 1, 2, 3, 4, 5], "fps": 8, "loop": "loop"},
+            {"id": "walk", "label": "Walk", "srcRow": 1, "cols": [0, 1, 2, 3, 4, 5], "fps": 10, "loop": "loop"},
+            {"id": "attack", "label": "Attack", "srcRow": 3, "cols": [0, 1, 2, 3, 4, 5], "fps": 12, "loop": "once"},
+            {"id": "hurt", "label": "Hurt", "srcRow": 5, "cols": [0, 1, 2], "fps": 10, "loop": "once"},
+            {"id": "death", "label": "Death", "srcRow": 5, "cols": [0, 1, 2, 3, 4, 5], "fps": 9, "loop": "once"},
+            {"id": "cast", "label": "Cast", "srcRow": 2, "cols": [0, 1, 2, 3, 4, 5], "fps": 11, "loop": "once"},
+        ],
+    },
+    {
+        "id": "boss_rat_king",
+        "visualKind": "boss_rat_king",
+        "name": "Skritch, The Sewer Rat-King",
+        "sourceImage": "rat/Gemini_Generated_Image_fb899f6f236043ae.jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "flipRows": [0],
+        "punchInterior": False,
+        "anchorYRows": [240, 240, 240, 240, 240, 240],
+        "targetWorldH": 13.8,
+        "clipMapping": [
+            {"id": "idle", "label": "Idle", "srcRow": 0, "cols": [0, 1, 2, 3, 4, 5], "fps": 8, "loop": "loop"},
+            {"id": "walk", "label": "Walk", "srcRow": 2, "cols": [0, 1, 4, 5], "fps": 10, "loop": "loop"},
+            {"id": "attack", "label": "Attack", "srcRow": 2, "cols": [0, 1, 2, 3, 4, 5], "fps": 12, "loop": "once"},
+            {"id": "hurt", "label": "Hurt", "srcRow": 3, "cols": [0, 1, 2, 3], "fps": 10, "loop": "once"},
+            {"id": "death", "label": "Death", "srcRow": 3, "cols": [0, 1, 2, 3, 4, 5], "fps": 9, "loop": "once"},
+            {"id": "cast", "label": "Cast", "srcRow": 1, "cols": [0, 1, 2, 3, 4, 5], "fps": 11, "loop": "once"},
+        ],
+    },
+    {
+        "id": "sewer_rat",
+        "visualKind": "sewer_rat",
+        "name": "Plague Sewer Rat",
+        "sourceImage": "rat/Gemini_Generated_Image_fb899f6f236043ae (1).jpeg",
+        "gridRows": 4,
+        "gridCols": 6,
+        "flipRows": [0],
+        "punchInterior": False,
+        "anchorYRows": [240, 240, 240, 240, 240],
+        "targetWorldH": 5.6,
+        "clipMapping": [
+            {"id": "idle", "label": "Idle", "srcRow": 0, "cols": [0, 1, 2, 3, 4, 5], "fps": 8, "loop": "loop"},
+            {"id": "walk", "label": "Walk", "srcRow": 1, "cols": [0, 1, 2, 3, 4, 5], "fps": 12, "loop": "loop"},
+            {"id": "attack", "label": "Attack", "srcRow": 2, "cols": [0, 1, 2, 3, 4, 5], "fps": 13, "loop": "once"},
+            {"id": "hurt", "label": "Hurt", "srcRow": 3, "cols": [0, 1, 2], "fps": 10, "loop": "once"},
+            {"id": "death", "label": "Death", "srcRow": 3, "cols": [0, 1, 2, 3, 4, 5], "fps": 9, "loop": "once"},
+            {"id": "cast", "label": "Cast", "srcRow": 2, "cols": [0, 1, 2, 3, 4, 5], "fps": 13, "loop": "once", "shareRow": 2},
+        ],
+    },
+    {
+        "id": "boss_stone_dragon",
+        "visualKind": "boss_stone_dragon",
+        "name": "Gorgoroth, Quarry Stone Dragon",
+        "sourceImage": "stonedragon/Gemini_Generated_Image_b9db7709eca7261e.jpeg",
+        "gridRows": 6,
+        "gridCols": 6,
+        "flipRows": [0, 1, 2, 3, 4, 5],
+        "punchInterior": False,
+        "stripGroundShadow": True,
+        "anchorYRows": [240, 240, 240, 240, 240, 240],
+        "targetWorldH": 14.2,
+        "clipMapping": [
+            {"id": "idle", "label": "Idle", "srcRow": 0, "cols": [0, 1, 2, 3, 4, 5], "fps": 8, "loop": "loop"},
+            {"id": "walk", "label": "Walk", "srcRow": 1, "cols": [0, 1, 2, 3, 4, 5], "fps": 10, "loop": "loop"},
+            {"id": "attack", "label": "Attack", "srcRow": 3, "cols": [0, 1, 2, 3, 4, 5], "fps": 12, "loop": "once"},
+            {"id": "hurt", "label": "Hurt", "srcRow": 4, "cols": [0, 1, 2, 3, 4, 5], "fps": 11, "loop": "once"},
+            {"id": "death", "label": "Death", "srcRow": 5, "cols": [0, 1, 2, 3, 4, 5], "fps": 9, "loop": "once"},
+            {"id": "cast", "label": "Cast", "srcRow": 2, "cols": [0, 1, 2, 3, 4, 5], "fps": 11, "loop": "once"},
+        ],
+    },
 ]
 
 
@@ -269,9 +373,13 @@ def build_portrait(frame0: Image.Image, out_path: Path) -> None:
     bbox = frame0.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox()
     cropped = frame0.crop(bbox) if bbox else frame0
     cw, ch = cropped.size
-    # Focus square on upper-center 75% for tall enemies, full height for wide beasts
-    side = min(cw, ch) if cw > ch * 1.2 else max(1, min(cw, int(round(ch * 0.78))))
-    x0 = max(0, (cw - side) // 2)
+    # Focus square on upper-center 78% for tall upright foes, or head (right side) for wide beasts
+    if cw > ch * 1.2:
+        side = min(cw, ch)
+        x0 = max(0, cw - side)
+    else:
+        side = max(1, min(cw, int(round(ch * 0.78))))
+        x0 = max(0, (cw - side) // 2)
     y0 = 0
     square = cropped.crop((x0, y0, x0 + side, min(ch, y0 + side)))
     if square.size[0] != square.size[1]:
@@ -283,7 +391,290 @@ def build_portrait(frame0: Image.Image, out_path: Path) -> None:
     portrait.save(out_path, format="PNG")
 
 
+def is_bg_gray(r: int, g: int, b: int, bg: tuple[int, int, int], strip_shadow: bool = False) -> bool:
+    chroma = max(r, g, b) - min(r, g, b)
+    if max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2])) <= 22 and chroma <= 14:
+        return True
+    if strip_shadow and 80 <= min(r, g, b) and max(r, g, b) <= bg[0] + 14 and chroma <= 8:
+        return True
+    return False
+
+
+def remove_gray_background(
+    crop_rgb: Image.Image,
+    bg: tuple[int, int, int],
+    punch_interior: bool = False,
+    strip_shadow: bool = False,
+) -> Image.Image:
+    cw, ch = crop_rgb.size
+    pw, ph = cw + 8, ch + 8
+    padded = Image.new("RGB", (pw, ph), bg)
+    padded.paste(crop_rgb, (4, 4))
+    px = padded.load()
+
+    bg_mask = bytearray(pw * ph)
+    q: deque[tuple[int, int]] = deque()
+    for x in range(pw):
+        for y in (0, ph - 1):
+            idx = y * pw + x
+            if not bg_mask[idx] and is_bg_gray(*px[x, y], bg, strip_shadow):
+                bg_mask[idx] = 1
+                q.append((x, y))
+    for y in range(ph):
+        for x in (0, pw - 1):
+            idx = y * pw + x
+            if not bg_mask[idx] and is_bg_gray(*px[x, y], bg, strip_shadow):
+                bg_mask[idx] = 1
+                q.append((x, y))
+
+    while q:
+        cx, cy = q.popleft()
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 0 <= nx < pw and 0 <= ny < ph:
+                nidx = ny * pw + nx
+                if not bg_mask[nidx] and is_bg_gray(*px[nx, ny], bg, strip_shadow):
+                    bg_mask[nidx] = 1
+                    q.append((nx, ny))
+
+    if punch_interior:
+        vis = bytearray(pw * ph)
+        for y in range(ph):
+            for x in range(pw):
+                idx = y * pw + x
+                if bg_mask[idx] or vis[idx]:
+                    continue
+                r, g, b = px[x, y]
+                if max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2])) <= 11 and (max(r, g, b) - min(r, g, b)) <= 6:
+                    cq: deque[tuple[int, int]] = deque([(x, y)])
+                    vis[idx] = 1
+                    comp: list[int] = []
+                    while cq:
+                        cx, cy = cq.popleft()
+                        comp.append(cy * pw + cx)
+                        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                            if 0 <= nx < pw and 0 <= ny < ph:
+                                nidx = ny * pw + nx
+                                if not bg_mask[nidx] and not vis[nidx]:
+                                    nr, ng, nb = px[nx, ny]
+                                    if (
+                                        max(abs(nr - bg[0]), abs(ng - bg[1]), abs(nb - bg[2])) <= 11
+                                        and (max(nr, ng, nb) - min(nr, ng, nb)) <= 6
+                                    ):
+                                        vis[nidx] = 1
+                                        cq.append((nx, ny))
+                    if len(comp) >= 24:
+                        for cidx in comp:
+                            bg_mask[cidx] = 1
+
+    out = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    opx = out.load()
+    for y in range(ph):
+        ro = y * pw
+        for x in range(pw):
+            if not bg_mask[ro + x]:
+                r, g, b = px[x, y]
+                opx[x, y] = (r, g, b, 255)
+
+    # 1-pass anti-halo de-matte on opaque edge pixels adjacent to removed gray background
+    for y in range(1, ph - 1):
+        ro = y * pw
+        for x in range(1, pw - 1):
+            if bg_mask[ro + x]:
+                continue
+            adj_bg = (
+                bg_mask[ro + x - 1]
+                or bg_mask[ro + x + 1]
+                or bg_mask[(y - 1) * pw + x]
+                or bg_mask[(y + 1) * pw + x]
+            )
+            if not adj_bg:
+                continue
+            r, g, b = px[x, y]
+            diff = max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2]))
+            chroma = max(r, g, b) - min(r, g, b)
+            if diff <= 34 and chroma <= 16:
+                alpha_f = max(0.0, min(1.0, (diff - 10.0) / 24.0))
+                if alpha_f <= 0.12:
+                    opx[x, y] = (0, 0, 0, 0)
+                else:
+                    nr = max(0, min(255, round((r - bg[0] * (1.0 - alpha_f)) / alpha_f)))
+                    ng = max(0, min(255, round((g - bg[1] * (1.0 - alpha_f)) / alpha_f)))
+                    nb = max(0, min(255, round((b - bg[2] * (1.0 - alpha_f)) / alpha_f)))
+                    opx[x, y] = (nr, ng, nb, round(alpha_f * 255))
+
+    unpadded = out.crop((4, 4, pw - 4, ph - 4))
+    bb = unpadded.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
+    return unpadded.crop(bb) if bb else unpadded
+
+
+def extract_neutral_gray_grid(
+    src_path: Path,
+    grid_rows: int,
+    grid_cols: int,
+    flip_rows: set[int],
+    punch_interior: bool = False,
+    strip_shadow: bool = False,
+) -> list[list[Image.Image]]:
+    img = Image.open(src_path).convert("RGB")
+    w, h = img.size
+    px = img.load()
+    corners = [px[x, y] for x in (4, w - 5) for y in (4, h - 5)]
+    bg = (
+        int(median(c[0] for c in corners)),
+        int(median(c[1] for c in corners)),
+        int(median(c[2] for c in corners)),
+    )
+
+    row_cnt = [0] * h
+    for y in range(h):
+        c = 0
+        for x in range(0, w, 2):
+            if not is_bg_gray(*px[x, y], bg):
+                c += 1
+        row_cnt[y] = c
+    rcuts = [0]
+    for r in range(1, grid_rows):
+        ideal = int(round(r * h / grid_rows))
+        lo = max(rcuts[-1] + 20, ideal - int(h * 0.05))
+        hi = min(h - 20, ideal + int(h * 0.05))
+        rcuts.append(min(range(lo, hi), key=lambda y: row_cnt[y]))
+    rcuts.append(h)
+
+    grid: list[list[Image.Image]] = []
+    for r in range(grid_rows):
+        y0, y1 = rcuts[r], rcuts[r + 1]
+        col_cnt = [0] * w
+        for x in range(w):
+            c = 0
+            for y in range(y0, y1, 2):
+                if not is_bg_gray(*px[x, y], bg):
+                    c += 1
+            col_cnt[x] = c
+        ccuts = [0]
+        for ci in range(1, grid_cols):
+            ideal = int(round(ci * w / grid_cols))
+            lo = max(ccuts[-1] + 20, ideal - int(w * 0.05))
+            hi = min(w - 20, ideal + int(w * 0.05))
+            ccuts.append(min(range(lo, hi), key=lambda x: col_cnt[x]))
+        ccuts.append(w)
+
+        row_cells: list[Image.Image] = []
+        for ci in range(grid_cols):
+            crop = img.crop((ccuts[ci], y0, ccuts[ci + 1], y1))
+            cleaned = remove_gray_background(
+                crop,
+                bg,
+                punch_interior=punch_interior,
+                strip_shadow=strip_shadow,
+            )
+            if r in flip_rows:
+                cleaned = cleaned.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            row_cells.append(cleaned)
+        grid.append(row_cells)
+    return grid
+
+
+def build_grid_enemy_sheet(spec: dict) -> dict:
+    src_path = resolve_raw_path(spec["sourceImage"])
+    assert src_path.exists(), f"Missing enemy sheet image: {src_path}"
+
+    raw_grid = extract_neutral_gray_grid(
+        src_path,
+        int(spec["gridRows"]),
+        int(spec["gridCols"]),
+        set(spec.get("flipRows") or []),
+        punch_interior=bool(spec.get("punchInterior", False)),
+        strip_shadow=bool(spec.get("stripGroundShadow", False)),
+    )
+
+    clip_defs: list[dict] = spec["clipMapping"]
+    atlas_rows_list: list[list[Image.Image]] = []
+    clips: list[dict] = []
+
+    for cdef in clip_defs:
+        frames = [raw_grid[int(cdef["srcRow"])][int(ci)] for ci in cdef["cols"]]
+        if "shareRow" in cdef:
+            atlas_row = int(cdef["shareRow"])
+        else:
+            atlas_row = len(atlas_rows_list)
+            atlas_rows_list.append(frames)
+        indices = list(range(len(frames)))
+        clips.append(
+            {
+                "id": cdef["id"],
+                "label": cdef["label"],
+                "row": atlas_row,
+                "allFrames": indices,
+                "recommendedFrames": indices,
+                "defaultFps": int(cdef["fps"]),
+                "loop": cdef["loop"],
+            }
+        )
+
+    max_dim = max(max(im.size[0], im.size[1]) for frames in atlas_rows_list for im in frames)
+    scale = min(1.0, float(MAX_ART_DIM) / float(max(max_dim, 1)))
+    num_atlas_rows = len(atlas_rows_list)
+    atlas = Image.new("RGBA", (CELL_W * COLS, CELL_H * num_atlas_rows), (0, 0, 0, 0))
+    anchor_y_rows: list[int] = spec["anchorYRows"]
+
+    for r, frames in enumerate(atlas_rows_list):
+        ay = anchor_y_rows[r] if r < len(anchor_y_rows) else ANCHOR_Y
+        for c, im in enumerate(frames):
+            if scale < 0.999:
+                sw = max(1, round(im.size[0] * scale))
+                sh = max(1, round(im.size[1] * scale))
+                scaled = im.resize((sw, sh), Image.Resampling.LANCZOS)
+            else:
+                scaled = im
+            fw, fh = scaled.size
+            dx = c * CELL_W + (CELL_W - fw) // 2
+            dy = r * CELL_H + max(4, ay - fh)
+            atlas.paste(scaled, (dx, dy), scaled)
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    sheet_name = f"{spec['id']}.webp"
+    portrait_name = f"{spec['id']}_portrait.png"
+    sheet_path = OUT_DIR / sheet_name
+    portrait_path = OUT_DIR / portrait_name
+
+    atlas.save(sheet_path, format="WEBP", quality=90, method=4)
+    build_portrait(atlas_rows_list[0][0], portrait_path)
+
+    idle_cell = atlas.crop((0, 0, CELL_W, CELL_H))
+    idle_bbox = idle_cell.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox()
+    idle_h = (idle_bbox[3] - idle_bbox[1]) if idle_bbox else CELL_H
+    boss_mul = 1.15 if spec["id"].startswith("boss_") else 1.0
+    target_world_h = float(spec["targetWorldH"])
+    display_scale = round(target_world_h / ((idle_h / float(CELL_H)) * BASE_ENEMY_WORLD_H * boss_mul), 3)
+    standing_height = round(target_world_h + 0.6, 2)
+    verified_world_h = (idle_h / float(CELL_H)) * BASE_ENEMY_WORLD_H * boss_mul * display_scale
+
+    counts = [len(f) for f in atlas_rows_list]
+    size_kb = sheet_path.stat().st_size / 1024.0
+    print(
+        f"Sliced {spec['id']:18s} <- {spec['sourceImage']} | "
+        f"rows={counts} idle_h={idle_h:3d}px disp={display_scale:.3f} worldH={verified_world_h:.2f} ({size_kb:5.1f} KB)"
+    )
+
+    return {
+        "id": spec["id"],
+        "visualKind": spec["visualKind"],
+        "name": spec["name"],
+        "sourceFolder": spec["sourceImage"],
+        "imageUrl": f"./assets/sprites/enemies/{sheet_name}",
+        "portraitUrl": f"./assets/sprites/enemies/{portrait_name}",
+        "cols": COLS,
+        "rows": num_atlas_rows,
+        "displayScale": display_scale,
+        "standingHeight": standing_height,
+        "clips": clips,
+    }
+
+
 def build_enemy_sheet(spec: dict) -> dict:
+    if "sourceImage" in spec:
+        return build_grid_enemy_sheet(spec)
+
     folder = resolve_raw_path(spec["sourceFolder"])
     assert folder.exists(), f"Missing enemy folder: {folder}"
 

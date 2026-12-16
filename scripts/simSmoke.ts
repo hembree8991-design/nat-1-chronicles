@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { AppStateMachine } from '../src/app/stateMachine.ts';
 import { ENEMY_SHEET_VISUAL_KINDS } from '../src/render/enemySpriteLoader.ts';
+import { pickArenaThemeForEncounter } from '../src/render/dioramas/arenaDiorama.ts';
 import { resolveSpellVfxId, SPELL_VFX_ALIASES } from '../src/render/spellVfxLoader.ts';
+import { HERO_SHEET_VISUAL_KINDS } from '../src/render/spriteSheetLoader.ts';
 import {
   BLESSING_LIST,
   DAMAGE_SYNERGY_BOONS,
@@ -10,6 +12,8 @@ import {
   getStaticActBoons,
   pickBlessingChoices,
   pickPatronAscensionChoices,
+  pickStarterBoonChoices,
+  STARTER_BOON_LIST,
 } from '../src/data/blessings.ts';
 import { ENCOUNTERS } from '../src/data/encounters.ts';
 import { ENEMY_TEMPLATES } from '../src/data/enemies.ts';
@@ -107,6 +111,7 @@ import {
 } from '../src/sim/eventResolver.ts';
 import {
   generateAct1Map,
+  generateActMap,
   generateTutorialMap,
   getMapNode,
   getReachableNodeIds,
@@ -264,7 +269,7 @@ const skirmish = runEncounterBatch('skirmish', 200);
 report('Standard Skirmish: Goblin Warband', skirmish);
 
 const miniboss = runEncounterBatch('miniboss', 200);
-report('Mini-Boss Test: Bugbear War-Chief', miniboss);
+report('Mini-Boss Test: Tomb Pharaoh Khepri-Ra', miniboss);
 
 assertDeterminism('skirmish', 42424);
 assertDeterminism('miniboss', 98989);
@@ -2597,7 +2602,8 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           );
         }
         for (const s of vfxManifest.spells) {
-          if (!SPELLS[s.id]) {
+          const isBossVfx = s.id.startsWith('mummy_') || s.id.startsWith('stone_dragon_');
+          if (!SPELLS[s.id] && !isBossVfx) {
             throw new Error(`Milestone 11.6: VFX manifest entry '${s.id}' has no matching spell in SPELLS`);
           }
           const imgPath = new URL(`../public/${s.imageUrl.replace(/^\.\//, '')}`, import.meta.url);
@@ -2623,11 +2629,11 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           `Milestone 11.6 PASSED! (${playerCantrips.length} Cantrips + ${playerL1Spells.length} L1 Spells Covered, ${vfxManifest.spells.length} Total Spell VFX Strips Validated)`,
         );
 
-        // === Milestone 11.7: 12 Enemy Animation Sheets + 6 New Enemies + Full L2–L6 Spell Roster (201 Spells) ===
+        // === Milestone 11.7: 19 Enemy Animation Sheets + Bosses + Full L2–L6 Spell Roster (201 Spells + 8 Boss VFX) ===
         const allHeroSpells = Object.values(SPELLS).filter((s) => !s.id.startsWith('shaman_'));
-        if (allHeroSpells.length !== 201 || vfxManifest.spells.length !== 201) {
+        if (allHeroSpells.length !== 201 || vfxManifest.spells.length !== 209) {
           throw new Error(
-            `Milestone 11.7: expected 201 hero spells & 201 VFX strips, got ${allHeroSpells.length} / ${vfxManifest.spells.length}`,
+            `Milestone 11.7: expected 201 hero spells & 209 VFX strips, got ${allHeroSpells.length} / ${vfxManifest.spells.length}`,
           );
         }
         const missingSpellVfx = allHeroSpells.filter((s) => !vfxIds.has(s.id)).map((s) => s.id);
@@ -2662,9 +2668,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             clips: Array<{ id: string; allFrames: number[] }>;
           }>;
         };
-        if (enemyManifest.sheets.length !== 14 || ENEMY_SHEET_VISUAL_KINDS.size !== 14) {
+        if (enemyManifest.sheets.length !== 19 || ENEMY_SHEET_VISUAL_KINDS.size !== 19) {
           throw new Error(
-            `Milestone 11.7: expected 14 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
+            `Milestone 11.7: expected 19 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
           );
         }
         for (const es of enemyManifest.sheets) {
@@ -2692,10 +2698,10 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         const newEnemyEncounters: EncounterId[] = [
           'act1_opener_spiders',
           'act1_opener_undead',
+          'act1_orc_raiders',
           'act1_spider_brood',
-          'act2_cult_coven',
           'act2_mire_stalkers',
-          'act2_elite',
+          'act3_infernal_vanguard',
         ];
         for (let i = 0; i < newEnemyEncounters.length; i++) {
           const eid = newEnemyEncounters[i];
@@ -2892,8 +2898,8 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           throw new Error(`Milestone 11.8 Test B: Barbarian oscillated along X (${xDirFlips} flips)`);
         }
 
-        // Test C: Enemy caster backline check (candle_moth & flameskull stay on enemy side x < 0)
-        for (const eid of ['act1_barrow_undead', 'act2_elite'] as EncounterId[]) {
+        // Test C: Enemy caster backline check (candle_moth, flameskull, hellfire_lantern stay on enemy side x < 0)
+        for (const eid of ['act2_cult_coven', 'act2_elite', 'act3_infernal_vanguard'] as EncounterId[]) {
           const engC = new CombatEngine(eid, 11840 + eid.length, undefined, 'normal');
           engC.startCombat();
           for (let t = 0; t < 30; t++) {
@@ -2942,7 +2948,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         }
 
         console.log(
-          `Milestone 11.8 PASSED! (3-on-1 Surround, Warlock/Barbarian Anti-Block xFlips=${xDirFlips}, Enemy Caster Backline, 14 Enemy Sheets w/ blight_beetle & candle_moth)`,
+          `Milestone 11.8 PASSED! (3-on-1 Surround, Warlock/Barbarian Anti-Block xFlips=${xDirFlips}, Enemy Caster Backline, 19 Enemy Sheets w/ blight_beetle & candle_moth)`,
         );
 
         // === Milestone 11.10: Out-of-Combat Action Preview, <=20% Pure-Caster Weapon Cap & Duplicate-Class Party ===
@@ -3066,15 +3072,15 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         const heroUnits1111 = party1111.map((h, idx) =>
           heroToCombatUnit(h, idx === 3 ? { x: 14, y: 0 } : { x: 28, y: (idx - 1) * 9 }, idx),
         );
-        const eng1111 = new CombatEngine('act1_elite_ogre', 111110, heroUnits1111, 'normal');
+        const eng1111 = new CombatEngine('elite_pack', 111110, heroUnits1111, 'normal');
         eng1111.startCombat();
 
         const sorcIds = new Set(heroUnits1111.slice(0, 3).map((u) => u.id));
         const priest = eng1111.units.find(
-          (u) => u.team === 'enemy' && (u.name.includes('Ogre-Binder') || u.classOrKind.includes('Acolyte')),
+          (u) => u.team === 'enemy' && (u.name.includes('Twilight Acolyte') || u.classOrKind.includes('Cleric')),
         );
         if (!priest) {
-          throw new Error('Milestone 11.11: expected Ogre-Binder Priest in act1_elite_ogre encounter');
+          throw new Error('Milestone 11.11: expected Twilight Acolyte in elite_pack encounter');
         }
 
         const trackedPos = new Map<string, { x: number; y: number; dist: number; aliveSec: number }>();
@@ -3137,7 +3143,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
           if (eng1111.phase === 'victory' || eng1111.phase === 'defeat') break;
 
-          // Ogre-Binder Priest facing check
+          // Twilight Acolyte facing check
           if (
             priest.state !== 'dead' &&
             priest.state !== 'downed' &&
@@ -3156,7 +3162,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
                 })();
               if (!castingBehindAlly && Math.cos(priest.facing) <= 0) {
                 throw new Error(
-                  `Milestone 11.11: Ogre-Binder Priest looked backward at t=${(t * 0.1).toFixed(1)}s (cosF=${Math.cos(priest.facing).toFixed(2)}, x=${priest.pos.x.toFixed(1)}, minHeroX=${minHeroX.toFixed(1)})`,
+                  `Milestone 11.11: Twilight Acolyte looked backward at t=${(t * 0.1).toFixed(1)}s (cosF=${Math.cos(priest.facing).toFixed(2)}, x=${priest.pos.x.toFixed(1)}, minHeroX=${minHeroX.toFixed(1)})`,
                 );
               }
             }
@@ -3199,7 +3205,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         const priestTrack = trackedPos.get(priest.id)!;
         if (priestTrack.aliveSec >= 6.0 && priestTrack.dist < 6.0) {
           throw new Error(
-            `Milestone 11.11: Ogre-Binder Priest barely moved (dist=${priestTrack.dist.toFixed(2)} ft over ${priestTrack.aliveSec.toFixed(1)}s)`,
+            `Milestone 11.11: Twilight Acolyte barely moved (dist=${priestTrack.dist.toFixed(2)} ft over ${priestTrack.aliveSec.toFixed(1)}s)`,
           );
         }
         const avgSpreadX = spreadSamples > 0 ? spreadXSum / spreadSamples : 0;
@@ -3211,7 +3217,171 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         }
 
         console.log(
-          `Milestone 11.11 PASSED! (Zero Backward-Casting, Ogre-Binder & Casters Always Face Foes, Sorcerer X-Spread=${avgSpreadX.toFixed(1)} ft @ avgX=${avgSorcX.toFixed(1)}, Priest Dist=${priestTrack.dist.toFixed(1)} ft)`,
+          `Milestone 11.11 PASSED! (Zero Backward-Casting, Twilight Acolyte & Casters Always Face Foes, Sorcerer X-Spread=${avgSpreadX.toFixed(1)} ft @ avgX=${avgSorcX.toFixed(1)}, Priest Dist=${priestTrack.dist.toFixed(1)} ft)`,
+        );
+
+        // ============================================================
+        // Milestone 12: Act 1 Boss Arenas/Sprites, Animated Enemy Act Pools + Rivals, Starter Provisions & Act 2/3 Boons
+        // ============================================================
+        // 1. All enemy templates use animated sprite sheets & every encounter templateId exists
+        for (const tpl of Object.values(ENEMY_TEMPLATES)) {
+          if (!ENEMY_SHEET_VISUAL_KINDS.has(tpl.visualKind as any) && !HERO_SHEET_VISUAL_KINDS.has(tpl.visualKind as any)) {
+            throw new Error(`Milestone 12: enemy template '${tpl.templateId}' uses non-animated visualKind '${tpl.visualKind}'`);
+          }
+        }
+        for (const enc of Object.values(ENCOUNTERS)) {
+          for (const slot of enc.enemies) {
+            if (!ENEMY_TEMPLATES[slot.templateId]) {
+              throw new Error(`Milestone 12: encounter '${enc.id}' references missing templateId '${slot.templateId}'`);
+            }
+          }
+        }
+
+        // 2. Verify 19 enemy sheets & 209 spell VFX (with Mummy + Stone Dragon VFX)
+        const m12EnemyManifest = JSON.parse(
+          readFileSync(new URL('../public/assets/sprites/enemies/enemy_sheets.json', import.meta.url), 'utf8'),
+        ) as { sheets: Array<{ id: string }> };
+        if (m12EnemyManifest.sheets.length !== 19) {
+          throw new Error(`Milestone 12: expected 19 enemy sprite sheets, got ${m12EnemyManifest.sheets.length}`);
+        }
+        const m12SpellManifest = JSON.parse(
+          readFileSync(new URL('../public/assets/sprites/spells/spell_vfx.json', import.meta.url), 'utf8'),
+        ) as { spells: Array<{ id: string }> };
+        if (m12SpellManifest.spells.length !== 209) {
+          throw new Error(`Milestone 12: expected 209 spell VFX sheets, got ${m12SpellManifest.spells.length}`);
+        }
+        const spellVfxIds = new Set(m12SpellManifest.spells.map((s) => s.id));
+        for (const reqSpell of [
+          'mummy_scarab_swarm',
+          'mummy_khopesh_slash',
+          'mummy_scarab_orb',
+          'mummy_tomb_burst',
+          'stone_dragon_eruption',
+          'stone_dragon_boulder',
+          'stone_dragon_lance',
+          'stone_dragon_shatter',
+        ]) {
+          if (!spellVfxIds.has(reqSpell)) {
+            throw new Error(`Milestone 12: missing Act 1 boss spell VFX '${reqSpell}'`);
+          }
+        }
+
+        // 3. Verify 3 Act 1 boss arenas, mappings, and boss combat stepping
+        const bossArenaExpectations: Array<{
+          encId: EncounterId;
+          arenaFile: string;
+          theme: string;
+          bossVisual: string;
+        }> = [
+          { encId: 'act1_boss_mummy', arenaFile: 'act_1_mummy_boss.png', theme: 'act1_mummy_boss', bossVisual: 'boss_mummy_lord' },
+          { encId: 'act1_boss_rat_king', arenaFile: 'act_1_rat_boss.png', theme: 'act1_rat_boss', bossVisual: 'boss_rat_king' },
+          { encId: 'act1_boss_stone_dragon', arenaFile: 'act_1_stone_dragon_boss.png', theme: 'act1_stone_dragon_boss', bossVisual: 'boss_stone_dragon' },
+        ];
+        for (let bi = 0; bi < bossArenaExpectations.length; bi++) {
+          const bx = bossArenaExpectations[bi];
+          const arenaPath = new URL(`../public/assets/sprites/arenas/${bx.arenaFile}`, import.meta.url);
+          if (!existsSync(arenaPath) || statSync(arenaPath).size === 0) {
+            throw new Error(`Milestone 12: missing Act 1 boss arena image '${bx.arenaFile}'`);
+          }
+          const resolvedTheme = pickArenaThemeForEncounter(bx.encId, 1, 0);
+          if (resolvedTheme !== bx.theme) {
+            throw new Error(`Milestone 12: expected arena '${bx.theme}' for ${bx.encId}, got '${resolvedTheme}'`);
+          }
+          const bEng = new CombatEngine(bx.encId, 12100 + bi, undefined, 'normal');
+          const bUnit = bEng.units.find((u) => u.team === 'enemy' && u.isBoss);
+          if (!bUnit || bUnit.visualKind !== bx.bossVisual) {
+            throw new Error(`Milestone 12: ${bx.encId} did not spawn expected boss '${bx.bossVisual}'`);
+          }
+          bEng.startCombat();
+          for (let t = 0; t < 240 && bEng.phase === 'combat'; t++) {
+            bEng.step(0.1);
+          }
+          for (const u of bEng.units) {
+            if (
+              !Number.isFinite(u.hp) ||
+              !Number.isFinite(u.pos.x) ||
+              !Number.isFinite(u.pos.y) ||
+              u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+              u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+              u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+              u.pos.y > ARENA_BOUNDS.maxY + 0.01
+            ) {
+              throw new Error(`Milestone 12: invalid unit state in ${bx.encId}: ${u.name}`);
+            }
+          }
+        }
+
+        // 4. Verify mirrorPlayerClass spawns a matching rival_<classId>
+        const mirrorHeroes = [
+          generateHero(new SeededRng(12201), { level: 3, classId: 'wizard', idPrefix: 'm12_wiz1' }),
+          generateHero(new SeededRng(12202), { level: 3, classId: 'paladin', idPrefix: 'm12_pal1' }),
+          generateHero(new SeededRng(12203), { level: 3, classId: 'wizard', idPrefix: 'm12_wiz2' }),
+          generateHero(new SeededRng(12204), { level: 3, classId: 'paladin', idPrefix: 'm12_pal2' }),
+        ].map((h, idx) => heroToCombatUnit(h, { x: 18 + idx * 4, y: (idx - 1.5) * 6 }, idx));
+        const mirrorEng = new CombatEngine('act1_orc_raiders', 12210, mirrorHeroes, 'normal');
+        const hasMirroredRival = mirrorEng.units.some(
+          (u) => u.team === 'enemy' && (u.templateId === 'rival_wizard' || u.templateId === 'rival_paladin'),
+        );
+        if (!hasMirroredRival) {
+          throw new Error('Milestone 12: mirrorPlayerClass failed to spawn rival_wizard or rival_paladin');
+        }
+
+        // 5. Verify 10 Starter Provisions keep selectedPatronId null while 63+ Pantheon Boons lock selectedPatronId
+        if (STARTER_BOON_LIST.length !== 10) {
+          throw new Error(`Milestone 12: expected 10 STARTER_BOON_LIST entries, got ${STARTER_BOON_LIST.length}`);
+        }
+        if (BLESSING_LIST.length < 63) {
+          throw new Error(`Milestone 12: expected >= 63 Pantheon Boons in BLESSING_LIST, got ${BLESSING_LIST.length}`);
+        }
+        const starterDraft = pickStarterBoonChoices(new SeededRng(12001), [], 3);
+        if (starterDraft.length !== 3 || !starterDraft.every((b) => b.isStarterBoon)) {
+          throw new Error('Milestone 12: pickStarterBoonChoices did not return 3 starter provisions');
+        }
+        const m12StarterRun = createRunFromDraft(
+          12301,
+          [generateHero(new SeededRng(12301), { level: 3, classId: 'fighter' })],
+          new SeededRng(12301),
+          'run',
+          'normal',
+        );
+        grantBlessing(m12StarterRun, starterDraft[0].id);
+        if (m12StarterRun.selectedPatronId !== null) {
+          throw new Error(`Milestone 12: starter provision locked selectedPatronId to '${m12StarterRun.selectedPatronId}'`);
+        }
+        const m12GodRun = createRunFromDraft(
+          12302,
+          [generateHero(new SeededRng(12302), { level: 3, classId: 'fighter' })],
+          new SeededRng(12302),
+          'run',
+          'normal',
+        );
+        grantBlessing(m12GodRun, BLESSING_LIST[0].id);
+        if (m12GodRun.selectedPatronId === null) {
+          throw new Error('Milestone 12: Pantheon Godly Boon failed to lock selectedPatronId');
+        }
+
+        // 6. Verify Act 1 map generation hits all 3 randomized Act 1 bosses & satisfies campfire invariant
+        const seenAct1Bosses = new Set<string>();
+        for (let s = 0; s < 30; s++) {
+          const m12Map = generateActMap(1, 12000 + s);
+          const campCheck = verifyAct1CampfireInvariant(m12Map);
+          if (!campCheck.ok) {
+            throw new Error(`Milestone 12: verifyAct1CampfireInvariant failed on seed ${12000 + s}`);
+          }
+          const bossNode = m12Map.nodes.find((n) => n.type === 'boss');
+          if (!bossNode?.encounterId) {
+            throw new Error(`Milestone 12: Act 1 map missing boss encounterId on seed ${12000 + s}`);
+          }
+          seenAct1Bosses.add(bossNode.encounterId);
+        }
+        for (const reqBoss of ['act1_boss_mummy', 'act1_boss_rat_king', 'act1_boss_stone_dragon']) {
+          if (!seenAct1Bosses.has(reqBoss)) {
+            throw new Error(`Milestone 12: 30 Act 1 map seeds never rolled boss '${reqBoss}'`);
+          }
+        }
+
+        console.log(
+          `Milestone 12 PASSED! (${Object.keys(ENEMY_TEMPLATES).length} Animated Enemy Templates, 19 Sheets, 209 Spell VFX, 3 Act 1 Boss Arenas, mirrorPlayerClass, 10 Starter Provisions -> Act 2/3 Boons)`,
         );
       }
     }

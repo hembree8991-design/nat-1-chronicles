@@ -62,22 +62,9 @@ export type VisualKind =
   | 'sorcerer'
   | 'warlock'
   | 'wizard'
-  | 'goblin_bruiser'
   | 'goblin_archer'
-  | 'goblin_shaman'
-  | 'hobgoblin_captain'
-  | 'bugbear_warchief'
-  | 'dire_wolf'
-  | 'skeleton_warrior'
-  | 'skeleton_archer'
-  | 'orc_berserker'
-  | 'giant_spider'
-  | 'bandit_raider'
   | 'cultist_mage'
-  | 'gnoll_hunter'
   | 'undead_knight'
-  | 'stone_golem'
-  | 'fiend_warden'
   | 'gargoyle_sentinel'
   | 'mire_troll'
   | 'crystal_toad'
@@ -88,9 +75,12 @@ export type VisualKind =
   | 'tomb_crab'
   | 'blight_beetle'
   | 'candle_moth'
-  | 'boss_warchief'
   | 'boss_dreadlord'
-  | 'boss_archwarlord';
+  | 'boss_mummy_lord'
+  | 'mummy_guard'
+  | 'boss_rat_king'
+  | 'sewer_rat'
+  | 'boss_stone_dragon';
 
 export type OffhandFreq = 'never' | 'rare' | 'balanced' | 'often' | 'always';
 
@@ -341,6 +331,7 @@ export interface Unit {
   extraWeaponDmgType?: DamageType;
   stagedBuffs?: string[];
   heroCharacterId?: string;
+  templateId?: string;
   classId?: string;
   subclassName?: string | null;
   subclassOrigin?: SubclassOrigin;
@@ -389,7 +380,7 @@ export interface Unit {
   /** Defined enemy tactical strengths/weaknesses & unique boss identities */
   enemyTraits?: EnemyTraitId[];
   tacticalNote?: string;
-  bossKind?: 'warchief' | 'dreadlord' | 'archwarlord';
+  bossKind?: 'mummy_lord' | 'rat_king' | 'stone_dragon' | 'dreadlord' | 'archwarlord';
   bossPhase1Name?: string;
   bossPhase2Name?: string;
   bossLegActionName?: string;
@@ -846,6 +837,9 @@ export type EncounterId =
   | 'skirmish'
   | 'elite_pack'
   | 'miniboss'
+  | 'act1_boss_mummy'
+  | 'act1_boss_rat_king'
+  | 'act1_boss_stone_dragon'
   // Expanded Act 1 Variety
   | 'act1_opener_kobolds'
   | 'act1_opener_bandits'
@@ -888,5 +882,6 @@ export interface EncounterDef {
     templateId: string;
     pos: Vec2;
     label?: string;
+    mirrorPlayerClass?: boolean;
   }>;
 }

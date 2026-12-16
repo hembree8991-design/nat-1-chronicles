@@ -1,11 +1,9 @@
 import { BACKGROUND_LIST, type BackgroundId } from '../data/backgrounds.ts';
 import {
   BLESSING_LIST,
-  BLESSINGS,
-  PATRON_PROFILES,
   getPatronDivineMiracle,
-  getStaticActBoons,
   pickBlessingChoices,
+  pickStarterBoonChoices,
   type BlessingDef,
 } from '../data/blessings.ts';
 import { RACE_LIST, RACES, type RaceId } from '../data/races.ts';
@@ -77,10 +75,9 @@ function titleCase(s: string): string {
 export class BlessingScreen implements Screen {
   private root: HTMLElement | null = null;
   private topBar: TopBarUI | null = null;
-  private phase: 'start' | 'post_act' | 'endless_pit' = 'start';
+  private phase: 'start' | 'post_act' = 'start';
   private choices: BlessingDef[] = [];
-  private rerollChoices: BlessingDef[] = [];
-  private rerollMode = false;
+  private rerollsLeft = 1;
   private modalEl: HTMLElement | null = null;
 
   constructor(
@@ -94,14 +91,9 @@ export class BlessingScreen implements Screen {
 
   public enter(_id: ScreenId, params?: Record<string, unknown>): void {
     const run = this.getRunState();
-    this.phase =
-      params?.phase === 'endless_pit'
-        ? 'endless_pit'
-        : params?.phase === 'post_act'
-          ? 'post_act'
-          : 'start';
-    this.rerollMode = false;
-    this.rollChoices(run);
+    this.phase = params?.phase === 'post_act' ? 'post_act' : 'start';
+    this.rerollsLeft = 1;
+    this.rollChoices(run, 0);
 
     this.sceneManager.setDiorama('courtyard');
     this.audio.startAmbient('fire');
@@ -114,44 +106,29 @@ export class BlessingScreen implements Screen {
 
     this.root = document.createElement('div');
     this.root.className = 'fantasy-scene-screen altar-backdrop-screen';
-    this.root.style.background = 'radial-gradient(ellipse at 50% 40%, rgba(28, 22, 18, 0.55) 0%, rgba(12, 9, 7, 0.88) 100%)';
+    this.root.style.background =
+      'radial-gradient(ellipse at 50% 40%, rgba(28, 22, 18, 0.55) 0%, rgba(12, 9, 7, 0.88) 100%)';
     this.uiRoot.appendChild(this.root);
     this.render();
   }
 
-  private rollChoices(run: RunState): void {
-    const baseSeed =
-      run.seed +
-      (this.phase === 'post_act'
-        ? 9187 * run.act
-        : this.phase === 'endless_pit'
-          ? (run.endless?.wave ?? 1) * 613
-          : 313);
+  private rollChoices(run: RunState, salt = 0): void {
+    const baseSeed = run.seed + (this.phase === 'post_act' ? 9187 * run.act : 313) + salt;
     const rng = new SeededRng(baseSeed);
     if (this.phase === 'post_act') {
-      const targetAct: 2 | 3 = run.act === 1 ? 2 : 3;
-      this.choices = getStaticActBoons(targetAct);
-      this.rerollChoices = pickBlessingChoices(new SeededRng(baseSeed + 777), run.blessings, 3);
-    } else {
       this.choices = pickBlessingChoices(rng, run.blessings, 3);
-      this.rerollChoices = [];
+    } else {
+      this.choices = pickStarterBoonChoices(rng, run.blessings, 3);
     }
-  }
-
-  private getCurrentStartingBoon(run: RunState): BlessingDef | null {
-    const id = run.blessings.find((bid) => !BLESSINGS[bid]?.isAscension);
-    return id ? BLESSINGS[id] ?? null : null;
   }
 
   private finishAfterBlessing(run: RunState, b: BlessingDef, customToast?: string): void {
     this.audio.play('nat20');
     this.toast.show(
       customToast ??
-        `${b.sacrificial ? 'Dark Pact sealed:' : this.phase === 'post_act' ? 'Act Boon claimed:' : 'Blessed by'} ${b.name}!`,
+        `${b.sacrificial ? 'Dark Pact sealed:' : this.phase === 'post_act' ? 'Patron Boon claimed:' : 'Provision packed:'} ${b.name}!`,
     );
-    if (this.phase === 'endless_pit') {
-      this.router.goTo('CAMPFIRE', { endlessPit: true });
-    } else if (this.phase === 'post_act') {
+    if (this.phase === 'post_act') {
       if (run.act < 3) {
         advanceToNextAct(run);
         this.toast.show(`Entered Act ${run.act}! Prepare for tougher foes & higher levels.`);
@@ -168,39 +145,22 @@ export class BlessingScreen implements Screen {
     if (!this.root) return;
     const run = this.getRunState();
     const isPost = this.phase === 'post_act';
-    const isEndless = this.phase === 'endless_pit';
     const targetActLabel = run.act === 1 ? 'Act II' : 'Act III';
-    const currentStarter = this.getCurrentStartingBoon(run);
-    const patronProfile = run.selectedPatronId ? PATRON_PROFILES[run.selectedPatronId] : null;
     this.topBar?.syncRun(
       run,
       false,
       true,
-      isEndless
-        ? `Endless Wave ${run.endless?.wave ?? 1} · Astral Boon`
-        : isPost && this.rerollMode
-          ? `${targetActLabel} · Pivot Starting Boon (Pick 1 of 3)`
-          : isPost
-            ? `Act ${run.act} Conquered · ${targetActLabel} Boons (4 Options)`
-            : 'God / Patron Visitation · Starting Boon',
+      isPost
+        ? `Act ${run.act} Conquered · Patron Godly Boon (Entering ${targetActLabel})`
+        : 'Expedition Outfitters · Starting Provisions',
     );
 
-    const heading = isEndless
-      ? `Endless Pit Stop — Claim an Astral Boon`
-      : isPost && this.rerollMode
-        ? `Pivot Starting Boon — Reclaim Your Divine Mantle (1 of 3)`
-        : isPost
-          ? `Act ${run.act} Conquered — Bestow a Static ${targetActLabel} Boon or Pivot`
-          : 'You Are Their Patron God — Choose Your Divine Mantle';
-    const subtext = isEndless
-      ? 'You oversee this warband from beyond the astral veil. Bestow one rule-bending Godly Boon or Sacrificial Pact.'
-      : isPost && this.rerollMode
-        ? `Reforge your Patron identity by replacing <strong>${currentStarter?.name ?? 'your starting boon'}</strong> before your party marches into ${targetActLabel}.`
-        : isPost
-          ? run.act < 3
-            ? `Choose one of the <strong>3 static ${targetActLabel} Boons</strong> (always available regardless of your Patron), or choose the <strong>4th option</strong> to pivot off <strong>${currentStarter?.name ?? patronProfile?.name ?? 'your starting boon'}</strong> into a fresh divine mantle.`
-            : `The Obsidian Arch-Warlord has fallen! Bestow one of the <strong>3 static Act III Boons</strong> or pivot your starting mantle before sealing your Level 12 Chronicle.`
-          : `You are the <strong>Patron God</strong> guiding this warband across ${BLESSING_LIST.length} divine mantles. Your chosen boon anchors the run AND grants your <strong>[G] Divine Intervention</strong> active Miracle (1/Act default — or 2/Act with Labelas Enoreth) to surge into battle!`;
+    const heading = isPost
+      ? `Act ${run.act} Conquered — Claim Your Patron Godly Boon`
+      : 'Starting Expedition Provisions';
+    const subtext = isPost
+      ? `Pledge your warband to one of <strong>3 Pantheon Offerings</strong> (Godly Boons, Damage-Type Synergy Engines, or Sacrificial Dark Pacts from ${BLESSING_LIST.length} deities) upon entering <strong>${targetActLabel}</strong>. Grants your <strong>[G] Divine Intervention</strong> active Miracle!`
+      : 'Choose <strong>1 modest Starting Provision</strong> to supply your warband for Act 1. True <strong>Patron Godly Boons, Synergy Engines &amp; Sacrificial Pacts</strong> awaken upon conquering Act 1 &amp; Act 2.';
 
     this.root.innerHTML = '';
 
@@ -209,39 +169,46 @@ export class BlessingScreen implements Screen {
     shell.innerHTML = `
       <div class="altar-banner parchment">
         <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px;">
-          <div class="ribbon-banner">${isEndless ? 'ENDLESS BOON DRAFT' : isPost && this.rerollMode ? `DIVINE MANTLE PIVOT · CHOOSE 1 OF 3` : isPost ? `${targetActLabel.toUpperCase()} SANCTUM · 3 STATIC BOONS + PIVOT` : `YOU ARE THE PATRON GOD · ${BLESSING_LIST.length} DEITIES`}</div>
+          <div class="ribbon-banner">${isPost ? `PANTHEON VISITATION · ${BLESSING_LIST.length} GODS &amp; PACTS` : 'EXPEDITION QUARTERMASTER · STARTING PROVISIONS'}</div>
           <h1 class="title-font" style="margin:2px 0; font-size:22px;">${heading}</h1>
           <p style="margin:0; font-size:12px; max-width:820px;">${subtext}</p>
-          ${isPost && this.rerollMode ? `<button type="button" id="btn-back-act-boons" class="retro-btn parchment-btn" style="margin-top:4px; font-size:11px;">← Back to ${targetActLabel} Static Boons</button>` : ''}
+          ${
+            isPost && this.rerollsLeft > 0
+              ? `<button type="button" id="btn-reroll-pantheon" class="retro-btn parchment-btn" style="margin-top:4px; font-size:11px;">⟳ Reroll Pantheon Offerings (${this.rerollsLeft} left)</button>`
+              : isPost
+                ? `<span style="font-size:10.5px; opacity:0.75; margin-top:2px;">Pantheon reroll used for this transition</span>`
+                : ''
+          }
         </div>
       </div>
-      <div class="blessing-cards-row" id="bless-cards" style="${isPost && !this.rerollMode ? 'display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px; width:100%; max-width:1180px;' : ''}"></div>
+      <div class="blessing-cards-row" id="bless-cards"></div>
     `;
 
-    shell.querySelector('#btn-back-act-boons')?.addEventListener('click', () => {
+    shell.querySelector('#btn-reroll-pantheon')?.addEventListener('click', () => {
+      if (this.rerollsLeft <= 0) return;
       this.audio.play('blip');
-      this.rerollMode = false;
+      this.rerollsLeft -= 1;
+      this.rollChoices(run, 777);
+      this.toast.show('Revealed 3 new Pantheon offerings!');
       this.render();
     });
 
     const row = shell.querySelector('#bless-cards')!;
-    const activeChoices = isPost && this.rerollMode ? this.rerollChoices : this.choices;
-    for (const b of activeChoices) {
+    for (const b of this.choices) {
       const card = document.createElement('div');
       card.className = `tarot-boon-card parchment ${b.sacrificial ? 'sacrificial-pact-card' : ''}`;
       card.style.setProperty('--boon-accent', b.accent);
 
       const sealClass = b.sacrificial ? 'wax-seal crimson cracked-seal' : 'wax-seal gold';
-      const standardHeader =
-        isPost && !this.rerollMode
-          ? 'STATIC ACT BLESSING'
-          : b.synergyEngine && b.damageType
-            ? `${b.damageType.toUpperCase()} SYNERGY ENGINE`
-            : 'GODLY BOON';
+      const standardHeader = b.isStarterBoon
+        ? 'STARTING PROVISION'
+        : b.synergyEngine && b.damageType
+          ? `${b.damageType.toUpperCase()} SYNERGY ENGINE`
+          : 'GODLY BOON';
       const bodyHtml = b.sacrificial
         ? `
           <div class="pact-boon-block">
-            <div class="pact-label-gold">✦ ${isPost && !this.rerollMode ? 'ACT BOON' : 'BOON'}</div>
+            <div class="pact-label-gold">✦ BOON</div>
             <div>${b.boonText}</div>
           </div>
           <div class="pact-price-block">
@@ -256,10 +223,7 @@ export class BlessingScreen implements Screen {
           </div>
         `;
 
-      const showMiraclePreview = !isPost || this.rerollMode;
-      const miracle = showMiraclePreview
-        ? getPatronDivineMiracle(b.patronId, [b.id])
-        : null;
+      const miracle = isPost && !b.isStarterBoon ? getPatronDivineMiracle(b.patronId, [b.id]) : null;
       const miracleHtml = miracle
         ? `<div class="tarot-miracle-preview">
              <div style="font-weight:800; font-size:10.5px;">${miracle.sigil} [G] Divine Intervention · ${miracle.miracleName}</div>
@@ -270,13 +234,11 @@ export class BlessingScreen implements Screen {
       const btnLabel =
         b.id === 'ao_mortal_avatar'
           ? '✦ Forge Mortal Avatar Sheet'
-          : this.rerollMode
-            ? `Pivot to ${b.domain}`
+          : b.isStarterBoon
+            ? 'Take Provision'
             : b.sacrificial
               ? `Seal Dark Pact (${b.domain})`
-              : isPost
-                ? `Claim ${targetActLabel} Boon`
-                : `Swear ${b.domain} Oath`;
+              : `Swear ${b.domain} Oath`;
 
       card.innerHTML = `
         <div class="tarot-top-trim">
@@ -296,62 +258,21 @@ export class BlessingScreen implements Screen {
       `;
 
       card.querySelector('button')?.addEventListener('click', () => {
-        const isSwap = isPost && this.rerollMode;
         if (b.id === 'ao_mortal_avatar') {
           this.audio.play('blip');
-          this.openAvatarCreatorModal(run, b, isSwap);
+          this.openAvatarCreatorModal(run, b, false);
           return;
         }
         if (b.id === 'corellon_blade_dance') {
           this.audio.play('blip');
-          this.openCorellonSubclassModal(run, b, isSwap);
+          this.openCorellonSubclassModal(run, b, false);
           return;
         }
         const rng = new SeededRng(run.seed + run.blessings.length * 101 + 7);
-        if (isSwap) {
-          const swapped = swapStartingBoon(run, b.id, rng);
-          this.finishAfterBlessing(
-            run,
-            b,
-            `Pivoted starting boon: ${swapped.removedName ?? 'Old Boon'} → ${swapped.grantedName}!`,
-          );
-        } else {
-          grantBlessing(run, b.id, rng);
-          this.finishAfterBlessing(run, b);
-        }
+        grantBlessing(run, b.id, rng);
+        this.finishAfterBlessing(run, b);
       });
       row.appendChild(card);
-    }
-
-    // 4th option for Act II and Act III transitions: Pivot / Reroll Starting Boon (Choice of 3)
-    if (isPost && !this.rerollMode) {
-      const pivotCard = document.createElement('div');
-      pivotCard.className = 'tarot-boon-card parchment';
-      pivotCard.style.setProperty('--boon-accent', '#a855f7');
-      pivotCard.innerHTML = `
-        <div class="tarot-top-trim">
-          <span class="wax-seal gold">PIVOT · REROLL BOON</span>
-        </div>
-        <div class="tarot-sigil-medallion">
-          <span>⟳</span>
-        </div>
-        <div class="tarot-patron-label">Altar of Fate · 4th Option</div>
-        <h3 class="title-font tarot-boon-name">Reroll Starting Boon</h3>
-        <div class="tarot-stat-callout">
-          <div class="pact-label-gold" style="margin-bottom:3px;">✦ BUILD PIVOT (CHOICE OF 3)</div>
-          Swap out <strong>${currentStarter?.name ?? 'your starting blessing'}</strong> and draft a brand-new build-defining starting boon from <strong>3 fresh options</strong>!
-        </div>
-        <div class="blessing-lore">“When the dungeon shifts, wise warbands reforge their vows rather than cling to old omens.”</div>
-        <button type="button" class="plaque-btn plaque-primary" style="width:100%; margin-top:auto; justify-content:center;">
-          ⟳ Reveal 3 New Starting Boons
-        </button>
-      `;
-      pivotCard.querySelector('button')?.addEventListener('click', () => {
-        this.audio.play('blip');
-        this.rerollMode = true;
-        this.render();
-      });
-      row.appendChild(pivotCard);
     }
 
     this.root.appendChild(shell);

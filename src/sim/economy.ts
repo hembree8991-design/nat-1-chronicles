@@ -4,7 +4,7 @@ import {
   type BlessingId,
   type PatronId,
 } from '../data/blessings.ts';
-import { ENCOUNTERS } from '../data/encounters.ts';
+import { ENCOUNTERS, isBossEncounterId } from '../data/encounters.ts';
 import { ENEMY_TEMPLATES } from '../data/enemies.ts';
 import {
   CONSUMABLES,
@@ -316,7 +316,13 @@ export function getEndlessWaveMeta(wave: number, seed: number): {
 } {
   const isBoss = wave % 5 === 0;
   const isElite = !isBoss && wave % 3 === 0;
-  const bossPool: EncounterId[] = ['act3_boss', 'act2_boss', 'miniboss'];
+  const bossPool: EncounterId[] = [
+    'act3_boss',
+    'act2_boss',
+    'act1_boss_mummy',
+    'act1_boss_rat_king',
+    'act1_boss_stone_dragon',
+  ];
   const elitePool: EncounterId[] = [
     'act3_elite',
     'act3_elite_titans',
@@ -354,7 +360,7 @@ export function grantBlessing(
   rng: SeededRng = new SeededRng(run.seed + run.blessings.length * 73 + 19),
 ): void {
   const def = BLESSINGS[blessingId];
-  if (def && !run.selectedPatronId && !def.isAscension) {
+  if (def && !run.selectedPatronId && !def.isAscension && !def.isStarterBoon) {
     run.selectedPatronId = def.patronId;
   }
 
@@ -365,10 +371,26 @@ export function grantBlessing(
   if (
     blessingId === 'blessing_fortune' ||
     blessingId === 'tymora_wild_reroll' ||
-    blessingId === 'asc_domain_aegis'
+    blessingId === 'asc_domain_aegis' ||
+    blessingId === 'starter_lucky_charm'
   ) {
     run.inspiration.max += 1;
     run.inspiration.cur = Math.min(run.inspiration.max, run.inspiration.cur + 1);
+  }
+  if (blessingId === 'starter_travelers_purse') {
+    run.gold += 25;
+  }
+  if (blessingId === 'starter_field_poultices') {
+    const pot = CONSUMABLES_BY_ID.potion_healing;
+    if (pot) {
+      autoEquipHealingPotion(run, { ...pot });
+      autoEquipHealingPotion(run, { ...pot });
+    }
+  }
+  if (blessingId === 'starter_sturdy_packs') {
+    for (const h of [...run.activeParty, ...run.bench]) {
+      if (h.alive) h.currentHp += 4;
+    }
   }
   if (blessingId === 'tymora_wild_reroll') {
     rerollPartyTymora([...run.activeParty, ...run.bench], rng);
@@ -1663,11 +1685,11 @@ export function applyPostCombatSync(
       ? [...run.activeParty, ...run.bench]
       : run.activeParty;
     const flags = getPartyBackgroundFlags(bgPool);
-    const fortuneMult = run.blessings.includes('blessing_fortune') ? 1.25 : 1;
+    const fortuneMult =
+      (run.blessings.includes('blessing_fortune') ? 1.25 : 1) *
+      (run.blessings.includes('starter_travelers_purse') ? 1.1 : 1);
     const isBoss =
-      encounterId === 'miniboss' ||
-      encounterId === 'act2_boss' ||
-      encounterId === 'act3_boss' ||
+      isBossEncounterId(encounterId) ||
       Boolean(run.mode === 'endless' && run.endless && run.endless.wave % 5 === 0);
     const isElite =
       encounterId === 'elite_pack' ||
@@ -1721,7 +1743,8 @@ export function applyPostCombatSync(
     const baseXp = isBoss ? 240 : isElite ? 170 : 120;
     const sharXpMult = hasSharVow ? 1.4 : 1;
     const dugmarenXpMult = run.blessings.includes('dugmaren_eureka_codex') ? 1.25 : 1;
-    xpEarned = Math.round(baseXp * actXpMult * diff.xpMult * sharXpMult * dugmarenXpMult);
+    const journalXpMult = run.blessings.includes('starter_scholars_notes') ? 1.12 : 1;
+    xpEarned = Math.round(baseXp * actXpMult * diff.xpMult * sharXpMult * dugmarenXpMult * journalXpMult);
     // Share 100% of party EXP across ALL living roster members (active party + reserve bench / non-participants)
     for (const h of run.activeParty) {
       if (h.alive) h.xp += xpEarned;
@@ -1743,6 +1766,15 @@ export function applyPostCombatSync(
       }
       if (run.mode === 'endless') {
         run.divineCharges = run.divineMaxChargesPerAct ?? 1;
+      }
+    }
+
+    // Starter Provision: Field Poultices (+3 HP after every victory)
+    if (run.blessings.includes('starter_field_poultices')) {
+      for (const h of [...run.activeParty, ...run.bench]) {
+        if (h.alive) {
+          h.currentHp = Math.min(h.maxHp, h.currentHp + 3);
+        }
       }
     }
 

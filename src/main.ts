@@ -16,6 +16,7 @@ import { ActMapScreen } from './screens/actMapScreen.ts';
 import { BlessingScreen } from './screens/blessingScreen.ts';
 import { CampfireScreen } from './screens/campfireScreen.ts';
 import { CombatScreen } from './screens/combatScreen.ts';
+import { CompendiumScreen } from './screens/compendiumScreen.ts';
 import { EventScreen } from './screens/eventScreen.ts';
 import { MainMenuScreen } from './screens/mainMenuScreen.ts';
 import { PauseModalOverlay } from './screens/pauseModal.ts';
@@ -24,8 +25,6 @@ import { RecruitmentScreen } from './screens/recruitmentScreen.ts';
 import { RosterDrawerOverlay } from './screens/rosterDrawerOverlay.ts';
 import { RunSummaryScreen } from './screens/runSummaryScreen.ts';
 import { SettingsModalOverlay } from './screens/settingsModal.ts';
-import { SpriteTesterScreen } from './screens/spriteTesterScreen.ts';
-import { TavernDraftScreen } from './screens/tavernDraftScreen.ts';
 import {
   createDefaultSandboxHeroes,
   createStarterLevel3Party,
@@ -36,10 +35,8 @@ import type { CombatEngine } from './sim/combatEngine.ts';
 import { SeededRng } from './sim/dice.ts';
 import type { DifficultyId } from './sim/difficulty.ts';
 import {
-  createEndlessRun,
   createRunFromDraft,
   createTutorialRun,
-  getEndlessWaveMeta,
   type RunState,
 } from './sim/economy.ts';
 import type { EncounterId } from './sim/types.ts';
@@ -82,7 +79,6 @@ const setRunState = (next: RunState) => {
 
 let combatScreenRef: CombatScreen | null = null;
 let mainMenuScreenRef: MainMenuScreen | null = null;
-let tavernDraftScreenRef: TavernDraftScreen | null = null;
 let recruitmentScreenRef: RecruitmentScreen | null = null;
 
 function applySettings(next: Settings): void {
@@ -106,8 +102,6 @@ function applySettings(next: Settings): void {
     runState.difficulty = next.gameplay.difficulty;
     if (machine.current === 'MAIN_MENU') {
       mainMenuScreenRef?.syncDifficultySeals();
-    } else if (machine.current === 'TAVERN_DRAFT') {
-      tavernDraftScreenRef?.syncDifficulty(next.gameplay.difficulty);
     } else if (machine.current === 'STAGING') {
       combatScreenRef?.refreshFromRunState();
     } else if (machine.current === 'RECRUITMENT') {
@@ -169,7 +163,7 @@ function startNewAdventure(): void {
   const nextRun = createRunFromDraft(seed, starterParty, rng, 'run', settings.gameplay.difficulty);
   setRunState(nextRun);
   preloadRunHeroSheets(nextRun);
-  toast.show('Level 3 Starter Party assembled! Claim your Starting Godly Boon.');
+  toast.show('Level 3 Starter Party assembled! Select a Starting Provision.');
   router.goTo('BLESSING_SELECT', { phase: 'start' });
 }
 
@@ -184,35 +178,12 @@ function startTutorial(): void {
   router.goTo('BLESSING_SELECT', { phase: 'start' });
 }
 
-function startFreshEndless(): void {
-  const seed = Math.floor(10000 + Math.random() * 89999);
-  const rng = new SeededRng(seed);
-  const endlessRun = createEndlessRun(seed, rng, settings.gameplay.difficulty);
-  setRunState(endlessRun);
-  preloadRunHeroSheets(endlessRun);
-  const meta = getEndlessWaveMeta(1, seed);
-  toast.show('Fresh Level 12 Party drafted for Endless Wave Simulator!');
-  router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
-}
-
-function continueRunIntoEndless(): void {
-  const cur = getRunState();
-  const rng = new SeededRng(cur.seed + 777);
-  const endlessRun = createEndlessRun(cur.seed + 777, rng, settings.gameplay.difficulty, cur);
-  setRunState(endlessRun);
-  preloadRunHeroSheets(endlessRun);
-  const meta = getEndlessWaveMeta(1, endlessRun.seed);
-  toast.show('Your Level 12 champions enter the Endless Wave Simulator!');
-  router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
-}
-
 function normalizeSaveScreen(id: string): SavedRunScreen {
   if (
     id === 'ACT_MAP' ||
     id === 'CAMPFIRE' ||
     id === 'EVENT' ||
     id === 'BLESSING_SELECT' ||
-    id === 'TAVERN_DRAFT' ||
     id === 'RECRUITMENT' ||
     id === 'STAGING'
   ) {
@@ -256,7 +227,7 @@ function loadSavedRun(): void {
 
 window.addEventListener('nat1:save-run', () => {
   const ok = saveCurrentRun();
-  toast.show(ok ? 'Run saved!' : 'Saving disabled in Combat Sandbox.');
+  toast.show(ok ? 'Run saved!' : 'No active expedition to save.');
 });
 window.addEventListener('nat1:save-run-silent', () => {
   saveCurrentRun();
@@ -272,23 +243,10 @@ const mainMenuScreen = new MainMenuScreen(
   applySettings,
   selectDifficulty,
   startNewAdventure,
-  startFreshEndless,
   startTutorial,
   loadSavedRun,
 );
 mainMenuScreenRef = mainMenuScreen;
-
-const tavernDraftScreen = new TavernDraftScreen(
-  uiRoot,
-  router,
-  sceneManager,
-  audio,
-  toast,
-  setRunState,
-  () => settings,
-  selectDifficulty,
-);
-tavernDraftScreenRef = tavernDraftScreen;
 
 const blessingScreen = new BlessingScreen(
   uiRoot,
@@ -338,7 +296,6 @@ const runSummaryScreen = new RunSummaryScreen(
   audio,
   getRunState,
   saveManager,
-  continueRunIntoEndless,
   startNewAdventure,
 );
 
@@ -382,12 +339,12 @@ const placeholderScreen = new PlaceholderScreen(
   saveManager,
 );
 
-const spriteTesterScreen = new SpriteTesterScreen(
+const compendiumScreen = new CompendiumScreen(
   uiRoot,
   router,
   sceneManager,
   audio,
-  toast,
+  saveManager,
 );
 
 const pauseOverlay = new PauseModalOverlay(uiRoot, router, {
@@ -413,7 +370,6 @@ const settingsOverlay = new SettingsModalOverlay(
 );
 
 router.registerScreen(['MAIN_MENU'], mainMenuScreen);
-router.registerScreen(['TAVERN_DRAFT'], tavernDraftScreen);
 router.registerScreen(['BLESSING_SELECT'], blessingScreen);
 router.registerScreen(['ACT_MAP'], actMapScreen);
 router.registerScreen(['EVENT'], eventScreen);
@@ -421,8 +377,8 @@ router.registerScreen(['CAMPFIRE'], campfireScreen);
 router.registerScreen(['RUN_SUMMARY'], runSummaryScreen);
 router.registerScreen(['RECRUITMENT'], recruitmentScreen);
 router.registerScreen(['STAGING', 'COMBAT', 'POST_COMBAT'], combatScreen);
-router.registerScreen(['SPRITE_TESTER'], spriteTesterScreen);
-router.registerScreen(['RELIC_DRAFT', 'GUILD_HUB', 'BESTIARY'], placeholderScreen);
+router.registerScreen(['BESTIARY'], compendiumScreen);
+router.registerScreen(['RELIC_DRAFT', 'GUILD_HUB'], placeholderScreen);
 
 router.registerOverlay('ROSTER_DRAWER', rosterDrawerOverlay);
 router.registerOverlay('PAUSE_MODAL', pauseOverlay);
@@ -445,13 +401,6 @@ machine.onChange(({ to, params }) => {
 
 installGlobalHotkeys(router, toast);
 router.start();
-
-if (
-  window.location.hash === '#sprites' ||
-  new URLSearchParams(window.location.search).get('screen') === 'sprites'
-) {
-  router.goTo('SPRITE_TESTER');
-}
 
 let lastTs = performance.now();
 let lastTutSig = '';

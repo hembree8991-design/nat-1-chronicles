@@ -41,14 +41,12 @@ import {
 } from '../sim/characterGen.ts';
 import { SeededRng } from '../sim/dice.ts';
 import {
-  applyEndlessPitStopHeal,
   buyGuildService,
   calculateSeveranceRefund,
   completeMapNode,
   dismissHero,
   dropSpellInTown,
   generateWaystation,
-  getEndlessWaveMeta,
   getOutfitterRerollCost,
   getRerollCost,
   hireContract,
@@ -84,7 +82,6 @@ export class CampfireScreen implements Screen {
   private root: HTMLElement | null = null;
   private topBar: TopBarUI | null = null;
   private nodeId: string | null = null;
-  private endlessPit = false;
   private tab: CampTownTab = 'rest';
   private rested = false;
   private campActionDone = false;
@@ -113,10 +110,9 @@ export class CampfireScreen implements Screen {
 
   public enter(_id: ScreenId, params?: Record<string, unknown>): void {
     const run = this.getRunState();
-    this.endlessPit = params?.endlessPit === true || (run.mode === 'endless' && Boolean(run.endless?.pitStopReady));
     this.nodeId = typeof params?.nodeId === 'string' ? params.nodeId : run.activeNodeId;
-    this.tab = this.endlessPit ? 'outfitter' : 'rest';
-    this.rested = this.endlessPit;
+    this.tab = 'rest';
+    this.rested = false;
     this.campActionDone = false;
     this.campActionLog = '';
     this.restReports = [];
@@ -126,13 +122,9 @@ export class CampfireScreen implements Screen {
     this.splitStatA = null;
     this.pendingContractIdForDismiss = null;
     this.selectedHeroId = run.activeParty[0]?.id ?? null;
-    this.rng = new SeededRng(run.seed + run.campfiresUsed * 557 + (run.endless?.wave ?? 0) * 83 + 91);
+    this.rng = new SeededRng(run.seed + run.campfiresUsed * 557 + 91);
 
-    if (this.endlessPit) {
-      applyEndlessPitStopHeal(run);
-      run.waystation = null;
-      generateWaystation(run, this.rng);
-    } else if (!run.waystation) {
+    if (!run.waystation) {
       generateWaystation(run, this.rng);
       this.restReports = performCampfireLongRest(run);
       this.rested = true;
@@ -204,12 +196,7 @@ export class CampfireScreen implements Screen {
         };
       }),
     );
-    this.topBar?.syncRun(
-      run,
-      false,
-      true,
-      this.endlessPit ? `Endless Pit Stop · Wave ${run.endless?.wave ?? 1}` : `Act ${run.act} Town Waystation`,
-    );
+    this.topBar?.syncRun(run, false, true, `Act ${run.act} Town Waystation`);
 
     const livingRoster = [...run.activeParty, ...run.bench].filter((h) => h.alive);
     const hero = livingRoster.find((h) => h.id === this.selectedHeroId) ?? livingRoster[0];
@@ -231,24 +218,18 @@ export class CampfireScreen implements Screen {
     const actArt = ACT_BACKDROPS[run.act] ?? './assets/art/ui/camp_town_bg.png';
     heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(10,12,24,0.14) 0%, rgba(12,10,16,0.92) 100%), url('${run.act === 1 ? './assets/art/ui/camp_town_bg.png' : actArt}'), url('./assets/art/campfire_scene.png')`;
 
-    const actionBtnHtml = this.endlessPit
-      ? `<button type="button" id="cf-endless-boon" class="plaque-btn">✦ Draft Endless Boon</button>
-         <button type="button" id="cf-endless-next" class="plaque-btn plaque-primary">Enter Wave ${(run.endless?.wave ?? 1)} ▶</button>`
-      : `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Depart Town &amp; Return to Map ▶</button>`;
+    const actionBtnHtml =
+      `<button type="button" id="cf-leave-btn" class="plaque-btn plaque-primary">Depart Town &amp; Return to Map ▶</button>`;
 
     heroBanner.innerHTML = `
       <div class="scene-art-caption" style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; width:100%; flex-wrap:wrap;">
         <div>
-          <span class="wax-seal gold">${this.endlessPit ? `ENDLESS PIT STOP · +35% HP HEALED` : `UNIFIED TOWN WAYSTATION · ACT ${run.act}/3 · FULL REST COMPLETE`}</span>
+          <span class="wax-seal gold">UNIFIED TOWN WAYSTATION · ACT ${run.act}/3 · FULL REST COMPLETE</span>
           <h1 class="title-font" style="margin:4px 0 2px; font-size:22px; color:var(--gold-bright);">
-            ${this.endlessPit ? 'Traveling Caravan Pit Stop' : run.act === 3 ? 'Abyssal Bastion Camp & Town' : run.act === 2 ? 'Ashen Marches Town Waystation' : 'Borderland Camp & Town Waystation'}
+            ${run.act === 3 ? 'Abyssal Bastion Camp & Town' : run.act === 2 ? 'Ashen Marches Town Waystation' : 'Borderland Camp & Town Waystation'}
           </h1>
           <div style="font-size:11px; color:var(--ivory);">
-            ${
-              this.endlessPit
-                ? 'Party recovered 35% HP! Browse the Traveling Merchant, claim an Endless Boon, and launch the next wave.'
-                : 'Party rested to Full HP, Spell Slots & Class Charges! Click the glowing ★ LEVEL UP! seal on any hero with enough XP.'
-            }
+            Party rested to Full HP, Spell Slots &amp; Class Charges! Click the glowing ★ LEVEL UP! seal on any hero with enough XP.
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">${actionBtnHtml}</div>
@@ -260,16 +241,6 @@ export class CampfireScreen implements Screen {
       completeMapNode(run, this.nodeId);
       this.audio.play('confirm');
       this.router.goTo('ACT_MAP');
-    });
-    heroBanner.querySelector('#cf-endless-boon')?.addEventListener('click', () => {
-      this.audio.play('confirm');
-      this.router.goTo('BLESSING_SELECT', { phase: 'endless_pit' });
-    });
-    heroBanner.querySelector('#cf-endless-next')?.addEventListener('click', () => {
-      if (run.endless) run.endless.pitStopReady = false;
-      const meta = getEndlessWaveMeta(run.endless?.wave ?? 1, run.seed);
-      this.audio.play('confirm');
-      this.router.goTo('STAGING', { encounterId: meta.encounterId, endless: true });
     });
 
     const tabBar = document.createElement('div');
@@ -1190,7 +1161,7 @@ export class CampfireScreen implements Screen {
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <div class="title-font" style="font-size:22px;">Town Outfitter &amp; Armory</div>
-          <div style="font-size:14px; color:var(--ink-muted);">Guaranteed Stock: <strong>1 Weapon · 1 Off-Hand · 1 Armor · 3 Attunements</strong> + <strong>Act ${run.mode === 'endless' ? 'III+' : run.act} Static Healing Potion</strong> &amp; Scrolls (Pouch: <strong>${beltUsed}/4</strong>).</div>
+          <div style="font-size:14px; color:var(--ink-muted);">Guaranteed Stock: <strong>1 Weapon · 1 Off-Hand · 1 Armor · 3 Attunements</strong> + <strong>Act ${run.act} Static Healing Potion</strong> &amp; Scrolls (Pouch: <strong>${beltUsed}/4</strong>).</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" id="ct-outfitter-reroll" class="retro-btn parchment-btn" ${run.gold < outfitterRerollCost ? 'disabled' : ''}>
@@ -1247,7 +1218,7 @@ export class CampfireScreen implements Screen {
       }
 
       const slotLabel = svc.isStaticActPotion
-        ? `ACT ${run.mode === 'endless' ? 'III+' : run.act} STATIC POTION`
+        ? `ACT ${run.act} STATIC POTION`
         : itemDef
           ? isShieldItem(itemDef)
             ? 'OFF-HAND (SHIELD)'

@@ -2747,6 +2747,9 @@ export function computeEffectiveSheet(
   if (blessings.includes('asc_domain_aegis')) {
     maxHp = Math.max(8, Math.round(maxHp * 1.15));
   }
+  if (blessings.includes('starter_sturdy_packs')) {
+    maxHp += 4;
+  }
 
   let saveBonus = (hero.alignment.law === 'lawful' ? 1 : 0) + (raceDef?.bonusSave ?? 0);
   let initBonus = (hero.alignment.law === 'chaotic' ? 1 : 0) + (raceDef?.bonusInit ?? 0);
@@ -2800,6 +2803,7 @@ export function computeEffectiveSheet(
   if (quirks.includes('grave_touched')) saveBonus -= 1;
 
   if (blessings.includes('blessing_shadow')) initBonus += 2;
+  if (blessings.includes('starter_keen_watch')) initBonus += 2;
   if (blessings.includes('blessing_arcane')) {
     spellDcBonus += 2;
     spellAttackBonus += 2;
@@ -4037,7 +4041,8 @@ export function heroToCombatUnit(
     (subDef?.speedBonusFt ?? 0) +
     (hero.campFeats.includes('Mobile') ? 10 : 0) +
     (quirks.includes('iron_lunged') ? 10 : 0) +
-    (blessings.includes('shaundakul_flanking_gale') ? 5 : 0);
+    (blessings.includes('shaundakul_flanking_gale') ? 5 : 0) +
+    (blessings.includes('starter_scout_boots') ? 5 : 0);
   const bg = BACKGROUNDS[hero.background];
   const healMult =
     items.reduce((m, it) => m * (it.bonuses.healWeightMult ?? 1), 1) *
@@ -4063,6 +4068,7 @@ export function heroToCombatUnit(
     (hero.tempHpFights && hero.tempHpFights.fightsLeft > 0 ? hero.tempHpFights.amount : 0) +
     items.reduce((s, it) => s + (it.bonuses.startTempHp ?? 0), 0) +
     (blessings.includes('asc_domain_aegis') ? 12 : 0) +
+    (blessings.includes('starter_armorer_rivets') ? 4 : 0) +
     (subDef?.startTempHp ?? 0);
 
   const resSet = new Set<DamageType>(subDef?.resistanceTypes ?? []);
