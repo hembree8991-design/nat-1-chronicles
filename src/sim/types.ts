@@ -80,7 +80,17 @@ export type VisualKind =
   | 'mummy_guard'
   | 'boss_rat_king'
   | 'sewer_rat'
-  | 'boss_stone_dragon';
+  | 'boss_stone_dragon'
+  | 'plague_mosquito'
+  | 'sand_scorpion'
+  | 'reef_crab'
+  | 'anubis_guardian'
+  | 'shade_claw'
+  | 'boss_necromancer'
+  | 'risen_skeleton'
+  | 'boss_forge_giant'
+  | 'gatling_construct'
+  | 'boss_chronophage';
 
 export type OffhandFreq = 'never' | 'rare' | 'balanced' | 'often' | 'always';
 
@@ -380,7 +390,7 @@ export interface Unit {
   /** Defined enemy tactical strengths/weaknesses & unique boss identities */
   enemyTraits?: EnemyTraitId[];
   tacticalNote?: string;
-  bossKind?: 'mummy_lord' | 'rat_king' | 'stone_dragon' | 'dreadlord' | 'archwarlord';
+  bossKind?: 'mummy_lord' | 'rat_king' | 'stone_dragon' | 'dreadlord' | 'archwarlord' | 'necromancer' | 'forge_giant' | 'chronophage';
   bossPhase1Name?: string;
   bossPhase2Name?: string;
   bossLegActionName?: string;
@@ -860,6 +870,8 @@ export type EncounterId =
   | 'act2_elite'
   | 'act2_elite_golem'
   | 'act2_boss'
+  | 'act2_boss_necromancer'
+  | 'act2_boss_forge_giant'
   // Act 3 Variety
   | 'act3_skirmish'
   | 'act3_infernal_vanguard'
@@ -867,6 +879,7 @@ export type EncounterId =
   | 'act3_elite'
   | 'act3_elite_titans'
   | 'act3_boss'
+  | 'act3_boss_chronophage'
   // Endless & Event Ambushes
   | 'endless_wave'
   | 'mimic_ambush'

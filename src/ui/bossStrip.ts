@@ -103,7 +103,13 @@ export class BossStripUI {
               ? '🐀 '
               : boss.bossKind === 'stone_dragon'
                 ? '🪨 '
-                : '👑 ';
+                : boss.bossKind === 'necromancer'
+                  ? '💀 '
+                  : boss.bossKind === 'forge_giant'
+                    ? '🌋 '
+                    : boss.bossKind === 'chronophage'
+                      ? '⏳ '
+                      : '👑 ';
     this.nameEl.textContent = `${icon}${boss.name}`;
     this.phaseEl.textContent = boss.legendary?.phase2Triggered
       ? (boss.bossPhase2Name ?? 'PHASE 2: ENRAGED')

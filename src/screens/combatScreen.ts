@@ -29,7 +29,6 @@ import {
   type PostCombatSyncSummary,
   type RunState,
 } from '../sim/economy.ts';
-import { getMapNode } from '../sim/mapGen.ts';
 import { ARENA_BOUNDS } from '../sim/rules5e.ts';
 import type { EncounterId, SimEvent, Unit, Vec2 } from '../sim/types.ts';
 import { BenchDrawerUI, type BenchDragFeedback } from '../ui/benchDrawer.ts';
@@ -104,7 +103,6 @@ export class CombatScreen implements Screen {
         endlessHazard: initialRun.endless?.hazardName ?? '',
         startingGold: initialRun.gold,
         resourceStance: initialRun.resourceStance,
-        floorRank: this.getActiveFloorRank(initialRun),
       },
     );
     this.stats.seedUnits(this.engine.units);
@@ -411,7 +409,6 @@ export class CombatScreen implements Screen {
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
         resourceStance: run.resourceStance,
-        floorRank: this.getActiveFloorRank(run),
       },
     );
     this.engine.inspiration = { ...run.inspiration };
@@ -628,7 +625,6 @@ export class CombatScreen implements Screen {
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
         resourceStance: run.resourceStance,
-        floorRank: this.getActiveFloorRank(run),
       },
     );
     this.engine.inspiration = { ...run.inspiration };
@@ -674,7 +670,6 @@ export class CombatScreen implements Screen {
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
         resourceStance: run.resourceStance,
-        floorRank: this.getActiveFloorRank(run),
       },
     );
     this.engine.inspiration = { ...run.inspiration };
@@ -684,13 +679,6 @@ export class CombatScreen implements Screen {
     this.vfx?.clearAll();
     this.vfx?.syncUnits(this.engine, 0.016);
     this.syncUI(0.016);
-  }
-
-  private getActiveFloorRank(run: RunState): number {
-    if (run.mode !== 'run') return 1;
-    const node = run.activeNodeId ? getMapNode(run.actMap, run.activeNodeId) : null;
-    if (node) return node.rank;
-    return Math.min(13, Math.max(1, run.nodeIndex));
   }
 
   private runAutoMatchup(silentIfNoSwap = false): void {
@@ -729,7 +717,6 @@ export class CombatScreen implements Screen {
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
         resourceStance: run.resourceStance,
-        floorRank: this.getActiveFloorRank(run),
       },
     );
     this.engine.inspiration = { ...run.inspiration };
@@ -863,7 +850,6 @@ export class CombatScreen implements Screen {
         endlessHazard: run.endless?.hazardName ?? '',
         startingGold: run.gold,
         resourceStance: run.resourceStance,
-        floorRank: this.getActiveFloorRank(run),
       },
     );
     preloadSpellVfxForIds(
@@ -994,8 +980,6 @@ export class CombatScreen implements Screen {
   public triggerDivineIntervention(): boolean {
     if (this.engine.phase !== 'combat') return false;
     const run = this.getRunState();
-    const miracle = getPatronDivineMiracle(run.selectedPatronId, run.blessings);
-    if (!miracle) return false;
     const isSandbox = run.mode === 'sandbox';
     const curCharges = isSandbox ? this.sandboxDivineCharges : (run.divineCharges ?? 0);
     if (curCharges <= 0) {
@@ -1009,6 +993,7 @@ export class CombatScreen implements Screen {
     } else {
       run.divineCharges = Math.max(0, (run.divineCharges ?? 1) - 1);
     }
+    const miracle = getPatronDivineMiracle(run.selectedPatronId, run.blessings);
     this.freezeTimer = 0.35;
     this.paused = false;
     this.callouts?.triggerGoldFlash(true);
@@ -1320,16 +1305,14 @@ export class CombatScreen implements Screen {
       this.activeSubState === 'COMBAT',
       this.speed,
       this.paused,
-      miracle
-        ? {
-            sigil: miracle.sigil,
-            miracleName: miracle.miracleName,
-            summary: `${miracle.summary} [Hotkey: G]`,
-            cur: curDivine,
-            max: maxDivine,
-            canUse: this.engine.phase === 'combat' && curDivine > 0,
-          }
-        : undefined,
+      {
+        sigil: miracle.sigil,
+        miracleName: miracle.miracleName,
+        summary: `${miracle.summary} [Hotkey: G]`,
+        cur: curDivine,
+        max: maxDivine,
+        canUse: this.engine.phase === 'combat' && curDivine > 0,
+      },
     );
     this.stagingControls?.sync(this.engine);
   }

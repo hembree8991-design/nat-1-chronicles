@@ -3202,6 +3202,1448 @@
           "loop": "once"
         }
       ]
+    },
+    {
+      "id": "plague_mosquito",
+      "visualKind": "plague_mosquito",
+      "name": "Blight Giant Mosquito",
+      "sourceFolder": "mosquito/Gemini_Generated_Image_d324f0df41d05525.jpeg",
+      "imageUrl": "./assets/sprites/enemies/plague_mosquito.webp",
+      "portraitUrl": "./assets/sprites/enemies/plague_mosquito_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 0.853,
+      "standingHeight": 8.4,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "sand_scorpion",
+      "visualKind": "sand_scorpion",
+      "name": "Dune Blade-Scorpion",
+      "sourceFolder": "scorpion/Gemini_Generated_Image_3239753dc42bdd64.jpeg",
+      "imageUrl": "./assets/sprites/enemies/sand_scorpion.webp",
+      "portraitUrl": "./assets/sprites/enemies/sand_scorpion_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.496,
+      "standingHeight": 7.8,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "reef_crab",
+      "visualKind": "reef_crab",
+      "name": "Barnacle Reef-Brute",
+      "sourceFolder": "crab/Gemini_Generated_Image (15).jpeg",
+      "imageUrl": "./assets/sprites/enemies/reef_crab.webp",
+      "portraitUrl": "./assets/sprites/enemies/reef_crab_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.603,
+      "standingHeight": 11.4,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "anubis_guardian",
+      "visualKind": "anubis_guardian",
+      "name": "Anubis Tomb-Sentinel",
+      "sourceFolder": "dogmummy/Gemini_Generated_Image_3239753dc42bdd64.jpeg",
+      "imageUrl": "./assets/sprites/enemies/anubis_guardian.webp",
+      "portraitUrl": "./assets/sprites/enemies/anubis_guardian_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 1.154,
+      "standingHeight": 11.4,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 4,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "shade_claw",
+      "visualKind": "shade_claw",
+      "name": "Umbral Shade-Claw",
+      "sourceFolder": "shade claw/Gemini_Generated_Image_0031f55c681479da.jpeg",
+      "imageUrl": "./assets/sprites/enemies/shade_claw.webp",
+      "portraitUrl": "./assets/sprites/enemies/shade_claw_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.291,
+      "standingHeight": 10.6,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "boss_necromancer",
+      "visualKind": "boss_necromancer",
+      "name": "Vaelgor, Bone-Reaper",
+      "sourceFolder": "necromancer/Gemini_Generated_Image_272a25875f1d04ba.jpeg",
+      "imageUrl": "./assets/sprites/enemies/boss_necromancer.webp",
+      "portraitUrl": "./assets/sprites/enemies/boss_necromancer_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 1.35,
+      "standingHeight": 15.2,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "risen_skeleton",
+      "visualKind": "risen_skeleton",
+      "name": "Risen Ossuary Skeleton",
+      "sourceFolder": "necromancer/Gemini_Generated_Image_30e9519e73af1caa.jpeg",
+      "imageUrl": "./assets/sprites/enemies/risen_skeleton.webp",
+      "portraitUrl": "./assets/sprites/enemies/risen_skeleton_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 0.936,
+      "standingHeight": 9.2,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "boss_forge_giant",
+      "visualKind": "boss_forge_giant",
+      "name": "Vulcanox, Molten Forge-Giant",
+      "sourceFolder": "forge giant/Gemini_Generated_Image_d74caba503a47706.jpeg",
+      "imageUrl": "./assets/sprites/enemies/boss_forge_giant.webp",
+      "portraitUrl": "./assets/sprites/enemies/boss_forge_giant_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.664,
+      "standingHeight": 16.0,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "gatling_construct",
+      "visualKind": "gatling_construct",
+      "name": "Clockwork Gatling-Automaton",
+      "sourceFolder": "construct machinegun/Gemini_Generated_Image_91c4fab51b1bea43.jpeg",
+      "imageUrl": "./assets/sprites/enemies/gatling_construct.webp",
+      "portraitUrl": "./assets/sprites/enemies/gatling_construct_portrait.png",
+      "cols": 8,
+      "rows": 5,
+      "displayScale": 1.326,
+      "standingHeight": 12.2,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 10,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 3,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 4,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
+    },
+    {
+      "id": "boss_chronophage",
+      "visualKind": "boss_chronophage",
+      "name": "Aeon-Maw, Chronophage Warden",
+      "sourceFolder": "chronophage/Gemini_Generated_Image_dde6b4eb39fb560d.jpeg",
+      "imageUrl": "./assets/sprites/enemies/boss_chronophage.webp",
+      "portraitUrl": "./assets/sprites/enemies/boss_chronophage_portrait.png",
+      "cols": 8,
+      "rows": 6,
+      "displayScale": 2.015,
+      "standingHeight": 15.4,
+      "clips": [
+        {
+          "id": "idle",
+          "label": "Idle",
+          "row": 0,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 8,
+          "loop": "loop"
+        },
+        {
+          "id": "walk",
+          "label": "Walk",
+          "row": 1,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "loop"
+        },
+        {
+          "id": "attack",
+          "label": "Attack",
+          "row": 2,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 12,
+          "loop": "once"
+        },
+        {
+          "id": "cast",
+          "label": "Cast",
+          "row": 3,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 11,
+          "loop": "once"
+        },
+        {
+          "id": "hurt",
+          "label": "Hurt",
+          "row": 4,
+          "allFrames": [
+            0,
+            1
+          ],
+          "recommendedFrames": [
+            0,
+            1
+          ],
+          "defaultFps": 10,
+          "loop": "once"
+        },
+        {
+          "id": "death",
+          "label": "Death",
+          "row": 5,
+          "allFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "recommendedFrames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "defaultFps": 9,
+          "loop": "once"
+        }
+      ]
     }
   ]
 }

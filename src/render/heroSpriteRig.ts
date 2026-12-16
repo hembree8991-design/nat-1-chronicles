@@ -36,7 +36,7 @@ export class HeroSpriteRig {
   private readonly visualKind: VisualKind;
   private weaponVisual: WeaponVisualKind;
   private shieldEquipped: boolean | undefined;
-  private readonly evilTint: boolean;
+  private readonly enemyArmorTint: boolean;
   private sheetId: string | null;
   private lastFrameKey = '';
   private disposed = false;
@@ -46,12 +46,12 @@ export class HeroSpriteRig {
     weaponVisual: WeaponVisualKind = 'default',
     shieldEquipped?: boolean,
     scaleMul = 1.0,
-    evilTint = false,
+    enemyArmorTint = false,
   ) {
     this.visualKind = visualKind;
     this.weaponVisual = weaponVisual;
     this.shieldEquipped = shieldEquipped;
-    this.evilTint = evilTint;
+    this.enemyArmorTint = enemyArmorTint;
     this.sheetId = resolveHeroSheetId(visualKind, weaponVisual, shieldEquipped);
     this.standingHeight = 9.0 * scaleMul;
 
@@ -73,7 +73,6 @@ export class HeroSpriteRig {
 
     this.material = new THREE.MeshStandardMaterial({
       map: this.texture,
-      color: evilTint ? 0xb484a2 : 0xffffff,
       alphaTest: 0.45,
       roughness: 0.92,
       metalness: 0,
@@ -97,16 +96,50 @@ export class HeroSpriteRig {
     }
   }
 
-  private applyEvilShadingWash(): void {
-    if (!this.evilTint) return;
-    this.ctx.save();
-    this.ctx.globalCompositeOperation = 'source-atop';
-    const grad = this.ctx.createLinearGradient(0, 0, 0, HERO_SHEET_CELL_H);
-    grad.addColorStop(0, 'rgba(90, 10, 42, 0.34)');
-    grad.addColorStop(1, 'rgba(38, 6, 26, 0.44)');
-    this.ctx.fillStyle = grad;
-    this.ctx.fillRect(0, 0, HERO_SHEET_CELL_W, HERO_SHEET_CELL_H);
-    this.ctx.restore();
+  private applyEnemyArmorTint(): void {
+    if (!this.enemyArmorTint) return;
+    const imgData = this.ctx.getImageData(0, 0, HERO_SHEET_CELL_W, HERO_SHEET_CELL_H);
+    const d = imgData.data;
+    const smoothstep = (e0: number, e1: number, x: number): number => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3];
+      if (a < 16) continue;
+      const rf = d[i] / 255;
+      const gf = d[i + 1] / 255;
+      const bf = d[i + 2] / 255;
+      const mx = Math.max(rf, gf, bf);
+      const luma = 0.299 * rf + 0.587 * gf + 0.114 * bf;
+      const inkW = smoothstep(0.08, 0.22, mx);
+      const skinBright = smoothstep(0.42, 0.56, luma);
+      const skinRg = smoothstep(0.06, 0.14, rf - gf) * (1 - smoothstep(0.28, 0.38, rf - gf));
+      const skinGb = smoothstep(0.06, 0.14, gf - bf);
+      const skinW = skinBright * skinRg * skinGb;
+
+      const darkL = Math.pow(luma, 1.32) * 0.58;
+      const tr = darkL * 1.18 + (rf - luma) * 0.28 + 0.045 * luma;
+      const tg = darkL * 0.52 + (gf - luma) * 0.18;
+      const tb = darkL * 0.72 + (bf - luma) * 0.22 + 0.035 * luma;
+
+      const sr = rf * 0.86 + 0.02;
+      const sg = gf * 0.82;
+      const sb = bf * 0.84 + 0.02;
+
+      const er = tr * (1 - skinW) + sr * skinW;
+      const eg = tg * (1 - skinW) + sg * skinW;
+      const eb = tb * (1 - skinW) + sb * skinW;
+
+      const nr = rf * (1 - inkW) + er * inkW;
+      const ng = gf * (1 - inkW) + eg * inkW;
+      const nb = bf * (1 - inkW) + eb * inkW;
+
+      d[i] = Math.max(0, Math.min(255, Math.round(nr * 255)));
+      d[i + 1] = Math.max(0, Math.min(255, Math.round(ng * 255)));
+      d[i + 2] = Math.max(0, Math.min(255, Math.round(nb * 255)));
+    }
+    this.ctx.putImageData(imgData, 0, 0);
   }
 
   public setLoadout(weaponVisual: WeaponVisualKind, shieldEquipped?: boolean): void {
@@ -163,7 +196,7 @@ export class HeroSpriteRig {
       opts.mode === 'once' ? Math.min(frames.length - 1, rawStep) : rawStep % frames.length;
     const col = frames[frameIdx] ?? 0;
 
-    const frameKey = `${sheet.id}|${clip.row}|${col}|${opts.mirror ? 1 : 0}|${this.evilTint ? 1 : 0}`;
+    const frameKey = `${sheet.id}|${clip.row}|${col}|${opts.mirror ? 1 : 0}|${this.enemyArmorTint ? 1 : 0}`;
     if (frameKey !== this.lastFrameKey) {
       this.lastFrameKey = frameKey;
       renderSpriteCellToCanvas(
@@ -175,7 +208,7 @@ export class HeroSpriteRig {
         col,
         { mirror: opts.mirror },
       );
-      this.applyEvilShadingWash();
+      this.applyEnemyArmorTint();
       this.texture.needsUpdate = true;
     }
     return true;
@@ -187,7 +220,7 @@ export class HeroSpriteRig {
     else if (clipId === 'cast') pose = 'cast';
     else if (clipId === 'death') pose = 'downed';
 
-    const fbKey = `fb|${this.visualKind}|${this.weaponVisual}|${this.shieldEquipped ? 1 : 0}|${pose}|${mirror ? 1 : 0}|${this.evilTint ? 1 : 0}`;
+    const fbKey = `fb|${this.visualKind}|${this.weaponVisual}|${this.shieldEquipped ? 1 : 0}|${pose}|${mirror ? 1 : 0}|${this.enemyArmorTint ? 1 : 0}`;
     if (fbKey === this.lastFrameKey) return;
     this.lastFrameKey = fbKey;
 
@@ -208,7 +241,7 @@ export class HeroSpriteRig {
       drawSize,
     );
     this.ctx.restore();
-    this.applyEvilShadingWash();
+    this.applyEnemyArmorTint();
     this.texture.needsUpdate = true;
   }
 

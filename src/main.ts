@@ -81,34 +81,11 @@ let combatScreenRef: CombatScreen | null = null;
 let mainMenuScreenRef: MainMenuScreen | null = null;
 let recruitmentScreenRef: RecruitmentScreen | null = null;
 
-let viewportScaleRaf = 0;
-
-function updateViewportUiScale(): void {
-  const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1440);
-  const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 840);
-  const fitScale = Math.max(0.72, Math.min(1.75, Math.min(w / 1440, h / 840)));
-  const combined = Math.max(0.65, Math.min(2.0, fitScale * settings.display.uiScale));
-  document.documentElement.style.setProperty('--ui-scale', combined.toFixed(4));
-}
-
-function scheduleViewportUiScale(): void {
-  updateViewportUiScale();
-  if (viewportScaleRaf) cancelAnimationFrame(viewportScaleRaf);
-  viewportScaleRaf = requestAnimationFrame(() => {
-    viewportScaleRaf = 0;
-    updateViewportUiScale();
-  });
-}
-
-window.addEventListener('resize', updateViewportUiScale);
-document.addEventListener('fullscreenchange', scheduleViewportUiScale);
-window.visualViewport?.addEventListener('resize', updateViewportUiScale);
-
 function applySettings(next: Settings): void {
   const diffChanged = runState.difficulty !== next.gameplay.difficulty;
   settings = next;
   const rootStyle = document.documentElement.style;
-  updateViewportUiScale();
+  rootStyle.setProperty('--ui-scale', `${next.display.uiScale}`);
   rootStyle.setProperty('--ui-ink', '#000000');
   rootStyle.setProperty('--ink', '#000000');
   rootStyle.setProperty('--ink-muted', '#000000');

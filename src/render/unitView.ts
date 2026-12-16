@@ -17,20 +17,16 @@ interface ShardQuad {
 
 function classRingColor(unit: Unit): number {
   if (unit.team === 'enemy') {
-    if (unit.isBoss) return 0xf59e0b;
-    if (hasHeroSpriteSheet(unit.visualKind)) {
-      return unit.archetype === 'caster' || unit.archetype === 'support' ? 0x7e22ce : 0x991b1b;
-    }
-    return 0xef4444;
+    return unit.isBoss ? 0xf59e0b : 0xef4444;
   }
   const map: Partial<Record<VisualKind, number>> = {
     barbarian: 0xf97316,
     bard: 0xf472b6,
-    cleric: 0xfbbf24,
+    cleric: 0xf8fafc,
     druid: 0x4ade80,
-    fighter: 0x60a5fa,
+    fighter: 0xdc2626,
     monk: 0xf59e0b,
-    paladin: 0xfef08a,
+    paladin: 0x2563eb,
     ranger: 0x16a34a,
     rogue: 0x34d399,
     sorcerer: 0xef4444,
@@ -58,8 +54,6 @@ export class UnitView {
   private currentShieldEquipped: boolean | undefined;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly depthMaterial: THREE.MeshDepthMaterial;
-  private readonly baseEmissiveHex: number;
-  private readonly baseEmissiveIntensity: number;
   private readonly teamRing: THREE.Mesh;
   private readonly concHalo: THREE.Group;
   private readonly reactionPip: THREE.Mesh;
@@ -96,28 +90,23 @@ export class UnitView {
     this.prevPosX = unit.pos.x;
     this.prevPosY = unit.pos.y;
 
-    const isEvilHero = unit.team === 'enemy' && hasHeroSpriteSheet(unit.visualKind);
-    this.baseEmissiveHex = isEvilHero ? 0x45081e : 0x000000;
-    this.baseEmissiveIntensity = isEvilHero ? 0.28 : 0;
-
     const bossScale = unit.isBoss ? (hasHeroSpriteSheet(unit.visualKind) ? 1.45 : 1.15) : 1.0;
 
     this.group = new THREE.Group();
     this.group.userData.unitId = unit.id;
 
     if (hasHeroSpriteSheet(unit.visualKind)) {
+      const isEnemyHero = unit.team === 'enemy';
       this.heroRig = new HeroSpriteRig(
         unit.visualKind,
         this.currentWeaponVisual,
         this.currentShieldEquipped,
         bossScale,
-        isEvilHero,
+        isEnemyHero,
       );
       this.spriteMesh = this.heroRig.mesh;
       this.material = this.heroRig.material;
       this.depthMaterial = this.heroRig.depthMaterial;
-      this.material.emissive.setHex(this.baseEmissiveHex);
-      this.material.emissiveIntensity = this.baseEmissiveIntensity;
       this.baseHeight = this.heroRig.standingHeight;
       this.spriteMesh.userData.unitId = unit.id;
       this.heroRig.renderClip('idle', 0, {
@@ -196,7 +185,13 @@ export class UnitView {
               ? 0x38bdf8
               : unit.bossKind === 'rat_king'
                 ? 0x84cc16
-                : 0xd6b57c;
+                : unit.bossKind === 'necromancer'
+                  ? 0x22c55e
+                  : unit.bossKind === 'forge_giant'
+                    ? 0xf97316
+                    : unit.bossKind === 'chronophage'
+                      ? 0xeab308
+                      : 0xd6b57c;
       const bossTrim =
         unit.bossKind === 'dreadlord'
           ? 0x7c3aed
@@ -206,7 +201,13 @@ export class UnitView {
               ? 0xd97706
               : unit.bossKind === 'rat_king'
                 ? 0x4d7c0f
-                : 0x78716c;
+                : unit.bossKind === 'necromancer'
+                  ? 0x14532d
+                  : unit.bossKind === 'forge_giant'
+                    ? 0x9a3412
+                    : unit.bossKind === 'chronophage'
+                      ? 0x78350f
+                      : 0x78716c;
       const sigil = new THREE.Group();
       sigil.position.y = 0.07;
 
@@ -522,8 +523,7 @@ export class UnitView {
       this.material.emissive.setHex(this.hitFlash > 0.65 ? 0xffffff : 0xff2a2a);
       this.material.emissiveIntensity = this.hitFlash * 0.85;
     } else {
-      this.material.emissive.setHex(this.baseEmissiveHex);
-      this.material.emissiveIntensity = this.baseEmissiveIntensity;
+      this.material.emissiveIntensity = 0;
     }
 
     // Dead enemy sink & fade over 1.5s

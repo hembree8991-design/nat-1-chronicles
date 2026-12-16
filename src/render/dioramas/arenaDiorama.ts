@@ -77,8 +77,8 @@ export const ILLUSTRATED_ARENA_SPECS: Record<Exclude<ArenaThemeId, 'act1_classic
     lightColor: 0xffcf70,
     emberColor: 0x38bdf8,
     dustColor: 0xf4e3bd,
-    floorShiftUp: 15.0,
-    planeWidthAtBg: 218,
+    floorShiftUp: -10.6,
+    planeWidthAtBg: 228,
   },
   act1_rat_boss: {
     imagePath: './assets/sprites/arenas/act_1_rat_boss.png',
@@ -87,8 +87,8 @@ export const ILLUSTRATED_ARENA_SPECS: Record<Exclude<ArenaThemeId, 'act1_classic
     lightColor: 0x9fe066,
     emberColor: 0x84cc16,
     dustColor: 0xd8edc4,
-    floorShiftUp: 15.0,
-    planeWidthAtBg: 218,
+    floorShiftUp: -1.6,
+    planeWidthAtBg: 228,
   },
   act1_stone_dragon_boss: {
     imagePath: './assets/sprites/arenas/act_1_stone_dragon_boss.png',
@@ -97,8 +97,8 @@ export const ILLUSTRATED_ARENA_SPECS: Record<Exclude<ArenaThemeId, 'act1_classic
     lightColor: 0xf3d19c,
     emberColor: 0xd6b57c,
     dustColor: 0xf2e4cc,
-    floorShiftUp: 14.5,
-    planeWidthAtBg: 218,
+    floorShiftUp: 0.4,
+    planeWidthAtBg: 228,
   },
   act2_jungle_easy: {
     imagePath: './assets/sprites/arenas/act_2_jungle_easy.png',
@@ -190,7 +190,10 @@ export function pickArenaThemeForEncounter(
   if (encounterId === 'act1_boss_rat_king') return 'act1_rat_boss';
   if (encounterId === 'act1_boss_stone_dragon') return 'act1_stone_dragon_boss';
   if (encounterId === 'act2_boss') return 'act2_ice_boss';
+  if (encounterId === 'act2_boss_necromancer') return 'act2_magic_hard';
+  if (encounterId === 'act2_boss_forge_giant') return 'act1_lava_boss';
   if (encounterId === 'act3_boss') return 'act3_balls_boss';
+  if (encounterId === 'act3_boss_chronophage') return 'act3_magic_hard';
 
   if (encounterId === 'act3_elite' || encounterId === 'act3_elite_titans') {
     return 'act3_magic_hard';

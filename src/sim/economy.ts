@@ -7,14 +7,13 @@ import {
 import { ENCOUNTERS, isBossEncounterId } from '../data/encounters.ts';
 import { ENEMY_TEMPLATES } from '../data/enemies.ts';
 import {
+  CONSUMABLES,
   CONSUMABLES_BY_ID,
   isShieldItem,
   isTwoHandedWeapon,
-  ITEMS,
   ITEMS_BY_ID,
   pickRandomGear,
   pickUnweightedRandomGear,
-  resolveWeaponProfile,
   rollStsGearBatch,
   rollStsGearDrop,
   STS_INITIAL_RARE_OFFSET,
@@ -224,7 +223,7 @@ export function createRunFromDraft(
     gold: 15,
     guildTier: 1,
     inspiration: { cur: 2, max: 2 },
-    divineCharges: 0,
+    divineCharges: 1,
     divineMaxChargesPerAct: 1,
     selectedPatronId: null,
     blessings: [],
@@ -319,7 +318,10 @@ export function getEndlessWaveMeta(wave: number, seed: number): {
   const isElite = !isBoss && wave % 3 === 0;
   const bossPool: EncounterId[] = [
     'act3_boss',
+    'act3_boss_chronophage',
     'act2_boss',
+    'act2_boss_necromancer',
+    'act2_boss_forge_giant',
     'act1_boss_mummy',
     'act1_boss_rat_king',
     'act1_boss_stone_dragon',
@@ -363,7 +365,6 @@ export function grantBlessing(
   const def = BLESSINGS[blessingId];
   if (def && !run.selectedPatronId && !def.isAscension && !def.isStarterBoon) {
     run.selectedPatronId = def.patronId;
-    run.divineCharges = Math.max(run.divineCharges ?? 0, run.divineMaxChargesPerAct ?? 1);
   }
 
   if (!run.blessings.includes(blessingId)) {
@@ -500,7 +501,7 @@ export function grantBlessing(
   }
   if (blessingId === 'labelas_eternal_intercession') {
     run.divineMaxChargesPerAct = (run.divineMaxChargesPerAct ?? 1) + 1;
-    run.divineCharges = Math.max(run.divineMaxChargesPerAct, (run.divineCharges ?? 0) + 1);
+    run.divineCharges = (run.divineCharges ?? 1) + 1;
   }
   if (blessingId === 'vergadain_compound_coffer') {
     run.gold += 20;
@@ -642,7 +643,7 @@ export function advanceToNextAct(run: RunState): boolean {
   run.actMap = generateActMap(run.act, run.seed + run.act * 991);
   run.activeNodeId = null;
   run.waystation = null;
-  run.divineCharges = run.selectedPatronId ? (run.divineMaxChargesPerAct ?? 1) : 0;
+  run.divineCharges = run.divineMaxChargesPerAct ?? 1;
   return true;
 }
 
@@ -1072,9 +1073,9 @@ export function useConsumable(
 }
 
 /**
- * Generates unified Town Tavern (4 mercenaries across ALL 12 classes rolled at current party level,
+ * Generates unified Town Tavern (4-5 mercenaries across ALL 12 classes rolled at current party level,
  * with Open Wildcard Subclasses AND rare Named Legendary Recruits!)
- * and Town Outfitter & Armory (strictly 4 gear items + 1 Act-scaled Health Potion).
+ * and Town Outfitter & Armory (100% unweighted random loot including Legendary gear + consumables).
  */
 export function generateWaystation(run: RunState, rng: SeededRng): WaystationState {
   const bgPool = run.blessings.includes('sune_rapturous_aura')
@@ -1082,8 +1083,9 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
     : run.activeParty;
   const flags = getPartyBackgroundFlags(bgPool);
   const partyLvl = getPartyLevel(run.activeParty);
+  const hasWaukeen = run.blessings.includes('waukeen_gilded_tide');
   const hasBane = run.blessings.includes('bane_iron_tyranny');
-  const targetCount = 4;
+  const targetCount = (flags.hasCharlatan ? 5 : 4) + (hasWaukeen ? 2 : 0);
   const contracts: MercenaryContract[] = run.pinnedContracts.map((c) => ({ ...c, pinned: true }));
   const ownedLegendIds = [
     ...run.activeParty,
@@ -1095,8 +1097,7 @@ export function generateWaystation(run: RunState, rng: SeededRng): WaystationSta
 
   const blessingPriceMult =
     (run.blessings.includes('tiamat_five_heads') ? 1.5 : 1) *
-    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1) *
-    (flags.hasCharlatan ? 0.9 : 1);
+    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1);
   const alreadyHasLegend = contracts.some((c) => c.hero.isLegendary);
   const openSlots = Math.max(0, targetCount - contracts.length);
   const willSpawnLegend =
@@ -1156,9 +1157,9 @@ export function getActHealingPotionId(act: 1 | 2 | 3, isEndless = false): string
 
 /**
  * Builds guaranteed Town Outfitter stock:
- * - Strictly 4 gear items: 1 Weapon + 1 Off-Hand + 1 Armor + 1 Attunement
+ * - Always 1 Weapon + 1 Off-Hand + 1 Armor + 3 Attunements (+2 Waukeen bonus gear if blessed)
  * - Always 1 static Act-scaled Healing Potion / Elixir (Act 1 Regular, Act 2 Greater, Act 3 Superior)
- * - Temple Resurrection if any hero is fallen
+ * - 2 additional tactical consumables (scrolls, oils, elixirs) + Temple Resurrection if needed
  */
 export function buildOutfitterServices(
   run: RunState,
@@ -1173,46 +1174,37 @@ export function buildOutfitterServices(
   const blessingPriceMult =
     (run.blessings.includes('tiamat_five_heads') ? 1.5 : 1) *
     (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1);
-  const actPriceMult = run.act === 3 ? 1.25 : run.act === 2 ? 1.12 : 1.0;
-  const waukeenDiscount = hasWaukeen ? 0.88 : 1.0;
-  const totalPriceMult = blessingPriceMult * actPriceMult * waukeenDiscount;
-  const isFirstTown = run.act === 1 && run.encountersWon <= 4;
 
   const excluded = [...run.partyPack.map((i) => i.id)];
   let offset = run.rarePityOffset ?? STS_INITIAL_RARE_OFFSET;
-  const guaranteedSlots: GearSlot[] = ['weapon', 'offhand', 'armor', 'attunement'];
+  const guaranteedSlots: GearSlot[] = [
+    'weapon',
+    'offhand',
+    'armor',
+    'attunement',
+    'attunement',
+    'attunement',
+  ];
 
   const armoryItems: GearItemDef[] = [];
-  guaranteedSlots.forEach((slot, slotIdx) => {
+  for (const slot of guaranteedSlots) {
     const res = rollStsGearDrop(rng, 'shop', offset, excluded, undefined, slot);
     offset = res.nextOffset;
-    let chosen = res.item;
-    if (isFirstTown && (slotIdx === 0 || slotIdx === 2) && (!chosen || chosen.costGold > 22)) {
-      const affordablePool = ITEMS.filter(
-        (it) =>
-          it.slot === slot &&
-          it.costGold <= 20 &&
-          (it.rarity === 'common' || it.rarity === 'uncommon') &&
-          !excluded.includes(it.id),
-      );
-      const fallbackPool =
-        affordablePool.length > 0
-          ? affordablePool
-          : ITEMS.filter(
-              (it) =>
-                it.slot === slot &&
-                it.costGold <= 20 &&
-                (it.rarity === 'common' || it.rarity === 'uncommon'),
-            );
-      if (fallbackPool.length > 0) {
-        chosen = fallbackPool[Math.floor(rng.chance() * fallbackPool.length)];
-      }
+    if (res.item) {
+      armoryItems.push(res.item);
+      excluded.push(res.item.id);
     }
-    if (chosen) {
-      armoryItems.push(chosen);
-      excluded.push(chosen.id);
+  }
+
+  // Waukeen's Merchant Charter grants +2 extra Outfitter items
+  if (hasWaukeen) {
+    const bonus = rollStsGearBatch(rng, 'shop', 2, offset, excluded);
+    offset = bonus.nextOffset;
+    for (const item of bonus.items) {
+      armoryItems.push(item);
+      excluded.push(item.id);
     }
-  });
+  }
   run.rarePityOffset = offset;
 
   const services: GuildServiceOffer[] = [];
@@ -1222,7 +1214,7 @@ export function buildOutfitterServices(
       kind: 'gear_crate',
       name: gear.name,
       description: `${gear.rarity.toUpperCase()} ${gear.slot.toUpperCase()}: ${gear.summary}`,
-      costGold: Math.max(1, Math.round(gear.costGold * totalPriceMult)),
+      costGold: Math.max(1, Math.round(gear.costGold * blessingPriceMult)),
       purchased: false,
       itemId: gear.id,
       gearSlot: gear.slot,
@@ -1232,7 +1224,6 @@ export function buildOutfitterServices(
   // Guaranteed static Act-scaled Healing Potion / Elixir (Act 1 Regular, Act 2 Greater, Act 3 Superior)
   const staticPotId = getActHealingPotionId(run.act, run.mode === 'endless');
   const staticPotDef = CONSUMABLES_BY_ID[staticPotId] ?? CONSUMABLES_BY_ID.potion_healing;
-  const basePotGold = run.act === 3 ? 16 : run.act === 2 ? 10 : 6;
   if (existingStaticPotion && existingStaticPotion.consumableId === staticPotDef.id) {
     services.push({ ...existingStaticPotion });
   } else {
@@ -1240,11 +1231,32 @@ export function buildOutfitterServices(
       id: `srv_static_pot_${nextEconId++}`,
       kind: 'consumable',
       name: staticPotDef.name,
-      description: `[Act ${run.mode === 'endless' ? 'III+' : run.act} Health Potion] ${staticPotDef.summary}`,
-      costGold: Math.max(1, Math.round(basePotGold * blessingPriceMult * waukeenDiscount)),
+      description: `[Act ${run.mode === 'endless' ? 'III+' : run.act} Static Stock] ${staticPotDef.summary}`,
+      costGold: Math.max(1, Math.round(staticPotDef.costGold * blessingPriceMult)),
       purchased: false,
       consumableId: staticPotDef.id,
       isStaticActPotion: true,
+    });
+  }
+
+  // 2 additional random tactical consumables (excluding diamond_300gp and the static healing potion)
+  const extraConsPool = CONSUMABLES.filter(
+    (c) => c.id !== 'diamond_300gp' && c.id !== staticPotDef.id,
+  );
+  const pickedConsIds = new Set<string>();
+  for (let i = 0; i < 2 && extraConsPool.length > 0; i++) {
+    const remaining = extraConsPool.filter((c) => !pickedConsIds.has(c.id));
+    const pool = remaining.length > 0 ? remaining : extraConsPool;
+    const potOffer = pool[Math.floor(rng.chance() * pool.length)];
+    pickedConsIds.add(potOffer.id);
+    services.push({
+      id: `srv_cons_${nextEconId++}`,
+      kind: 'consumable',
+      name: potOffer.name,
+      description: potOffer.summary,
+      costGold: Math.max(1, Math.round(potOffer.costGold * blessingPriceMult)),
+      purchased: false,
+      consumableId: potOffer.id,
     });
   }
 
@@ -1303,8 +1315,7 @@ function computeBoardRerollCost(run: RunState, count: number): number {
     ? [...run.activeParty, ...run.bench]
     : run.activeParty;
   const flags = getPartyBackgroundFlags(bgPool);
-  const actBase = run.act === 3 ? 18 : run.act === 2 ? 14 : 10;
-  const base = flags.hasNoble ? Math.max(6, Math.round(actBase * 0.8)) : actBase;
+  const base = flags.hasNoble ? 2 : 3;
   return Math.max(1, Math.round(base * Math.pow(1.75, paidCount)));
 }
 
@@ -1318,8 +1329,8 @@ export function getOutfitterRerollCost(run: RunState): number {
 
 /**
  * Rerolls the Town Outfitter & Armory using the exact same escalating cost curve as the Tavern!
- * Restocks strictly 4 Gear Items (1 Weapon, 1 Off-Hand, 1 Armor, 1 Attunement) while preserving
- * the guaranteed static Act Healing Potion.
+ * Always restocks 1 Weapon, 1 Off-Hand, 1 Armor, 3 Attunements (+2 Waukeen) & 2 tactical consumables,
+ * while preserving the guaranteed static Act Healing Potion.
  */
 export function rerollOutfitter(run: RunState, rng: SeededRng): boolean {
   if (!run.waystation) return false;
@@ -1344,8 +1355,9 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
     : run.activeParty;
   const flags = getPartyBackgroundFlags(bgPool);
   const partyLvl = getPartyLevel(run.activeParty);
+  const hasWaukeen = run.blessings.includes('waukeen_gilded_tide');
   const hasBane = run.blessings.includes('bane_iron_tyranny');
-  const targetCount = 4;
+  const targetCount = (flags.hasCharlatan ? 5 : 4) + (hasWaukeen ? 2 : 0);
   const pinned = run.waystation.contracts.filter((c) => c.pinned);
   const next: MercenaryContract[] = [...pinned];
   const ownedLegendIds = [...run.activeParty, ...run.bench, ...pinned.map((c) => c.hero)]
@@ -1353,8 +1365,7 @@ export function rerollWaystation(run: RunState, rng: SeededRng): boolean {
     .filter((id): id is string => Boolean(id));
   const blessingPriceMult =
     (run.blessings.includes('tiamat_five_heads') ? 1.5 : 1) *
-    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1) *
-    (flags.hasCharlatan ? 0.9 : 1);
+    (run.blessings.includes('vergadain_compound_coffer') ? 0.85 : 1);
   const alreadyHasLegend = pinned.some((c) => c.hero.isLegendary);
   const openSlots = Math.max(0, targetCount - next.length);
   const willSpawnLegend =
@@ -1696,19 +1707,14 @@ export function applyPostCombatSync(
       encounterId === 'wave2' ||
       encounterId.startsWith('act1_opener_');
 
-    const actGoldMult = run.act === 3 ? 1.85 : run.act === 2 ? 1.40 : 1.0;
-    const activeRank = run.activeNodeId
-      ? (run.actMap.nodes.find((n) => n.id === run.activeNodeId)?.rank ?? 1)
-      : Math.min(13, Math.max(1, run.nodeIndex));
-    const floorGoldBonus = Math.floor(Math.max(0, activeRank - 1) / 4) * 2;
-    const baseGold =
-      (isBoss
-        ? 26 + Math.floor(rng.chance() * 8)
-        : isElite
-          ? 16 + Math.floor(rng.chance() * 5)
-          : isOpener
-            ? 9 + Math.floor(rng.chance() * 3)
-            : 11 + Math.floor(rng.chance() * 4)) + floorGoldBonus;
+    const actGoldMult = 1 + (run.act - 1) * 0.25;
+    const baseGold = isBoss
+      ? 22 + Math.floor(rng.chance() * 8)
+      : isElite
+        ? 14 + Math.floor(rng.chance() * 5)
+        : isOpener
+          ? 7 + Math.floor(rng.chance() * 4)
+          : 9 + Math.floor(rng.chance() * 4);
 
     const hasSharVow = run.blessings.includes('shar_empty_veil');
     if (hasSharVow) {
@@ -2958,230 +2964,6 @@ export function equipSpoilItemToHero(
     heroName: dest.hero.name,
     replacedItemName,
     warning: res.warning,
-  };
-}
-
-export interface AutoEquipLoadoutResult {
-  ok: boolean;
-  changed: boolean;
-  equippedCount: number;
-  message: string;
-}
-
-/**
- * Determines and equips the highest-scoring proficient loadout for `heroId`
- * across Weapon, Off-Hand (respecting 2H exclusivity), Armor, and Attunement slots
- * using both the hero's currently equipped items and all unequipped items in `run.partyPack`.
- */
-export function autoEquipBestLoadoutForHero(
-  run: RunState,
-  heroId: string,
-): AutoEquipLoadoutResult {
-  const found = findHeroInRun(run, heroId);
-  if (!found) {
-    return { ok: false, changed: false, equippedCount: 0, message: 'Hero not found.' };
-  }
-  const { hero } = found;
-  const maxAttune =
-    run.blessings.includes('asmodeus_infernal_ledger') || run.blessings.includes('asc_pact_treasury')
-      ? 4
-      : 3;
-  while (hero.equipment.attunement.length < maxAttune) {
-    hero.equipment.attunement.push(null);
-  }
-
-  interface PoolEntry {
-    uid: string;
-    item: GearItemDef;
-    fromEquipped: boolean;
-  }
-
-  const pool: PoolEntry[] = [];
-  let seq = 0;
-  const addEntry = (item: GearItemDef | null | undefined, fromEquipped: boolean): string | null => {
-    if (!item) return null;
-    const uid = `eqp_${seq++}_${item.id}`;
-    pool.push({ uid, item, fromEquipped });
-    return uid;
-  };
-
-  const prevUids = new Set<string>();
-  const trackPrev = (item: GearItemDef | null | undefined) => {
-    const uid = addEntry(item, true);
-    if (uid) prevUids.add(uid);
-  };
-  trackPrev(hero.equipment.weapon);
-  trackPrev(hero.equipment.offhand);
-  trackPrev(hero.equipment.armor);
-  for (let i = 0; i < maxAttune; i++) {
-    trackPrev(hero.equipment.attunement[i]);
-  }
-  for (const pItem of run.partyPack) {
-    addEntry(pItem, false);
-  }
-
-  const partyTypes = collectPartyBuildDamageTypes(run);
-  const isMartial = ['fighter', 'barbarian', 'paladin', 'rogue', 'ranger', 'monk'].includes(
-    hero.classId,
-  );
-
-  const isEligible = (entry: PoolEntry): boolean => {
-    if (getItemEquipBlockReason(hero, entry.item, run.blessings)) return false;
-    if (!entry.fromEquipped) {
-      if (!isHeroProficientWithItem(hero, entry.item, run.blessings)) return false;
-      if (entry.item.bonuses.cursedLockMelee) return false;
-    }
-    return true;
-  };
-
-  // 1. Best Armor
-  const armorCandidates: Array<PoolEntry | null> = [
-    null,
-    ...pool.filter((e) => e.item.slot === 'armor' && isEligible(e)),
-  ];
-  let chosenArmor: PoolEntry | null = null;
-  let bestArmorScore = -Infinity;
-  for (const cand of armorCandidates) {
-    const raw = cand
-      ? scoreSingleSlotItem(run, hero, cand.item, 'armor', undefined, partyTypes).score
-      : 0;
-    const tie = cand?.fromEquipped ? 0.01 : 0;
-    if (!cand && chosenArmor === null) {
-      bestArmorScore = 0;
-      continue;
-    }
-    if (raw + tie > bestArmorScore) {
-      bestArmorScore = raw + tie;
-      chosenArmor = cand;
-    }
-  }
-
-  // 2. Best Weapon + Off-Hand Pair (strictly enforcing 2H exclusivity)
-  const weaponCands: Array<PoolEntry | null> = [
-    null,
-    ...pool.filter((e) => e.item.slot === 'weapon' && isEligible(e)),
-  ];
-  const offhandCands: Array<PoolEntry | null> = [
-    null,
-    ...pool.filter(
-      (e) =>
-        (e.item.slot === 'offhand' ||
-          isShieldItem(e.item) ||
-          (e.item.slot === 'weapon' && Boolean(e.item.offhandCapable))) &&
-        isEligible(e),
-    ),
-  ];
-
-  let chosenWeapon: PoolEntry | null = null;
-  let chosenOffhand: PoolEntry | null = null;
-  let bestPairScore = -Infinity;
-
-  const evalPair = (w: PoolEntry | null, oh: PoolEntry | null): number => {
-    const wScore = w
-      ? scoreSingleSlotItem(run, hero, w.item, 'weapon', undefined, partyTypes).score +
-        (isMartial ? resolveWeaponProfile(w.item).avgDie * 1.4 : 0) +
-        (w.fromEquipped ? 0.01 : 0)
-      : isMartial
-        ? -18
-        : 0;
-    const ohScore = oh
-      ? scoreSingleSlotItem(run, hero, oh.item, 'offhand', undefined, partyTypes).score +
-        (oh.item.isOffhandWeapon && isMartial ? 2.5 : 0) +
-        (oh.fromEquipped ? 0.01 : 0)
-      : 0;
-    return wScore + ohScore;
-  };
-
-  for (const w of weaponCands) {
-    if (w && isTwoHandedWeapon(w.item)) {
-      const sc = evalPair(w, null);
-      if (sc > bestPairScore) {
-        bestPairScore = sc;
-        chosenWeapon = w;
-        chosenOffhand = null;
-      }
-      continue;
-    }
-    for (const oh of offhandCands) {
-      if (w && oh && w.uid === oh.uid) continue;
-      const sc = evalPair(w, oh);
-      if (sc > bestPairScore) {
-        bestPairScore = sc;
-        chosenWeapon = w;
-        chosenOffhand = oh;
-      }
-    }
-  }
-
-  // 3. Best Attunement Slots (preferring distinct item IDs first)
-  const usedUids = new Set<string>();
-  if (chosenArmor) usedUids.add(chosenArmor.uid);
-  if (chosenWeapon) usedUids.add(chosenWeapon.uid);
-  if (chosenOffhand) usedUids.add(chosenOffhand.uid);
-
-  const attuneScored = pool
-    .filter((e) => !usedUids.has(e.uid) && e.item.slot === 'attunement' && isEligible(e))
-    .map((entry) => ({
-      entry,
-      score:
-        scoreSingleSlotItem(run, hero, entry.item, 'attunement', 0, partyTypes).score +
-        (entry.fromEquipped ? 0.01 : 0),
-    }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score);
-
-  const chosenAttune: PoolEntry[] = [];
-  const seenAttuneIds = new Set<string>();
-  for (const x of attuneScored) {
-    if (chosenAttune.length >= maxAttune) break;
-    if (seenAttuneIds.has(x.entry.item.id)) continue;
-    chosenAttune.push(x.entry);
-    seenAttuneIds.add(x.entry.item.id);
-    usedUids.add(x.entry.uid);
-  }
-  if (chosenAttune.length < maxAttune) {
-    for (const x of attuneScored) {
-      if (chosenAttune.length >= maxAttune) break;
-      if (usedUids.has(x.entry.uid)) continue;
-      chosenAttune.push(x.entry);
-      usedUids.add(x.entry.uid);
-    }
-  }
-
-  // Apply chosen loadout & rebuild partyPack atomically so zero items are lost or duplicated
-  const nextAttune: Array<GearItemDef | null> = Array.from(
-    { length: maxAttune },
-    (_, i) => chosenAttune[i]?.item ?? null,
-  );
-  hero.equipment.weapon = chosenWeapon?.item ?? null;
-  hero.equipment.offhand = chosenOffhand?.item ?? null;
-  hero.equipment.armor = chosenArmor?.item ?? null;
-  hero.equipment.attunement = nextAttune;
-
-  const chosenEntries: PoolEntry[] = [
-    ...(chosenWeapon ? [chosenWeapon] : []),
-    ...(chosenOffhand ? [chosenOffhand] : []),
-    ...(chosenArmor ? [chosenArmor] : []),
-    ...chosenAttune,
-  ];
-  const finalUids = new Set(chosenEntries.map((e) => e.uid));
-  run.partyPack = pool.filter((e) => !finalUids.has(e.uid)).map((e) => e.item);
-
-  const sheet = computeEffectiveSheet(hero, run.blessings);
-  hero.maxHp = sheet.maxHp;
-  hero.currentHp = Math.min(hero.currentHp, hero.maxHp);
-
-  const newlyEquipped = chosenEntries.filter((e) => !e.fromEquipped).length;
-  const changed =
-    finalUids.size !== prevUids.size || Array.from(finalUids).some((uid) => !prevUids.has(uid));
-
-  return {
-    ok: true,
-    changed,
-    equippedCount: newlyEquipped,
-    message: changed
-      ? `Auto-equipped best loadout for ${hero.name}${newlyEquipped > 0 ? ` (${newlyEquipped} item(s) from Party Pack)` : ''}!`
-      : `${hero.name} already has the best available loadout.`,
   };
 }
 

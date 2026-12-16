@@ -30,7 +30,6 @@ import {
 import { SeededRng } from '../sim/dice.ts';
 import {
   assignConsumableToHeroBelt,
-  autoEquipBestLoadoutForHero,
   equipFromPack,
   reorderRosterHeroes,
   stripAllGear,
@@ -47,6 +46,7 @@ import {
   escapeHtml,
   formatHeroClassLabel,
   getHeroPortraitUrl,
+  renderHeroBadgeHtml,
   wireInlineRenamePencils,
 } from '../ui/heroIdentity.ts';
 import { PAPER_SHEET_BG } from '../ui/paperTheme.ts';
@@ -114,15 +114,16 @@ interface BinderPage {
   id: string;
   tabLabel: string;
   subLabel: string;
-  kind: 'hero';
-  entry: RosterEntry;
+  kind: 'items' | 'hero';
+  entry?: RosterEntry;
 }
 
 export class RosterDrawerOverlay implements Overlay {
   private el: HTMLElement | null = null;
-  /** Page 0..N-1 = Each Party/Bench Hero's Character Sheet */
+  /** Page 0 = Items; Page 1..N = Each Party/Bench Hero's Character Sheet */
   private activePageIdx = 0;
-  private packPage = 0;
+  /** Selected recipient hero when interacting on the Items page */
+  private itemsTargetHeroId: string | null = null;
   private draggedPackIdx: number | null = null;
   private draggedHeroFlatIdx: number | null = null;
 
@@ -135,33 +136,49 @@ export class RosterDrawerOverlay implements Overlay {
     private readonly onRosterChanged: () => void,
   ) {}
 
-  private buildPages(run: RunState): { pages: BinderPage[] } {
+  private buildPages(run: RunState): { pages: BinderPage[]; allEntries: RosterEntry[] } {
     const allEntries: RosterEntry[] = [
       ...run.activeParty.map((hero, index) => ({ hero, zone: 'ACTIVE' as const, index })),
       ...run.bench.map((hero, index) => ({ hero, zone: 'BENCH' as const, index })),
     ];
 
-    const pages: BinderPage[] = allEntries.map((entry) => {
-      const pend = getPendingLevelUps(entry.hero);
-      return {
-        id: entry.hero.id,
-        tabLabel: entry.hero.name,
-        subLabel: `${entry.zone === 'ACTIVE' ? `P${entry.index + 1}` : `B${entry.index + 1}`} · ${formatHeroClassLabel(entry.hero, true)}${pend > 0 ? ' ★' : ''}`,
-        kind: 'hero',
-        entry,
-      };
-    });
-    return { pages };
+    const beltUsed = run.consumableBelt.filter(Boolean).length;
+    const pages: BinderPage[] = [
+      {
+        id: 'items',
+        tabLabel: 'Items',
+        subLabel: `${run.partyPack.length} Pack · ${beltUsed}/4 Pouch`,
+        kind: 'items',
+      },
+      ...allEntries.map((entry) => {
+        const pend = getPendingLevelUps(entry.hero);
+        return {
+          id: entry.hero.id,
+          tabLabel: entry.hero.name,
+          subLabel: `${entry.zone === 'ACTIVE' ? `P${entry.index + 1}` : `B${entry.index + 1}`} · ${formatHeroClassLabel(entry.hero, true)}${pend > 0 ? ' ★' : ''}`,
+          kind: 'hero' as const,
+          entry,
+        };
+      }),
+    ];
+    return { pages, allEntries };
   }
 
-  public open(_initialTab?: DrawerTab): void {
+  public open(initialTab?: DrawerTab): void {
     const run = this.getRunState();
-    const { pages } = this.buildPages(run);
+    const { pages, allEntries } = this.buildPages(run);
 
-    if (!this.el) {
+    if (initialTab === 'items') {
       this.activePageIdx = 0;
-    } else if (this.activePageIdx >= pages.length) {
-      this.activePageIdx = Math.max(0, pages.length - 1);
+    } else if (initialTab === 'roster' && pages.length > 1) {
+      this.activePageIdx = 1;
+    } else if (!this.el) {
+      // Default to first page: Items
+      this.activePageIdx = 0;
+    }
+
+    if (!this.itemsTargetHeroId || !allEntries.some((e) => e.hero.id === this.itemsTargetHeroId)) {
+      this.itemsTargetHeroId = allEntries[0]?.hero.id ?? null;
     }
 
     if (this.el) {
@@ -209,12 +226,16 @@ export class RosterDrawerOverlay implements Overlay {
     if (!this.el) return;
     const binder = this.el.querySelector<HTMLElement>('.paper-binder-stage')!;
     const run = this.getRunState();
-    const { pages } = this.buildPages(run);
+    const { pages, allEntries } = this.buildPages(run);
     if (pages.length === 0) return;
 
     this.activePageIdx = Math.max(0, Math.min(pages.length - 1, this.activePageIdx));
     const currentPage = pages[this.activePageIdx];
     const inCombat = this.router.machine.current === 'COMBAT';
+
+    if (!this.itemsTargetHeroId || !allEntries.some((e) => e.hero.id === this.itemsTargetHeroId)) {
+      this.itemsTargetHeroId = allEntries[0]?.hero.id ?? null;
+    }
 
     binder.innerHTML = '';
 
@@ -226,16 +247,19 @@ export class RosterDrawerOverlay implements Overlay {
       const depth = isActive ? 0 : idx > this.activePageIdx ? idx - this.activePageIdx : pages.length - this.activePageIdx + idx;
       const tab = document.createElement('button');
       tab.type = 'button';
-      tab.className = `paper-sheet-tab ${isActive ? 'is-front' : 'is-behind'} ${!inCombat ? 'is-draggable' : ''}`;
+      tab.className = `paper-sheet-tab ${isActive ? 'is-front' : 'is-behind'} ${p.kind === 'hero' && !inCombat ? 'is-draggable' : ''}`;
       tab.style.backgroundImage = PAPER_SHEET_BG;
       tab.style.zIndex = String(isActive ? 40 : Math.max(1, 30 - depth));
-      const portraitHtml = `<img class="tab-hero-portrait ${hasHeroSpriteSheet(p.entry.hero.visualKind) ? 'hd-portrait' : 'pixelated'}" src="${getHeroPortraitUrl(p.entry.hero.visualKind)}" width="20" height="20" alt="" />`;
+      const portraitHtml =
+        p.kind === 'hero' && p.entry
+          ? `<img class="tab-hero-portrait ${hasHeroSpriteSheet(p.entry.hero.visualKind) ? 'hd-portrait' : 'pixelated'}" src="${getHeroPortraitUrl(p.entry.hero.visualKind)}" width="20" height="20" alt="" />`
+          : '';
       tab.innerHTML = `
         <span class="paper-tab-top">${portraitHtml}<span class="pencil-text paper-tab-title">${escapeHtml(p.tabLabel)}</span></span>
         <span class="paper-field-lbl paper-tab-sub">${escapeHtml(p.subLabel)}</span>
       `;
-      if (!inCombat) {
-        const flatIdx = idx;
+      if (p.kind === 'hero' && p.entry && !inCombat) {
+        const flatIdx = idx - 1;
         tab.draggable = true;
         tab.title = `Drag tab to reorder character sheets (Slot ${flatIdx + 1})`;
         tab.addEventListener('dragstart', (e) => {
@@ -267,7 +291,7 @@ export class RosterDrawerOverlay implements Overlay {
           const fromFlat = this.draggedHeroFlatIdx;
           this.draggedHeroFlatIdx = null;
           if (reorderRosterHeroes(run, fromFlat, flatIdx)) {
-            this.activePageIdx = flatIdx;
+            this.activePageIdx = flatIdx + 1;
             this.audio.play('equip');
             this.onRosterChanged();
             this.render();
@@ -354,7 +378,14 @@ export class RosterDrawerOverlay implements Overlay {
     frontSheet.querySelector('#rd-close')?.addEventListener('click', () => this.router.closeOverlay());
 
     const contentHost = frontSheet.querySelector<HTMLElement>('#rd-content')!;
-    this.renderHeroSheetPage(contentHost, run, currentPage.entry, inCombat);
+    if (currentPage.kind === 'items') {
+      const targetEntry = allEntries.find((e) => e.hero.id === this.itemsTargetHeroId) ?? allEntries[0];
+      if (targetEntry) {
+        this.renderItemsPage(contentHost, run, targetEntry.hero, allEntries, inCombat);
+      }
+    } else if (currentPage.entry) {
+      this.renderHeroSheetPage(contentHost, run, currentPage.entry, inCombat);
+    }
 
     stackWrap.appendChild(frontSheet);
     binder.appendChild(stackWrap);
@@ -711,22 +742,6 @@ export class RosterDrawerOverlay implements Overlay {
     const eqHdr = document.createElement('div');
     eqHdr.className = 'paper-section-hdr paper-hdr-row';
     eqHdr.innerHTML = `<span>EQUIPMENT (CLICK TO UNEQUIP)</span>`;
-    const eqActions = document.createElement('span');
-    eqActions.className = 'paper-inline-actions';
-    const autoBtn = document.createElement('button');
-    autoBtn.type = 'button';
-    autoBtn.className = 'paper-action-link';
-    autoBtn.textContent = '⚡ Auto Equip All';
-    autoBtn.title = `Evaluate and equip the best proficient gear for ${h.name} from Party Pack.`;
-    autoBtn.disabled = inCombat;
-    autoBtn.addEventListener('click', () => {
-      const res = autoEquipBestLoadoutForHero(run, h.id);
-      this.packPage = 0;
-      this.audio.play(res.changed ? 'equip' : 'blip');
-      this.toast.show(res.message);
-      this.onRosterChanged();
-      this.render();
-    });
     const stripBtn = document.createElement('button');
     stripBtn.type = 'button';
     stripBtn.className = 'paper-action-link';
@@ -739,8 +754,7 @@ export class RosterDrawerOverlay implements Overlay {
       this.onRosterChanged();
       this.render();
     });
-    eqActions.append(autoBtn, stripBtn);
-    eqHdr.appendChild(eqActions);
+    eqHdr.appendChild(stripBtn);
     gearCol.appendChild(eqHdr);
 
     gearCol.appendChild(this.buildPaperEquipList(run, h, sheet.maxAttunementSlots, inCombat));
@@ -748,8 +762,19 @@ export class RosterDrawerOverlay implements Overlay {
     if (!h.quickBelt) h.quickBelt = [null, null];
     const qbHdr = document.createElement('div');
     qbHdr.className = 'paper-section-hdr paper-hdr-row';
-    qbHdr.style.marginTop = '8px';
-    qbHdr.innerHTML = `<span>COMBAT QUICK-BELT (${h.quickBelt.filter(Boolean).length}/2 AUTO-USE)</span>`;
+    qbHdr.style.marginTop = '12px';
+    qbHdr.innerHTML = `<span>COMBAT QUICK-BELT (AUTO-USE)</span>`;
+    const goItemsBtn = document.createElement('button');
+    goItemsBtn.type = 'button';
+    goItemsBtn.className = 'paper-action-link';
+    goItemsBtn.textContent = `Open Items Page (${run.consumableBelt.filter(Boolean).length}/4 Pouch)`;
+    goItemsBtn.addEventListener('click', () => {
+      this.itemsTargetHeroId = h.id;
+      this.activePageIdx = 0;
+      this.audio.play('blip');
+      this.render();
+    });
+    qbHdr.appendChild(goItemsBtn);
     gearCol.appendChild(qbHdr);
 
     ([0, 1] as const).forEach((sIdx) => {
@@ -759,7 +784,7 @@ export class RosterDrawerOverlay implements Overlay {
       line.dataset.tipTitle = cons ? `Quick-Belt ${sIdx + 1}: ${cons.name}` : `Quick-Belt Slot ${sIdx + 1}`;
       line.dataset.tip = cons
         ? `${cons.summary} (Auto-triggered by hero AI in combat. Click to return to Party Pouch.)`
-        : 'Empty Quick-Belt slot — load Potions, Antitoxins, Oils, or Scrolls from Party Pouch below.';
+        : 'Empty Quick-Belt slot — load Potions, Antitoxins, Oils, or Scrolls from the Items page.';
       line.innerHTML = `
         <span class="paper-field-lbl">BELT ${sIdx + 1}</span>
         <span class="pencil-text ${cons ? '' : 'paper-empty-note'}">${cons ? cons.name : '—'}</span>
@@ -776,13 +801,113 @@ export class RosterDrawerOverlay implements Overlay {
       gearCol.appendChild(line);
     });
 
-    const pouchUsed = run.consumableBelt.filter(Boolean).length;
-    const pouchHdr = document.createElement('div');
-    pouchHdr.className = 'paper-section-hdr paper-hdr-row';
-    pouchHdr.style.marginTop = '8px';
-    pouchHdr.innerHTML = `<span>PARTY POUCH (${pouchUsed}/4) — TARGET: ${escapeHtml(h.name.toUpperCase())}</span>`;
-    gearCol.appendChild(pouchHdr);
+    const packHdr = document.createElement('div');
+    packHdr.className = 'paper-section-hdr';
+    packHdr.style.marginTop = '12px';
+    packHdr.textContent = `PARTY PACK (${run.partyPack.length}) — CLICK OR DRAG TO EQUIP`;
+    gearCol.appendChild(packHdr);
 
+    gearCol.appendChild(this.buildPaperPackList(run, h, inCombat));
+
+    wireInlineRenamePencils(
+      sheetEl,
+      (hid) => [...run.activeParty, ...run.bench].find((x) => x.id === hid),
+      () => {
+        this.onRosterChanged();
+        this.render();
+      },
+    );
+
+    host.appendChild(sheetEl);
+  }
+
+  private renderItemsPage(
+    host: HTMLElement,
+    run: RunState,
+    hero: HeroCharacter,
+    allEntries: RosterEntry[],
+    inCombat: boolean,
+  ): void {
+    if (!hero.quickBelt) hero.quickBelt = [null, null];
+    const beltUsed = run.consumableBelt.filter(Boolean).length;
+    const sheet = computeEffectiveSheet(hero, run.blessings);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'paper-sheet-layout';
+
+    // Handwritten Party Inventory header + recipient hero selector
+    const hdr = document.createElement('div');
+    hdr.className = 'paper-items-header';
+    hdr.innerHTML = `
+      <div>
+        <div class="pencil-text paper-hero-name" style="font-size:28px;">Party Inventory &amp; Supplies</div>
+        <div class="paper-field-lbl">EQUIP GEAR, LOAD HERO QUICK-BELTS, OR USE CONSUMABLES — FLIP PAGES ABOVE FOR EACH CHARACTER SHEET</div>
+      </div>
+      <div class="paper-target-strip" id="items-target-row">
+        <span class="paper-field-lbl">EQUIP / USE FOR:</span>
+      </div>
+    `;
+    const targetRow = hdr.querySelector('#items-target-row')!;
+    allEntries.forEach((entry) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `paper-hero-tab ${entry.hero.id === hero.id ? 'active' : ''}`;
+      btn.innerHTML = `${renderHeroBadgeHtml({ hero: entry.hero, sizePx: 18, showLevel: true, compact: true })} <span style="opacity:0.75;">(${entry.hero.currentHp}/${entry.hero.maxHp})</span>`;
+      btn.addEventListener('click', () => {
+        this.itemsTargetHeroId = entry.hero.id;
+        this.audio.play('blip');
+        this.render();
+      });
+      targetRow.appendChild(btn);
+    });
+    wrap.appendChild(hdr);
+
+    const cols = document.createElement('div');
+    cols.className = 'paper-columns paper-columns-2';
+    const left = document.createElement('div');
+    left.className = 'paper-col';
+    const right = document.createElement('div');
+    right.className = 'paper-col';
+
+    // Left: Selected Hero Quick-Belt + Shared Party Consumable Pouch
+    left.innerHTML = `
+      <div class="paper-section-hdr">${hero.name.toUpperCase()}'S COMBAT QUICK-BELT (${hero.quickBelt.filter(Boolean).length}/2 AUTO-USE)</div>
+      <div id="inv-hero-qbelt"></div>
+      <div class="paper-section-hdr" style="margin-top:16px;">PARTY CONSUMABLE POUCH (${beltUsed}/4) — TARGET: ${hero.name.toUpperCase()}</div>
+      <div id="inv-belt-list"></div>
+    `;
+
+    const hqbHost = left.querySelector('#inv-hero-qbelt')!;
+    ([0, 1] as const).forEach((sIdx) => {
+      const c = hero.quickBelt[sIdx];
+      const row = document.createElement('div');
+      row.className = 'paper-equip-line';
+      if (c) {
+        row.dataset.tipTitle = c.name;
+        row.dataset.tip = `${c.summary} (Auto-used by ${hero.name}'s AI during combat.)`;
+        row.innerHTML = `
+          <span class="paper-field-lbl">BELT ${sIdx + 1}</span>
+          <span class="pencil-text" style="flex:1;">${c.name}</span>
+          <button type="button" class="paper-action-link" data-unequip ${inCombat ? 'disabled' : ''}>Return to Pouch</button>
+        `;
+        row.querySelector('[data-unequip]')?.addEventListener('click', () => {
+          if (inCombat) return;
+          const res = unequipHeroBeltConsumable(run, hero.id, sIdx);
+          this.audio.play('blip');
+          this.toast.show(res.message);
+          this.onRosterChanged();
+          this.render();
+        });
+      } else {
+        row.innerHTML = `
+          <span class="paper-field-lbl">BELT ${sIdx + 1}</span>
+          <span class="pencil-text paper-empty-note">— (Load from Pouch below)</span>
+        `;
+      }
+      hqbHost.appendChild(row);
+    });
+
+    const beltList = left.querySelector('#inv-belt-list')!;
     run.consumableBelt.forEach((cons, idx) => {
       const row = document.createElement('div');
       row.className = 'paper-equip-line';
@@ -790,17 +915,17 @@ export class RosterDrawerOverlay implements Overlay {
         row.dataset.tipTitle = cons.name;
         row.dataset.tip = cons.summary;
         row.innerHTML = `
-          <span class="paper-field-lbl">POUCH ${idx + 1}</span>
+          <span class="paper-field-lbl">SLOT ${idx + 1}</span>
           <span class="pencil-text" style="flex:1;">${cons.name}</span>
           <span class="paper-inline-actions">
-            <button type="button" class="paper-action-link" data-qbelt ${inCombat ? 'disabled' : ''}>Belt</button>
+            <button type="button" class="paper-action-link" data-qbelt ${inCombat ? 'disabled' : ''}>To Belt</button>
             <button type="button" class="paper-action-link" data-use ${inCombat ? 'disabled' : ''}>Use</button>
-            <button type="button" class="paper-action-link" data-drop ${inCombat ? 'disabled' : ''}>×</button>
+            <button type="button" class="paper-action-link" data-drop ${inCombat ? 'disabled' : ''}>Drop</button>
           </span>
         `;
         row.querySelector('[data-qbelt]')?.addEventListener('click', () => {
           if (inCombat) return;
-          const res = assignConsumableToHeroBelt(run, idx, h.id);
+          const res = assignConsumableToHeroBelt(run, idx, hero.id);
           this.audio.play(res.ok ? 'equip' : 'blip');
           this.toast.show(res.message);
           this.onRosterChanged();
@@ -808,7 +933,7 @@ export class RosterDrawerOverlay implements Overlay {
         });
         row.querySelector('[data-use]')?.addEventListener('click', () => {
           if (inCombat) return;
-          const res = useConsumable(run, idx, h.id, new SeededRng(Date.now()));
+          const res = useConsumable(run, idx, hero.id, new SeededRng(Date.now()));
           this.audio.play(res.ok ? 'heal' : 'blip');
           this.toast.show(res.message);
           this.onRosterChanged();
@@ -825,62 +950,45 @@ export class RosterDrawerOverlay implements Overlay {
         });
       } else {
         row.innerHTML = `
-          <span class="paper-field-lbl">POUCH ${idx + 1}</span>
-          <span class="pencil-text paper-empty-note">—</span>
+          <span class="paper-field-lbl">SLOT ${idx + 1}</span>
+          <span class="pencil-text paper-empty-note">— (Empty)</span>
         `;
       }
-      gearCol.appendChild(row);
+      beltList.appendChild(row);
     });
 
-    const packTotalPages = Math.max(1, Math.ceil(run.partyPack.length / 6));
-    this.packPage = Math.max(0, Math.min(packTotalPages - 1, this.packPage));
-    const packHdr = document.createElement('div');
-    packHdr.className = 'paper-section-hdr paper-hdr-row';
-    packHdr.style.marginTop = '8px';
-    packHdr.innerHTML = `<span>PARTY PACK (${run.partyPack.length}) — CLICK OR DRAG</span>`;
-    if (packTotalPages > 1) {
-      const pNav = document.createElement('span');
-      pNav.className = 'paper-inline-actions';
-      const prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'paper-action-link';
-      prevBtn.textContent = '◀';
-      prevBtn.disabled = this.packPage === 0;
-      prevBtn.addEventListener('click', () => {
-        this.packPage = Math.max(0, this.packPage - 1);
-        this.audio.play('blip');
-        this.render();
-      });
-      const pLbl = document.createElement('span');
-      pLbl.className = 'paper-field-lbl';
-      pLbl.textContent = `${this.packPage + 1}/${packTotalPages}`;
-      const nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'paper-action-link';
-      nextBtn.textContent = '▶';
-      nextBtn.disabled = this.packPage >= packTotalPages - 1;
-      nextBtn.addEventListener('click', () => {
-        this.packPage = Math.min(packTotalPages - 1, this.packPage + 1);
-        this.audio.play('blip');
-        this.render();
-      });
-      pNav.append(prevBtn, pLbl, nextBtn);
-      packHdr.appendChild(pNav);
-    }
-    gearCol.appendChild(packHdr);
+    // Right: Selected Hero's Equipped Gear + Shared Party Pack
+    const heroClassLbl = formatHeroClassLabel(hero, true).toUpperCase();
+    const eqHdr = document.createElement('div');
+    eqHdr.className = 'paper-section-hdr paper-hdr-row';
+    eqHdr.innerHTML = `<span>${hero.name.toUpperCase()} (${heroClassLbl}) — EQUIPPED GEAR (CLICK TO UNEQUIP)</span>`;
+    const stripBtn = document.createElement('button');
+    stripBtn.type = 'button';
+    stripBtn.className = 'paper-action-link';
+    stripBtn.textContent = 'Unequip All';
+    stripBtn.disabled = inCombat;
+    stripBtn.addEventListener('click', () => {
+      const n = stripAllGear(hero, run.partyPack);
+      this.audio.play('equip');
+      this.toast.show(`Returned ${n} item(s) to Party Pack.`);
+      this.onRosterChanged();
+      this.render();
+    });
+    eqHdr.appendChild(stripBtn);
+    right.appendChild(eqHdr);
 
-    gearCol.appendChild(this.buildPaperPackList(run, h, inCombat));
+    right.appendChild(this.buildPaperEquipList(run, hero, sheet.maxAttunementSlots, inCombat));
 
-    wireInlineRenamePencils(
-      sheetEl,
-      (hid) => [...run.activeParty, ...run.bench].find((x) => x.id === hid),
-      () => {
-        this.onRosterChanged();
-        this.render();
-      },
-    );
+    const pkTitle = document.createElement('div');
+    pkTitle.className = 'paper-section-hdr';
+    pkTitle.style.marginTop = '16px';
+    pkTitle.textContent = `SHARED PARTY PACK (${run.partyPack.length}) — CLICK OR DRAG TO EQUIP ON ${hero.name.toUpperCase()} (${heroClassLbl})`;
+    right.appendChild(pkTitle);
+    right.appendChild(this.buildPaperPackList(run, hero, inCombat));
 
-    host.appendChild(sheetEl);
+    cols.append(left, right);
+    wrap.appendChild(cols);
+    host.appendChild(wrap);
   }
 
   private clearDropHighlights(): void {
@@ -1034,14 +1142,7 @@ export class RosterDrawerOverlay implements Overlay {
       return list;
     }
 
-    const PACK_PER_PAGE = 6;
-    const totalPages = Math.max(1, Math.ceil(run.partyPack.length / PACK_PER_PAGE));
-    this.packPage = Math.max(0, Math.min(totalPages - 1, this.packPage));
-    const start = this.packPage * PACK_PER_PAGE;
-    const pageItems = run.partyPack.slice(start, start + PACK_PER_PAGE);
-
-    pageItems.forEach((item, relIdx) => {
-      const pIdx = start + relIdx;
+    run.partyPack.forEach((item, pIdx) => {
       const profOk = item.universalMastery || !item.proficiencyReq || h.proficiencies.includes(item.proficiencyReq);
       const slotLabel =
         item.slot === 'weapon'

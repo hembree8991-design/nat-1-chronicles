@@ -289,10 +289,10 @@ export class BlessingScreen implements Screen {
 
     const card = document.createElement('div');
     card.className = 'parchment-card parchment paper-surface';
-    card.style.maxWidth = '820px';
+    card.style.maxWidth = '680px';
     card.style.width = '94vw';
-    card.style.maxHeight = '90vh';
-    card.style.overflow = 'hidden';
+    card.style.maxHeight = '86vh';
+    card.style.overflowY = 'auto';
     applyPaperSurface(card);
 
     const picks = new Map<string, string>();
@@ -303,14 +303,14 @@ export class BlessingScreen implements Screen {
 
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-        <h2 class="title-font" style="margin:0; font-size:22px;">✶ Corellon's Subclass Mastery</h2>
+        <h2 class="title-font" style="margin:0; font-size:24px;">✶ Corellon's Subclass Mastery</h2>
         <button type="button" class="retro-btn parchment-btn" id="cor-cancel">Back</button>
       </div>
-      <div style="font-size:12.5px; margin-bottom:8px;">
+      <div style="font-size:13px; margin-bottom:10px;">
         Choose a natural 5e Subclass for every member of your party!
       </div>
-      <div id="cor-list" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-bottom:10px;"></div>
-      <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1.5px solid #000000; padding-top:8px;">
+      <div id="cor-list" style="display:flex; flex-direction:column; gap:10px; margin-bottom:12px;"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1.5px solid #000000; padding-top:10px;">
         <button type="button" class="plaque-btn plaque-primary" id="cor-confirm">Confirm Party Subclasses ▶</button>
       </div>
     `;
@@ -574,20 +574,20 @@ export class BlessingScreen implements Screen {
       const spellPickerHtml =
         eligibleSpells.length > 0
           ? `
-            <div style="border:1.5px solid #000000; border-radius:6px; padding:7px 9px; background:rgba(255,252,246,0.68); display:flex; flex-direction:column; gap:5px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <strong style="font-size:12px;">Prepared Spells (Max 5)</strong>
-                <span style="font-size:11px; font-weight:700;">${state.preparedSpellIds.length} / 5</span>
+            <div style="margin-top:10px; border-top:1.5px solid #000000; padding-top:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:12.5px;">Prepared Spells (Pick up to 5)</strong>
+                <span style="font-size:11.5px;">${state.preparedSpellIds.length} / 5 selected</span>
               </div>
-              <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px;">
+              <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:5px;">
                 ${eligibleSpells
                   .map((sid) => {
                     const sp = SPELLS[sid];
                     const checked = state.preparedSpellIds.includes(sid);
                     return `
-                      <label style="display:flex; align-items:center; gap:5px; font-size:11.5px; padding:3px 6px; border:1px solid #000000; border-radius:4px; background:${checked ? 'rgba(138,94,30,0.16)' : 'rgba(255,252,246,0.85)'}; cursor:pointer;">
+                      <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding:4px 7px; border:1.5px solid #000000; border-radius:4px; background:${checked ? 'rgba(138,94,30,0.16)' : 'rgba(255,252,246,0.8)'}; cursor:pointer;">
                         <input type="checkbox" data-av-spell="${sid}" ${checked ? 'checked' : ''} />
-                        <span>${sp.name} <small>(${sp.slotLevel === 0 ? 'C' : `L${sp.slotLevel}`})</small></span>
+                        <span>${sp.name} <small>(${sp.slotLevel === 0 ? 'Cantrip' : `L${sp.slotLevel}`})</small></span>
                       </label>
                     `;
                   })
@@ -598,20 +598,20 @@ export class BlessingScreen implements Screen {
           : '';
 
       modal.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; border-bottom:2px solid #000000; padding-bottom:6px; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:2px solid #000000; padding-bottom:10px; margin-bottom:12px;">
           <div>
-            <div class="ribbon-banner" style="display:inline-block; margin-bottom:2px;">👁 AO, THE INCARNATE OVERGOD · MORTAL AVATAR</div>
-            <h2 class="title-font" style="margin:0; font-size:20px;">Forge Your Custom D&amp;D 5e Avatar Sheet (Level ${partyLevel})</h2>
-            <p style="margin:0; font-size:11.5px;">
-              Dismiss 1 party member (gear returns to Party Pack) and forge a Mortal Avatar.
-              <strong>Price: Your party forfeits Gold rewards from the next 2 battles.</strong>
+            <div class="ribbon-banner" style="display:inline-block; margin-bottom:4px;">👁 AO, THE INCARNATE OVERGOD · MORTAL AVATAR</div>
+            <h2 class="title-font" style="margin:2px 0; font-size:21px;">Forge Your Custom D&amp;D 5e Avatar Sheet (Level ${partyLevel})</h2>
+            <p style="margin:0; font-size:12px;">
+              Dismiss 1 party member (their gear returns to the Party Pack) and craft a god-forged Mortal Avatar from scratch.
+              <strong>Price: Your party forfeits all Gold rewards from the next 2 battles.</strong>
             </p>
           </div>
-          <button type="button" class="plaque-btn" id="av-close" style="padding:4px 10px;">✕ Back</button>
+          <button type="button" class="plaque-btn" id="av-close" style="padding:5px 10px;">✕ Back</button>
         </div>
 
-        <div style="background:rgba(138,94,30,0.12); border:1.5px solid #000000; border-radius:6px; padding:5px 10px; margin-bottom:8px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
-          <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:12.5px;">
+        <div style="background:rgba(138,94,30,0.12); border:1.5px solid #000000; border-radius:6px; padding:8px 10px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13px;">
             <span><strong>HP:</strong> ${previewSheet.maxHp}</span>
             <span><strong>AC:</strong> ${previewSheet.ac}</span>
             <span><strong>Prof:</strong> +${previewSheet.profBonus}</span>
@@ -622,86 +622,85 @@ export class BlessingScreen implements Screen {
           <div style="font-size:12px;"><strong>Bonus Feat:</strong> ${state.bonusFeat}</div>
         </div>
 
-        <div style="display:grid; grid-template-columns:${eligibleSpells.length > 0 ? '1fr 0.95fr 0.95fr' : 'repeat(2, minmax(0, 1fr))'}; gap:10px; align-items:start;">
-          <div style="display:flex; flex-direction:column; gap:5px;">
-            <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:14px;">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
               <strong>1. Party Member to Dismiss (Replaced by Avatar)</strong>
               <select id="av-dismiss" class="filter-select">${dismissOptions}</select>
             </label>
-            <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
               <strong>2. Avatar Name</strong>
-              <input id="av-name" type="text" maxlength="28" value="${state.name.replace(/"/g, '&quot;')}" style="padding:4px 8px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,255,255,0.88); font-size:12.5px;" />
+              <input id="av-name" type="text" maxlength="28" value="${state.name.replace(/"/g, '&quot;')}" style="padding:6px 8px; border:1.5px solid #000000; border-radius:4px; background:rgba(255,255,255,0.88); font-size:13px;" />
             </label>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-              <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                 <strong>3. Class</strong>
                 <select id="av-class" class="filter-select">${classOptions}</select>
               </label>
-              <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                 <strong>4. Subclass</strong>
                 <select id="av-subclass" class="filter-select">${subOptions}</select>
               </label>
             </div>
-            <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
               <strong>5. Race</strong>
               <select id="av-race" class="filter-select">${raceOptions}</select>
             </label>
             ${styleBlock}
-            <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
               <strong>6. Bonus Divine Feat</strong>
               <select id="av-feat" class="filter-select">${featOptions}</select>
             </label>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-              <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                 <strong>Background</strong>
                 <select id="av-bg" class="filter-select">${bgOptions}</select>
               </label>
-              <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                 <strong>AI Stance</strong>
                 <select id="av-bias" class="filter-select">${biasOptions}</select>
               </label>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-              <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                 <strong>Alignment (Order)</strong>
                 <select id="av-law" class="filter-select">
                   ${LAW_AXES.map((l) => `<option value="${l}" ${l === state.law ? 'selected' : ''}>${titleCase(l)}</option>`).join('')}
                 </select>
               </label>
-              <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                 <strong>Alignment (Morality)</strong>
                 <select id="av-moral" class="filter-select">
                   ${MORAL_AXES.map((m) => `<option value="${m}" ${m === state.moral ? 'selected' : ''}>${titleCase(m)}</option>`).join('')}
                 </select>
               </label>
             </div>
-            <label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
               <strong>Combat Personality Trait</strong>
               <select id="av-trait" class="filter-select">${traitOptions}</select>
             </label>
           </div>
 
-          <div style="display:flex; flex-direction:column; gap:6px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px;">
-              <strong style="font-size:12.5px;">Ability Scores (${statMode === 'point_buy' ? `27-Point Buy: ${remaining} left` : '4d6 Drop Lowest'})</strong>
-              <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                <button type="button" class="plaque-btn" id="av-std-array" style="padding:2px 7px; font-size:11px;">Standard Array</button>
-                <button type="button" class="plaque-btn" id="av-roll-4d6" style="padding:2px 7px; font-size:11px;">🎲 Roll 4d6</button>
-                <button type="button" class="plaque-btn" id="av-reset-pb" style="padding:2px 7px; font-size:11px;">Reset 8s</button>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+              <strong style="font-size:13px;">Ability Scores (${statMode === 'point_buy' ? `27-Point Buy: ${remaining} left` : '4d6 Drop Lowest Rolled'})</strong>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button type="button" class="plaque-btn" id="av-std-array" style="padding:3px 8px; font-size:11.5px;">Standard Array</button>
+                <button type="button" class="plaque-btn" id="av-roll-4d6" style="padding:3px 8px; font-size:11.5px;">🎲 Roll 4d6</button>
+                <button type="button" class="plaque-btn" id="av-reset-pb" style="padding:3px 8px; font-size:11.5px;">Reset 8s</button>
               </div>
             </div>
-            <div style="display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; flex-direction:column; gap:5px;">
               ${statRowsHtml}
             </div>
-            <div style="font-size:11px;">
-              Recommended priority: <strong>${getClassStatPriority({ classId: state.classId, subclassName: state.subclassName, fightingStyle: state.fightingStyle, stats: state.baseStats }).slice(0, 3).map((s) => STAT_LABELS[s]).join(' > ')}</strong>
+            <div style="font-size:11.5px;">
+              Recommended class priority: <strong>${getClassStatPriority({ classId: state.classId, subclassName: state.subclassName, fightingStyle: state.fightingStyle, stats: state.baseStats }).slice(0, 3).map((s) => STAT_LABELS[s]).join(' > ')}</strong>
             </div>
+            ${spellPickerHtml}
           </div>
-
-          ${spellPickerHtml}
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-top:2px solid #000000; padding-top:8px; margin-top:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-top:2px solid #000000; padding-top:12px; margin-top:14px;">
           <div style="font-size:12px; color:#7a1818;">
             <strong>Tithe Reminder:</strong> You will earn <strong>0 Gold</strong> from your first 2 battles after descending.
           </div>

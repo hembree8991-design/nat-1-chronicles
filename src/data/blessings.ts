@@ -2867,12 +2867,24 @@ export interface DivineMiracleSpec {
 export function getPatronDivineMiracle(
   patronId: PatronId | null | undefined,
   blessings: BlessingId[] = [],
-): DivineMiracleSpec | null {
+): DivineMiracleSpec {
   const patronBoonId = blessings.find(
     (id) => BLESSINGS[id] && !BLESSINGS[id].isAscension && !BLESSINGS[id].isStarterBoon,
   );
   if (!patronId && !patronBoonId) {
-    return null;
+    return {
+      patronId: 'tymora',
+      patronName: 'Unpledged Warband',
+      sigil: '⚑',
+      miracleName: 'Expedition Rally',
+      damageType: 'bludgeoning',
+      enemyStatus: 'prone',
+      enemyStatusSec: 2.5,
+      refundsSlotAndCharge: false,
+      bonusGold: 0,
+      summary:
+        'Rallies the warband: breaks enemy Action windups, knocks enemies back, heals living allies 30% Max HP + 12 Temp HP & surges Action Timers +65%. (Full Patron Divine Miracles unlock in Act 2!)',
+    };
   }
   const resolvedPatronId: PatronId =
     patronId ?? (patronBoonId ? BLESSINGS[patronBoonId].patronId : 'tymora');

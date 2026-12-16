@@ -95,7 +95,6 @@ export class CampfireScreen implements Screen {
   private pendingContractIdForDismiss: string | null = null;
   private editingWeightsHeroId: string | null = null;
   private draggedHeroFlatIdx: number | null = null;
-  private sellPackPage = 0;
   private rng = new SeededRng(Date.now());
 
   constructor(
@@ -122,7 +121,6 @@ export class CampfireScreen implements Screen {
     this.lastLevelSummary = null;
     this.splitStatA = null;
     this.pendingContractIdForDismiss = null;
-    this.sellPackPage = 0;
     this.selectedHeroId = run.activeParty[0]?.id ?? null;
     this.rng = new SeededRng(run.seed + run.campfiresUsed * 557 + 91);
 
@@ -697,16 +695,16 @@ export class CampfireScreen implements Screen {
 
     const card = document.createElement('div');
     card.className = 'parchment-card parchment level-folio-modal';
-    card.style.maxWidth = '920px';
-    card.style.width = '95vw';
-    card.style.maxHeight = '92vh';
-    card.style.overflow = 'hidden';
+    card.style.maxWidth = '780px';
+    card.style.width = '94vw';
+    card.style.maxHeight = '88vh';
+    card.style.overflowY = 'auto';
 
     const unlockHtml =
       this.lastLevelSummary && this.lastLevelSummary.newLevel === h.level
-        ? `<div class="event-result-box passed" style="margin-bottom:8px; padding:6px 10px; font-size:13.5px;">
+        ? `<div class="event-result-box passed" style="margin-bottom:10px; font-size:14.5px;">
             <strong>Level ${h.level} Reached!</strong> Automatic HP Gain: <strong>+${this.lastLevelSummary.hpGained} Max HP</strong> (now ${sheet.maxHp})
-            ${this.lastLevelSummary.autoUnlocks.length > 0 ? ` · <strong>Unlocks:</strong> ${this.lastLevelSummary.autoUnlocks.join(' · ')}` : ''}
+            ${this.lastLevelSummary.autoUnlocks.length > 0 ? `<br/><strong>Unlocks:</strong> ${this.lastLevelSummary.autoUnlocks.join(' · ')}` : ''}
           </div>`
         : '';
 
@@ -738,19 +736,19 @@ export class CampfireScreen implements Screen {
     const pendingLevelHtml =
       pendLvls > 0
         ? `
-      <div class="folio-panel-box" style="background:rgba(160,108,24,0.1); margin-bottom:8px; padding:8px 10px;">
+      <div class="folio-panel-box" style="background:rgba(160,108,24,0.1);">
         <div class="folio-section-label">Pending Level-Up (${pendLvls} Available) — Advance Primary Class or Multiclass</div>
-        <div style="font-size:13px; color:var(--ink-muted); margin-bottom:4px;">
+        <div style="font-size:13.5px; color:var(--ink-muted); margin-bottom:6px;">
           <strong>Next ${h.classId.toUpperCase()} Level (Class Lv.${primaryPreview?.nextClassLevel ?? h.level + 1}):</strong> ${primaryPreviewText}
         </div>
-        <div style="font-size:12px; color:var(--ink-muted); margin-bottom:6px;">
-          D&amp;D 5e Rules: ASI / Feats unlock at <strong>Class Levels 4, 8, 12</strong> (<strong>Fighter 6</strong>, <strong>Rogue 10</strong>).
+        <div style="font-size:13px; color:var(--ink-muted); margin-bottom:8px;">
+          D&amp;D 5e Rules: Ability Score Improvements / Feats unlock strictly at <strong>Class Levels 4, 8, 12</strong> (<strong>Fighter 6</strong>, <strong>Rogue 10</strong>) — multiclassing follows individual class level.
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
           <button type="button" id="lf-adv-primary" class="retro-btn primary">
             Advance ${h.classId.toUpperCase()} (+1 Lvl)
           </button>
-          <span style="font-size:13px; font-weight:700; color:var(--ink-muted);">— or —</span>
+          <span style="font-size:14px; font-weight:700; color:var(--ink-muted);">— or —</span>
           <select id="lf-mc-select" class="retro-select">
             ${mcOptions
               .map(
@@ -767,46 +765,11 @@ export class CampfireScreen implements Screen {
         : '';
 
     const canAutoHero = pendLvls > 0 || h.levelUpPoints > 0 || h.pendingSpellDrafts > 0;
-    const asiColHtml =
-      h.levelUpPoints > 0
-        ? `
-        <div class="folio-panel-box">
-          <div class="folio-section-label">ASI / Feat (5e Class Lv.4/8/12 · Fighter 6 · Rogue 10) — ${h.levelUpPoints} Left</div>
-          <div style="font-size:12.5px; color:var(--ink-muted); margin-bottom:4px;">
-            Choose <strong>+2 to one stat</strong>, <strong>+1 / +1 to two stats</strong>${this.splitStatA ? ` (+1 ${this.splitStatA.toUpperCase()} active — pick 2nd)` : ''}, or <strong>1 Feat</strong>:
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px;" id="lf-plus2"></div>
-          <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;" id="lf-split"></div>
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:6px;" id="lf-feats"></div>
-        </div>`
-        : '';
-
-    const spellColHtml = isHeroCaster(h)
-      ? `
-        <div class="folio-panel-box">
-          <div class="folio-section-label">Spellbook &amp; Scroll Draft (${h.pendingSpellDrafts} Pick${h.pendingSpellDrafts === 1 ? '' : 's'} Left)</div>
-          ${
-            h.pendingSpellDrafts > 0 && spellChoices.length > 0
-              ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:6px; margin:4px 0 6px;" id="lf-spell-draft"></div>`
-              : `<div style="font-size:12.5px; color:var(--ink-muted); margin:2px 0 4px;">All new spells drafted for this level.</div>`
-          }
-          <div style="font-size:12.5px; font-weight:700; margin-top:4px;">
-            Prepared Spells — ${
-              spellDropsUsed >= 1
-                ? `<span class="pencil-accent-red">1/1 dropped this Town (limit reached)</span>`
-                : `Click × to drop 1 (${spellDropsUsed}/1 used)`
-            }:
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;" id="lf-prepared"></div>
-        </div>`
-      : '';
-
-    const hasDualCols = Boolean(asiColHtml && spellColHtml);
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:6px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px;">
         <div>
           <span class="ribbon-banner">Tabletop Level-Up Folio</span>
-          <h2 class="title-font" style="margin:2px 0 0; font-size:22px;">${h.isLegendary ? '👑 ' : ''}${h.name} — ${getHeroClassSummary(h)} (${getHeroSubclassLabel(h)})</h2>
+          <h2 class="title-font" style="margin:3px 0 0; font-size:26px;">${h.isLegendary ? '👑 ' : ''}${h.name} — ${getHeroClassSummary(h)} (${getHeroSubclassLabel(h)})</h2>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
           ${canAutoHero ? `<button type="button" id="lf-auto-pick" class="retro-btn parchment-btn" style="font-weight:700;">⚡ Auto-Pick Optimal</button>` : ''}
@@ -816,7 +779,7 @@ export class CampfireScreen implements Screen {
       ${unlockHtml}
       ${pendingLevelHtml}
 
-      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:8px; font-size:13.5px;">
+      <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:12px; font-size:15px;">
         <span><strong>Max HP:</strong> ${sheet.maxHp}</span>
         <span><strong>AC:</strong> ${sheet.ac}</span>
         <span><strong>Proficiency:</strong> +${sheet.profBonus}</span>
@@ -826,14 +789,45 @@ export class CampfireScreen implements Screen {
       </div>
 
       ${
-        asiColHtml || spellColHtml
-          ? `<div style="display:grid; grid-template-columns:${hasDualCols ? '1fr 1fr' : '1fr'}; gap:8px; margin-bottom:8px; align-items:start;">${asiColHtml}${spellColHtml}</div>`
+        h.levelUpPoints > 0
+          ? `
+        <div class="folio-panel-box">
+          <div class="folio-section-label">Ability Score Improvement / Feat (5e Class Levels 4, 8, 12 · Fighter 6 · Rogue 10) — ${h.levelUpPoints} Remaining</div>
+          <div style="font-size:14px; color:var(--ink-muted); margin-bottom:6px;">
+            Choose <strong>+2 to one stat</strong>, <strong>+1 / +1 to two stats</strong>${this.splitStatA ? ` (picked +1 ${this.splitStatA.toUpperCase()} — pick 2nd stat!)` : ''}, or draft <strong>1 of 3 D&amp;D Feats</strong>:
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;" id="lf-plus2"></div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;" id="lf-split"></div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px;" id="lf-feats"></div>
+        </div>`
           : ''
       }
 
-      <div class="folio-panel-box" style="margin-bottom:0;">
+      ${
+        isHeroCaster(h)
+          ? `
+        <div class="folio-panel-box">
+          <div class="folio-section-label">Spellbook &amp; Prepared Scroll Draft (${h.pendingSpellDrafts} Pick${h.pendingSpellDrafts === 1 ? '' : 's'} Left)</div>
+          ${
+            h.pendingSpellDrafts > 0 && spellChoices.length > 0
+              ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px; margin:6px 0 8px;" id="lf-spell-draft"></div>`
+              : `<div style="font-size:14px; color:var(--ink-muted); margin:4px 0 6px;">All new spells drafted for this level.</div>`
+          }
+          <div style="font-size:14px; font-weight:700; margin-top:8px;">
+            Prepared Spells — ${
+              spellDropsUsed >= 1
+                ? `<span class="pencil-accent-red">1/1 spell dropped this Town visit (limit reached)</span>`
+                : `Click × to drop 1 spell this Town visit (${spellDropsUsed}/1 used)`
+            }:
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;" id="lf-prepared"></div>
+        </div>`
+          : ''
+      }
+
+      <div class="folio-panel-box">
         <div class="folio-section-label">AI Tactical Bias</div>
-        <div style="display:flex; gap:8px; margin-top:4px;" id="lf-bias">
+        <div style="display:flex; gap:8px; margin-top:6px;" id="lf-bias">
           ${(['aggressive', 'balanced', 'protective'] as AiBias[])
             .map(
               (b) =>
@@ -1025,18 +1019,18 @@ export class CampfireScreen implements Screen {
     const rerollCost = getRerollCost(run);
 
     wrap.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:6px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div class="title-font" style="font-size:21px;">Town Tavern — 4-Hero Mercenary Board</div>
-          <div style="font-size:13px; color:var(--ink-muted);">4 Mercenaries across all 12 classes with authentic subclasses — plus rare named <strong>Legendary Recruits</strong> carrying a Bonus Feat!</div>
+          <div class="title-font" style="font-size:22px;">Town Tavern — 12-Class Mercenary Board</div>
+          <div style="font-size:14px; color:var(--ink-muted);">Recruits roll across all 12 classes with authentic class subclasses—plus rare named <strong>Legendary Recruits</strong> carrying a Bonus Feat!</div>
         </div>
         <button type="button" id="ct-reroll" class="retro-btn parchment-btn" ${run.gold < rerollCost ? 'disabled' : ''}>
           Reroll Tavern (${rerollCost === 0 ? '1 Free' : `${rerollCost}G`})
         </button>
       </div>
       <div class="camp-tavern-grid" id="ct-contracts"></div>
-      <div style="margin-top:10px; padding-top:6px;">
-        <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Active Party (${run.activeParty.length}/4) &amp; Bench (${run.bench.length}/2)</div>
+      <div style="margin-top:14px; padding-top:6px;">
+        <div style="font-size:15px; font-weight:700; margin-bottom:5px;">Active Party (${run.activeParty.length}/4) &amp; Bench (${run.bench.length}/2)</div>
         <div class="camp-roster-row" id="ct-roster-row"></div>
       </div>
     `;
@@ -1162,30 +1156,27 @@ export class CampfireScreen implements Screen {
     const outfitterRerollCost = getOutfitterRerollCost(run);
     const wrap = document.createElement('div');
     wrap.className = 'parchment';
-    wrap.style.padding = '10px 12px';
+    wrap.style.padding = '12px 14px';
     wrap.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:6px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div class="title-font" style="font-size:21px;">Town Outfitter &amp; Armory</div>
-          <div style="font-size:13px; color:var(--ink-muted);">Guaranteed Stock: <strong>4 Gear Items</strong> (1 Weapon · 1 Off-Hand · 1 Armor · 1 Attunement) + <strong>Act ${run.act} Health Potion</strong> (Pouch: <strong>${beltUsed}/4</strong>).</div>
+          <div class="title-font" style="font-size:22px;">Town Outfitter &amp; Armory</div>
+          <div style="font-size:14px; color:var(--ink-muted);">Guaranteed Stock: <strong>1 Weapon · 1 Off-Hand · 1 Armor · 3 Attunements</strong> + <strong>Act ${run.act} Static Healing Potion</strong> &amp; Scrolls (Pouch: <strong>${beltUsed}/4</strong>).</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" id="ct-outfitter-reroll" class="retro-btn parchment-btn" ${run.gold < outfitterRerollCost ? 'disabled' : ''}>
             Reroll Outfitter (${outfitterRerollCost === 0 ? '1 Free' : `${outfitterRerollCost}G`})
           </button>
-          <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Character Sheets &amp; Gear [I]</button>
+          <button type="button" id="ct-open-items" class="retro-btn parchment-btn">Equip Gear &amp; Quick-Belts [I]</button>
         </div>
       </div>
-      <div style="margin-bottom:6px;">
+      <div style="margin-bottom:8px;">
+        <div style="font-size:11.5px; font-weight:700; margin-bottom:4px;">Party Roster (Hover any hero card to view full Character Sheet &amp; Learned Spells)</div>
         <div class="shop-party-strip" id="ct-outfitter-roster"></div>
       </div>
       <div class="camp-outfitter-grid" id="ct-services"></div>
-      <div class="camp-apothecary-bar" id="ct-apothecary"></div>
-      <div style="margin-top:8px; padding-top:4px; border-top:1px dashed #000000;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
-          <span style="font-size:13.5px; font-weight:700;">Sell Spare Gear (${run.blessings.includes('waukeen_gilded_tide') ? '100% Waukeen Value' : '+50% Gold'})</span>
-          <div id="ct-sell-pager" style="display:flex; gap:4px; align-items:center;"></div>
-        </div>
+      <div style="margin-top:14px; padding-top:6px;">
+        <div style="font-size:15px; font-weight:700; margin-bottom:5px;">Sell Spare Gear from Party Pack (${run.blessings.includes('waukeen_gilded_tide') ? '100% Waukeen Value' : '+50% Gold'})</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;" id="ct-sell-row"></div>
       </div>
     `;
@@ -1196,7 +1187,7 @@ export class CampfireScreen implements Screen {
         const chip = document.createElement('div');
         chip.className = 'shop-party-chip';
         chip.title = `Hover to inspect ${rh.name}'s full sheet & learned spells`;
-        chip.innerHTML = `${renderHeroBadgeHtml({ hero: rh, sizePx: 18, showLevel: true, compact: true })} <span style="font-size:10px; opacity:0.85;">(${rh.currentHp}/${rh.maxHp})</span>`;
+        chip.innerHTML = `${renderHeroBadgeHtml({ hero: rh, sizePx: 20, showLevel: true, compact: true })} <span style="font-size:10.5px; opacity:0.85;">(${rh.currentHp}/${rh.maxHp})</span>`;
         bindHeroCardHoverSheet(chip, rh, run.blessings);
         stripHost.appendChild(chip);
       }
@@ -1204,7 +1195,7 @@ export class CampfireScreen implements Screen {
     wrap.querySelector('#ct-outfitter-reroll')?.addEventListener('click', () => {
       if (rerollOutfitter(run, this.rng)) {
         this.audio.play('dice');
-        this.toast.show('Outfitter shelves restocked! (1 Weapon · 1 Off-Hand · 1 Armor · 1 Attunement)');
+        this.toast.show('Outfitter shelves restocked! (1 Weapon · 1 Off-Hand · 1 Armor · 3 Attunements)');
         this.render();
       }
     });
@@ -1214,11 +1205,7 @@ export class CampfireScreen implements Screen {
     });
 
     const sHost = wrap.querySelector('#ct-services')!;
-    const apothecaryHost = wrap.querySelector('#ct-apothecary')!;
-    const gearSvcs = ws.services.filter((s) => s.kind === 'gear_crate');
-    const utilSvcs = ws.services.filter((s) => s.kind !== 'gear_crate');
-
-    for (const svc of gearSvcs) {
+    for (const svc of ws.services) {
       const itemDef = svc.itemId ? ITEMS_BY_ID[svc.itemId] : null;
       const isLeg = itemDef?.rarity === 'legendary';
       let profTagHtml = '';
@@ -1227,20 +1214,24 @@ export class CampfireScreen implements Screen {
         profTagHtml =
           profHeroes.length > 0
             ? `<span class="prof-badge-ok">✓ Proficient: ${profHeroes.map((h) => `${h.name} (${formatHeroClassLabel(h, false)})`).join(', ')}</span>`
-            : `<span class="prof-badge-warn">⚠ Non-Proficient (${itemDef.proficiencyReq.replace('_', ' ')})</span>`;
+            : `<span class="prof-badge-warn">⚠ Non-Proficient for Current Party (${itemDef.proficiencyReq.replace('_', ' ')})</span>`;
       }
 
-      const slotLabel = itemDef
-        ? isShieldItem(itemDef)
-          ? 'OFF-HAND (SHIELD)'
-          : itemDef.slot === 'offhand'
-            ? 'OFF-HAND'
-            : itemDef.slot.toUpperCase()
-        : 'GEAR';
+      const slotLabel = svc.isStaticActPotion
+        ? `ACT ${run.act} STATIC POTION`
+        : itemDef
+          ? isShieldItem(itemDef)
+            ? 'OFF-HAND (SHIELD)'
+            : itemDef.slot === 'offhand'
+              ? 'OFF-HAND'
+              : itemDef.slot.toUpperCase()
+          : svc.kind === 'consumable'
+            ? 'CONSUMABLE'
+            : 'TEMPLE';
 
       const allHeroes = [...run.activeParty, ...run.bench];
       const equipDropdownHtml =
-        itemDef && !svc.purchased
+        svc.kind === 'gear_crate' && itemDef && !svc.purchased
           ? `<select class="retro-select outfitter-equip-select" style="font-size:10px; max-width:210px;">
                <option value="">Send to Party Pack</option>
                ${allHeroes
@@ -1249,7 +1240,7 @@ export class CampfireScreen implements Screen {
                      !itemDef.proficiencyReq ||
                      itemDef.universalMastery ||
                      hero.proficiencies.includes(itemDef.proficiencyReq);
-                   return `<option value="${hero.id}">Equip → ${hero.name} (${formatHeroClassLabel(hero, false)} ${isProf ? '✓' : '⚠'})</option>`;
+                   return `<option value="${hero.id}">Equip → ${hero.name} — ${formatHeroClassLabel(hero, true)} (${isProf ? '✓' : '⚠'})</option>`;
                  })
                  .join('')}
              </select>`
@@ -1267,8 +1258,8 @@ export class CampfireScreen implements Screen {
           <span class="wax-seal gold">${svc.costGold}G</span>
         </div>
         ${isLeg ? `<div style="font-size:9.5px; font-weight:800; color:#8a5200; margin-top:2px;">LEGENDARY RELIC · BUILD-DEFINING ABILITY</div>` : ''}
-        <div style="font-size:10.5px; color:var(--ink-muted); margin:3px 0;">${svc.description}</div>
-        ${profTagHtml ? `<div style="margin-bottom:4px;">${profTagHtml}</div>` : ''}
+        <div style="font-size:10.5px; color:var(--ink-muted); margin:4px 0 4px;">${svc.description}</div>
+        ${profTagHtml ? `<div style="margin-bottom:6px;">${profTagHtml}</div>` : ''}
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           ${equipDropdownHtml}
           <button type="button" class="retro-btn ${svc.purchased ? 'parchment-btn' : 'primary'}" ${svc.purchased || run.gold < svc.costGold ? 'disabled' : ''}>
@@ -1286,72 +1277,12 @@ export class CampfireScreen implements Screen {
       sHost.appendChild(row);
     }
 
-    for (const svc of utilSvcs) {
-      const tag = svc.isStaticActPotion ? `ACT ${run.act} HEALTH POTION` : svc.kind === 'temple_revive' ? 'TEMPLE' : 'SUPPLY';
-      const bar = document.createElement('div');
-      bar.className = 'camp-apothecary-item';
-      bar.innerHTML = `
-        <span class="badge-pill" style="font-size:9px; padding:1px 6px;">${tag}</span>
-        <strong style="font-size:12px;">${svc.name}</strong>
-        <span style="font-size:10.5px; color:var(--ink-muted); flex:1; min-width:140px;">${svc.description}</span>
-        <button type="button" class="retro-btn ${svc.purchased ? 'parchment-btn' : 'primary'}" ${svc.purchased || run.gold < svc.costGold ? 'disabled' : ''}>
-          ${svc.purchased ? 'Purchased ✓' : `Buy (${svc.costGold}G)`}
-        </button>
-      `;
-      bar.querySelector('button')?.addEventListener('click', () => {
-        const res = buyGuildService(run, svc.id);
-        this.audio.play(res.ok ? 'loot' : 'blip');
-        this.toast.show(res.msg);
-        this.render();
-      });
-      apothecaryHost.appendChild(bar);
-    }
-
     const sellRow = wrap.querySelector('#ct-sell-row')!;
-    const sellPager = wrap.querySelector('#ct-sell-pager')!;
     if (run.partyPack.length === 0) {
       sellRow.innerHTML = `<span style="font-size:10.5px; color:var(--ink-muted);">Party Pack has no spare gear to sell.</span>`;
     } else {
-      const SELL_PER_PAGE = 6;
-      const totalPages = Math.max(1, Math.ceil(run.partyPack.length / SELL_PER_PAGE));
-      const sellPage = Math.max(0, Math.min(totalPages - 1, this.sellPackPage));
-      this.sellPackPage = sellPage;
-      const start = sellPage * SELL_PER_PAGE;
-      const slice = run.partyPack.slice(start, start + SELL_PER_PAGE);
-
-      if (totalPages > 1) {
-        const prev = document.createElement('button');
-        prev.type = 'button';
-        prev.className = 'retro-btn parchment-btn';
-        prev.style.fontSize = '10px';
-        prev.textContent = '◀';
-        prev.disabled = sellPage === 0;
-        prev.addEventListener('click', () => {
-          this.sellPackPage = Math.max(0, sellPage - 1);
-          this.audio.play('blip');
-          this.render();
-        });
-        const lbl = document.createElement('span');
-        lbl.style.fontSize = '10.5px';
-        lbl.textContent = `${sellPage + 1}/${totalPages}`;
-        const next = document.createElement('button');
-        next.type = 'button';
-        next.className = 'retro-btn parchment-btn';
-        next.style.fontSize = '10px';
-        next.textContent = '▶';
-        next.disabled = sellPage >= totalPages - 1;
-        next.addEventListener('click', () => {
-          this.sellPackPage = Math.min(totalPages - 1, sellPage + 1);
-          this.audio.play('blip');
-          this.render();
-        });
-        sellPager.append(prev, lbl, next);
-      }
-
-      const sellMult = run.blessings.includes('waukeen_gilded_tide') ? 1.0 : 0.5;
-      slice.forEach((it, relIdx) => {
-        const idx = start + relIdx;
-        const val = Math.max(4, Math.floor(it.costGold * sellMult));
+      run.partyPack.forEach((it, idx) => {
+        const val = Math.max(4, Math.floor(it.costGold * 0.5));
         const sb = document.createElement('button');
         sb.type = 'button';
         sb.className = `retro-btn parchment-btn ${it.rarity === 'legendary' ? 'legendary-card-glow' : ''}`;

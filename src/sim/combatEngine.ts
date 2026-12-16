@@ -75,7 +75,6 @@ export class CombatEngine {
   private fortuneRerollUsed = new Set<string>();
   private myrkulHarvestStacks = 0;
   private readonly actNumber: 1 | 2 | 3;
-  public readonly floorRank: number;
   private readonly endlessWave: number;
   private readonly endlessHazard: string;
   private readonly startingGold: number;
@@ -138,7 +137,6 @@ export class CombatEngine {
     blessings: BlessingId[] = [],
     opts?: {
       act?: 1 | 2 | 3;
-      floorRank?: number;
       endlessWave?: number;
       endlessHazard?: string;
       startingGold?: number;
@@ -152,7 +150,6 @@ export class CombatEngine {
     this.blessings = [...blessings];
     this.resourceStance = opts?.resourceStance ?? 'balanced';
     this.actNumber = opts?.act ?? (encounterId.startsWith('act3_') ? 3 : encounterId.startsWith('act2_') ? 2 : 1);
-    this.floorRank = Math.max(1, opts?.floorRank ?? 1);
     this.endlessWave = opts?.endlessWave ?? 0;
     this.endlessHazard = opts?.endlessHazard ?? '';
     this.startingGold = opts?.startingGold ?? 25;
@@ -418,21 +415,13 @@ export class CombatEngine {
       }
     }
 
-    // Stepped Act Tier + Floor-by-Floor Scaling (from Floor 1 upward)
-    const enc = ENCOUNTERS[this.encounterId];
-    const isBossEnc = enc.enemies.some((e) => ENEMY_TEMPLATES[e.templateId]?.isBoss);
-    const floorStep = Math.max(0, this.floorRank - 1);
-    const floorHpScale = 1 + floorStep * 0.045;
-    const floorDmgScale = 1 + floorStep * 0.025;
-    const floorAtkMod = Math.floor(floorStep / 5);
-
+    // Stepped Act Tier + Endless Wave enemy scaling (+12% HP, +8% Dmg per Endless Wave)
     const actHpScale = this.actNumber === 3 ? 2.45 : this.actNumber === 2 ? 1.65 : 1.0;
     const actDmgScale = this.actNumber === 3 ? 1.75 : this.actNumber === 2 ? 1.35 : 1.0;
     const endlessHpScale = this.endlessWave > 0 ? 2.6 * Math.pow(1.12, this.endlessWave - 1) : 1;
     const endlessDmgScale = this.endlessWave > 0 ? 1.8 * Math.pow(1.08, this.endlessWave - 1) : 1;
     const tierHpMult = this.endlessWave > 0 ? endlessHpScale : actHpScale;
-    this.enemyDamageScale =
-      this.endlessWave > 0 ? endlessDmgScale : actDmgScale * (isBossEnc ? 1 : floorDmgScale);
+    this.enemyDamageScale = this.endlessWave > 0 ? endlessDmgScale : actDmgScale;
     const tierAtkMod =
       this.endlessWave > 0
         ? Math.min(8, 3 + Math.floor(this.endlessWave / 3))
@@ -448,6 +437,7 @@ export class CombatEngine {
     let mirrorCursor =
       heroClasses.length > 0 ? Math.floor(this.rng.chance() * heroClasses.length) : 0;
 
+    const enc = ENCOUNTERS[this.encounterId];
     enc.enemies.forEach((spawn, idx) => {
       let resolvedId = spawn.templateId;
       if (spawn.mirrorPlayerClass && heroClasses.length > 0) {
@@ -472,22 +462,19 @@ export class CombatEngine {
               : 1.32
           : 1;
       const mirrorAtkDelta = tpl.isRivalClass ? this.actNumber - tpl.actPool : 0;
-      const useFloorScale = !tpl.isBoss && this.endlessWave === 0;
-      const unitFloorHp = useFloorScale ? floorHpScale : 1;
-      const unitFloorAtk = useFloorScale ? floorAtkMod : 0;
       const scaledMaxHp = Math.max(
         1,
-        Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult * mirrorScale * unitFloorHp),
+        Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult * mirrorScale),
       );
       const scaledAbilities = tpl.abilities.map((a) => ({
         ...a,
         attackBonus:
           a.attackBonus !== undefined
-            ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta + unitFloorAtk
+            ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta
             : undefined,
         saveDc:
           a.saveDc !== undefined
-            ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta + unitFloorAtk)
+            ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta)
             : undefined,
       }));
       this.units.push({
@@ -553,11 +540,11 @@ export class CombatEngine {
         initRoll: null,
         spellAttackBonus:
           tpl.spellAttackBonus !== undefined
-            ? tpl.spellAttackBonus + dc.enemyAttackDcMod + mirrorAtkDelta + unitFloorAtk
+            ? tpl.spellAttackBonus + dc.enemyAttackDcMod + mirrorAtkDelta
             : undefined,
         spellSaveDc:
           tpl.spellSaveDc !== undefined
-            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod + mirrorAtkDelta + unitFloorAtk)
+            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod + mirrorAtkDelta)
             : undefined,
         arcaneBacklashAura:
           tpl.arcaneBacklashAura ||
@@ -1586,7 +1573,6 @@ export class CombatEngine {
     if (!leadHero) return false;
 
     const miracle = getPatronDivineMiracle(patronId, this.blessings);
-    if (!miracle) return false;
     const baseDmg =
       this.endlessWave > 0
         ? 105 + this.endlessWave * 12
@@ -2010,7 +1996,11 @@ export class CombatEngine {
       if (!isConscious(u)) continue;
 
       if (u.state === 'casting' && u.pendingAction) {
-        if (u.pendingAction.abilityId === 'brutal_cleave' && u.pendingAction.dir) {
+        const pendingAb = u.abilities.find((a) => a.id === u.pendingAction?.abilityId);
+        if (
+          (pendingAb?.effect === 'brutal_cleave' || u.pendingAction.abilityId === 'brutal_cleave') &&
+          u.pendingAction.dir
+        ) {
           this.faceTowardTarget(u, undefined, undefined, u.pendingAction.dir);
         } else {
           this.faceTowardTarget(
@@ -2577,14 +2567,14 @@ export class CombatEngine {
         abilityName: ab.name,
         duration: ab.windup,
       });
-      const isBossTelegraph = ab.id === 'brutal_cleave';
+      const isBossTelegraph = ab.effect === 'brutal_cleave' || ab.id === 'brutal_cleave';
       this.events.push({
         t: this.time,
         type: 'CALLOUT',
         unitId: unit.id,
         team: unit.team,
         text: isBossTelegraph
-          ? 'BRUTAL CLEAVE!'
+          ? `${ab.name.toUpperCase()}!`
           : `${unit.displayTitle}: ${ab.name.toUpperCase()}!`,
         style: isBossTelegraph ? 'gold' : 'normal',
         isWindup: true,
@@ -4135,6 +4125,68 @@ export class CombatEngine {
             }
           }
         }
+        break;
+      }
+      case 'boss_summon_mummies': {
+        const minionsAlive = this.units.filter(
+          (u) => u.team === unit.team && !u.isBoss && isConscious(u),
+        ).length;
+        const toSpawn = Math.min(2, Math.max(0, 4 - minionsAlive));
+        for (let s = 0; s < toSpawn; s++) {
+          this.spawnBossMinion(
+            'mummy_guard',
+            {
+              x: clamp(unit.pos.x + 5 + s * 2, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(unit.pos.y + (s === 0 ? 8 : -8), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Awakened Tomb-Guard',
+          );
+        }
+        for (const e of this.units) {
+          if (e.team === unit.team && !e.isBoss && isConscious(e)) {
+            e.timer = Math.min(0.98, e.timer + 0.25);
+          }
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'AWAKEN THE DYNASTY!',
+          style: 'gold',
+          isBanner: true,
+        });
+        break;
+      }
+      case 'boss_summon_skeletons': {
+        const minionsAlive = this.units.filter(
+          (u) => u.team === unit.team && !u.isBoss && isConscious(u),
+        ).length;
+        const toSpawn = Math.min(2, Math.max(0, 5 - minionsAlive));
+        for (let s = 0; s < toSpawn; s++) {
+          this.spawnBossMinion(
+            'risen_skeleton',
+            {
+              x: clamp(unit.pos.x + 5 + s * 2, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(unit.pos.y + (s === 0 ? 8 : -8), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Risen Skeleton',
+          );
+        }
+        for (const e of this.units) {
+          if (e.team === unit.team && !e.isBoss && isConscious(e)) {
+            e.timer = Math.min(0.98, e.timer + 0.25);
+          }
+        }
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: unit.id,
+          team: unit.team,
+          text: 'RISE, BONE LEGION!',
+          style: 'gold',
+          isBanner: true,
+        });
         break;
       }
       case 'drain_attack': {
@@ -6249,6 +6301,17 @@ export class CombatEngine {
       } else if (target.bossKind === 'mummy_lord') {
         bannerText = 'UNBOUND CANOPIC WRATH!';
         this.grantTempHp(target, 30, true);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: target.id,
+          unitName: target.name,
+          abilityId: 'mummy_tomb_burst',
+          abilityName: 'Unbound Canopic Wrath',
+          slotLevel: 0,
+          point: { ...target.pos },
+          aoeRadius: 18,
+        });
         for (const h of this.units) {
           if (h.team === 'hero' && isConscious(h)) {
             const save = rollSave(this.rng, h, 'wis', 14);
@@ -6258,14 +6321,122 @@ export class CombatEngine {
         const minionsAlive = this.units.filter(
           (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
         ).length;
-        for (let m = minionsAlive; m < 2; m++) {
+        for (let m = minionsAlive; m < 3; m++) {
           this.spawnBossMinion(
             'mummy_guard',
             {
-              x: clamp(target.pos.x + 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
-              y: clamp(target.pos.y + (m === 0 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+              x: clamp(target.pos.x + 5 + (m % 2) * 3, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + (m % 2 === 0 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
             },
             'Canopic Spear-Guard',
+          );
+        }
+      } else if (target.bossKind === 'necromancer') {
+        bannerText = 'GRAVE SOVEREIGN UNLEASHED!';
+        this.grantTempHp(target, 50, true);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: target.id,
+          unitName: target.name,
+          abilityId: 'necro_raise_dead',
+          abilityName: 'Grave Sovereign Unleashed',
+          slotLevel: 0,
+          point: { ...target.pos },
+          aoeRadius: 16,
+        });
+        let minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        for (let m = minionsAlive; m < 3; m++) {
+          this.spawnBossMinion(
+            'risen_skeleton',
+            {
+              x: clamp(target.pos.x + 5 + m * 2, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + (m % 2 === 0 ? 8 : -8), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Risen Skeleton',
+          );
+          minionsAlive++;
+        }
+        if (minionsAlive < 4) {
+          this.spawnBossMinion(
+            'shade_claw',
+            {
+              x: clamp(target.pos.x + 7, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y - 6, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Grave Shade-Claw',
+          );
+        }
+      } else if (target.bossKind === 'forge_giant') {
+        bannerText = 'CRUCIBLE OVERDRIVE!';
+        this.grantTempHp(target, 65, true);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: target.id,
+          unitName: target.name,
+          abilityId: 'forge_magma_ring',
+          abilityName: 'Crucible Overdrive',
+          slotLevel: 0,
+          point: { ...target.pos },
+          aoeRadius: 18,
+        });
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h) && dist(target.pos, h.pos) <= 18) {
+            this.applyDamage(target, h, this.rng.roll('3d6+3').total, 'fire', false, 'Crucible Overdrive');
+            if (isConscious(h)) this.addStatus(h, 'burning', target.id, 6);
+          }
+        }
+        const minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        if (minionsAlive < 3) {
+          this.spawnBossMinion(
+            'gargoyle_sentinel',
+            {
+              x: clamp(target.pos.x + 6, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Molten Gargoyle',
+          );
+        }
+      } else if (target.bossKind === 'chronophage') {
+        bannerText = 'SHATTERED TIMELINE!';
+        target.statuses = target.statuses.filter(
+          (s) => s.kind !== 'poisoned' && s.kind !== 'restrained' && s.kind !== 'prone' && s.kind !== 'frightened',
+        );
+        this.grantTempHp(target, 75, true);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: target.id,
+          unitName: target.name,
+          abilityId: 'chrono_stone_ring',
+          abilityName: 'Shattered Timeline',
+          slotLevel: 0,
+          point: { ...target.pos },
+          aoeRadius: 20,
+        });
+        for (const h of this.units) {
+          if (h.team === 'hero' && isConscious(h)) {
+            h.timer = Math.max(0, h.timer - 0.35);
+          } else if (h.team === 'enemy' && isConscious(h)) {
+            h.timer = Math.min(0.98, h.timer + 0.35);
+          }
+        }
+        const minionsAlive = this.units.filter(
+          (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+        ).length;
+        if (minionsAlive < 3) {
+          this.spawnBossMinion(
+            'gatling_construct',
+            {
+              x: clamp(target.pos.x - 5, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(target.pos.y + 8, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Clockwork Enforcer',
           );
         }
       } else if (target.bossKind === 'rat_king') {
@@ -6981,7 +7152,7 @@ export class CombatEngine {
     const dc = this.difficultyConfig;
     const dexMod = mod(tpl.stats.dex);
     const basePeriod = clamp(6 - 0.4 * dexMod, 3.5, 6) * dc.enemyTimerPeriodMult;
-    const scaledMaxHp = Math.max(8, Math.round(tpl.maxHp * dc.enemyHpMult * 0.7));
+    const scaledMaxHp = Math.max(8, Math.round(tpl.maxHp * dc.enemyHpMult * 0.75));
     const idx = this.units.length;
     const minion: Unit = {
       id: `enemy_${idx}_${tpl.templateId}_summon`,
@@ -7155,30 +7326,53 @@ export class CombatEngine {
     }
 
     if (boss.bossKind === 'mummy_lord') {
-      const minionsAlive = this.units.filter(
+      const minions = this.units.filter(
         (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
-      ).length;
-      if (minionsAlive < 2) {
+      );
+      if (minions.length < 4) {
         this.faceTowardTarget(boss);
         this.spawnBossMinion(
           'mummy_guard',
-          { x: boss.pos.x + 5, y: clamp(boss.pos.y + (this.rng.chance() < 0.5 ? 9 : -9), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY) },
+          {
+            x: boss.pos.x + 5,
+            y: clamp(
+              boss.pos.y + (this.rng.chance() < 0.5 ? 8 : -8),
+              ARENA_BOUNDS.minY,
+              ARENA_BOUNDS.maxY,
+            ),
+          },
           'Canopic Tomb-Guard',
         );
+        for (const e of this.units) {
+          if (e.team === boss.team && e.id !== boss.id && isConscious(e)) {
+            e.timer = Math.min(0.98, e.timer + 0.25);
+          }
+        }
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'mummy_tomb_burst',
+          abilityName: 'Awaken Canopic Horde',
+          slotLevel: 0,
+          point: { ...boss.pos },
+          aoeRadius: 15,
+        });
         this.events.push({
           t: this.time,
           type: 'LEGENDARY_ACTION',
           unitId: boss.id,
           unitName: boss.name,
-          actionName: 'Canopic Guard',
-          detail: 'Awakened a Canopic Tomb-Guard from the sands!',
+          actionName: 'Awaken Canopic Horde',
+          detail: 'Summoned a Tomb-Guard & surged mummies +25% ATB!',
         });
         this.events.push({
           t: this.time,
           type: 'CALLOUT',
           unitId: boss.id,
           team: boss.team,
-          text: 'LEGENDARY: CANOPIC GUARD!',
+          text: 'LEGENDARY: AWAKEN CANOPIC HORDE!',
           style: 'gold',
           isBanner: true,
         });
@@ -7193,6 +7387,7 @@ export class CombatEngine {
           abilityId: 'mummy_scarab_orb',
           abilityName: 'Scarab Curse',
           slotLevel: 0,
+          targetId: prey.id,
           point: { ...prey.pos },
         });
         this.events.push({
@@ -7203,11 +7398,14 @@ export class CombatEngine {
           kind: 'sacred_flame',
           targetId: prey.id,
         });
-        const dmg = this.rng.roll('2d6+1').total;
+        const dmg = this.rng.roll('2d8+2').total;
         this.applyDamage(boss, prey, dmg, 'necrotic', false, 'Scarab Curse');
-        const save = rollSave(this.rng, prey, 'wis', 13);
+        const save = rollSave(this.rng, prey, 'wis', 14);
         if (!save.success && isConscious(prey)) {
           this.addStatus(prey, 'frightened', boss.id, 4);
+        }
+        for (const e of minions) {
+          this.grantTempHp(e, 8);
         }
         this.events.push({
           t: this.time,
@@ -7215,7 +7413,7 @@ export class CombatEngine {
           unitId: boss.id,
           unitName: boss.name,
           actionName: 'Scarab Curse',
-          detail: `Cursed ${prey.name} for ${dmg} Necrotic damage!`,
+          detail: `Cursed ${prey.name} for ${dmg} Necrotic damage & bolstered minions (+8 Temp HP)!`,
         });
         this.events.push({
           t: this.time,
@@ -7227,6 +7425,225 @@ export class CombatEngine {
           isBanner: true,
         });
       }
+      return;
+    }
+
+    if (boss.bossKind === 'necromancer') {
+      const minionsAlive = this.units.filter(
+        (u) => u.team === 'enemy' && !u.isBoss && isConscious(u),
+      ).length;
+      if (minionsAlive < 4) {
+        this.faceTowardTarget(boss);
+        const toSpawn = Math.min(2, 4 - minionsAlive);
+        for (let s = 0; s < toSpawn; s++) {
+          this.spawnBossMinion(
+            'risen_skeleton',
+            {
+              x: boss.pos.x + 6 + s * 2,
+              y: clamp(boss.pos.y + (s === 0 ? 8 : -8), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            'Risen Skeleton',
+          );
+        }
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'necro_raise_dead',
+          abilityName: 'Raise Dead',
+          slotLevel: 0,
+          point: { ...boss.pos },
+          aoeRadius: 15,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Raise Dead',
+          detail: `Raised ${toSpawn} Risen Skeleton(s) from the ossuary floor!`,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: boss.id,
+          team: boss.team,
+          text: 'LEGENDARY: RAISE DEAD!',
+          style: 'gold',
+          isBanner: true,
+        });
+      } else if (heroes.length > 0) {
+        const prey = [...heroes].sort((a, b) => a.hp - b.hp)[0];
+        this.faceTowardTarget(boss, prey.id);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'necro_skull_bolt',
+          abilityName: 'Soul Bolt',
+          slotLevel: 0,
+          targetId: prey.id,
+          point: { ...prey.pos },
+        });
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...boss.pos },
+          to: { ...prey.pos },
+          kind: 'sacred_flame',
+          targetId: prey.id,
+        });
+        const dmg = this.rng.roll('3d6+3').total;
+        this.applyDamage(boss, prey, dmg, 'necrotic', false, 'Soul Bolt');
+        this.applyHealing(boss, boss, Math.ceil(dmg * 0.5), 'Soul Bolt');
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Soul Bolt',
+          detail: `Blasted ${prey.name} for ${dmg} Necrotic & drained life!`,
+        });
+        this.events.push({
+          t: this.time,
+          type: 'CALLOUT',
+          unitId: boss.id,
+          team: boss.team,
+          text: 'LEGENDARY: SOUL BOLT!',
+          style: 'gold',
+          isBanner: true,
+        });
+      }
+      return;
+    }
+
+    if (boss.bossKind === 'forge_giant') {
+      this.faceTowardTarget(boss);
+      this.events.push({
+        t: this.time,
+        type: 'SPELL_CAST',
+        unitId: boss.id,
+        unitName: boss.name,
+        abilityId: 'forge_magma_ring',
+        abilityName: 'Magma Shockwave',
+        slotLevel: 0,
+        point: { ...boss.pos },
+        aoeRadius: 14,
+      });
+      for (const h of heroes) {
+        if (dist(boss.pos, h.pos) <= 14) {
+          this.applyDamage(boss, h, this.rng.roll('2d6+3').total, 'fire', false, 'Magma Shockwave');
+          if (isConscious(h) && !h.immuneProneRestrained) {
+            const dx = h.pos.x - boss.pos.x;
+            const dy = h.pos.y - boss.pos.y;
+            const d = Math.hypot(dx, dy) || 1;
+            h.pos.x = clamp(h.pos.x + (dx / d) * 6, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            h.pos.y = clamp(h.pos.y + (dy / d) * 6, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+          }
+        }
+      }
+      if (heroes.length > 0) {
+        const farthest = [...heroes].sort((a, b) => edgeDistance(boss, b) - edgeDistance(boss, a))[0];
+        this.faceTowardTarget(boss, farthest.id);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'forge_molten_meteor',
+          abilityName: 'Slag Meteor',
+          slotLevel: 0,
+          targetId: farthest.id,
+          point: { ...farthest.pos },
+          aoeRadius: 12,
+        });
+        this.applyDamage(boss, farthest, this.rng.roll('2d8+2').total, 'fire', false, 'Slag Meteor');
+        if (isConscious(farthest)) this.addStatus(farthest, 'burning', boss.id, 5);
+      }
+      this.events.push({
+        t: this.time,
+        type: 'LEGENDARY_ACTION',
+        unitId: boss.id,
+        unitName: boss.name,
+        actionName: 'Magma Shockwave & Slag Meteor',
+        detail: 'Unleashed a 14 ft molten shockwave & hurled a Slag Meteor!',
+      });
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: boss.id,
+        team: boss.team,
+        text: 'LEGENDARY: MAGMA SHOCKWAVE!',
+        style: 'gold',
+        isBanner: true,
+      });
+      return;
+    }
+
+    if (boss.bossKind === 'chronophage') {
+      this.events.push({
+        t: this.time,
+        type: 'SPELL_CAST',
+        unitId: boss.id,
+        unitName: boss.name,
+        abilityId: 'chrono_stone_ring',
+        abilityName: 'Time Siphon',
+        slotLevel: 0,
+        point: { ...boss.pos },
+        aoeRadius: 16,
+      });
+      if (heroes.length > 0) {
+        const topHero = [...heroes].sort((a, b) => b.timer - a.timer)[0];
+        topHero.timer = Math.max(0, topHero.timer - 0.25);
+        boss.timer = Math.min(0.98, boss.timer + 0.25);
+
+        const farthest = [...heroes].sort((a, b) => edgeDistance(boss, b) - edgeDistance(boss, a))[0];
+        this.faceTowardTarget(boss, farthest.id);
+        this.events.push({
+          t: this.time,
+          type: 'SPELL_CAST',
+          unitId: boss.id,
+          unitName: boss.name,
+          abilityId: 'chrono_shard_lance',
+          abilityName: 'Shard Lance',
+          slotLevel: 0,
+          targetId: farthest.id,
+          point: { ...farthest.pos },
+        });
+        this.events.push({
+          t: this.time,
+          type: 'PROJECTILE',
+          from: { ...boss.pos },
+          to: { ...farthest.pos },
+          kind: 'bolt',
+          targetId: farthest.id,
+        });
+        const dmg = this.rng.roll('3d6+4').total;
+        this.applyDamage(boss, farthest, dmg, 'force', false, 'Shard Lance');
+        const save = rollSave(this.rng, farthest, 'wis', 15);
+        if (!save.success && isConscious(farthest) && !farthest.immuneProneRestrained) {
+          this.addStatus(farthest, 'restrained', boss.id, 4);
+        }
+        this.events.push({
+          t: this.time,
+          type: 'LEGENDARY_ACTION',
+          unitId: boss.id,
+          unitName: boss.name,
+          actionName: 'Time Siphon & Shard Lance',
+          detail: `Drained ${topHero.name}'s turn timer (-25%) & impaled ${farthest.name} (${dmg} force)!`,
+        });
+      }
+      this.events.push({
+        t: this.time,
+        type: 'CALLOUT',
+        unitId: boss.id,
+        team: boss.team,
+        text: 'LEGENDARY: TIME SIPHON!',
+        style: 'gold',
+        isBanner: true,
+      });
       return;
     }
 
@@ -7807,6 +8224,20 @@ export class CombatEngine {
           name: tg.name,
         });
         if (owner && isConscious(owner)) {
+          this.events.push({
+            t: this.time,
+            type: 'SPELL_CAST',
+            unitId: owner.id,
+            unitName: owner.name,
+            abilityId: tg.abilityId,
+            abilityName: tg.name,
+            slotLevel: 0,
+            point: {
+              x: clamp(tg.origin.x + tg.dir.x * (tg.radius * 0.55), ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX),
+              y: clamp(tg.origin.y + tg.dir.y * (tg.radius * 0.55), ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY),
+            },
+            aoeRadius: tg.radius,
+          });
           const baseDmg = this.rng.roll(tg.damageDice).total;
           for (const u of this.units) {
             if (u.team === owner.team || !isConscious(u)) continue;

@@ -13,6 +13,7 @@ Pure Python 3 + Pillow (no numpy dependency).
 from __future__ import annotations
 
 from collections import deque
+import colorsys
 import json
 from pathlib import Path
 from PIL import Image
@@ -825,6 +826,50 @@ def clean_crop(img: Image.Image, box: tuple[int, int, int, int]) -> tuple[Image.
     return crop, pockets_cleared, 0, 0
 
 
+def recolor_teal_cloth(im: Image.Image, mode: str) -> Image.Image:
+    """Recolor teal/cyan cloth/tabard/scarf pixels to red, blue, or white while preserving armor, gold trim, skin, and outlines."""
+    rgba = im.convert("RGBA")
+    w, h = rgba.size
+    px = rgba.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 16:
+                continue
+            hh, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+            hdeg = hh * 360.0
+            if 128.0 <= hdeg <= 238.0 and s >= 0.13 and v >= 0.10:
+                hw = 1.0
+                if hdeg < 158.0:
+                    hw = (hdeg - 128.0) / 30.0
+                elif hdeg > 222.0:
+                    hw = (238.0 - hdeg) / 16.0
+                sw = min(1.0, (s - 0.13) / 0.12)
+                wgt = max(0.0, min(1.0, hw * sw))
+                if wgt <= 0.0:
+                    continue
+                if mode == "red":
+                    th = 3.0 / 360.0
+                    ts = min(0.86, s * 1.18 + 0.08)
+                    tv = min(1.0, v * 1.06)
+                elif mode == "blue":
+                    th = 220.0 / 360.0
+                    ts = min(0.90, s * 1.22 + 0.10)
+                    tv = min(1.0, v * 1.04)
+                elif mode == "white":
+                    th = 42.0 / 360.0
+                    ts = s * 0.10
+                    tv = min(0.97, 0.28 + v * 0.92)
+                else:
+                    continue
+                nr, ng, nb = colorsys.hsv_to_rgb(th, ts, tv)
+                rr = int(round((1.0 - wgt) * r + wgt * (nr * 255.0)))
+                gg = int(round((1.0 - wgt) * g + wgt * (ng * 255.0)))
+                bb = int(round((1.0 - wgt) * b + wgt * (nb * 255.0)))
+                px[x, y] = (rr, gg, bb, a)
+    return rgba
+
+
 def slice_sheet(spec: dict) -> dict:
     src_path = resolve_raw_path(spec["source"])
     assert src_path.exists(), f"Missing source file: {src_path}"
@@ -854,6 +899,8 @@ def slice_sheet(spec: dict) -> dict:
             if ci < len(row_boxes):
                 fx0, fy0, fx1, fy1 = row_boxes[ci]
                 crop, cleared, dx_trim, dy_trim = clean_crop(img, (fx0, fy0, fx1, fy1))
+                if spec.get("clothColor"):
+                    crop = recolor_teal_cloth(crop, spec["clothColor"])
                 total_pockets_cleared += cleared
                 crop_w, crop_h = crop.size
                 _, feet_span = measure_feet_span(crop)
@@ -1547,6 +1594,7 @@ def main() -> None:
             "variantLabel": "Mace & Shield",
             "label": "Cleric (Mace & Shield)",
             "source": "cleric/Gemini_Generated_Image_gc7b2wgc7b2wgc7b (2).png",
+            "clothColor": "white",
         },
         {
             "id": "cleric_ranged",
@@ -1555,6 +1603,7 @@ def main() -> None:
             "variantLabel": "Crossbow",
             "label": "Cleric (Crossbow)",
             "source": "cleric/Gemini_Generated_Image_gc7b2wgc7b2wgc7b (3).png",
+            "clothColor": "white",
         },
         # Druid
         {
@@ -1581,6 +1630,7 @@ def main() -> None:
             "variantLabel": "Sword & Shield",
             "label": "Fighter (Sword & Shield)",
             "source": "fighter/Gemini_Generated_Image_6dgjhg6dgjhg6dgj.png",
+            "clothColor": "red",
         },
         {
             "id": "fighter_ranged",
@@ -1589,6 +1639,7 @@ def main() -> None:
             "variantLabel": "Bow",
             "label": "Fighter (Bow)",
             "source": "fighter/Gemini_Generated_Image_6dgjhg6dgjhg6dgj (1).png",
+            "clothColor": "red",
         },
         # Monk (NOTE: (1).png is Quarterstaff melee; .png is Bow ranged!)
         {
@@ -1615,6 +1666,7 @@ def main() -> None:
             "variantLabel": "Sword & Shield",
             "label": "Paladin (Sword & Shield)",
             "source": "paladin/Gemini_Generated_Image_x20yxx20yxx20yxx.png",
+            "clothColor": "blue",
         },
         {
             "id": "paladin_ranged",
@@ -1623,6 +1675,7 @@ def main() -> None:
             "variantLabel": "Bow",
             "label": "Paladin (Bow)",
             "source": "paladin/Gemini_Generated_Image_x20yxx20yxx20yxx (1).png",
+            "clothColor": "blue",
         },
         # Ranger
         {

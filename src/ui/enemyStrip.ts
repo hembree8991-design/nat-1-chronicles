@@ -12,7 +12,6 @@ export class EnemyStripUI {
   }
 
   public sync(enemies: Unit[]): void {
-    this.el.classList.toggle('compact', enemies.length >= 5);
     this.el.innerHTML = '';
     for (const e of enemies) {
       const row = document.createElement('div');

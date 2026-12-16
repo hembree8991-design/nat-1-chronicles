@@ -772,6 +772,22 @@ function scoreAbilityCandidate(
         weight: w * noise,
       };
     }
+    if (ab.effect === 'boss_summon_mummies' || ab.effect === 'boss_summon_skeletons') {
+      const minionsAlive = units.filter(
+        (u) => u.team === unit.team && !u.isBoss && isConscious(u),
+      ).length;
+      const cap = ab.effect === 'boss_summon_mummies' ? 4 : 5;
+      if (minionsAlive >= cap) return null;
+      const urgency = minionsAlive < 2 ? 1.75 : minionsAlive < cap - 1 ? 1.25 : 0.75;
+      return {
+        abilityId: ab.id,
+        abilityName: ab.name,
+        economy: ab.economy === 'bonus' ? 'bonus' : 'action',
+        targetId: unit.id,
+        targetName: unit.name,
+        weight: ab.baseWeight * urgency * noiseFor(unit, rng),
+      };
+    }
     // Avoid redundant recasting of active self-buffs
     if ((ab.effect === 'mage_armor' || ab.effect === 'shield_spell') && hasStatus(unit, 'shielded')) {
       return null;

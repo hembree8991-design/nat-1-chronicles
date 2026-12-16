@@ -128,11 +128,12 @@ export class DossierUI {
       `;
     }
 
-    const evilPortraitClass =
-      unit.team === 'enemy' && hasHeroSpriteSheet(unit.visualKind) ? 'evil-rival-portrait' : '';
+    const enemyPortraitClass =
+      unit.team === 'enemy' && hasHeroSpriteSheet(unit.visualKind) ? 'enemy-rival-portrait' : '';
+
     this.el.innerHTML = `
       <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px;">
-        <img class="${evilPortraitClass}" src="${portraitUrl}" width="28" height="28" style="width:28px;height:28px;image-rendering:${hasHeroSpriteSheet(unit.visualKind) ? 'auto' : 'pixelated'};border:1.5px solid #000;border-radius:3px;flex-shrink:0;object-fit:contain;" alt="" />
+        <img class="${enemyPortraitClass}" src="${portraitUrl}" width="28" height="28" style="width:28px;height:28px;image-rendering:${hasHeroSpriteSheet(unit.visualKind) ? 'auto' : 'pixelated'};border:1.5px solid #000;border-radius:3px;flex-shrink:0;object-fit:contain;" alt="" />
         <div style="min-width:0;">
           <div class="dossier-title title-font">${escapeHtml(unit.name)} (${escapeHtml(unit.displayTitle)})</div>
           <div class="dossier-sub">${escapeHtml(unit.classOrKind)} · ${unit.archetype.toUpperCase()}</div>

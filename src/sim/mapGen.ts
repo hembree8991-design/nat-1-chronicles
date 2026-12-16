@@ -126,10 +126,24 @@ const ACT1_BOSS_OPTIONS: ReadonlyArray<{ label: string; subtitle: string; enc: E
   { label: 'Granithax, Stone-Dragon', subtitle: 'Act 1 Boss · Basalt Quarry', enc: 'act1_boss_stone_dragon' },
 ];
 
-const ACT_BOSS_META: Record<1 | 2 | 3, { label: string; subtitle: string; enc: EncounterId }> = {
-  1: ACT1_BOSS_OPTIONS[0],
-  2: { label: 'Ossuary Dread-Lord', subtitle: 'Act 2 Boss · Sunken & Ashen Marches', enc: 'act2_boss' },
-  3: { label: 'Obsidian Arch-Warlord', subtitle: 'Act 3 Final Boss · Abyssal Spire', enc: 'act3_boss' },
+const ACT2_BOSS_OPTIONS: ReadonlyArray<{ label: string; subtitle: string; enc: EncounterId }> = [
+  { label: 'Ossuary Dread-Lord', subtitle: 'Act 2 Boss · Sunken & Ashen Marches', enc: 'act2_boss' },
+  { label: 'Vaelgor, Lich-Necromancer', subtitle: 'Act 2 Boss · Catacomb Ossuary', enc: 'act2_boss_necromancer' },
+  { label: 'Vulcanox, Forge-Giant', subtitle: 'Act 2 Boss · Magma Foundry', enc: 'act2_boss_forge_giant' },
+];
+
+const ACT3_BOSS_OPTIONS: ReadonlyArray<{ label: string; subtitle: string; enc: EncounterId }> = [
+  { label: 'Obsidian Arch-Warlord', subtitle: 'Act 3 Final Boss · Abyssal Spire', enc: 'act3_boss' },
+  { label: 'Aeon-Maw, Chronophage', subtitle: 'Act 3 Final Boss · Shattered Sanctum', enc: 'act3_boss_chronophage' },
+];
+
+const ACT_BOSS_OPTIONS: Record<
+  1 | 2 | 3,
+  ReadonlyArray<{ label: string; subtitle: string; enc: EncounterId }>
+> = {
+  1: ACT1_BOSS_OPTIONS,
+  2: ACT2_BOSS_OPTIONS,
+  3: ACT3_BOSS_OPTIONS,
 };
 
 const ACT_ENCOUNTER_POOLS: Record<
@@ -410,10 +424,8 @@ export function generateActMap(act: 1 | 2 | 3, seed: number): ActMapState {
   }
 
   // Rank 13: Act Boss
-  const bMeta =
-    act === 1
-      ? ACT1_BOSS_OPTIONS[Math.floor(rng.chance() * ACT1_BOSS_OPTIONS.length)]
-      : ACT_BOSS_META[act];
+  const bossChoices = ACT_BOSS_OPTIONS[act];
+  const bMeta = bossChoices[Math.floor(rng.chance() * bossChoices.length)];
   pushNode({
     id: bossId,
     act,

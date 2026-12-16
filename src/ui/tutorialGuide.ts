@@ -78,14 +78,14 @@ const TUTORIAL_STEPS: Partial<Record<ScreenId | OverlayId, TutorialStep[]>> = {
     },
     {
       title: 'Tavern Rerolls & Outfitter Equip Dropdown',
-      body: 'Visit the Town Tavern tab to hire mercenaries and the Outfitter tab to buy 4 curated gear items + Health Potion — use the Equip Dropdown on any item to equip it directly onto a party member!',
+      body: 'Visit the Town Tavern tab to hire mercenaries (Rerolls start at 3G and increase ×1.75 each roll) and the Outfitter tab to buy gear — use the Equip Dropdown on any item to equip it directly onto a party member!',
       highlightSelector: '.town-tab-bar',
     },
   ],
   ROSTER_DRAWER: [
     {
-      title: 'Stacked Paper Character Sheets & Auto Equip All',
-      body: 'Each Hero’s handwritten pencil Character Sheet includes Equipment, Quick-Belt, Party Pouch, and Party Pack — use ⚡ Auto Equip All to equip the best proficient gear in one click, or press ← / → to flip character pages.',
+      title: 'Stacked Paper Sheets — Items & Character Sheets',
+      body: 'Page 1 is your Party Items sheet, with each Hero’s handwritten pencil Character Sheet stacked behind it! Click any top sheet tab, click a peeking page edge, or press ← / → to flip pages. Hover over ANY written word to read full 5e rules.',
       highlightSelector: '.paper-stack-tabs',
     },
   ],

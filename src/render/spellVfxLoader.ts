@@ -102,6 +102,7 @@ export const SPELL_VFX_ALIASES: Readonly<Record<string, string>> = {
   grave_cleave: 'circle_of_death',
   abyssal_cataclysm: 'flame_strike',
   meteor_rupture: 'fireball',
+  awaken_dynasty: 'mummy_tomb_burst',
 };
 
 export function resolveSpellVfxId(spellId: string): string {

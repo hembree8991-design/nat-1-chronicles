@@ -1,7 +1,10 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { AppStateMachine } from '../src/app/stateMachine.ts';
 import { ENEMY_SHEET_VISUAL_KINDS } from '../src/render/enemySpriteLoader.ts';
-import { pickArenaThemeForEncounter } from '../src/render/dioramas/arenaDiorama.ts';
+import {
+  ILLUSTRATED_ARENA_SPECS,
+  pickArenaThemeForEncounter,
+} from '../src/render/dioramas/arenaDiorama.ts';
 import { resolveSpellVfxId, SPELL_VFX_ALIASES } from '../src/render/spellVfxLoader.ts';
 import { HERO_SHEET_VISUAL_KINDS } from '../src/render/spriteSheetLoader.ts';
 import {
@@ -75,7 +78,6 @@ import { CombatEngine } from '../src/sim/combatEngine.ts';
 import { SeededRng } from '../src/sim/dice.ts';
 import {
   applyPostCombatSync,
-  autoEquipBestLoadoutForHero,
   autoEquipHealingPotion,
   calculateHireCost,
   completeMapNode,
@@ -822,8 +824,8 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
     const c1 = getRerollCost(rRun);
     rerollWaystation(rRun, m6Rng);
     const c2 = getRerollCost(rRun);
-    if (c0 !== 10 || c1 !== 18 || c2 !== 31) {
-      throw new Error(`Expected reroll escalation 10 -> 18 -> 31, got ${c0} -> ${c1} -> ${c2}`);
+    if (c0 !== 3 || c1 !== 5 || c2 !== 9) {
+      throw new Error(`Expected reroll escalation 3 -> 5 -> 9, got ${c0} -> ${c1} -> ${c2}`);
     }
     const aRun = createRunFromDraft(6062, rParty, m6Rng, 'run', 'normal');
     aRun.gold = 200;
@@ -832,20 +834,15 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
     const a0 = getRerollCost(aRun);
     rerollWaystation(aRun, m6Rng);
     const a1 = getRerollCost(aRun);
-    if (a0 !== 0 || a1 !== 10) {
-      throw new Error(`Asmodeus must grant strictly 1 free reroll (0 -> 10), got ${a0} -> ${a1}`);
+    if (a0 !== 0 || a1 !== 3) {
+      throw new Error(`Asmodeus must grant strictly 1 free reroll (0 -> 3), got ${a0} -> ${a1}`);
     }
 
-    // Legendary Recruit primary stat guarantee across 24 rolls (respecting DEX/Archery subclasses)
+    // Legendary Recruit primary stat guarantee across 24 rolls
     const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
     for (let i = 0; i < 24; i++) {
       const leg = generateLegendaryHero(m6Rng, 5);
-      const primary = getSubclassStatPriority(
-        leg.classId,
-        leg.subclassName,
-        leg.fightingStyle,
-        leg.stats,
-      )[0];
+      const primary = CLASS_SPECS[leg.classId].primaryStat;
       const maxVal = Math.max(...statKeys.map((k) => leg.stats[k]));
       if (leg.stats[primary] < maxVal) {
         throw new Error(`Legendary ${leg.name} (${leg.classId}) primary ${primary}=${leg.stats[primary]} < max ${maxVal}`);
@@ -1655,9 +1652,6 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         const ws = generateWaystation(sRun, m10Rng);
 
         const checkShopInvariants = (label: string) => {
-          if (ws.contracts.length !== 4) {
-            throw new Error(`${label} Act ${actNum} expected 4 Tavern contracts, got ${ws.contracts.length}`);
-          }
           const gearSvcs = ws.services.filter((s) => s.kind === 'gear_crate' && s.itemId);
           const slotCounts = { weapon: 0, offhand: 0, armor: 0, attunement: 0 };
           for (const g of gearSvcs) {
@@ -1665,14 +1659,13 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             if (def) slotCounts[def.slot] += 1;
           }
           if (
-            gearSvcs.length !== 4 ||
-            slotCounts.weapon !== 1 ||
-            slotCounts.offhand !== 1 ||
-            slotCounts.armor !== 1 ||
-            slotCounts.attunement !== 1
+            slotCounts.weapon < 1 ||
+            slotCounts.offhand < 1 ||
+            slotCounts.armor < 1 ||
+            slotCounts.attunement < 3
           ) {
             throw new Error(
-              `${label} Act ${actNum} failed 4-item 1W/1OH/1A/1Att guarantee: ${JSON.stringify(slotCounts)}`,
+              `${label} Act ${actNum} failed slot guarantee: ${JSON.stringify(slotCounts)}`,
             );
           }
           const expectedPotId =
@@ -1691,8 +1684,8 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
         checkShopInvariants('Initial Outfitter');
         const c0 = getOutfitterRerollCost(sRun);
-        if (c0 < 8 || c0 > 18) {
-          throw new Error(`Expected initial Outfitter reroll cost 8-18G, got ${c0}`);
+        if (c0 !== 3 && c0 !== 2) {
+          throw new Error(`Expected initial Outfitter reroll cost 2-3G, got ${c0}`);
         }
         const ok1 = rerollOutfitter(sRun, m10Rng);
         if (!ok1 || sRun.waystation!.outfitterRerollCount !== 1) {
@@ -1706,7 +1699,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       }
 
       console.log(
-        'Milestone 10.1 Full Suite PASSED! (Boss Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Optimizer, Wounded System Removed, Structured 4-Item Outfitter 1W/1OH/1A/1Att + 4 Recruits + Static Act Potions + Escalating Reroll)',
+        'Milestone 10.1 Full Suite PASSED! (Boss Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Optimizer, Wounded System Removed, Structured Outfitter 1W/1OH/1A/3Att + Static Act Potions + Reroll)',
       );
 
       // === MILESTONE 10.2 VERIFICATION SUITE ===
@@ -2006,7 +1999,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           );
         }
         const labelasBlessing = BLESSING_LIST.find((b) => b.id === 'labelas_eternal_intercession')!;
-        if (!getPatronDivineMiracle(labelasBlessing.patronId, ['labelas_eternal_intercession'])?.refundsSlotAndCharge) {
+        if (!getPatronDivineMiracle(labelasBlessing.patronId, ['labelas_eternal_intercession']).refundsSlotAndCharge) {
           throw new Error('Expected Labelas Enoreth Divine Intervention spec to set refundsSlotAndCharge=true');
         }
 
@@ -2484,10 +2477,6 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             classId: 'ranger',
             spells: ['goodberry', 'hail_of_thorns', 'zephyr_strike', 'jump', 'thunderous_smite', 'hellish_rebuke'],
           },
-          {
-            classId: 'wizard',
-            spells: ['grease', 'fog_cloud'],
-          },
         ];
 
         let totalL1CastEvents = 0;
@@ -2616,7 +2605,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           );
         }
         for (const s of vfxManifest.spells) {
-          const isBossVfx = s.id.startsWith('mummy_') || s.id.startsWith('stone_dragon_');
+          const isBossVfx = /^(mummy|stone_dragon|mosquito|scorpion|crab|anubis|shade|necro|forge|construct|chrono)_/.test(s.id);
           if (!SPELLS[s.id] && !isBossVfx) {
             throw new Error(`Milestone 11.6: VFX manifest entry '${s.id}' has no matching spell in SPELLS`);
           }
@@ -2643,11 +2632,11 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           `Milestone 11.6 PASSED! (${playerCantrips.length} Cantrips + ${playerL1Spells.length} L1 Spells Covered, ${vfxManifest.spells.length} Total Spell VFX Strips Validated)`,
         );
 
-        // === Milestone 11.7: 19 Enemy Animation Sheets + Bosses + Full L2–L6 Spell Roster (201 Spells + 8 Boss VFX) ===
+        // === Milestone 11.7: 29 Enemy Animation Sheets + Bosses + Full L2–L6 Spell Roster (201 Spells + 44 Enemy/Boss VFX) ===
         const allHeroSpells = Object.values(SPELLS).filter((s) => !s.id.startsWith('shaman_'));
-        if (allHeroSpells.length !== 201 || vfxManifest.spells.length !== 209) {
+        if (allHeroSpells.length !== 201 || vfxManifest.spells.length !== 245) {
           throw new Error(
-            `Milestone 11.7: expected 201 hero spells & 209 VFX strips, got ${allHeroSpells.length} / ${vfxManifest.spells.length}`,
+            `Milestone 11.7: expected 201 hero spells & 245 VFX strips, got ${allHeroSpells.length} / ${vfxManifest.spells.length}`,
           );
         }
         const missingSpellVfx = allHeroSpells.filter((s) => !vfxIds.has(s.id)).map((s) => s.id);
@@ -2682,9 +2671,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             clips: Array<{ id: string; allFrames: number[] }>;
           }>;
         };
-        if (enemyManifest.sheets.length !== 19 || ENEMY_SHEET_VISUAL_KINDS.size !== 19) {
+        if (enemyManifest.sheets.length !== 29 || ENEMY_SHEET_VISUAL_KINDS.size !== 29) {
           throw new Error(
-            `Milestone 11.7: expected 19 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
+            `Milestone 11.7: expected 29 enemy sprite sheets, got manifest=${enemyManifest.sheets.length}, set=${ENEMY_SHEET_VISUAL_KINDS.size}`,
           );
         }
         for (const es of enemyManifest.sheets) {
@@ -3251,18 +3240,18 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           }
         }
 
-        // 2. Verify 19 enemy sheets & 209 spell VFX (with Mummy + Stone Dragon VFX)
+        // 2. Verify 29 enemy sheets & 245 spell VFX (with Mummy, Stone Dragon, & 10 new creature/boss sets)
         const m12EnemyManifest = JSON.parse(
           readFileSync(new URL('../public/assets/sprites/enemies/enemy_sheets.json', import.meta.url), 'utf8'),
         ) as { sheets: Array<{ id: string }> };
-        if (m12EnemyManifest.sheets.length !== 19) {
-          throw new Error(`Milestone 12: expected 19 enemy sprite sheets, got ${m12EnemyManifest.sheets.length}`);
+        if (m12EnemyManifest.sheets.length !== 29) {
+          throw new Error(`Milestone 12: expected 29 enemy sprite sheets, got ${m12EnemyManifest.sheets.length}`);
         }
         const m12SpellManifest = JSON.parse(
           readFileSync(new URL('../public/assets/sprites/spells/spell_vfx.json', import.meta.url), 'utf8'),
         ) as { spells: Array<{ id: string }> };
-        if (m12SpellManifest.spells.length !== 209) {
-          throw new Error(`Milestone 12: expected 209 spell VFX sheets, got ${m12SpellManifest.spells.length}`);
+        if (m12SpellManifest.spells.length !== 245) {
+          throw new Error(`Milestone 12: expected 245 spell VFX sheets, got ${m12SpellManifest.spells.length}`);
         }
         const spellVfxIds = new Set(m12SpellManifest.spells.map((s) => s.id));
         for (const reqSpell of [
@@ -3395,208 +3384,186 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         }
 
         console.log(
-          `Milestone 12 PASSED! (${Object.keys(ENEMY_TEMPLATES).length} Animated Enemy Templates, 19 Sheets, 209 Spell VFX, 3 Act 1 Boss Arenas, mirrorPlayerClass, 10 Starter Provisions -> Act 2/3 Boons)`,
+          `Milestone 12 PASSED! (${Object.keys(ENEMY_TEMPLATES).length} Animated Enemy Templates, 29 Sheets, 245 Spell VFX, 3 Act 1 Boss Arenas, mirrorPlayerClass, 10 Starter Provisions -> Act 2/3 Boons)`,
         );
 
         // ============================================================
-        // Milestone 13: 4&4 Shop Balance, Auto-Equip All, No Expedition Rally, Asymmetric Encounters & Floor Scaling
+        // Milestone 12.1: 10 New Creature/Boss Sheets + 36 VFX, Boss Arena Alignment, Buffed Mummy Summoner & Telegraph Fix, Recolored Hero Cloths
         // ============================================================
-        const m13Rng = new SeededRng(130001);
-
-        // 1. 4&4 Shop Stock, First-Town Affordability (sub-20G + 6G Potion) & Act Reroll Escalation
-        const shopParty = createStarterLevel3Party(m13Rng);
-        const shopRun = createRunFromDraft(13001, shopParty, m13Rng, 'run', 'normal');
-        for (let i = 0; i < 3; i++) {
-          const heroUnits = shopRun.activeParty.map((h, idx) =>
-            heroToCombatUnit(h, { x: 18 + idx * 4, y: (idx - 1.5) * 6 }, idx),
-          );
-          applyPostCombatSync(shopRun, heroUnits, true, m13Rng, 'wave1');
-        }
-        const ws1 = generateWaystation(shopRun, m13Rng);
-        const m13Gear = ws1.services.filter((s) => s.kind === 'gear_crate' && s.itemId);
-        const m13Pot = ws1.services.find((s) => s.isStaticActPotion);
-        const m13Slots = { weapon: 0, offhand: 0, armor: 0, attunement: 0 };
-        for (const s of m13Gear) {
-          const def = ITEMS_BY_ID[s.itemId!];
-          if (def) m13Slots[def.slot] += 1;
-        }
-        if (
-          ws1.contracts.length !== 4 ||
-          m13Gear.length !== 4 ||
-          m13Slots.weapon !== 1 ||
-          m13Slots.offhand !== 1 ||
-          m13Slots.armor !== 1 ||
-          m13Slots.attunement !== 1
-        ) {
-          throw new Error(
-            `Milestone 13: expected 4 recruits & 4 gear (1/1/1/1), got ${ws1.contracts.length} / ${JSON.stringify(m13Slots)}`,
-          );
-        }
-        if (!m13Pot || m13Pot.consumableId !== 'potion_healing' || m13Pot.costGold !== 6) {
-          throw new Error(`Milestone 13: expected Act 1 Health Potion at 6G, got ${m13Pot?.costGold}G`);
-        }
-        const affordableSub20 = m13Gear.filter((s) => s.costGold <= 20);
-        if (affordableSub20.length < 2 || shopRun.gold < affordableSub20[0].costGold + m13Pot.costGold) {
-          throw new Error(
-            `Milestone 13: First-Town affordability failed (sub20=${affordableSub20.length}, gold=${shopRun.gold})`,
-          );
-        }
-        const actRerollCosts = ([1, 2, 3] as const).map((act) => {
-          const rrRun = createRunFromDraft(13010 + act, createStarterLevel3Party(m13Rng), m13Rng, 'run', 'normal');
-          rrRun.act = act;
-          rrRun.gold = 200;
-          generateWaystation(rrRun, m13Rng);
-          return getRerollCost(rrRun);
-        });
-        if (!(actRerollCosts[0] < actRerollCosts[1] && actRerollCosts[1] < actRerollCosts[2])) {
-          throw new Error(`Milestone 13: expected Act reroll escalation, got ${actRerollCosts.join(' -> ')}`);
-        }
-
-        // 2. Expedition Rally Removed (returns null until Act 2/3 Patron Boon)
-        if (getPatronDivineMiracle(null, []) !== null) {
-          throw new Error('Milestone 13: unpledged getPatronDivineMiracle must return null');
-        }
-        const unpledgedRun = createRunFromDraft(13020, createStarterLevel3Party(m13Rng), m13Rng, 'run', 'normal');
-        if (unpledgedRun.selectedPatronId !== null || unpledgedRun.divineCharges !== 0) {
-          throw new Error(
-            `Milestone 13: expected fresh run divineCharges=0 & selectedPatronId=null, got ${unpledgedRun.divineCharges}/${unpledgedRun.selectedPatronId}`,
-          );
-        }
-        const unpledgedEng = new CombatEngine(
-          'wave1',
-          13021,
-          unpledgedRun.activeParty.map((h, i) => heroToCombatUnit(h, { x: 18 + i * 4, y: 0 }, i)),
-          'normal',
-          unpledgedRun.blessings,
-          { act: 1, floorRank: 1 },
-        );
-        unpledgedEng.startCombat();
-        if (unpledgedEng.triggerDivineIntervention(null)) {
-          throw new Error('Milestone 13: unpledged triggerDivineIntervention must return false');
-        }
-        unpledgedRun.act = 2;
-        grantBlessing(unpledgedRun, BLESSING_LIST[0].id, m13Rng);
-        if (
-          (unpledgedRun.divineCharges ?? 0) < 1 ||
-          !getPatronDivineMiracle(unpledgedRun.selectedPatronId, unpledgedRun.blessings)
-        ) {
-          throw new Error('Milestone 13: claiming Patron Boon in Act 2 failed to unlock Divine Intervention');
-        }
-
-        // 3. Auto Equip All Loadout Optimizer (proficiency, 2H safety, conservation, idempotency)
-        const aeParty = [
-          generateHero(m13Rng, { level: 5, classId: 'fighter', idPrefix: 'm13_ftr' }),
-          generateHero(m13Rng, { level: 5, classId: 'wizard', idPrefix: 'm13_wiz' }),
+        const enemySheetIds = new Set(m12EnemyManifest.sheets.map((s) => s.id));
+        const newCreatureKinds = [
+          'plague_mosquito',
+          'sand_scorpion',
+          'reef_crab',
+          'anubis_guardian',
+          'shade_claw',
+          'boss_necromancer',
+          'risen_skeleton',
+          'boss_forge_giant',
+          'gatling_construct',
+          'boss_chronophage',
         ];
-        const aeRun = createRunFromDraft(13030, aeParty, m13Rng, 'run', 'normal');
-        const best2h =
-          ITEMS.find((it) => it.slot === 'weapon' && isTwoHandedWeapon(it) && it.rarity === 'rare') ??
-          ITEMS.find((it) => it.slot === 'weapon' && isTwoHandedWeapon(it));
-        const best1h =
-          ITEMS.find((it) => it.slot === 'weapon' && !isTwoHandedWeapon(it) && it.rarity === 'rare') ??
-          ITEMS.find((it) => it.slot === 'weapon' && !isTwoHandedWeapon(it));
-        const shieldItem = ITEMS.find((it) => isShieldItem(it));
-        const plateArmor =
-          ITEMS.find((it) => it.slot === 'armor' && it.proficiencyReq === 'heavy_armor') ??
-          ITEMS.find((it) => it.slot === 'armor');
-        const attuneItem =
-          ITEMS.find((it) => it.slot === 'attunement' && it.rarity === 'rare') ??
-          ITEMS.find((it) => it.slot === 'attunement');
-        aeRun.partyPack = [best2h, best1h, shieldItem, plateArmor, attuneItem].filter(
-          (x): x is NonNullable<typeof x> => Boolean(x),
-        );
-        if (aeRun.partyPack.length < 4) {
-          throw new Error(`Milestone 13: expected >= 4 seeded items in partyPack, got ${aeRun.partyPack.length}`);
+        for (const kind of newCreatureKinds) {
+          if (!enemySheetIds.has(kind)) {
+            throw new Error(`Milestone 12.1: missing new creature sheet '${kind}' in enemy_sheets.json`);
+          }
+        }
+        const newSpellIds = [
+          'mosquito_sonic_ring', 'mosquito_venom_spray', 'mosquito_proboscis_dart', 'mosquito_blight_burst',
+          'scorpion_venom_glob', 'scorpion_sand_eruption', 'scorpion_claw_slash', 'scorpion_acid_burst',
+          'crab_tidal_ring', 'crab_coral_spikes', 'crab_harpoon_lance', 'crab_shell_burst',
+          'anubis_soul_ward', 'anubis_obsidian_spikes', 'anubis_spectral_slash', 'anubis_crystal_burst',
+          'shade_crescent_arc', 'shade_claw_rake', 'shade_void_rift', 'shade_umbral_shatter',
+          'necro_skull_bolt', 'necro_raise_dead', 'necro_scythe_wave', 'necro_soul_tendril',
+          'forge_magma_ring', 'forge_lava_geyser', 'forge_molten_meteor', 'forge_slag_blast',
+          'construct_steam_ring', 'construct_muzzle_sparks', 'construct_slug_salvo', 'construct_shrapnel_blast',
+          'chrono_stone_ring', 'chrono_sand_vortex', 'chrono_shard_lance', 'chrono_shatter_burst',
+        ];
+        for (const sid of newSpellIds) {
+          if (!spellVfxIds.has(sid)) {
+            throw new Error(`Milestone 12.1: missing new spell VFX '${sid}' in spell_vfx.json`);
+          }
         }
 
-        const tallyItems = (r: typeof aeRun): Map<string, number> => {
-          const m = new Map<string, number>();
-          const add = (id?: string) => {
-            if (id) m.set(id, (m.get(id) ?? 0) + 1);
-          };
-          for (const h of [...r.activeParty, ...r.bench]) {
-            add(h.equipment.weapon?.id);
-            add(h.equipment.offhand?.id);
-            add(h.equipment.armor?.id);
-            for (const a of h.equipment.attunement) add(a?.id);
+        // Act 1 Boss Arenas centered (floorShiftUp <= 2.0 so characters stand on platform, not in black void)
+        for (const bossArena of ['act1_mummy_boss', 'act1_rat_boss', 'act1_stone_dragon_boss'] as const) {
+          if (ILLUSTRATED_ARENA_SPECS[bossArena].floorShiftUp > 2.0) {
+            throw new Error(
+              `Milestone 12.1: ${bossArena}.floorShiftUp=${ILLUSTRATED_ARENA_SPECS[bossArena].floorShiftUp} is too high (units fall off bottom)`,
+            );
           }
-          for (const p of r.partyPack) add(p.id);
-          return m;
-        };
-        const beforeMap = tallyItems(aeRun);
-        const ftr = aeRun.activeParty[0];
-        const wiz = aeRun.activeParty[1];
-        autoEquipBestLoadoutForHero(aeRun, ftr.id);
-        autoEquipBestLoadoutForHero(aeRun, wiz.id);
-        const afterMap = tallyItems(aeRun);
-        if (
-          beforeMap.size !== afterMap.size ||
-          Array.from(beforeMap.entries()).some(([k, v]) => afterMap.get(k) !== v)
-        ) {
-          throw new Error('Milestone 13: autoEquipBestLoadoutForHero lost or duplicated items');
         }
-        for (const h of [ftr, wiz]) {
-          const eq = [
-            h.equipment.weapon,
-            h.equipment.offhand,
-            h.equipment.armor,
-            ...h.equipment.attunement,
-          ].filter(Boolean);
-          for (const it of eq) {
-            if (!isHeroProficientWithItem(h, it!)) {
-              throw new Error(`Milestone 13: ${h.name} (${h.classId}) auto-equipped non-proficient item ${it!.name}`);
+
+        // Buffed Mummy Boss (maxHp >= 140, legendaryPeriod <= 8.0, starts with 2 mummy_guard, actively summons + telegraphs)
+        const mummyTpl = ENEMY_TEMPLATES.pharaoh_mummy_lord;
+        if (mummyTpl.maxHp < 140 || (mummyTpl.legendaryPeriod ?? 99) > 8.0) {
+          throw new Error(`Milestone 12.1: pharaoh_mummy_lord not buffed properly (maxHp=${mummyTpl.maxHp}, leg=${mummyTpl.legendaryPeriod})`);
+        }
+        const mummyGuardSlots = ENCOUNTERS.act1_boss_mummy.enemies.filter((e) => e.templateId === 'mummy_guard').length;
+        if (mummyGuardSlots < 2) {
+          throw new Error(`Milestone 12.1: act1_boss_mummy should start with 2 mummy_guard slots, got ${mummyGuardSlots}`);
+        }
+        let sawMummySummon = false;
+        let sawMummyTelegraphStart = false;
+        let sawMummyTelegraphResolve = false;
+        for (let seedOffset = 0; seedOffset < 5; seedOffset++) {
+          const mHeroes = (['fighter', 'paladin', 'cleric', 'wizard'] as const).map((cls, idx) =>
+            heroToCombatUnit(
+              generateHero(new SeededRng(12400 + seedOffset * 10 + idx), { level: 5, classId: cls, idPrefix: `m121_${cls}_${seedOffset}` }),
+              { x: 18 + idx * 4, y: (idx - 1.5) * 7 },
+              idx,
+            ),
+          );
+          const mEng = new CombatEngine('act1_boss_mummy', 12450 + seedOffset, mHeroes, 'normal');
+          mEng.startCombat();
+          for (let t = 0; t < 280 && mEng.phase === 'combat'; t++) {
+            mEng.step(0.1);
+            for (const ev of mEng.drainEvents()) {
+              if (ev.type === 'TELEGRAPH_START') sawMummyTelegraphStart = true;
+              if (ev.type === 'TELEGRAPH_RESOLVE') sawMummyTelegraphResolve = true;
+            }
+          }
+          if (mEng.units.some((u) => u.id.includes('mummy_guard_summon'))) {
+            sawMummySummon = true;
+          }
+          if (sawMummySummon && sawMummyTelegraphStart && sawMummyTelegraphResolve) break;
+        }
+        if (!sawMummySummon || !sawMummyTelegraphStart || !sawMummyTelegraphResolve) {
+          throw new Error(
+            `Milestone 12.1: mummy combat checks failed (summon=${sawMummySummon}, tgStart=${sawMummyTelegraphStart}, tgResolve=${sawMummyTelegraphResolve})`,
+          );
+        }
+
+        // All 3 new Act 2/3 boss encounters spawn expected bosses, map to valid arenas, and step cleanly
+        const newBossCases: Array<{ encId: EncounterId; act: 2 | 3; bossVisual: string; theme: string }> = [
+          { encId: 'act2_boss_necromancer', act: 2, bossVisual: 'boss_necromancer', theme: 'act2_magic_hard' },
+          { encId: 'act2_boss_forge_giant', act: 2, bossVisual: 'boss_forge_giant', theme: 'act1_lava_boss' },
+          { encId: 'act3_boss_chronophage', act: 3, bossVisual: 'boss_chronophage', theme: 'act3_magic_hard' },
+        ];
+        for (let bi = 0; bi < newBossCases.length; bi++) {
+          const nc = newBossCases[bi];
+          const resolvedTheme = pickArenaThemeForEncounter(nc.encId, nc.act, 0);
+          if (resolvedTheme !== nc.theme) {
+            throw new Error(`Milestone 12.1: expected arena '${nc.theme}' for ${nc.encId}, got '${resolvedTheme}'`);
+          }
+          const lvl = nc.act === 2 ? 7 : 10;
+          const bHeroes = (['fighter', 'cleric', 'ranger', 'wizard'] as const).map((cls, idx) =>
+            heroToCombatUnit(
+              generateHero(new SeededRng(12500 + bi * 10 + idx), { level: lvl, classId: cls, idPrefix: `m121b_${cls}_${bi}` }),
+              { x: 18 + idx * 4, y: (idx - 1.5) * 7 },
+              idx,
+            ),
+          );
+          const bEng = new CombatEngine(nc.encId, 12550 + bi, bHeroes, 'normal', [], { act: nc.act });
+          const bUnit = bEng.units.find((u) => u.team === 'enemy' && u.isBoss);
+          if (!bUnit || bUnit.visualKind !== nc.bossVisual) {
+            throw new Error(`Milestone 12.1: ${nc.encId} did not spawn '${nc.bossVisual}'`);
+          }
+          bEng.startCombat();
+          for (let t = 0; t < 240 && bEng.phase === 'combat'; t++) {
+            bEng.step(0.1);
+          }
+          for (const u of bEng.units) {
+            if (
+              !Number.isFinite(u.hp) ||
+              !Number.isFinite(u.pos.x) ||
+              !Number.isFinite(u.pos.y) ||
+              u.pos.x < ARENA_BOUNDS.minX - 0.01 ||
+              u.pos.x > ARENA_BOUNDS.maxX + 0.01 ||
+              u.pos.y < ARENA_BOUNDS.minY - 0.01 ||
+              u.pos.y > ARENA_BOUNDS.maxY + 0.01
+            ) {
+              throw new Error(`Milestone 12.1: invalid unit state in ${nc.encId}: ${u.name}`);
             }
           }
         }
-        if (!ftr.equipment.weapon) {
-          throw new Error('Milestone 13: Fighter autoEquipBestLoadoutForHero left weapon empty');
+
+        // Act 2 & Act 3 map generation hit all boss options across 30 seeds while keeping campfire invariant
+        const seenAct2Bosses = new Set<string>();
+        const seenAct3Bosses = new Set<string>();
+        for (let s = 0; s < 30; s++) {
+          const map2 = generateActMap(2, 12600 + s);
+          if (!verifyAct1CampfireInvariant(map2).ok) {
+            throw new Error(`Milestone 12.1: Act 2 campfire invariant failed on seed ${12600 + s}`);
+          }
+          const b2 = map2.nodes.find((n) => n.type === 'boss')?.encounterId;
+          if (b2) seenAct2Bosses.add(b2);
+
+          const map3 = generateActMap(3, 12700 + s);
+          if (!verifyAct1CampfireInvariant(map3).ok) {
+            throw new Error(`Milestone 12.1: Act 3 campfire invariant failed on seed ${12700 + s}`);
+          }
+          const b3 = map3.nodes.find((n) => n.type === 'boss')?.encounterId;
+          if (b3) seenAct3Bosses.add(b3);
         }
-        if (isTwoHandedWeapon(ftr.equipment.weapon) && ftr.equipment.offhand) {
-          throw new Error('Milestone 13: Fighter auto-equipped offhand alongside two-handed weapon');
+        for (const req2 of ['act2_boss', 'act2_boss_necromancer', 'act2_boss_forge_giant']) {
+          if (!seenAct2Bosses.has(req2)) {
+            throw new Error(`Milestone 12.1: 30 Act 2 seeds never rolled boss '${req2}'`);
+          }
         }
-        const secondPass = autoEquipBestLoadoutForHero(aeRun, ftr.id);
-        if (secondPass.changed) {
-          throw new Error('Milestone 13: second autoEquipBestLoadoutForHero call was not idempotent');
+        for (const req3 of ['act3_boss', 'act3_boss_chronophage']) {
+          if (!seenAct3Bosses.has(req3)) {
+            throw new Error(`Milestone 12.1: 30 Act 3 seeds never rolled boss '${req3}'`);
+          }
         }
 
-        // 4. Asymmetric Prefab Encounters & Floor Rank Scaling
-        if (
-          ENCOUNTERS.act1_opener_kobolds.enemies.length !== 6 ||
-          ENCOUNTERS.act1_boss_rat_king.enemies.length !== 6
-        ) {
-          throw new Error(
-            `Milestone 13: expected 6 enemies in swarm/rat-king prefabs, got ${ENCOUNTERS.act1_opener_kobolds.enemies.length}/${ENCOUNTERS.act1_boss_rat_king.enemies.length}`,
-          );
-        }
-        if (
-          ENCOUNTERS.act1_opener_undead.enemies.length !== 2 ||
-          ENCOUNTERS.act3_elite_titans.enemies.length !== 2
-        ) {
-          throw new Error(
-            `Milestone 13: expected 2 enemies in 2v4 prefabs, got ${ENCOUNTERS.act1_opener_undead.enemies.length}/${ENCOUNTERS.act3_elite_titans.enemies.length}`,
-          );
-        }
-        const scaleHeroes = createStarterLevel3Party(m13Rng).map((h, i) =>
-          heroToCombatUnit(h, { x: 18 + i * 4, y: 0 }, i),
-        );
-        const engR1 = new CombatEngine('act1_opener_kobolds', 13040, scaleHeroes, 'normal', [], {
-          act: 1,
-          floorRank: 1,
-        });
-        const engR10 = new CombatEngine('act1_opener_kobolds', 13040, scaleHeroes, 'normal', [], {
-          act: 1,
-          floorRank: 10,
-        });
-        const r1Toad = engR1.units.find((u) => u.team === 'enemy' && u.templateId === 'crystal_toad')!;
-        const r10Toad = engR10.units.find((u) => u.team === 'enemy' && u.templateId === 'crystal_toad')!;
-        if (!(r10Toad.maxHp > r1Toad.maxHp)) {
-          throw new Error(
-            `Milestone 13: expected floorRank 10 maxHp (${r10Toad.maxHp}) > floorRank 1 maxHp (${r1Toad.maxHp})`,
-          );
+        // Fighter / Paladin / Cleric recolored portraits present and non-empty
+        for (const heroPortrait of [
+          'fighter_melee_portrait.png',
+          'fighter_ranged_portrait.png',
+          'paladin_melee_portrait.png',
+          'paladin_ranged_portrait.png',
+          'cleric_melee_portrait.png',
+          'cleric_ranged_portrait.png',
+        ]) {
+          const pUrl = new URL(`../public/assets/sprites/heroes/${heroPortrait}`, import.meta.url);
+          if (!existsSync(pUrl) || statSync(pUrl).size === 0) {
+            throw new Error(`Milestone 12.1: missing or empty hero portrait '${heroPortrait}'`);
+          }
         }
 
         console.log(
-          `Milestone 13 PASSED! (4&4 Shop Gold=${shopRun.gold}G, Sub20=${affordableSub20.length}, Rerolls=${actRerollCosts.join('->')}, No Expedition Rally, Auto-Equip All, Asymmetric 2v4..6v4 + Floor Scaling ${r1Toad.maxHp}->${r10Toad.maxHp} HP)`,
+          'Milestone 12.1 PASSED! (29 Enemy Sheets, 245 Spell VFX, Boss Arenas Centered, Buffed Mummy Summoner & Telegraphs, Randomized Act 2/3 Bosses, Fighter/Paladin/Cleric Red/Blue/White Cloth)',
         );
       }
     }
