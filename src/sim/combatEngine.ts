@@ -75,6 +75,7 @@ export class CombatEngine {
   private fortuneRerollUsed = new Set<string>();
   private myrkulHarvestStacks = 0;
   private readonly actNumber: 1 | 2 | 3;
+  public readonly floorRank: number;
   private readonly endlessWave: number;
   private readonly endlessHazard: string;
   private readonly startingGold: number;
@@ -137,6 +138,7 @@ export class CombatEngine {
     blessings: BlessingId[] = [],
     opts?: {
       act?: 1 | 2 | 3;
+      floorRank?: number;
       endlessWave?: number;
       endlessHazard?: string;
       startingGold?: number;
@@ -150,6 +152,7 @@ export class CombatEngine {
     this.blessings = [...blessings];
     this.resourceStance = opts?.resourceStance ?? 'balanced';
     this.actNumber = opts?.act ?? (encounterId.startsWith('act3_') ? 3 : encounterId.startsWith('act2_') ? 2 : 1);
+    this.floorRank = Math.max(1, opts?.floorRank ?? 1);
     this.endlessWave = opts?.endlessWave ?? 0;
     this.endlessHazard = opts?.endlessHazard ?? '';
     this.startingGold = opts?.startingGold ?? 25;
@@ -415,13 +418,21 @@ export class CombatEngine {
       }
     }
 
-    // Stepped Act Tier + Endless Wave enemy scaling (+12% HP, +8% Dmg per Endless Wave)
+    // Stepped Act Tier + Floor-by-Floor Scaling (from Floor 1 upward)
+    const enc = ENCOUNTERS[this.encounterId];
+    const isBossEnc = enc.enemies.some((e) => ENEMY_TEMPLATES[e.templateId]?.isBoss);
+    const floorStep = Math.max(0, this.floorRank - 1);
+    const floorHpScale = 1 + floorStep * 0.045;
+    const floorDmgScale = 1 + floorStep * 0.025;
+    const floorAtkMod = Math.floor(floorStep / 5);
+
     const actHpScale = this.actNumber === 3 ? 2.45 : this.actNumber === 2 ? 1.65 : 1.0;
     const actDmgScale = this.actNumber === 3 ? 1.75 : this.actNumber === 2 ? 1.35 : 1.0;
     const endlessHpScale = this.endlessWave > 0 ? 2.6 * Math.pow(1.12, this.endlessWave - 1) : 1;
     const endlessDmgScale = this.endlessWave > 0 ? 1.8 * Math.pow(1.08, this.endlessWave - 1) : 1;
     const tierHpMult = this.endlessWave > 0 ? endlessHpScale : actHpScale;
-    this.enemyDamageScale = this.endlessWave > 0 ? endlessDmgScale : actDmgScale;
+    this.enemyDamageScale =
+      this.endlessWave > 0 ? endlessDmgScale : actDmgScale * (isBossEnc ? 1 : floorDmgScale);
     const tierAtkMod =
       this.endlessWave > 0
         ? Math.min(8, 3 + Math.floor(this.endlessWave / 3))
@@ -437,7 +448,6 @@ export class CombatEngine {
     let mirrorCursor =
       heroClasses.length > 0 ? Math.floor(this.rng.chance() * heroClasses.length) : 0;
 
-    const enc = ENCOUNTERS[this.encounterId];
     enc.enemies.forEach((spawn, idx) => {
       let resolvedId = spawn.templateId;
       if (spawn.mirrorPlayerClass && heroClasses.length > 0) {
@@ -462,19 +472,22 @@ export class CombatEngine {
               : 1.32
           : 1;
       const mirrorAtkDelta = tpl.isRivalClass ? this.actNumber - tpl.actPool : 0;
+      const useFloorScale = !tpl.isBoss && this.endlessWave === 0;
+      const unitFloorHp = useFloorScale ? floorHpScale : 1;
+      const unitFloorAtk = useFloorScale ? floorAtkMod : 0;
       const scaledMaxHp = Math.max(
         1,
-        Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult * mirrorScale),
+        Math.round(tpl.maxHp * dc.enemyHpMult * tierHpMult * mirrorScale * unitFloorHp),
       );
       const scaledAbilities = tpl.abilities.map((a) => ({
         ...a,
         attackBonus:
           a.attackBonus !== undefined
-            ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta
+            ? a.attackBonus + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta + unitFloorAtk
             : undefined,
         saveDc:
           a.saveDc !== undefined
-            ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta)
+            ? Math.max(5, a.saveDc + dc.enemyAttackDcMod + tierAtkMod + mirrorAtkDelta + unitFloorAtk)
             : undefined,
       }));
       this.units.push({
@@ -540,11 +553,11 @@ export class CombatEngine {
         initRoll: null,
         spellAttackBonus:
           tpl.spellAttackBonus !== undefined
-            ? tpl.spellAttackBonus + dc.enemyAttackDcMod + mirrorAtkDelta
+            ? tpl.spellAttackBonus + dc.enemyAttackDcMod + mirrorAtkDelta + unitFloorAtk
             : undefined,
         spellSaveDc:
           tpl.spellSaveDc !== undefined
-            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod + mirrorAtkDelta)
+            ? Math.max(5, tpl.spellSaveDc + dc.enemyAttackDcMod + mirrorAtkDelta + unitFloorAtk)
             : undefined,
         arcaneBacklashAura:
           tpl.arcaneBacklashAura ||
@@ -1573,6 +1586,7 @@ export class CombatEngine {
     if (!leadHero) return false;
 
     const miracle = getPatronDivineMiracle(patronId, this.blessings);
+    if (!miracle) return false;
     const baseDmg =
       this.endlessWave > 0
         ? 105 + this.endlessWave * 12

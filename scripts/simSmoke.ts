@@ -75,6 +75,7 @@ import { CombatEngine } from '../src/sim/combatEngine.ts';
 import { SeededRng } from '../src/sim/dice.ts';
 import {
   applyPostCombatSync,
+  autoEquipBestLoadoutForHero,
   autoEquipHealingPotion,
   calculateHireCost,
   completeMapNode,
@@ -821,8 +822,8 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
     const c1 = getRerollCost(rRun);
     rerollWaystation(rRun, m6Rng);
     const c2 = getRerollCost(rRun);
-    if (c0 !== 3 || c1 !== 5 || c2 !== 9) {
-      throw new Error(`Expected reroll escalation 3 -> 5 -> 9, got ${c0} -> ${c1} -> ${c2}`);
+    if (c0 !== 10 || c1 !== 18 || c2 !== 31) {
+      throw new Error(`Expected reroll escalation 10 -> 18 -> 31, got ${c0} -> ${c1} -> ${c2}`);
     }
     const aRun = createRunFromDraft(6062, rParty, m6Rng, 'run', 'normal');
     aRun.gold = 200;
@@ -831,15 +832,20 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
     const a0 = getRerollCost(aRun);
     rerollWaystation(aRun, m6Rng);
     const a1 = getRerollCost(aRun);
-    if (a0 !== 0 || a1 !== 3) {
-      throw new Error(`Asmodeus must grant strictly 1 free reroll (0 -> 3), got ${a0} -> ${a1}`);
+    if (a0 !== 0 || a1 !== 10) {
+      throw new Error(`Asmodeus must grant strictly 1 free reroll (0 -> 10), got ${a0} -> ${a1}`);
     }
 
-    // Legendary Recruit primary stat guarantee across 24 rolls
+    // Legendary Recruit primary stat guarantee across 24 rolls (respecting DEX/Archery subclasses)
     const statKeys: AbilityScore[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
     for (let i = 0; i < 24; i++) {
       const leg = generateLegendaryHero(m6Rng, 5);
-      const primary = CLASS_SPECS[leg.classId].primaryStat;
+      const primary = getSubclassStatPriority(
+        leg.classId,
+        leg.subclassName,
+        leg.fightingStyle,
+        leg.stats,
+      )[0];
       const maxVal = Math.max(...statKeys.map((k) => leg.stats[k]));
       if (leg.stats[primary] < maxVal) {
         throw new Error(`Legendary ${leg.name} (${leg.classId}) primary ${primary}=${leg.stats[primary]} < max ${maxVal}`);
@@ -1649,6 +1655,9 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
         const ws = generateWaystation(sRun, m10Rng);
 
         const checkShopInvariants = (label: string) => {
+          if (ws.contracts.length !== 4) {
+            throw new Error(`${label} Act ${actNum} expected 4 Tavern contracts, got ${ws.contracts.length}`);
+          }
           const gearSvcs = ws.services.filter((s) => s.kind === 'gear_crate' && s.itemId);
           const slotCounts = { weapon: 0, offhand: 0, armor: 0, attunement: 0 };
           for (const g of gearSvcs) {
@@ -1656,13 +1665,14 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
             if (def) slotCounts[def.slot] += 1;
           }
           if (
-            slotCounts.weapon < 1 ||
-            slotCounts.offhand < 1 ||
-            slotCounts.armor < 1 ||
-            slotCounts.attunement < 3
+            gearSvcs.length !== 4 ||
+            slotCounts.weapon !== 1 ||
+            slotCounts.offhand !== 1 ||
+            slotCounts.armor !== 1 ||
+            slotCounts.attunement !== 1
           ) {
             throw new Error(
-              `${label} Act ${actNum} failed slot guarantee: ${JSON.stringify(slotCounts)}`,
+              `${label} Act ${actNum} failed 4-item 1W/1OH/1A/1Att guarantee: ${JSON.stringify(slotCounts)}`,
             );
           }
           const expectedPotId =
@@ -1681,8 +1691,8 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
         checkShopInvariants('Initial Outfitter');
         const c0 = getOutfitterRerollCost(sRun);
-        if (c0 !== 3 && c0 !== 2) {
-          throw new Error(`Expected initial Outfitter reroll cost 2-3G, got ${c0}`);
+        if (c0 < 8 || c0 > 18) {
+          throw new Error(`Expected initial Outfitter reroll cost 8-18G, got ${c0}`);
         }
         const ok1 = rerollOutfitter(sRun, m10Rng);
         if (!ok1 || sRun.waystation!.outfitterRerollCount !== 1) {
@@ -1696,7 +1706,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
       }
 
       console.log(
-        'Milestone 10.1 Full Suite PASSED! (Boss Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Optimizer, Wounded System Removed, Structured Outfitter 1W/1OH/1A/3Att + Static Act Potions + Reroll)',
+        'Milestone 10.1 Full Suite PASSED! (Boss Full Heal, Strict Arena Bounds Containment, Auto-Swap Bench Optimizer, Wounded System Removed, Structured 4-Item Outfitter 1W/1OH/1A/1Att + 4 Recruits + Static Act Potions + Escalating Reroll)',
       );
 
       // === MILESTONE 10.2 VERIFICATION SUITE ===
@@ -1996,7 +2006,7 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           );
         }
         const labelasBlessing = BLESSING_LIST.find((b) => b.id === 'labelas_eternal_intercession')!;
-        if (!getPatronDivineMiracle(labelasBlessing.patronId, ['labelas_eternal_intercession']).refundsSlotAndCharge) {
+        if (!getPatronDivineMiracle(labelasBlessing.patronId, ['labelas_eternal_intercession'])?.refundsSlotAndCharge) {
           throw new Error('Expected Labelas Enoreth Divine Intervention spec to set refundsSlotAndCharge=true');
         }
 
@@ -2473,6 +2483,10 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
           {
             classId: 'ranger',
             spells: ['goodberry', 'hail_of_thorns', 'zephyr_strike', 'jump', 'thunderous_smite', 'hellish_rebuke'],
+          },
+          {
+            classId: 'wizard',
+            spells: ['grease', 'fog_cloud'],
           },
         ];
 
@@ -3382,6 +3396,207 @@ console.log('Campfire Level-Up Hub (Long Rest, Interactive L3->L4, ASI, Feats, P
 
         console.log(
           `Milestone 12 PASSED! (${Object.keys(ENEMY_TEMPLATES).length} Animated Enemy Templates, 19 Sheets, 209 Spell VFX, 3 Act 1 Boss Arenas, mirrorPlayerClass, 10 Starter Provisions -> Act 2/3 Boons)`,
+        );
+
+        // ============================================================
+        // Milestone 13: 4&4 Shop Balance, Auto-Equip All, No Expedition Rally, Asymmetric Encounters & Floor Scaling
+        // ============================================================
+        const m13Rng = new SeededRng(130001);
+
+        // 1. 4&4 Shop Stock, First-Town Affordability (sub-20G + 6G Potion) & Act Reroll Escalation
+        const shopParty = createStarterLevel3Party(m13Rng);
+        const shopRun = createRunFromDraft(13001, shopParty, m13Rng, 'run', 'normal');
+        for (let i = 0; i < 3; i++) {
+          const heroUnits = shopRun.activeParty.map((h, idx) =>
+            heroToCombatUnit(h, { x: 18 + idx * 4, y: (idx - 1.5) * 6 }, idx),
+          );
+          applyPostCombatSync(shopRun, heroUnits, true, m13Rng, 'wave1');
+        }
+        const ws1 = generateWaystation(shopRun, m13Rng);
+        const m13Gear = ws1.services.filter((s) => s.kind === 'gear_crate' && s.itemId);
+        const m13Pot = ws1.services.find((s) => s.isStaticActPotion);
+        const m13Slots = { weapon: 0, offhand: 0, armor: 0, attunement: 0 };
+        for (const s of m13Gear) {
+          const def = ITEMS_BY_ID[s.itemId!];
+          if (def) m13Slots[def.slot] += 1;
+        }
+        if (
+          ws1.contracts.length !== 4 ||
+          m13Gear.length !== 4 ||
+          m13Slots.weapon !== 1 ||
+          m13Slots.offhand !== 1 ||
+          m13Slots.armor !== 1 ||
+          m13Slots.attunement !== 1
+        ) {
+          throw new Error(
+            `Milestone 13: expected 4 recruits & 4 gear (1/1/1/1), got ${ws1.contracts.length} / ${JSON.stringify(m13Slots)}`,
+          );
+        }
+        if (!m13Pot || m13Pot.consumableId !== 'potion_healing' || m13Pot.costGold !== 6) {
+          throw new Error(`Milestone 13: expected Act 1 Health Potion at 6G, got ${m13Pot?.costGold}G`);
+        }
+        const affordableSub20 = m13Gear.filter((s) => s.costGold <= 20);
+        if (affordableSub20.length < 2 || shopRun.gold < affordableSub20[0].costGold + m13Pot.costGold) {
+          throw new Error(
+            `Milestone 13: First-Town affordability failed (sub20=${affordableSub20.length}, gold=${shopRun.gold})`,
+          );
+        }
+        const actRerollCosts = ([1, 2, 3] as const).map((act) => {
+          const rrRun = createRunFromDraft(13010 + act, createStarterLevel3Party(m13Rng), m13Rng, 'run', 'normal');
+          rrRun.act = act;
+          rrRun.gold = 200;
+          generateWaystation(rrRun, m13Rng);
+          return getRerollCost(rrRun);
+        });
+        if (!(actRerollCosts[0] < actRerollCosts[1] && actRerollCosts[1] < actRerollCosts[2])) {
+          throw new Error(`Milestone 13: expected Act reroll escalation, got ${actRerollCosts.join(' -> ')}`);
+        }
+
+        // 2. Expedition Rally Removed (returns null until Act 2/3 Patron Boon)
+        if (getPatronDivineMiracle(null, []) !== null) {
+          throw new Error('Milestone 13: unpledged getPatronDivineMiracle must return null');
+        }
+        const unpledgedRun = createRunFromDraft(13020, createStarterLevel3Party(m13Rng), m13Rng, 'run', 'normal');
+        if (unpledgedRun.selectedPatronId !== null || unpledgedRun.divineCharges !== 0) {
+          throw new Error(
+            `Milestone 13: expected fresh run divineCharges=0 & selectedPatronId=null, got ${unpledgedRun.divineCharges}/${unpledgedRun.selectedPatronId}`,
+          );
+        }
+        const unpledgedEng = new CombatEngine(
+          'wave1',
+          13021,
+          unpledgedRun.activeParty.map((h, i) => heroToCombatUnit(h, { x: 18 + i * 4, y: 0 }, i)),
+          'normal',
+          unpledgedRun.blessings,
+          { act: 1, floorRank: 1 },
+        );
+        unpledgedEng.startCombat();
+        if (unpledgedEng.triggerDivineIntervention(null)) {
+          throw new Error('Milestone 13: unpledged triggerDivineIntervention must return false');
+        }
+        unpledgedRun.act = 2;
+        grantBlessing(unpledgedRun, BLESSING_LIST[0].id, m13Rng);
+        if (
+          (unpledgedRun.divineCharges ?? 0) < 1 ||
+          !getPatronDivineMiracle(unpledgedRun.selectedPatronId, unpledgedRun.blessings)
+        ) {
+          throw new Error('Milestone 13: claiming Patron Boon in Act 2 failed to unlock Divine Intervention');
+        }
+
+        // 3. Auto Equip All Loadout Optimizer (proficiency, 2H safety, conservation, idempotency)
+        const aeParty = [
+          generateHero(m13Rng, { level: 5, classId: 'fighter', idPrefix: 'm13_ftr' }),
+          generateHero(m13Rng, { level: 5, classId: 'wizard', idPrefix: 'm13_wiz' }),
+        ];
+        const aeRun = createRunFromDraft(13030, aeParty, m13Rng, 'run', 'normal');
+        const best2h =
+          ITEMS.find((it) => it.slot === 'weapon' && isTwoHandedWeapon(it) && it.rarity === 'rare') ??
+          ITEMS.find((it) => it.slot === 'weapon' && isTwoHandedWeapon(it));
+        const best1h =
+          ITEMS.find((it) => it.slot === 'weapon' && !isTwoHandedWeapon(it) && it.rarity === 'rare') ??
+          ITEMS.find((it) => it.slot === 'weapon' && !isTwoHandedWeapon(it));
+        const shieldItem = ITEMS.find((it) => isShieldItem(it));
+        const plateArmor =
+          ITEMS.find((it) => it.slot === 'armor' && it.proficiencyReq === 'heavy_armor') ??
+          ITEMS.find((it) => it.slot === 'armor');
+        const attuneItem =
+          ITEMS.find((it) => it.slot === 'attunement' && it.rarity === 'rare') ??
+          ITEMS.find((it) => it.slot === 'attunement');
+        aeRun.partyPack = [best2h, best1h, shieldItem, plateArmor, attuneItem].filter(
+          (x): x is NonNullable<typeof x> => Boolean(x),
+        );
+        if (aeRun.partyPack.length < 4) {
+          throw new Error(`Milestone 13: expected >= 4 seeded items in partyPack, got ${aeRun.partyPack.length}`);
+        }
+
+        const tallyItems = (r: typeof aeRun): Map<string, number> => {
+          const m = new Map<string, number>();
+          const add = (id?: string) => {
+            if (id) m.set(id, (m.get(id) ?? 0) + 1);
+          };
+          for (const h of [...r.activeParty, ...r.bench]) {
+            add(h.equipment.weapon?.id);
+            add(h.equipment.offhand?.id);
+            add(h.equipment.armor?.id);
+            for (const a of h.equipment.attunement) add(a?.id);
+          }
+          for (const p of r.partyPack) add(p.id);
+          return m;
+        };
+        const beforeMap = tallyItems(aeRun);
+        const ftr = aeRun.activeParty[0];
+        const wiz = aeRun.activeParty[1];
+        autoEquipBestLoadoutForHero(aeRun, ftr.id);
+        autoEquipBestLoadoutForHero(aeRun, wiz.id);
+        const afterMap = tallyItems(aeRun);
+        if (
+          beforeMap.size !== afterMap.size ||
+          Array.from(beforeMap.entries()).some(([k, v]) => afterMap.get(k) !== v)
+        ) {
+          throw new Error('Milestone 13: autoEquipBestLoadoutForHero lost or duplicated items');
+        }
+        for (const h of [ftr, wiz]) {
+          const eq = [
+            h.equipment.weapon,
+            h.equipment.offhand,
+            h.equipment.armor,
+            ...h.equipment.attunement,
+          ].filter(Boolean);
+          for (const it of eq) {
+            if (!isHeroProficientWithItem(h, it!)) {
+              throw new Error(`Milestone 13: ${h.name} (${h.classId}) auto-equipped non-proficient item ${it!.name}`);
+            }
+          }
+        }
+        if (!ftr.equipment.weapon) {
+          throw new Error('Milestone 13: Fighter autoEquipBestLoadoutForHero left weapon empty');
+        }
+        if (isTwoHandedWeapon(ftr.equipment.weapon) && ftr.equipment.offhand) {
+          throw new Error('Milestone 13: Fighter auto-equipped offhand alongside two-handed weapon');
+        }
+        const secondPass = autoEquipBestLoadoutForHero(aeRun, ftr.id);
+        if (secondPass.changed) {
+          throw new Error('Milestone 13: second autoEquipBestLoadoutForHero call was not idempotent');
+        }
+
+        // 4. Asymmetric Prefab Encounters & Floor Rank Scaling
+        if (
+          ENCOUNTERS.act1_opener_kobolds.enemies.length !== 6 ||
+          ENCOUNTERS.act1_boss_rat_king.enemies.length !== 6
+        ) {
+          throw new Error(
+            `Milestone 13: expected 6 enemies in swarm/rat-king prefabs, got ${ENCOUNTERS.act1_opener_kobolds.enemies.length}/${ENCOUNTERS.act1_boss_rat_king.enemies.length}`,
+          );
+        }
+        if (
+          ENCOUNTERS.act1_opener_undead.enemies.length !== 2 ||
+          ENCOUNTERS.act3_elite_titans.enemies.length !== 2
+        ) {
+          throw new Error(
+            `Milestone 13: expected 2 enemies in 2v4 prefabs, got ${ENCOUNTERS.act1_opener_undead.enemies.length}/${ENCOUNTERS.act3_elite_titans.enemies.length}`,
+          );
+        }
+        const scaleHeroes = createStarterLevel3Party(m13Rng).map((h, i) =>
+          heroToCombatUnit(h, { x: 18 + i * 4, y: 0 }, i),
+        );
+        const engR1 = new CombatEngine('act1_opener_kobolds', 13040, scaleHeroes, 'normal', [], {
+          act: 1,
+          floorRank: 1,
+        });
+        const engR10 = new CombatEngine('act1_opener_kobolds', 13040, scaleHeroes, 'normal', [], {
+          act: 1,
+          floorRank: 10,
+        });
+        const r1Toad = engR1.units.find((u) => u.team === 'enemy' && u.templateId === 'crystal_toad')!;
+        const r10Toad = engR10.units.find((u) => u.team === 'enemy' && u.templateId === 'crystal_toad')!;
+        if (!(r10Toad.maxHp > r1Toad.maxHp)) {
+          throw new Error(
+            `Milestone 13: expected floorRank 10 maxHp (${r10Toad.maxHp}) > floorRank 1 maxHp (${r1Toad.maxHp})`,
+          );
+        }
+
+        console.log(
+          `Milestone 13 PASSED! (4&4 Shop Gold=${shopRun.gold}G, Sub20=${affordableSub20.length}, Rerolls=${actRerollCosts.join('->')}, No Expedition Rally, Auto-Equip All, Asymmetric 2v4..6v4 + Floor Scaling ${r1Toad.maxHp}->${r10Toad.maxHp} HP)`,
         );
       }
     }

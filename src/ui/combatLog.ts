@@ -93,12 +93,10 @@ export class CombatLogUI {
 
   private rerender(): void {
     this.list.innerHTML = '';
-    for (const e of this.entries) {
-      if (this.matchesFilter(e)) {
-        this.appendDomLine(e);
-      }
+    const matching = this.entries.filter((e) => this.matchesFilter(e));
+    for (const e of matching.slice(-14)) {
+      this.appendDomLine(e);
     }
-    this.list.scrollTop = this.list.scrollHeight;
   }
 
   private appendDomLine(entry: LogEntry): void {
@@ -113,13 +111,12 @@ export class CombatLogUI {
     this.entries.push(entry);
     if (this.entries.length > this.maxEntries) {
       this.entries.shift();
-      if (this.list.children.length >= this.maxEntries) {
-        this.list.firstElementChild?.remove();
-      }
     }
     if (this.matchesFilter(entry)) {
       this.appendDomLine(entry);
-      this.list.scrollTop = this.list.scrollHeight;
+      while (this.list.children.length > 14) {
+        this.list.firstElementChild?.remove();
+      }
     }
   }
 

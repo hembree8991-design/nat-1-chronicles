@@ -36,7 +36,9 @@ export class MainMenuScreen implements Screen {
   private items: MenuItemDef[] = [];
   private selectedIndex = 0; // Default highlight on Start Adventure
   private muteBtn: HTMLButtonElement | null = null;
+  private fsBtn: HTMLButtonElement | null = null;
   private diffWrap: HTMLElement | null = null;
+  private readonly onFsChange = (): void => this.syncFsBtn();
 
   constructor(
     private readonly uiRoot: HTMLElement,
@@ -243,7 +245,20 @@ export class MainMenuScreen implements Screen {
       this.syncMuteBtn();
     });
 
-    footer.append(this.muteBtn);
+    this.fsBtn = document.createElement('button');
+    this.fsBtn.type = 'button';
+    this.fsBtn.className = 'paper-action-link';
+    this.fsBtn.addEventListener('click', () => {
+      this.fsBtn?.blur();
+      this.audio.play('blip');
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    footer.append(this.muteBtn, this.fsBtn);
     root.appendChild(footer);
 
     this.uiRoot.appendChild(root);
@@ -251,7 +266,9 @@ export class MainMenuScreen implements Screen {
     this.selectedIndex = 0;
     this.syncSelection();
     this.syncMuteBtn();
+    this.syncFsBtn();
     this.syncDifficultySeals();
+    document.addEventListener('fullscreenchange', this.onFsChange);
   }
 
   public syncDifficultySeals(): void {
@@ -266,6 +283,13 @@ export class MainMenuScreen implements Screen {
     const muted = this.getSettings().audio.muted;
     this.muteBtn.textContent = muted ? 'Audio: Muted' : 'Audio: On';
     this.muteBtn.classList.toggle('active', muted);
+  }
+
+  private syncFsBtn(): void {
+    if (!this.fsBtn) return;
+    const isFs = Boolean(document.fullscreenElement);
+    this.fsBtn.textContent = isFs ? '⛶ Exit Fullscreen' : '⛶ Fullscreen';
+    this.fsBtn.classList.toggle('active', isFs);
   }
 
   private syncSelection(): void {
@@ -319,34 +343,82 @@ export class MainMenuScreen implements Screen {
     backdrop.className = 'center-modal-backdrop';
     const card = document.createElement('div');
     card.className = 'parchment-card parchment patch-notes-card';
+    card.style.overflow = 'hidden';
     applyPaperSurface(card);
-    card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
-        <h2 class="title-font" style="margin:0;">Chronicle Patch Notes</h2>
-        <span class="pencil-meta-note">v${GAME_VERSION} — Act 1 Bosses, Compendium &amp; Provision Overhaul</span>
-      </div>
-      <div class="patch-notes-scroll">
-        <div class="pn-entry">
-          <h3 class="title-font pn-ver">Milestone 12 · Animated Bestiary, Bosses &amp; Compendium</h3>
-          <ul class="pn-list">
-            <li><strong>3 Act 1 Bosses &amp; Illustrated Arenas:</strong> Face <em>Khepri-Ra, Tomb Pharaoh</em> (with Mummy Spear-Guards &amp; Scarab VFX), <em>Gnash-Maw, the Rat-King</em> (with Giant Sewer Rats), or <em>Granithax, Crag Stone-Dragon</em> (with Shattercore &amp; Boulder VFX), each in its own dedicated arena.</li>
-            <li><strong>100% Animated Enemies &amp; Opposing Rival Classes:</strong> Retired all old procedural enemy cutouts in favor of animated sprite sheets organized into Act 1–3 pools and mixed with opposing Adventurer Rival classes mirroring your party.</li>
-            <li><strong>Starting Provisions &amp; Act 2/3 Godly Boons:</strong> Start Act 1 with 10 balanced Expedition Provisions instead of overwhelming starting power; unlock all 63 Pantheon Godly Boons, Synergy Engines &amp; Dark Pacts (with 1 reroll) upon entering Act 2 &amp; Act 3.</li>
-            <li><strong>Compendium Folder ([B]) &amp; Cleaner Title Menu:</strong> Browse every foe, boss, rival class, weakness, weapon, shield, armor, trinket, and consumable inside the new two-tab Compendium Folder.</li>
-          </ul>
-          <h3 class="title-font pn-ver">Earlier Highlights</h3>
-          <ul class="pn-list">
-            <li><strong>Patron God Divine Intervention ([G]):</strong> Trigger a free-action Miracle once per Act in combat to shatter enemy windups, unleash patron devastation, and heal/surge your heroes.</li>
-            <li><strong>Perception Weakness Recognition &amp; 1–10 Resource AI:</strong> Heroes check Perception at battle start to expose vulnerabilities and respect exact spell-slot conservation vs burst settings.</li>
-            <li><strong>Conditional Payoff Weapons &amp; Save/Load:</strong> 18 Act-Break &amp; Elemental Kill payoff items plus automatic checkpoints and manual Save/Continue buttons.</li>
-          </ul>
+
+    const pages: Array<{ ver: string; subtitle: string; bullets: string[] }> = [
+      {
+        ver: 'Milestone 13 · Shop Balance, Auto-Equip All, Asymmetric Fights & Fullscreen',
+        subtitle: 'Outfitter Rebalance, Zero-Scroll & Evil Rival Shading',
+        bullets: [
+          '<strong>Focused 4 &amp; 4 Shops &amp; First-Town Curve:</strong> Outfitter offers 4 curated gear slots (+ Act Health Potion &amp; Revive) with guaranteed sub-20G early upgrades; Tavern offers 4 contracts; Escalating rerolls.',
+          '<strong>Inline Sheets + ⚡ Auto Equip All:</strong> Removed the redundant Items tab from Character Sheets and added one-click ⚡ Auto Equip All using available party pack gear.',
+          '<strong>Asymmetric Floor-Scaled Battles &amp; Evil Rivals:</strong> Prefab 2v4 elite duos through 6v4 boss/swarm encounters (1× creature + 5 rats) with Floor Rank scaling and crimson-shaded enemy rivals.',
+          '<strong>Device-Scaled Fullscreen &amp; Zero Scrollbars:</strong> Dynamic DPR &amp; UI scale across fullscreen/resizes plus paginated Compendium/Patch Notes with zero scrollbars.',
+        ],
+      },
+      {
+        ver: 'Milestone 12 · Animated Bestiary, Bosses & Compendium',
+        subtitle: 'Act 1 Bosses, Provisions & Act 2/3 Godly Boons',
+        bullets: [
+          '<strong>3 Act 1 Bosses &amp; Illustrated Arenas:</strong> Face <em>Khepri-Ra, Tomb Pharaoh</em>, <em>Gnash-Maw, the Rat-King</em>, or <em>Granithax, Crag Stone-Dragon</em>, each in its own dedicated arena.',
+          '<strong>100% Animated Enemies &amp; Rival Classes:</strong> Retired procedural cutouts in favor of animated sprite sheets organized into Act 1–3 pools plus opposing Rival Classes.',
+          '<strong>Act 1 Provisions &amp; Act 2/3 Boons:</strong> Start Act 1 with balanced Expedition Provisions; unlock Pantheon Godly Boons &amp; Miracles upon advancing to Act 2 &amp; Act 3.',
+          '<strong>Compendium Folder ([B]):</strong> Browse every foe, boss, rival class, weakness, and item inside a paginated two-tab Compendium Folder.',
+        ],
+      },
+      {
+        ver: 'Earlier Highlights',
+        subtitle: 'Core Tactical Combat & D&D 5e Systems',
+        bullets: [
+          '<strong>Patron God Divine Intervention ([G]):</strong> Trigger a free-action Miracle once per Act in combat after claiming an Act 2/3 Patron Boon.',
+          '<strong>Perception Weakness Recognition &amp; 1–10 Resource AI:</strong> Heroes check Perception at battle start to expose vulnerabilities and respect spell-slot conservation vs burst settings.',
+          '<strong>Conditional Payoff Weapons &amp; Save/Load:</strong> 18 Act-Break &amp; Elemental Kill payoff items plus automatic checkpoints and manual Save/Continue buttons.',
+        ],
+      },
+    ];
+
+    let pageIdx = 0;
+    const renderPage = () => {
+      const p = pages[pageIdx];
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px;">
+          <h2 class="title-font" style="margin:0;">Chronicle Patch Notes</h2>
+          <span class="pencil-meta-note">v${GAME_VERSION} — ${p.subtitle}</span>
         </div>
-      </div>
-      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-        <button type="button" id="pn-close" class="retro-btn parchment-btn">Close</button>
-      </div>
-    `;
-    card.querySelector('#pn-close')?.addEventListener('click', () => this.hidePatchNotes());
+        <div class="patch-notes-scroll">
+          <div class="pn-entry">
+            <h3 class="title-font pn-ver">${p.ver}</h3>
+            <ul class="pn-list">${p.bullets.map((b) => `<li>${b}</li>`).join('')}</ul>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; border-top:1px dashed #000000; padding-top:8px;">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="pn-prev" class="retro-btn parchment-btn" ${pageIdx === 0 ? 'disabled' : ''}>◀ Newer</button>
+            <span style="font-size:13px; font-weight:700;">Page ${pageIdx + 1} / ${pages.length}</span>
+            <button type="button" id="pn-next" class="retro-btn parchment-btn" ${pageIdx >= pages.length - 1 ? 'disabled' : ''}>Older ▶</button>
+          </div>
+          <button type="button" id="pn-close" class="retro-btn parchment-btn">Close</button>
+        </div>
+      `;
+      card.querySelector('#pn-prev')?.addEventListener('click', () => {
+        if (pageIdx > 0) {
+          pageIdx--;
+          this.audio.play('blip');
+          renderPage();
+        }
+      });
+      card.querySelector('#pn-next')?.addEventListener('click', () => {
+        if (pageIdx < pages.length - 1) {
+          pageIdx++;
+          this.audio.play('blip');
+          renderPage();
+        }
+      });
+      card.querySelector('#pn-close')?.addEventListener('click', () => this.hidePatchNotes());
+    };
+    renderPage();
+
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) this.hidePatchNotes();
     });
@@ -374,22 +446,22 @@ export class MainMenuScreen implements Screen {
 
     const card = document.createElement('div');
     card.className = 'parchment-card parchment paper-surface';
-    card.style.maxWidth = '640px';
+    card.style.maxWidth = '860px';
     card.style.width = '94vw';
-    card.style.maxHeight = '86vh';
-    card.style.overflowY = 'auto';
+    card.style.maxHeight = '90vh';
+    card.style.overflow = 'hidden';
     applyPaperSurface(card);
 
     card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-        <h2 class="title-font" style="margin:0; font-size:24px;">Class Name Changer</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+        <h2 class="title-font" style="margin:0; font-size:22px;">Class Name Changer</h2>
         <button type="button" class="retro-btn parchment-btn" id="cn-close">Close</button>
       </div>
-      <div style="font-size:13px; margin-bottom:10px;">
-        Set a saved name for any of the 12 classes. Leave a class blank to keep rolling random fantasy names. Named Legendary Recruits always keep their legendary titles.
+      <div style="font-size:12.5px; margin-bottom:8px;">
+        Set a saved name for any of the 12 classes. Leave blank to roll random fantasy names.
       </div>
-      <div id="cn-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; margin-bottom:12px;"></div>
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border-top:1.5px solid #000000; padding-top:10px;">
+      <div id="cn-grid" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:7px; margin-bottom:10px;"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border-top:1.5px solid #000000; padding-top:8px;">
         <button type="button" class="retro-btn parchment-btn" id="cn-reset">Reset All to Random</button>
         <div style="display:flex; gap:8px;">
           <button type="button" class="retro-btn parchment-btn" id="cn-cancel">Cancel</button>
@@ -522,6 +594,7 @@ export class MainMenuScreen implements Screen {
   }
 
   public exit(): void {
+    document.removeEventListener('fullscreenchange', this.onFsChange);
     this.hideCredits();
     this.hidePatchNotes();
     this.hideClassNamesModal();
@@ -529,6 +602,7 @@ export class MainMenuScreen implements Screen {
     this.root = null;
     this.itemBtns = [];
     this.muteBtn = null;
+    this.fsBtn = null;
     this.diffWrap = null;
   }
 }

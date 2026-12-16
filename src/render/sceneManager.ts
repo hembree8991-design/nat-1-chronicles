@@ -29,14 +29,15 @@ export class SceneManager {
   private tavern: TavernDiorama | null = null;
   private waystation: WaystationDiorama | null = null;
   private shakeIntensity = 0;
+  private fsRafId = 0;
 
   constructor(private readonly container: HTMLElement) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0f1c);
     this.scene.fog = new THREE.FogExp2(0x0b0f1c, 0.0038);
 
-    const w = container.clientWidth || window.innerWidth;
-    const h = container.clientHeight || window.innerHeight;
+    const w = Math.max(1, container.clientWidth || window.innerWidth);
+    const h = Math.max(1, container.clientHeight || window.innerHeight);
 
     // ~28 deg low-angle HD-2D pitch
     this.camera = new THREE.PerspectiveCamera(40, w / h, 1, 400);
@@ -47,8 +48,6 @@ export class SceneManager {
       antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -62,7 +61,10 @@ export class SceneManager {
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
+    this.applyViewportSize();
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
+    window.visualViewport?.addEventListener('resize', this.onResize);
   }
 
   private buildLights(): void {
@@ -239,18 +241,40 @@ export class SceneManager {
     return null;
   }
 
-  private onResize = (): void => {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+  private applyViewportSize = (): void => {
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     this.bloomPass.setSize(w, h);
   };
 
+  private onResize = (): void => {
+    this.applyViewportSize();
+  };
+
+  private onFullscreenChange = (): void => {
+    this.applyViewportSize();
+    if (this.fsRafId) cancelAnimationFrame(this.fsRafId);
+    this.fsRafId = requestAnimationFrame(() => {
+      this.fsRafId = 0;
+      this.applyViewportSize();
+    });
+  };
+
   public dispose(): void {
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
+    if (this.fsRafId) {
+      cancelAnimationFrame(this.fsRafId);
+      this.fsRafId = 0;
+    }
     this.clearDiorama();
     this.composer.dispose();
     this.renderer.dispose();

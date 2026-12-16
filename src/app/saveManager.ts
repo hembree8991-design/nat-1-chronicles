@@ -198,7 +198,7 @@ export class SaveManager {
       if (!Array.isArray(parsed.run.seenEventIds)) parsed.run.seenEventIds = [];
       if (!Array.isArray(parsed.run.pinnedContracts)) parsed.run.pinnedContracts = [];
       if (typeof parsed.run.divineCharges !== 'number') {
-        parsed.run.divineCharges = 1;
+        parsed.run.divineCharges = parsed.run.selectedPatronId ? 1 : 0;
       }
       if (typeof parsed.run.divineMaxChargesPerAct !== 'number') {
         parsed.run.divineMaxChargesPerAct = 1;

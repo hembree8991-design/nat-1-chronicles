@@ -36,6 +36,7 @@ export class HeroSpriteRig {
   private readonly visualKind: VisualKind;
   private weaponVisual: WeaponVisualKind;
   private shieldEquipped: boolean | undefined;
+  private readonly evilTint: boolean;
   private sheetId: string | null;
   private lastFrameKey = '';
   private disposed = false;
@@ -45,10 +46,12 @@ export class HeroSpriteRig {
     weaponVisual: WeaponVisualKind = 'default',
     shieldEquipped?: boolean,
     scaleMul = 1.0,
+    evilTint = false,
   ) {
     this.visualKind = visualKind;
     this.weaponVisual = weaponVisual;
     this.shieldEquipped = shieldEquipped;
+    this.evilTint = evilTint;
     this.sheetId = resolveHeroSheetId(visualKind, weaponVisual, shieldEquipped);
     this.standingHeight = 9.0 * scaleMul;
 
@@ -70,6 +73,7 @@ export class HeroSpriteRig {
 
     this.material = new THREE.MeshStandardMaterial({
       map: this.texture,
+      color: evilTint ? 0xb484a2 : 0xffffff,
       alphaTest: 0.45,
       roughness: 0.92,
       metalness: 0,
@@ -91,6 +95,18 @@ export class HeroSpriteRig {
     if (this.sheetId) {
       void ensureHeroSheetLoaded(this.sheetId);
     }
+  }
+
+  private applyEvilShadingWash(): void {
+    if (!this.evilTint) return;
+    this.ctx.save();
+    this.ctx.globalCompositeOperation = 'source-atop';
+    const grad = this.ctx.createLinearGradient(0, 0, 0, HERO_SHEET_CELL_H);
+    grad.addColorStop(0, 'rgba(90, 10, 42, 0.34)');
+    grad.addColorStop(1, 'rgba(38, 6, 26, 0.44)');
+    this.ctx.fillStyle = grad;
+    this.ctx.fillRect(0, 0, HERO_SHEET_CELL_W, HERO_SHEET_CELL_H);
+    this.ctx.restore();
   }
 
   public setLoadout(weaponVisual: WeaponVisualKind, shieldEquipped?: boolean): void {
@@ -147,7 +163,7 @@ export class HeroSpriteRig {
       opts.mode === 'once' ? Math.min(frames.length - 1, rawStep) : rawStep % frames.length;
     const col = frames[frameIdx] ?? 0;
 
-    const frameKey = `${sheet.id}|${clip.row}|${col}|${opts.mirror ? 1 : 0}`;
+    const frameKey = `${sheet.id}|${clip.row}|${col}|${opts.mirror ? 1 : 0}|${this.evilTint ? 1 : 0}`;
     if (frameKey !== this.lastFrameKey) {
       this.lastFrameKey = frameKey;
       renderSpriteCellToCanvas(
@@ -159,6 +175,7 @@ export class HeroSpriteRig {
         col,
         { mirror: opts.mirror },
       );
+      this.applyEvilShadingWash();
       this.texture.needsUpdate = true;
     }
     return true;
@@ -170,7 +187,7 @@ export class HeroSpriteRig {
     else if (clipId === 'cast') pose = 'cast';
     else if (clipId === 'death') pose = 'downed';
 
-    const fbKey = `fb|${this.visualKind}|${this.weaponVisual}|${this.shieldEquipped ? 1 : 0}|${pose}|${mirror ? 1 : 0}`;
+    const fbKey = `fb|${this.visualKind}|${this.weaponVisual}|${this.shieldEquipped ? 1 : 0}|${pose}|${mirror ? 1 : 0}|${this.evilTint ? 1 : 0}`;
     if (fbKey === this.lastFrameKey) return;
     this.lastFrameKey = fbKey;
 
@@ -191,6 +208,7 @@ export class HeroSpriteRig {
       drawSize,
     );
     this.ctx.restore();
+    this.applyEvilShadingWash();
     this.texture.needsUpdate = true;
   }
 

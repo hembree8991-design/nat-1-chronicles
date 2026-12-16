@@ -32,6 +32,8 @@ export class TopBarUI {
   private readonly blessingRow: HTMLElement;
   private readonly beltSlots: HTMLButtonElement[] = [];
   private readonly saveBtn: HTMLButtonElement;
+  private readonly fsBtn: HTMLButtonElement;
+  private readonly onFsChange = (): void => this.syncFullscreenBtn();
   private allowConsumables = false;
 
   constructor(
@@ -125,6 +127,17 @@ export class TopBarUI {
     });
     this.saveBtn.dataset.tip = 'Save your current expedition run.';
 
+    this.fsBtn = mkBtn('⛶ Full', () => {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+    });
+    this.fsBtn.dataset.tip = 'Toggle fullscreen mode and scale resolution.';
+    this.syncFullscreenBtn();
+    document.addEventListener('fullscreenchange', this.onFsChange);
+
     right.append(
       mkBtn('[I] Party', () => {
         if (this.cb.onOpenRoster) {
@@ -141,6 +154,7 @@ export class TopBarUI {
         }
       }),
       this.saveBtn,
+      this.fsBtn,
       mkBtn('[Esc] Menu', () => this.cb.onMenu()),
     );
 
@@ -230,11 +244,18 @@ export class TopBarUI {
     }
   }
 
+  private syncFullscreenBtn(): void {
+    const isFs = Boolean(document.fullscreenElement);
+    this.fsBtn.textContent = isFs ? '⛶ Exit' : '⛶ Full';
+    this.fsBtn.classList.toggle('active', isFs);
+  }
+
   public setVisible(visible: boolean): void {
     this.el.style.display = visible ? 'flex' : 'none';
   }
 
   public dispose(): void {
+    document.removeEventListener('fullscreenchange', this.onFsChange);
     this.el.remove();
   }
 }

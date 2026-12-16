@@ -17,7 +17,11 @@ interface ShardQuad {
 
 function classRingColor(unit: Unit): number {
   if (unit.team === 'enemy') {
-    return unit.isBoss ? 0xf59e0b : 0xef4444;
+    if (unit.isBoss) return 0xf59e0b;
+    if (hasHeroSpriteSheet(unit.visualKind)) {
+      return unit.archetype === 'caster' || unit.archetype === 'support' ? 0x7e22ce : 0x991b1b;
+    }
+    return 0xef4444;
   }
   const map: Partial<Record<VisualKind, number>> = {
     barbarian: 0xf97316,
@@ -54,6 +58,8 @@ export class UnitView {
   private currentShieldEquipped: boolean | undefined;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly depthMaterial: THREE.MeshDepthMaterial;
+  private readonly baseEmissiveHex: number;
+  private readonly baseEmissiveIntensity: number;
   private readonly teamRing: THREE.Mesh;
   private readonly concHalo: THREE.Group;
   private readonly reactionPip: THREE.Mesh;
@@ -90,6 +96,10 @@ export class UnitView {
     this.prevPosX = unit.pos.x;
     this.prevPosY = unit.pos.y;
 
+    const isEvilHero = unit.team === 'enemy' && hasHeroSpriteSheet(unit.visualKind);
+    this.baseEmissiveHex = isEvilHero ? 0x45081e : 0x000000;
+    this.baseEmissiveIntensity = isEvilHero ? 0.28 : 0;
+
     const bossScale = unit.isBoss ? (hasHeroSpriteSheet(unit.visualKind) ? 1.45 : 1.15) : 1.0;
 
     this.group = new THREE.Group();
@@ -101,10 +111,13 @@ export class UnitView {
         this.currentWeaponVisual,
         this.currentShieldEquipped,
         bossScale,
+        isEvilHero,
       );
       this.spriteMesh = this.heroRig.mesh;
       this.material = this.heroRig.material;
       this.depthMaterial = this.heroRig.depthMaterial;
+      this.material.emissive.setHex(this.baseEmissiveHex);
+      this.material.emissiveIntensity = this.baseEmissiveIntensity;
       this.baseHeight = this.heroRig.standingHeight;
       this.spriteMesh.userData.unitId = unit.id;
       this.heroRig.renderClip('idle', 0, {
@@ -509,7 +522,8 @@ export class UnitView {
       this.material.emissive.setHex(this.hitFlash > 0.65 ? 0xffffff : 0xff2a2a);
       this.material.emissiveIntensity = this.hitFlash * 0.85;
     } else {
-      this.material.emissiveIntensity = 0;
+      this.material.emissive.setHex(this.baseEmissiveHex);
+      this.material.emissiveIntensity = this.baseEmissiveIntensity;
     }
 
     // Dead enemy sink & fade over 1.5s

@@ -334,7 +334,7 @@ export class RecruitmentScreen implements Screen {
 
     const gearBtn = document.createElement('button');
     gearBtn.className = 'retro-btn';
-    gearBtn.textContent = 'Roster & Pack (I)';
+    gearBtn.textContent = 'Character Sheets (I)';
     gearBtn.addEventListener('click', () => this.router.openOverlay('ROSTER_DRAWER'));
 
     bottom.append(rosterRow, gearBtn);
